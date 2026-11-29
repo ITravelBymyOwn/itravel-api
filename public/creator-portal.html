@@ -12,8 +12,8 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&amp;display=swap">
 
-<link rel="stylesheet" href="/assets/css/itbmo-admin.css?v=2">
-<script src="/assets/js/itbmo-creator-portal.js?v=16" defer></script>
+<link rel="stylesheet" href="/assets/css/itbmo-admin.css?v=3">
+<script src="/assets/js/itbmo-creator-portal.js?v=17" defer></script>
 </head>
 <body>
 <header class="g-header"><div class="g-header__inner creator-header">
@@ -89,11 +89,12 @@
 <p id="access-preview" hidden>El acceso de prueba está pendiente de conectar a la base de usuarios de Preview.</p>
 </section>
 <section id="enrollment" class="card creator-access" hidden>
-<h2 id="enroll-title">Activa tu código de colaborador</h2>
-<p id="enroll-offer">Oferta de prueba: tu audiencia recibe un 10 % sobre el precio vigente y tú acumulas USD 0.30 por compra válida.</p>
+<h2 id="enroll-title">Genera tu código de colaborador</h2>
+<p id="enroll-offer">Completa estos dos datos. Te avisaremos al correo de tu cuenta ITBMO cuando el equipo configure tu descuento y comisión.</p>
 <form id="enroll-form">
-<label><span id="enroll-name">Nombre visible</span><input name="name" maxlength="100" required></label>
-<label><span id="enroll-email">Correo PayPal Sandbox</span><input name="payout_email" type="email" maxlength="254" required></label>
+<label><span id="enroll-name">Nombre visible</span><input name="name" autocomplete="name" maxlength="100" required></label>
+<label><span id="enroll-email">Correo PayPal Sandbox</span><input name="payout_email" type="email" autocomplete="email" maxlength="254" aria-describedby="payout-help" required>
+<p id="payout-help">Usaremos este correo para identificar dónde recibirás tus comisiones en el entorno de prueba.</p></label>
 <button class="g-button g-button--primary" id="enroll" type="submit">Generar mi código</button>
 </form>
 </section>
@@ -101,8 +102,8 @@
 </div>
 <p id="notice" role="status"></p>
 <ul class="creator-steps" id="steps" aria-label="Cómo funciona">
-<li><strong id="step-code">Obtén tu código</strong><span id="step-code-description">Se genera una vez y queda ligado a tu cuenta.</span></li>
-<li><strong id="step-share">Comparte tu enlace</strong><span id="step-share-description">Tu audiencia lo abre con el descuento listo para aplicar.</span></li>
+<li><strong id="step-code">Obtén tu código</strong><span id="step-code-description">ITBMO lo genera y te avisa cuando esté activo.</span></li>
+<li><strong id="step-share">Comparte tu enlace</strong><span id="step-share-description">Comparte tu enlace cuando el descuento esté activo.</span></li>
 <li><strong id="step-results">Consulta tus ingresos</strong><span id="step-results-description">Revisa compras, itinerarios generados y pagos desde tu panel.</span></li>
 </ul>
 <div id="admin" class="admin-workspace" hidden>
@@ -116,7 +117,7 @@
 </header>
 <section class="card" id="directorio" aria-labelledby="directory-title">
   <h2 id="directory-title">Directorio y saldos</h2>
-  <p id="directory-help">Consulta el saldo por colaborador. Para registrar un pago ya realizado, abre Contabilidad desde su código.</p>
+  <p id="directory-help">Configura los códigos pendientes y consulta el saldo de cada colaborador.</p>
   <div class="admin-directory-tools">
     <label for="directory-search" id="directory-search-label">Buscar por nombre o código</label>
     <input type="search" id="directory-search" autocomplete="off">
@@ -125,6 +126,33 @@
   <p id="directory-status" role="status"></p>
   <div id="directory-results" class="admin-directory"></div>
   <button type="button" class="g-button g-button--ghost g-button--compact" id="directory-more" hidden>Ver más colaboradores</button>
+</section>
+<section class="card admin-deal" id="convenios" aria-labelledby="admin-title">
+<h2 id="admin-title">Convenio del colaborador</h2>
+<p id="code-help">Elige «Configurar convenio» o «Editar convenio» en el directorio.</p>
+<form id="creator-form" hidden>
+<label><span data-field="code">Código</span><input name="code" readonly required></label>
+<div class="admin-deal-fields">
+<fieldset>
+<legend id="discount-legend">Descuento para el cliente</legend>
+<label><span data-field="discount_mode">Unidad del descuento</span><select name="discount_mode"><option value="percentage">%</option><option value="fixed">USD</option></select></label>
+<label><span data-field="discount">Valor del descuento</span><input name="discount" type="number" min="0.01" max="999999.99" step="0.01" required></label>
+</fieldset>
+<fieldset>
+<legend id="commission-legend">Comisión por compra</legend>
+<label><span data-field="commission_mode">Unidad de la comisión</span><select name="commission_mode"><option value="percentage">%</option><option value="fixed">USD</option></select></label>
+<label><span data-field="commission">Valor de la comisión</span><input name="commission" type="number" min="0" max="999999.99" step="0.01" required></label>
+</fieldset>
+</div>
+<p id="commission-help">Si eliges %, se calcula sobre el precio después del descuento.</p>
+<dl id="agreement-preview" class="admin-deal-preview" hidden>
+  <div><dt id="preview-base-label">Precio base vigente</dt><dd id="preview-base"></dd></div>
+  <div><dt id="preview-final-label">Paga el cliente</dt><dd id="preview-final"></dd></div>
+  <div><dt id="preview-commission-label">Comisión estimada</dt><dd id="preview-commission"></dd></div>
+</dl>
+<button id="save" type="submit" class="g-button g-button--primary">Publicar convenio</button>
+</form>
+<p id="admin-result" role="status"></p>
 </section>
 <section class="card" id="promocion" aria-labelledby="web-offer-title">
 <h2 id="web-offer-title">Promoción de la web</h2>
@@ -136,24 +164,7 @@
 <p id="web-offer-status" role="status"></p>
 </form>
 </section>
-<section class="card" id="convenios" aria-labelledby="admin-title">
-<h2 id="admin-title">Convenios de colaboradores</h2>
-<form id="creator-form">
-<label><span data-field="operation">Acción</span><select name="operation"><option value="create" data-field="create">Crear colaborador</option><option value="edit" data-field="edit">Cambiar convenio por código</option></select></label>
-<label><span data-field="code">Código</span><input name="code" autocomplete="off" minlength="3" maxlength="40" pattern="[A-Za-z0-9][A-Za-z0-9_\-]{2,39}" aria-describedby="code-help" required></label>
-<p id="code-help">Los colaboradores pueden generar su código desde este portal. Selecciona su código en el directorio para ajustar el convenio.</p>
-<fieldset id="creator-account-fields">
-<label><span data-field="name">Nombre visible</span><input name="name" maxlength="100" required></label>
-<label><span data-field="email">Correo de la cuenta ITBMO verificada</span><input name="email" type="email" required></label>
-<label><span data-field="payout_email">Correo PayPal Sandbox del colaborador</span><input name="payout_email" type="email" required></label>
-</fieldset>
-<label><span data-field="discount_mode">Tipo de descuento</span><select name="discount_mode"><option value="percentage" data-field="percent">Porcentaje</option><option value="fixed" data-field="fixed">Importe en USD</option></select></label>
-<label><span data-field="discount">Descuento</span><input name="discount" type="number" min="0.01" step="0.01" required></label>
-<label><span data-field="commission">Comisión fija por compra (USD)</span><input name="commission" type="number" min="0" step="0.01" required></label>
-<button id="save" class="g-button g-button--primary">Guardar convenio</button>
-<p id="admin-result" role="status"></p>
-</form>
-</section>
+
 </div>
 <section id="dashboard" aria-label="Estado de cuenta" hidden></section>
 </main>

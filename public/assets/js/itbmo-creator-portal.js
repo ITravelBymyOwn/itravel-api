@@ -48,8 +48,9 @@
     el('home-button').textContent = 'Home';
     el('intro').textContent = 'Your audience gets a discount on their itinerary. You earn a commission when someone buys with your code.';
     el('register').textContent = 'Create my ITBMO account';
-    el('enroll-title').textContent = 'Activate your creator code';
-    el('enroll-offer').textContent = 'Test offer: your audience gets 10% off the current price and you earn USD 0.30 per eligible purchase.';
+    el('enroll-title').textContent = 'Generate your creator code';
+    el('enroll-offer').textContent = 'Fill in these two details. We will email your ITBMO account once the team sets your discount and commission.';
+    el('payout-help').textContent = 'Use the PayPal email where you will receive commissions in the test environment.';
     el('enroll-name').textContent = 'Display name';
     el('enroll-email').textContent = 'PayPal Sandbox email';
     el('enroll').textContent = 'Generate my code';
@@ -63,11 +64,17 @@
       'agreement-jump': 'Agreements',
       'offer-jump': 'Website offer',
       'directory-title': 'Directory and balances',
-      'directory-help': 'Check balances by creator. Open Accounting from their code to record a completed payment.',
+      'directory-help': 'Configure pending codes and check each creator’s balance.',
       'directory-search-label': 'Search by name or code',
       'directory-refresh': 'Refresh balances',
       'directory-more': 'Show more creators',
-      'code-help': 'Select an existing code to update its agreement. For assisted registration, use a unique code.'
+      'code-help': 'Choose “Configure agreement” or “Edit agreement” in the directory.',
+      'discount-legend': 'Customer discount',
+      'commission-legend': 'Commission per purchase',
+      'commission-help': 'A percentage commission is based on the price after the discount.',
+      'preview-base-label': 'Current base price',
+      'preview-final-label': 'Customer pays',
+      'preview-commission-label': 'Estimated commission'
     })) el(id).textContent = label;
     el('admin-nav').setAttribute('aria-label', 'ITBMO administration');
     el('admin-shortcuts').setAttribute('aria-label', 'Creator administration tasks');
@@ -76,9 +83,9 @@
     el('destination').textContent = 'Torres del Paine, Patagonia';
     el('steps').setAttribute('aria-label', 'How it works');
     el('step-code').textContent = 'Get your code';
-    el('step-code-description').textContent = 'Generated once and linked to your account.';
+    el('step-code-description').textContent = 'ITBMO generates it and lets you know when it is active.';
     el('step-share').textContent = 'Share your link';
-    el('step-share-description').textContent = 'Your audience opens it with the discount ready to apply.';
+    el('step-share-description').textContent = 'Share your link once the discount is active.';
     el('step-results').textContent = 'Track your earnings';
     el('step-results-description').textContent = 'See purchases, generated itineraries, and payouts in your dashboard.';
     el('dashboard').setAttribute('aria-label', 'Account statement');
@@ -265,14 +272,21 @@
     balance.append(stats, reload);
     const shareCode = summary.codes.find(code => code.active);
     if (shareCode) sharePanel(shareCode.code);
+    else if (summary.codes.length) {
+      const pending = section(t('Estado de tu código', 'Code status'));
+      const detail = document.createElement('p');
+      detail.textContent = summary.codes[0].code + ' · ' +
+        t('Aún no disponible para compartir. Te avisaremos por correo cuando se active.', 'The code is not ready to share yet. We will email you when it is active.');
+      pending.append(detail);
+    }
 
     table(section(t('Códigos', 'Codes')), [
       t('Código', 'Code'), t('Descuento', 'Discount'), t('Estado', 'Status'),
       t('Visitas registradas', 'Tracked visits'), t('Compras', 'Purchases'), t('Itinerarios generados', 'Generated itineraries'), t('Enlace', 'Link')
     ], summary.codes.map(code => [
-      code.code, code.type === 'percentage' ? code.discount + '%' : usd(Number(code.discount) * 100),
+      code.code, Number(code.discount) > 0 ? (code.type === 'percentage' ? code.discount + '%' : usd(Number(code.discount) * 100)) : '—',
       code.active ? t('Activo', 'Active') : t('Inactivo', 'Inactive'),
-      code.visits, code.sales, code.generated, creatorLink(code.code)
+      code.visits, code.sales, code.generated, code.active ? creatorLink(code.code) : '—'
     ]));
 
     table(section(t('Últimas 100 ventas con comisión', 'Latest 100 commissionable sales')), [
@@ -341,7 +355,8 @@
     VERIFIED_PROFILE_OR_MARGIN_REQUIRED: t('Verifica que la cuenta esté registrada y que la comisión sea menor que el precio con descuento.', 'Check that the account is verified and the commission is below the discounted price.'),
     CREATOR_CODE_NOT_FOUND: t('No se encontró el código del colaborador.', 'Creator code not found.'),
     ADMIN_ACCESS_REQUIRED: t('Esta cuenta no tiene acceso a convenios.', 'This account cannot manage agreements.'),
-    INVALID_CREATOR_AGREEMENT: t('El descuento debe dejar un precio mayor que la comisión. Revisa también los datos del convenio.', 'The discounted price must exceed the commission. Check the agreement details.')
+    INVALID_CREATOR_AGREEMENT: t('El descuento debe reducir el precio y el importe final debe superar la comisión. Revisa las unidades y los valores.', 'The discount must reduce the price and the final amount must exceed the commission. Check the units and values.'),
+    CREATOR_AGREEMENT_UNAVAILABLE: t('Este código no está disponible para editar.', 'This code is unavailable for editing.')
   };
   const unavailable = t('No pudimos cargar el portal.', 'We could not load the portal.');
 
@@ -502,13 +517,11 @@
 
   if (en) {
     for (const [key, label] of Object.entries({
-      name: 'Display name', code: 'Code', email: 'Verified ITBMO account email',
-      payout_email: 'Creator PayPal Sandbox email', discount: 'Discount', commission: 'Fixed commission per purchase (USD)',
-      operation: 'Action', create: 'Create creator', edit: 'Update agreement by code',
-      discount_mode: 'Discount type', percent: 'Percentage', fixed: 'Amount in USD'
+      code: 'Code', discount_mode: 'Discount unit', discount: 'Discount value',
+      commission_mode: 'Commission unit', commission: 'Commission value'
     })) document.querySelector('[data-field="' + key + '"]').textContent = label;
-    el('admin-title').textContent = 'Creator agreements';
-    el('save').textContent = 'Save agreement';
+    el('admin-title').textContent = 'Creator agreement';
+    el('save').textContent = 'Publish agreement';
   }
 
   if (en) {
@@ -521,7 +534,10 @@
   const webOfferForm = el('web-offer-form');
   const webOfferStatus = el('web-offer-status');
 
+  let basePriceCents;
   function renderWebOffer(offer) {
+    basePriceCents = offer.base_price_cents;
+    updateAgreementPreview();
     webOfferForm.elements.regular.value = (offer.regular_price_cents / 100).toFixed(2);
     webOfferForm.elements.promotion.value = offer.promotion_cents == null ? '' : (offer.promotion_cents / 100).toFixed(2);
     webOfferStatus.textContent = t('Precio vigente en checkout', 'Current checkout price') + ' ' + usd(offer.base_price_cents) +
@@ -584,7 +600,11 @@
     const heading = document.createElement('h3');
     heading.textContent = row.name;
     const label = document.createElement('p');
-    label.textContent = row.code + ' · ' + (row.active ? t('Activo', 'Active') : t('Inactivo', 'Inactive'));
+    const state = row.status === 'draft' ? t('Pendiente de configurar', 'Pending configuration')
+      : row.agreement?.active ? t('Activo en checkout', 'Active at checkout') : t('Inactivo', 'Inactive');
+    label.className = 'admin-code-state';
+    label.dataset.state = row.status;
+    label.textContent = row.code + ' · ' + state;
     const totals = document.createElement('div');
     totals.className = 'stats';
     for (const [name, amount] of [
@@ -604,26 +624,32 @@
     const payment = document.createElement('a');
     payment.href = '/contabilidad?' + new URLSearchParams({ colaborador: row.code }) + '#pago-colaborador';
     payment.textContent = t('Registrar pago', 'Record payment');
-    links.append(payment);
-    if (row.agreement && row.commission_type === 'fixed' && ['percentage', 'fixed'].includes(row.agreement.type)) {
+    if (row.available_cents > 0) links.append(payment);
+    if (row.agreement && ['draft', 'active'].includes(row.status)) {
       const agreement = document.createElement('button');
       agreement.type = 'button';
       agreement.className = 'g-button g-button--ghost g-button--compact';
-      agreement.textContent = t('Editar convenio', 'Edit agreement');
+      agreement.textContent = row.status === 'draft' ? t('Configurar convenio', 'Configure agreement') : t('Editar convenio', 'Edit agreement');
       agreement.addEventListener('click', () => {
+        if (el('save').disabled) return;
         const fields = creatorForm.elements;
-        fields.operation.value = 'edit';
-        updateCreatorOperation();
         fields.code.value = row.code;
         fields.discount_mode.value = row.agreement.type;
-        fields.discount.value = row.agreement.discount;
-        fields.commission.value = row.commission_value;
+        fields.discount.value = row.status === 'draft' ? '' : row.agreement.discount;
+        fields.commission_mode.value = row.commission_type || 'fixed';
+        fields.commission.value = row.commission_value ?? '';
+        el('save').textContent = t('Publicar convenio', 'Publish agreement');
+        el('code-help').hidden = true;
         el('admin-result').textContent = '';
-        fields.code.focus();
+        creatorForm.hidden = false;
+        updateAgreementPreview();
+        fields.discount.focus();
       });
       links.append(agreement);
     }
-    card.append(heading, label, totals, links);
+    card.append(heading, label);
+    if (row.status !== 'draft') card.append(totals);
+    card.append(links);
     return card;
   }
 
@@ -665,31 +691,53 @@
     if (event.persisted && !el('admin').hidden) void loadDirectory();
   });
 
-  function updateCreatorOperation() {
-    const edit = creatorForm.elements.operation.value === 'edit';
-    el('creator-account-fields').hidden = el('creator-account-fields').disabled = edit;
+  function updateAgreementPreview() {
+    const fields = creatorForm.elements;
+    const discount = Math.round(Number(fields.discount.value) * 100);
+    const commission = Math.round(Number(fields.commission.value) * 100);
+    const final = basePriceCents - (fields.discount_mode.value === 'percentage'
+      ? Math.round(basePriceCents * discount / 10000) : discount);
+    const earnings = fields.commission_mode.value === 'percentage' ? Math.round(final * commission / 10000) : commission;
+    const preview = el('agreement-preview');
+    preview.hidden = !basePriceCents || !fields.discount.value || !fields.commission.value;
+    if (preview.hidden) return;
+    el('preview-base').textContent = usd(basePriceCents);
+    el('preview-final').textContent = final > 0 ? usd(final) : '—';
+    el('preview-commission').textContent = final > earnings ? usd(earnings) : '—';
   }
-  creatorForm.elements.operation.addEventListener('change', updateCreatorOperation);
+
+  creatorForm.addEventListener('input', () => {
+    el('save').textContent = t('Publicar convenio', 'Publish agreement');
+    el('admin-result').textContent = '';
+    updateAgreementPreview();
+  });
   creatorForm.addEventListener('submit', async event => {
     event.preventDefault();
-    const form = event.currentTarget;
-    el('save').disabled = true;
+    const save = el('save');
+    const controls = [...creatorForm.elements].filter(elm => elm.tagName !== 'FIELDSET');
+    const status = el('admin-result');
+    const fields = Object.fromEntries(new FormData(creatorForm));
+    controls.forEach(control => { control.disabled = true; });
+    status.textContent = t('Publicando convenio…', 'Publishing agreement…');
     try {
-      const result = await request('creator_create', Object.fromEntries(new FormData(form)));
-      el('admin-result').textContent = result.ok
-        ? t('Convenio guardado', 'Agreement saved') + ` · ${result.code} · ` +
-          t('Precio con código', 'Code price') + ` ${usd(result.final_cents)} · ` +
-          t('Comisión', 'Commission') + ` ${usd(result.commission_cents)}`
+      const result = await request('creator_create', fields);
+      status.textContent = result.ok
+        ? t('Activo en checkout', 'Active at checkout') + ' · ' + result.code + ' · ' +
+          t('Precio con código', 'Code price') + ' ' + usd(result.final_cents) + ' · ' +
+          t('Comisión estimada', 'Estimated commission') + ' ' + usd(result.commission_cents) + '. ' +
+          (result.notification === 'sent'
+            ? t('Correo enviado.', 'Email sent.')
+            : t('Correo pendiente. Pulsa Reintentar correo para reenviarlo.', 'Email pending. Select Retry email to try again.'))
         : errors[result.code] || unavailable;
       if (result.ok) {
-        form.reset();
-        updateCreatorOperation();
+        save.textContent = result.notification === 'sent'
+          ? t('Publicar convenio', 'Publish agreement') : t('Reintentar correo', 'Retry email');
         void loadDirectory();
       }
     } catch {
-      el('admin-result').textContent = unavailable;
+      status.textContent = unavailable;
     } finally {
-      el('save').disabled = false;
+      controls.forEach(control => { control.disabled = false; });
     }
   });
   void init();

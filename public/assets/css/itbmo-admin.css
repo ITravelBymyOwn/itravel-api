@@ -107,3 +107,30 @@
 
 .creator-main .creator-entry--accounting { grid-template-columns: minmax(0, 1fr); }
 .creator-entry--accounting .creator-entry__side { width: min(100%, 34rem); margin-inline: auto; }
+.creator-main .admin-deal form { max-width: none; }
+.admin-deal > p { color: #425d74; }
+.admin-deal-fields, .admin-deal-preview {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: .85rem;
+}
+.admin-deal-fields fieldset {
+  display: grid;
+  gap: .65rem;
+  min-width: 0;
+  padding: 1rem;
+  border: 1px solid #d3e6f3;
+  border-radius: 16px;
+  background: #f4fbff;
+}
+.admin-deal-fields legend { padding-inline: .35rem; font-weight: 750; }
+.admin-deal-preview { margin: 0; padding: 1rem; border-radius: 16px; background: #eaf7fc; }
+.admin-deal-preview dt { color: #36566e; font-size: .88rem; }
+.admin-deal-preview dd { margin: .2rem 0 0; font-size: 1.15rem; font-weight: 800; }
+.admin-code-state[data-state="draft"] {
+  display: inline-block;
+  border-radius: 10px;
+  padding: .35rem .55rem;
+  color: #773910;
+  background: #fff1e7;
+}

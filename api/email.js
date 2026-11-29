@@ -20,18 +20,22 @@ function escapeHtml(value){
 }
 function validBase64(value){ return typeof value==='string' && value.length>0 && /^[A-Za-z0-9+/]+={0,2}$/.test(value); }
 
-async function sendBrevo(payload,senderEmail){
+export async function sendBrevo(payload,senderEmail,signal){
   const apiKey=process.env.BREVO_API_KEY;
   if(!apiKey || !senderEmail){
     const err=new Error('EMAIL_NOT_CONFIGURED'); err.code='EMAIL_NOT_CONFIGURED'; throw err;
   }
   const response=await fetch(BREVO_URL,{
     method:'POST',
+    signal,
     headers:{'Content-Type':'application/json','Accept':'application/json','api-key':apiKey},
     body:JSON.stringify({sender:{email:senderEmail,name:text(process.env.BREVO_SENDER_NAME||'I Travel By My Own',70)},...payload})
   });
   const data=await response.json().catch(()=>({}));
   if(!response.ok){
+    if (data?.code === 'duplicate_parameter' && payload.headers?.idempotencyKey) {
+      const err = new Error('EMAIL_DUPLICATE_REQUEST'); err.code = 'EMAIL_DUPLICATE_REQUEST'; throw err;
+    }
     console.error('ITBMO Brevo send failed',{status:response.status,code:data?.code,message:data?.message});
     const err=new Error('EMAIL_PROVIDER_FAILED'); err.code='EMAIL_PROVIDER_FAILED'; throw err;
   }

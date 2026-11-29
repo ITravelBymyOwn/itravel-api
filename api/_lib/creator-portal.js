@@ -1,3 +1,4 @@
+import { sendBrevo } from '../email.js';
 import { resolveSession, supabaseFetch } from './itbmo-foundation.js';
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -15,6 +16,41 @@ export function isCreatorQaDatabase(env) {
 
 export function isCreatorSandbox(env) {
   return isCreatorQaDatabase(env) && env.PAYPAL_ENV === 'sandbox';
+}
+
+async function notifyCreator(result, agreement) {
+  if (result.notified) return 'sent';
+  const sender = process.env.BREVO_SUPPORT_SENDER_EMAIL || process.env.BREVO_DOCUMENTS_SENDER_EMAIL;
+  const en = result.language?.startsWith('en');
+  const money = value => new Intl.NumberFormat(en ? 'en-US' : 'es-CR', { style: 'currency', currency: 'USD' }).format(value);
+  const valueLabel = (mode, value) => mode === 'fixed' ? money(value) : value + '%';
+  const discount = valueLabel(agreement.p_mode, agreement.p_discount);
+  const commission = valueLabel(agreement.p_commission_mode, agreement.p_commission);
+  const link = 'https://itravelbymyown-api-git-preview-cfe8e9-itravelbymyowns-projects.vercel.app/creator-portal.html?lang=' + (en ? 'en' : 'es');
+  const lines = en
+    ? ['Your ITBMO code is ready in Preview.', 'Code: ' + result.code, 'Customer discount: ' + discount,
+      'Commission per eligible purchase: ' + commission, 'Percentage commissions are based on the price after the code discount.', 'Open your portal: ' + link]
+    : ['Tu código ITBMO ya está activo en Preview.', 'Código: ' + result.code, 'Descuento para tu audiencia: ' + discount,
+      'Comisión por compra elegible: ' + commission, 'La comisión porcentual se calcula sobre el importe después del descuento.', 'Abre tu portal: ' + link];
+  try {
+    await sendBrevo({
+      to: [{ email: result.recipient }],
+      subject: en ? 'Your ITBMO agreement is active' : 'Tu convenio ITBMO está activo',
+      textContent: lines.join('\n'),
+      htmlContent: `<div style="font:16px/1.55 Arial,sans-serif;color:#123b61;margin:24px auto;max-width:540px;padding:24px;background:#f0faff;border:1px solid #d9e8f2;border-radius:18px"><p style="color:#a5451d;font-weight:bold">I Travel By My Own</p><h1 style="font-size:24px">${lines[0]}</h1><p><strong>${lines[1]}</strong></p><p>${lines[2]}<br>${lines[3]}</p><p>${lines[4]}</p><p><a href="${link}" style="display:inline-block;padding:12px 18px;border-radius:12px;background:#155d91;color:#fff;font-weight:bold">${en ? 'Open my portal' : 'Abrir mi portal'}</a></p></div>`,
+      headers: { idempotencyKey: result.revision }
+    }, sender, AbortSignal.timeout(6500));
+  } catch (error) {
+    if (error.code !== 'EMAIL_DUPLICATE_REQUEST') return 'pending';
+  }
+  try {
+    await supabaseFetch('/rpc/itbmo_mark_creator_deal_notified', {
+      method: 'POST', body: JSON.stringify({ p_code: result.code, p_revision: result.revision })
+    });
+  } catch {
+    return 'pending';
+  }
+  return 'sent';
 }
 
 export async function creatorPortal(req, res, body) {
@@ -98,7 +134,7 @@ export async function creatorPortal(req, res, body) {
         body: JSON.stringify({ p_profile: partner.profile_id, p_environment: 'sandbox' })
       });
       return {
-        name: partner.display_name, code: partner.creator_code, active: partner.status === 'active',
+        name: partner.display_name, code: partner.creator_code, status: partner.status,
         commission_type: partner.commission_type, commission_value: partner.commission_value,
         agreement: summary?.codes.find(code => code.code === partner.creator_code) || null,
         total_cents: summary?.total_commission_cents ?? null,
@@ -129,35 +165,33 @@ export async function creatorPortal(req, res, body) {
   }
 
   const code = String(body.code || '').trim().toUpperCase();
-  const operation = body.operation || 'create';
-  const mode = body.discount_mode || 'percentage';
-  const name = String(body.name || '').trim();
-  const email = String(body.email || '').trim().toLowerCase();
-  const payoutEmail = String(body.payout_email || '').trim().toLowerCase();
-  const discount = String(body.discount || '').trim();
-  const commission = String(body.commission || '').trim();
-  if (!codePattern.test(code) || !['create', 'edit'].includes(operation) ||
-      !['percentage', 'fixed'].includes(mode) || !/^\d{1,6}(\.\d{1,2})?$/.test(discount) ||
-      !/^\d{1,6}(\.\d{1,2})?$/.test(commission) ||
-      (operation === 'create' && (!name || name.length > 100 ||
-        !emailPattern.test(email) || !emailPattern.test(payoutEmail) || email.length > 254 || payoutEmail.length > 254))) {
+  const mode = body.discount_mode;
+  const commissionMode = body.commission_mode;
+  const discount = String(body.discount ?? '').trim();
+  const commission = String(body.commission ?? '').trim();
+  const decimal = /^\d{1,6}(\.\d{1,2})?$/;
+  const modes = ['percentage', 'fixed'];
+  if (!codePattern.test(code) || !modes.includes(mode) || !modes.includes(commissionMode) ||
+      !decimal.test(discount) || !decimal.test(commission)) {
     return res.status(400).json({ ok: false, code: 'INVALID_CREATOR_AGREEMENT' });
   }
-  const [units, fraction = ''] = commission.split('.');
-  const result = await supabaseFetch('/rpc/itbmo_admin_creator_deal', {
-    method: 'POST',
-    body: JSON.stringify({
-      p_admin: session.user_id, p_code: code, p_mode: mode, p_discount: discount,
-      p_commission_cents: Number(units) * 100 + Number(fraction.padEnd(2, '0')),
-      p_name: operation === 'create' ? name : null,
-      p_email: operation === 'create' ? email : null,
-      p_payout_email: operation === 'create' ? payoutEmail : null
-    })
+  const agreement = {
+    p_admin: session.user_id, p_code: code, p_mode: mode, p_discount: discount,
+    p_commission_mode: commissionMode, p_commission: commission
+  };
+  const result = await supabaseFetch('/rpc/itbmo_publish_creator_deal', {
+    method: 'POST', body: JSON.stringify(agreement)
   });
-  if (result?.outcome === 'saved') return res.status(200).json({ ok: true, ...result });
+  if (result?.outcome === 'saved') {
+    const notification = await notifyCreator(result, agreement);
+    return res.status(200).json({
+      ok: true, code: result.code, base_cents: result.base_cents,
+      final_cents: result.final_cents, commission_cents: result.commission_cents, notification
+    });
+  }
   const errors = {
     forbidden: [403, 'ADMIN_ACCESS_REQUIRED'], not_found: [404, 'CREATOR_CODE_NOT_FOUND'],
-    exists: [409, 'CREATOR_OR_CODE_EXISTS'], account_required: [409, 'VERIFIED_PROFILE_OR_MARGIN_REQUIRED']
+    unavailable: [409, 'CREATOR_AGREEMENT_UNAVAILABLE'], account_required: [409, 'VERIFIED_PROFILE_OR_MARGIN_REQUIRED']
   };
   const [status, error] = errors[result?.outcome] || [400, 'INVALID_CREATOR_AGREEMENT'];
   return res.status(status).json({ ok: false, code: error });
