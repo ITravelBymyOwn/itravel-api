@@ -104,3 +104,6 @@
   .creator-share-row { grid-template-columns: minmax(0, 1fr); }
   .creator-share-row button { justify-self: start; }
 }
+
+.creator-main .creator-entry--accounting { grid-template-columns: minmax(0, 1fr); }
+.creator-entry--accounting .creator-entry__side { width: min(100%, 34rem); margin-inline: auto; }

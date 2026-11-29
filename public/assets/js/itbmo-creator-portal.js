@@ -109,6 +109,8 @@
     try { sessionStorage.setItem('itbmo_planner_tab_established_v2', '1'); } catch {}
   });
   if (returnToAccounting) {
+    el('entry').classList.add('creator-entry--accounting');
+    el('entry').querySelector('.creator-intro').hidden = true;
     el('access-title').textContent = t('Acceso a Contabilidad', 'Accounting sign-in');
     el('access-description').textContent = t('Ingresa con tu cuenta de administrador de ITBMO.', 'Sign in with your ITBMO administrator account.');
   }

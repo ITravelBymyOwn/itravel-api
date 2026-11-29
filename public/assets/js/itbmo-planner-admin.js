@@ -20,7 +20,9 @@
 
   async function update(force = false) {
     let token;
-    try { token = localStorage.getItem(tokenKey); } catch {}
+    try {
+      if (!sessionStorage.getItem('itbmo_guest_session_token')) token = localStorage.getItem(tokenKey);
+    } catch {}
     if (!force && token === checkedToken) return;
     checkedToken = token;
     const version = ++requestVersion;
