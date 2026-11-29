@@ -52,9 +52,25 @@ for (let i = 0; i < 12; i++) {
 }
 period.elements.year.value = new Intl.DateTimeFormat('en', { year: 'numeric', timeZone: 'America/Costa_Rica' }).format();
 
+const sessionKey = 'itbmo_session_token';
+const linkedCode = new URLSearchParams(location.search).get('colaborador');
+const selectedCreator = /^[A-Z0-9][A-Z0-9_-]{2,39}$/.test(linkedCode || '') ? linkedCode : '';
+if (selectedCreator) {
+  byId('accounting-sign-in').href += '&colaborador=' + encodeURIComponent(selectedCreator);
+}
+byId('admin-planner-link').addEventListener('click', () => {
+  try { sessionStorage.setItem('itbmo_planner_tab_established_v2', '1'); } catch {}
+});
+window.addEventListener('storage', event => {
+  if (event.key === sessionKey || event.key === null) location.reload();
+});
+window.addEventListener('pageshow', event => {
+  if (event.persisted && !byId('ledger').hidden) void loadArchive();
+});
+
 async function request(action, fields = {}) {
   let token;
-  try { token = localStorage.getItem('itbmo_session_token'); } catch {}
+  try { token = localStorage.getItem(sessionKey); } catch {}
   const response = await fetch('/api/accounting', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
@@ -64,7 +80,12 @@ async function request(action, fields = {}) {
   const data = await response.json();
   if (data.code === 'ACCOUNTING_SIGN_IN' || data.code === 'ACCOUNTING_FORBIDDEN' || data.code === 'ACCOUNTING_UNAVAILABLE') {
     byId('ledger').hidden = true;
+    byId('admin-nav').hidden = true;
     byId('login').hidden = data.code === 'ACCOUNTING_UNAVAILABLE';
+    byId('login-help').textContent = data.code === 'ACCOUNTING_FORBIDDEN'
+      ? 'Inicia sesión con una cuenta autorizada para acceder al módulo.'
+      : 'Ingresa con la cuenta de ITBMO que usas en el Planner.';
+    status.textContent = errorMessages[data.code];
   }
   if (!response.ok || !data.ok) throw new Error(errorMessages[data.code] || 'No se pudo completar la operación. Intenta de nuevo.');
   return data;
@@ -224,7 +245,17 @@ async function loadArchive(append = false) {
     renderFiscalProfile(data.fiscal_profile);
     renderArchive();
     byId('ledger').hidden = false;
+    byId('admin-nav').hidden = false;
     byId('login').hidden = true;
+    if (selectedCreator && creatorCode.value === '' && !linkedCreatorLoaded) {
+      linkedCreatorLoaded = true;
+      creatorCode.value = selectedCreator;
+      creatorLookup.click();
+    }
+    if (!initialPositionRestored) {
+      initialPositionRestored = true;
+      document.getElementById(location.hash.slice(1))?.scrollIntoView();
+    }
     byId('more').hidden = !data.more;
     status.textContent = '';
     archiveStatus.textContent = rows.length ? `${rows.length} comprobante${rows.length === 1 ? '' : 's'} en pantalla.` : 'No hay comprobantes en este período.';
@@ -291,7 +322,12 @@ byId('clear').addEventListener('click', resetSelection);
 intake.elements.direction.addEventListener('change', updateCategoryOptions);
 byId('retry').addEventListener('click', () => { void loadArchive(); });
 byId('more').addEventListener('click', () => { void loadArchive(true); });
-period.addEventListener('submit', event => { event.preventDefault(); void loadArchive(); });
+period.addEventListener('submit', event => {
+  event.preventDefault();
+  void loadArchive();
+  void loadJournal();
+  void loadBillingSales();
+});
 
 const movementLabels = { income: 'Ingreso', expense: 'Gasto', transfer: 'Transferencia propia', unclassified: 'Conciliación de PayPal' };
 const journalButton = byId('journal-load');
@@ -300,15 +336,18 @@ const journalStatus = byId('journal-status');
 const journalContainer = byId('journal-entries');
 let journalPeriod;
 let journalOffset = 0;
+let journalVersion = 0;
 
 async function loadJournal(append = false) {
-  if (journalButton.disabled || (!append && !period.reportValidity())) return;
+  if (!append && !period.reportValidity()) return;
+  const version = ++journalVersion;
   const filters = append ? journalPeriod : Object.fromEntries(new FormData(period));
   const offset = append ? journalOffset : 0;
   journalButton.disabled = journalMore.disabled = true;
   journalStatus.textContent = 'Consultando movimientos…';
   try {
     const data = await request('journal', { ...filters, offset });
+    if (version !== journalVersion) return;
     if (!append) journalContainer.replaceChildren();
     for (const row of data.entries) {
       const article = makeNode('article', '', 'document');
@@ -328,9 +367,9 @@ async function loadJournal(append = false) {
     journalMore.hidden = !data.more;
     journalStatus.textContent = journalOffset ? `${journalOffset} movimientos en pantalla.` : 'Sin movimientos en el período.';
   } catch (error) {
-    journalStatus.textContent = error.message;
+    if (version === journalVersion) journalStatus.textContent = error.message;
   } finally {
-    journalButton.disabled = journalMore.disabled = false;
+    if (version === journalVersion) journalButton.disabled = journalMore.disabled = false;
   }
 }
 
@@ -400,14 +439,18 @@ function billingReview(row) {
   return details;
 }
 
+let salesVersion = 0;
+
 async function loadBillingSales(append = false) {
   if (!append && !period.reportValidity()) return;
+  const version = ++salesVersion;
   salesLoad.disabled = salesMore.disabled = true;
   const filters = append ? salesPeriod : Object.fromEntries(new FormData(period));
   const offset = append ? salesOffset : 0;
   salesStatus.textContent = 'Buscando ventas…';
   try {
     const data = await request('billing_sales', { ...filters, offset });
+    if (version !== salesVersion) return;
     const items = data.sales.map(row => {
       const entry = makeNode('article', '', 'document');
       const detail = makeNode('div');
@@ -448,9 +491,9 @@ async function loadBillingSales(append = false) {
     const label = filters.month ? `${filters.year}/${String(filters.month).padStart(2, '0')}` : filters.year;
     salesStatus.textContent = salesOffset ? `${label} · ${salesOffset} ventas en pantalla.` : `${label} · Sin ventas de prueba.`;
   } catch (error) {
-    salesStatus.textContent = error.message;
+    if (version === salesVersion) salesStatus.textContent = error.message;
   } finally {
-    salesLoad.disabled = salesMore.disabled = false;
+    if (version === salesVersion) salesLoad.disabled = salesMore.disabled = false;
   }
 }
 
@@ -569,6 +612,8 @@ const creatorResult = byId('creator-result');
 const creatorPaymentStatus = byId('creator-payment-status');
 const creatorLookup = byId('creator-lookup');
 const creatorCode = creatorPayment.elements.code;
+let linkedCreatorLoaded = false;
+let initialPositionRestored = false;
 const creatorDate = creatorPayment.elements.date;
 const today = new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'America/Costa_Rica' }).formatToParts(new Date());
 const todayParts = Object.fromEntries(today.map(({ type, value }) => [type, value]));

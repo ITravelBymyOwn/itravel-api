@@ -12,8 +12,17 @@
   const money = new Intl.NumberFormat(lang, { style: 'currency', currency: 'USD' });
   const usd = cents => money.format(Number(cents || 0) / 100);
   const date = value => new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(value));
-  const storageKey = 'itbmo_creator_session_token';
-  let token = sessionStorage.getItem(storageKey) || localStorage.getItem('itbmo_session_token');
+  const storageKey = 'itbmo_session_token';
+  const query = new URLSearchParams(location.search);
+  const returnToAccounting = query.get('return') === 'accounting';
+  const linkedCode = query.get('colaborador');
+  let token = localStorage.getItem(storageKey);
+  window.addEventListener('storage', event => {
+    if ((event.key === storageKey || event.key === null) && localStorage.getItem(storageKey) !== token) location.reload();
+  });
+  window.addEventListener('pageshow', event => {
+    if (event.persisted && localStorage.getItem(storageKey) !== token) location.reload();
+  });
 
   document.documentElement.lang = lang;
   document.title = t('I Travel By My Own · Colaboradores', 'I Travel By My Own · Creator portal');
@@ -46,6 +55,23 @@
     el('enroll').textContent = 'Generate my code';
     el('access-title').textContent = 'Creator portal';
     el('access-description').textContent = 'Sign in with your Preview account to get your code and track your commissions.';
+    for (const [id, label] of Object.entries({
+      'admin-creators-link': 'Creators',
+      'admin-planner-link': 'Back to Planner',
+      'admin-heading': 'Manage creators',
+      'directory-jump': 'Directory and balances',
+      'agreement-jump': 'Agreements',
+      'offer-jump': 'Website offer',
+      'directory-title': 'Directory and balances',
+      'directory-help': 'Check balances by creator. Open Accounting from their code to record a completed payment.',
+      'directory-search-label': 'Search by name or code',
+      'directory-refresh': 'Refresh balances',
+      'directory-more': 'Show more creators',
+      'code-help': 'Select an existing code to update its agreement. For assisted registration, use a unique code.'
+    })) el(id).textContent = label;
+    el('admin-nav').setAttribute('aria-label', 'ITBMO administration');
+    el('admin-shortcuts').setAttribute('aria-label', 'Creator administration tasks');
+    el('admin-planner-link').href = '/planner.html?lang=en';
     el('access-preview').textContent = 'Test access is waiting for the Preview user database to be connected.';
     el('destination').textContent = 'Torres del Paine, Patagonia';
     el('steps').setAttribute('aria-label', 'How it works');
@@ -76,6 +102,15 @@
       'create-account': 'Create account',
       'back-to-login': 'Back to sign in'
     })) el(id).textContent = label;
+  }
+
+  el('admin-planner-link').addEventListener('click', () => {
+    try { sessionStorage.removeItem('itbmo_guest_session_token'); } catch {}
+    try { sessionStorage.setItem('itbmo_planner_tab_established_v2', '1'); } catch {}
+  });
+  if (returnToAccounting) {
+    el('access-title').textContent = t('Acceso a Contabilidad', 'Accounting sign-in');
+    el('access-description').textContent = t('Ingresa con tu cuenta de administrador de ITBMO.', 'Sign in with your ITBMO administrator account.');
   }
 
   const password = el('creator-password');
@@ -156,6 +191,46 @@
     return link;
   }
 
+  function copyButton(label, value) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'g-button g-button--ghost g-button--compact';
+    button.textContent = label;
+    button.addEventListener('click', async () => {
+      const status = el('copy-status');
+      try {
+        await navigator.clipboard.writeText(value);
+        status.textContent = t('Copiado al portapapeles.', 'Copied to clipboard.');
+      } catch {
+        status.textContent = t('Selecciona y copia el texto del campo.', 'Select and copy the text from the field.');
+      }
+    });
+    return button;
+  }
+
+  function sharePanel(code) {
+    const panel = section(t('Comparte tu código', 'Share your code'));
+    panel.classList.add('creator-share');
+    for (const [label, value, action] of [
+      [t('Código', 'Code'), code, t('Copiar código', 'Copy code')],
+      [t('Enlace de compra', 'Purchase link'), creatorLink(code).href, t('Copiar enlace', 'Copy link')]
+    ]) {
+      const row = document.createElement('div');
+      row.className = 'creator-share-row';
+      const field = document.createElement('label');
+      const input = document.createElement('input');
+      input.readOnly = true;
+      input.value = value;
+      field.append(label, input);
+      row.append(field, copyButton(action, value));
+      panel.append(row);
+    }
+    const status = document.createElement('p');
+    status.id = 'copy-status';
+    status.setAttribute('role', 'status');
+    panel.append(status);
+  }
+
   function render(summary) {
     el('dashboard').replaceChildren();
     el('dashboard').hidden = false;
@@ -186,6 +261,8 @@
       finally { reload.disabled = false; }
     });
     balance.append(stats, reload);
+    const shareCode = summary.codes.find(code => code.active);
+    if (shareCode) sharePanel(shareCode.code);
 
     table(section(t('Códigos', 'Codes')), [
       t('Código', 'Code'), t('Descuento', 'Discount'), t('Estado', 'Status'),
@@ -274,15 +351,33 @@
       el('notice').textContent = preview || data.code === 'REGISTERED_SESSION_REQUIRED' ? '' : data.ok
         ? t('Entorno de pruebas PayPal Sandbox', 'PayPal Sandbox test environment')
         : errors[data.code] || unavailable;
-      el('access').hidden = data.ok || data.code === 'CREATOR_ACCESS_REQUIRED';
-      el('login-fields').disabled = data.code !== 'REGISTERED_SESSION_REQUIRED';
-      el('register').hidden = data.code !== 'REGISTERED_SESSION_REQUIRED';
-      el('enrollment').hidden = !data.ok || Boolean(data.summary) || Boolean(data.is_admin);
-      el('entry').hidden = data.ok && Boolean(data.summary || data.is_admin);
-      el('steps').hidden = el('entry').hidden;
-      if (data.summary) render(data.summary);
+      if (returnToAccounting && data.is_admin) {
+        const destination = /^[A-Z0-9][A-Z0-9_-]{2,39}$/.test(linkedCode || '')
+          ? '/contabilidad?' + new URLSearchParams({ colaborador: linkedCode }) + '#pago-colaborador'
+          : '/contabilidad';
+        location.replace(destination);
+        return;
+      }
+      el('admin-nav').hidden = !data.is_admin;
+      const needsAccount = returnToAccounting && data.ok;
+      el('access').hidden = !needsAccount && (data.ok || data.code === 'CREATOR_ACCESS_REQUIRED');
+      el('login-fields').disabled = !needsAccount && data.code !== 'REGISTERED_SESSION_REQUIRED';
+      el('register').hidden = returnToAccounting || data.code !== 'REGISTERED_SESSION_REQUIRED';
+      el('enrollment').hidden = returnToAccounting || !data.ok || Boolean(data.summary) || Boolean(data.is_admin);
+      el('entry').hidden = !needsAccount && data.ok && Boolean(data.summary || data.is_admin);
+      el('steps').hidden = returnToAccounting || el('entry').hidden;
+      el('dashboard').hidden = returnToAccounting || !data.summary;
+      if (!el('dashboard').hidden) render(data.summary);
       el('admin').hidden = !data.is_admin;
       if (data.web_offer) renderWebOffer(data.web_offer);
+      if (data.is_admin && !directoryLoaded) {
+        void loadDirectory();
+        const section = document.getElementById(location.hash.slice(1));
+        if (section && el('admin').contains(section)) section.scrollIntoView();
+      }
+      if (returnToAccounting && data.ok) {
+        el('notice').textContent = t('Esta cuenta no tiene acceso a Contabilidad.', 'This account does not have access to Accounting.');
+      }
     } catch {
       el('notice').textContent = unavailable;
     }
@@ -387,7 +482,8 @@
         setPasswordVisibility(false);
         status.textContent = '';
         token = data.session_token;
-        sessionStorage.setItem(storageKey, token);
+        sessionStorage.removeItem('itbmo_guest_session_token');
+        localStorage.setItem(storageKey, token);
         await init();
       } else {
         resendConfirmation.hidden = data.code !== 'EMAIL_NOT_CONFIRMED';
@@ -471,6 +567,102 @@
   });
 
   const creatorForm = el('creator-form');
+  const directory = el('directory-results');
+  const directoryStatus = el('directory-status');
+  const directorySearch = el('directory-search');
+  const directoryMore = el('directory-more');
+  const directoryRefresh = el('directory-refresh');
+  let cursor = '';
+  let directoryVersion = 0;
+  let directoryLoaded = false;
+  let searchTimer;
+
+  function directoryCard(row) {
+    const card = document.createElement('article');
+    const heading = document.createElement('h3');
+    heading.textContent = row.name;
+    const label = document.createElement('p');
+    label.textContent = row.code + ' · ' + (row.active ? t('Activo', 'Active') : t('Inactivo', 'Inactive'));
+    const totals = document.createElement('div');
+    totals.className = 'stats';
+    for (const [name, amount] of [
+      [t('Acumulado', 'Total'), row.total_cents],
+      [t('Pagado', 'Paid'), row.paid_cents],
+      [t('Pendiente', 'Unpaid'), row.total_cents == null ? null : Math.max(0, row.total_cents - row.paid_cents)],
+      [t('Disponible', 'Available'), row.available_cents == null ? null : Math.max(0, row.available_cents)]
+    ]) {
+      const item = document.createElement('div');
+      const value = document.createElement('strong');
+      value.textContent = amount == null ? '—' : usd(amount);
+      item.append(name, value);
+      totals.append(item);
+    }
+    const links = document.createElement('div');
+    links.className = 'admin-section-links';
+    const payment = document.createElement('a');
+    payment.href = '/contabilidad?' + new URLSearchParams({ colaborador: row.code }) + '#pago-colaborador';
+    payment.textContent = t('Registrar pago', 'Record payment');
+    links.append(payment);
+    if (row.agreement && row.commission_type === 'fixed' && ['percentage', 'fixed'].includes(row.agreement.type)) {
+      const agreement = document.createElement('button');
+      agreement.type = 'button';
+      agreement.className = 'g-button g-button--ghost g-button--compact';
+      agreement.textContent = t('Editar convenio', 'Edit agreement');
+      agreement.addEventListener('click', () => {
+        const fields = creatorForm.elements;
+        fields.operation.value = 'edit';
+        updateCreatorOperation();
+        fields.code.value = row.code;
+        fields.discount_mode.value = row.agreement.type;
+        fields.discount.value = row.agreement.discount;
+        fields.commission.value = row.commission_value;
+        el('admin-result').textContent = '';
+        fields.code.focus();
+      });
+      links.append(agreement);
+    }
+    card.append(heading, label, totals, links);
+    return card;
+  }
+
+  async function loadDirectory(append = false) {
+    const version = ++directoryVersion;
+    if (!append) {
+      cursor = '';
+      directory.replaceChildren();
+      directoryMore.hidden = true;
+    }
+    directoryMore.disabled = directoryRefresh.disabled = true;
+    directoryStatus.textContent = t('Consultando colaboradores…', 'Loading creators…');
+    try {
+      const data = await request('creator_directory', { after: cursor, search: directorySearch.value });
+      if (version !== directoryVersion) return;
+      if (!data.ok) throw new Error(errors[data.code] || unavailable);
+      directoryLoaded = true;
+      directory.append(...data.creators.map(directoryCard));
+      cursor = data.creators.at(-1)?.code || cursor;
+      directoryMore.hidden = !data.more;
+      directoryStatus.textContent = directory.children.length ? '' :
+        t('No hay colaboradores para mostrar.', 'There are no creators to display.');
+    } catch (error) {
+      if (version === directoryVersion) directoryStatus.textContent = error.message;
+    } finally {
+      if (version === directoryVersion) directoryMore.disabled = directoryRefresh.disabled = false;
+    }
+  }
+
+  directorySearch.addEventListener('input', () => {
+    ++directoryVersion;
+    directoryMore.hidden = true;
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => { void loadDirectory(); }, 250);
+  });
+  directoryMore.addEventListener('click', () => { void loadDirectory(true); });
+  directoryRefresh.addEventListener('click', () => { void loadDirectory(); });
+  window.addEventListener('pageshow', event => {
+    if (event.persisted && !el('admin').hidden) void loadDirectory();
+  });
+
   function updateCreatorOperation() {
     const edit = creatorForm.elements.operation.value === 'edit';
     el('creator-account-fields').hidden = el('creator-account-fields').disabled = edit;
@@ -490,6 +682,7 @@
       if (result.ok) {
         form.reset();
         updateCreatorOperation();
+        void loadDirectory();
       }
     } catch {
       el('admin-result').textContent = unavailable;

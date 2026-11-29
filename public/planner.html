@@ -49,6 +49,7 @@
     .instagram-campaign-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .75rem; }
   </style>
 <link rel="stylesheet" href="/assets/css/itbmo-price-display.css?v=1">
+  <link rel="stylesheet" href="/assets/css/itbmo-admin.css?v=1">
 </head>
 <body>
   <!-- TOPBAR -->
@@ -78,6 +79,14 @@
         <button id="topbar-account-guest" class="planner-auth-nav__btn" type="button">Continuar como invitado</button>
         <button id="topbar-account-logout" class="planner-auth-nav__btn planner-auth-nav__btn--logout" type="button" hidden>Salir</button>
       </div>
+
+      <details class="planner-admin-menu" id="planner-admin-menu" hidden>
+        <summary id="planner-admin-label">Administración</summary>
+        <nav aria-labelledby="planner-admin-label">
+          <a id="planner-accounting-link" href="/contabilidad" target="_blank" rel="noopener">Contabilidad</a>
+          <a id="planner-creators-link" href="/creator-portal.html" target="_blank" rel="noopener">Colaboradores</a>
+        </nav>
+      </details>
 
       <div class="planner-language-capability">
       <button
@@ -1318,5 +1327,6 @@
 <script src="./planner-v298.js?v=299"></script>
 <script src="./assets/js/itbmo-platform.js?v=332"></script>
  
+<script src="/assets/js/itbmo-planner-admin.js?v=1" defer></script>
 </body>
 </html>

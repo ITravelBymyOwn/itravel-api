@@ -248,6 +248,7 @@ export default async function accounting(req, res, impactPostback = false) {
     const body = (typeof req.body === 'string' ? JSON.parse(req.body) : req.body) || {};
     let result;
     switch (body.action) {
+      case 'access': result = {}; break;
       case 'list': {
         const rows = await listDocuments(body);
         result = { documents: rows.slice(0, 100), more: rows.length > 100, fiscal_profile: accountingFiscalProfile };

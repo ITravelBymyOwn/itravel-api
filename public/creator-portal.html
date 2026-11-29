@@ -12,7 +12,8 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&amp;display=swap">
 
-<script src="/assets/js/itbmo-creator-portal.js?v=14" defer></script>
+<link rel="stylesheet" href="/assets/css/itbmo-admin.css?v=1">
+<script src="/assets/js/itbmo-creator-portal.js?v=15" defer></script>
 </head>
 <body>
 <header class="g-header"><div class="g-header__inner creator-header">
@@ -25,7 +26,13 @@
 </div>
 </div>
 </div></header>
-<main class="g-shell creator-main">
+<a class="g-skip" href="#contenido">Ir al contenido</a>
+<main class="g-shell creator-main" id="contenido">
+<nav class="admin-nav" id="admin-nav" aria-label="Administración de ITBMO" hidden>
+  <a id="admin-accounting-link" href="/contabilidad">Contabilidad</a>
+  <a id="admin-creators-link" href="/creator-portal.html" aria-current="page">Colaboradores</a>
+  <a id="admin-planner-link" href="/planner.html?lang=es">Volver al Planner</a>
+</nav>
 <div class="creator-entry" id="entry">
 <section class="creator-intro" aria-labelledby="title">
 <figure class="creator-photo">
@@ -98,8 +105,28 @@
 <li><strong id="step-share">Comparte tu enlace</strong><span id="step-share-description">Tu audiencia lo abre con el descuento listo para aplicar.</span></li>
 <li><strong id="step-results">Consulta tus ingresos</strong><span id="step-results-description">Revisa compras, itinerarios generados y pagos desde tu panel.</span></li>
 </ul>
-<section id="dashboard" aria-label="Estado de cuenta" hidden></section>
-<section id="admin" class="card" hidden>
+<div id="admin" class="admin-workspace" hidden>
+<header class="card admin-hero">
+  <h1 id="admin-heading">Administrar colaboradores</h1>
+  <nav id="admin-shortcuts" class="admin-section-links" aria-label="Tareas de Colaboradores">
+    <a id="directory-jump" href="#directorio">Directorio y saldos</a>
+    <a id="agreement-jump" href="#convenios">Convenios</a>
+    <a id="offer-jump" href="#promocion">Promoción web</a>
+  </nav>
+</header>
+<section class="card" id="directorio" aria-labelledby="directory-title">
+  <h2 id="directory-title">Directorio y saldos</h2>
+  <p id="directory-help">Consulta el saldo por colaborador. Para registrar un pago ya realizado, abre Contabilidad desde su código.</p>
+  <div class="admin-directory-tools">
+    <label for="directory-search" id="directory-search-label">Buscar por nombre o código</label>
+    <input type="search" id="directory-search" autocomplete="off">
+    <button type="button" class="g-button g-button--ghost g-button--compact" id="directory-refresh">Actualizar saldos</button>
+  </div>
+  <p id="directory-status" role="status"></p>
+  <div id="directory-results" class="admin-directory"></div>
+  <button type="button" class="g-button g-button--ghost g-button--compact" id="directory-more" hidden>Ver más colaboradores</button>
+</section>
+<section class="card" id="promocion" aria-labelledby="web-offer-title">
 <h2 id="web-offer-title">Promoción de la web</h2>
 <form id="web-offer-form">
 <label><span id="regular-label">Precio regular (USD)</span><input name="regular" type="number" min="0.01" max="999999.99" step="0.01" required></label>
@@ -108,10 +135,13 @@
 <button class="g-button g-button--primary" type="submit" id="save-web-offer">Guardar precios en Preview</button>
 <p id="web-offer-status" role="status"></p>
 </form>
+</section>
+<section class="card" id="convenios" aria-labelledby="admin-title">
 <h2 id="admin-title">Convenios de colaboradores</h2>
 <form id="creator-form">
 <label><span data-field="operation">Acción</span><select name="operation"><option value="create" data-field="create">Crear colaborador</option><option value="edit" data-field="edit">Cambiar convenio por código</option></select></label>
-<label><span data-field="code">Código</span><input name="code" autocomplete="off" minlength="3" maxlength="40" pattern="[A-Za-z0-9][A-Za-z0-9_\-]{2,39}" required></label>
+<label><span data-field="code">Código</span><input name="code" autocomplete="off" minlength="3" maxlength="40" pattern="[A-Za-z0-9][A-Za-z0-9_\-]{2,39}" aria-describedby="code-help" required></label>
+<p id="code-help">Los colaboradores pueden generar su código desde este portal. Selecciona su código en el directorio para ajustar el convenio.</p>
 <fieldset id="creator-account-fields">
 <label><span data-field="name">Nombre visible</span><input name="name" maxlength="100" required></label>
 <label><span data-field="email">Correo de la cuenta ITBMO verificada</span><input name="email" type="email" required></label>
@@ -124,6 +154,8 @@
 <p id="admin-result" role="status"></p>
 </form>
 </section>
+</div>
+<section id="dashboard" aria-label="Estado de cuenta" hidden></section>
 </main>
 </body>
 </html>

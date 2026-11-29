@@ -30,7 +30,7 @@ export async function creatorPortal(req, res, body) {
     return res.status(401).json({ ok: false, code: 'REGISTERED_SESSION_REQUIRED' });
   }
 
-  const isAdmin = ['creator_summary', 'creator_create', 'creator_web_offer'].includes(body.action) &&
+  const isAdmin = ['creator_summary', 'creator_create', 'creator_web_offer', 'creator_directory'].includes(body.action) &&
     await supabaseFetch('/rpc/itbmo_accounting_admin', {
       method: 'POST', body: JSON.stringify({ p_profile: session.user_id })
     }) === true;
@@ -76,6 +76,37 @@ export async function creatorPortal(req, res, body) {
 
   if (!isAdmin) {
     return res.status(403).json({ ok: false, code: 'ADMIN_ACCESS_REQUIRED' });
+  }
+
+  if (body.action === 'creator_directory') {
+    const after = body.after || '';
+    if (typeof after !== 'string' || (after && !codePattern.test(after))) {
+      return res.status(400).json({ ok: false, code: 'INVALID_DIRECTORY_CURSOR' });
+    }
+    const search = typeof body.search === 'string' ? body.search.trim().slice(0, 100) : '';
+    const term = search.replace(/[^\p{L}\p{M}\p{N} ._'-]/gu, '').replaceAll('_', '\\_');
+    const searchFilter = term ? '&or=' + encodeURIComponent(
+      '(display_name.ilike."%' + term + '%",creator_code.ilike."%' + term + '%")'
+    ) : '';
+    const filter = after ? '&creator_code=gt.' + encodeURIComponent(after) : '';
+    const partners = await supabaseFetch(
+      '/creator_partners?select=profile_id,creator_code,display_name,status,commission_type,commission_value&order=creator_code.asc&limit=13' + filter + searchFilter
+    );
+    const creators = await Promise.all(partners.slice(0, 12).map(async partner => {
+      const summary = partner.profile_id && await supabaseFetch('/rpc/itbmo_creator_summary', {
+        method: 'POST',
+        body: JSON.stringify({ p_profile: partner.profile_id, p_environment: 'sandbox' })
+      });
+      return {
+        name: partner.display_name, code: partner.creator_code, active: partner.status === 'active',
+        commission_type: partner.commission_type, commission_value: partner.commission_value,
+        agreement: summary?.codes.find(code => code.code === partner.creator_code) || null,
+        total_cents: summary?.total_commission_cents ?? null,
+        paid_cents: summary?.paid_cents ?? null,
+        available_cents: summary?.available_cents ?? null
+      };
+    }));
+    return res.status(200).json({ ok: true, creators, more: partners.length > 12 });
   }
 
   if (body.action === 'creator_web_offer') {

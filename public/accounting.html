@@ -13,7 +13,8 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&amp;display=swap">
   <link rel="stylesheet" href="/assets/css/itbmo-growth.css?v=297.7">
   <link rel="stylesheet" href="/assets/css/itbmo-accounting.css?v=2">
-  <script type="module" src="/assets/js/itbmo-accounting.mjs?v=4"></script>
+  <link rel="stylesheet" href="/assets/css/itbmo-admin.css?v=1">
+  <script type="module" src="/assets/js/itbmo-accounting.mjs?v=5"></script>
 </head>
 <body>
   <a class="g-skip" href="#contenido">Ir al contenido</a>
@@ -24,17 +25,28 @@
     </div>
   </header>
   <main class="g-shell accounting-main" id="contenido">
+    <nav class="admin-nav" id="admin-nav" aria-label="Administración de ITBMO" hidden>
+  <a id="admin-accounting-link" href="/contabilidad" aria-current="page">Contabilidad</a>
+  <a id="admin-creators-link" href="/creator-portal.html">Colaboradores</a>
+  <a id="admin-planner-link" href="/planner.html?lang=es">Volver al Planner</a>
+</nav>
     <header class="top">
       <h1>Contabilidad</h1>
       <p>Comprobantes, movimientos y comisiones de ITBMO.</p>
     </header>
     <p id="status" role="status">Verificando acceso…</p>
     <section id="login" class="card" hidden>
-      <p>Inicia sesión con tu cuenta autorizada de ITBMO y vuelve a esta página.</p>
-      <a class="g-button g-button--primary" href="/planner.html?lang=es&amp;mode=access" target="_blank" rel="noopener">Abrir acceso de ITBMO</a>
-      <button id="retry" type="button">Verificar acceso</button>
+      <p id="login-help">Ingresa con la cuenta de ITBMO que usas en el Planner.</p>
+      <a class="g-button g-button--primary" id="accounting-sign-in" href="/creator-portal.html?lang=es&amp;return=accounting">Iniciar sesión</a>
+      <button id="retry" type="button">Volver a verificar</button>
     </section>
     <div id="ledger" hidden>
+      <nav class="admin-shortcuts" aria-label="Tareas de Contabilidad">
+        <a href="#comprobantes">Cargar comprobante</a>
+        <a href="#afiliados">Registrar ingreso de afiliados</a>
+        <a href="#pago-colaborador">Registrar pago a colaborador</a>
+        <a href="#consultas">Consultar movimientos y ventas</a>
+      </nav>
       <details id="fiscal-profile" class="card" hidden>
         <summary>Perfil fiscal · Borrador</summary>
         <dl class="fiscal-details">
@@ -49,8 +61,8 @@
         </dl>
         <p class="hint">Pendiente de confirmar en OVi. La clasificación de comisiones de afiliados y el tratamiento de IVA se revisan por separado.</p>
       </details>
-      <section class="card">
-        <h2>Cargar comprobante</h2>
+      <section class="card" id="comprobantes" aria-labelledby="intake-title">
+        <h2 id="intake-title">Cargar comprobante</h2>
         <p class="hint">XML, PDF, JPG, PNG o WebP. Hasta 3 MB por archivo.</p>
         <div class="actions">
           <label class="g-button g-button--light pick">Elegir archivo<input id="file" type="file" accept=".xml,.pdf,.jpg,.jpeg,.png,.webp"></label>
@@ -82,7 +94,7 @@
           <div class="actions"><button id="save" class="g-button g-button--primary" type="submit">Guardar comprobante</button><button id="clear" type="button">Descartar selección</button></div>
         </form>
       </section>
-      <section class="card" aria-labelledby="affiliate-title">
+      <section class="card" id="afiliados" aria-labelledby="affiliate-title">
         <h2 id="affiliate-title">Registrar comisiones de afiliados</h2>
         <p class="hint">Para programas sin conexión automática. Registra una sola vez el total bruto de cada liquidación pagada. Usa la fecha y referencia del comprobante.</p>
         <div class="actions">
@@ -105,9 +117,10 @@
           <div class="actions"><button class="g-button g-button--primary" type="submit">Registrar ingreso</button><button id="affiliate-clear" type="button" hidden>Quitar respaldo</button></div>
         </form>
       </section>
-      <section class="card accounting-payment" aria-labelledby="creator-payment-title">
+      <section class="card accounting-payment" id="pago-colaborador" aria-labelledby="creator-payment-title">
         <h2 id="creator-payment-title">Registrar pago de comisiones a un colaborador</h2>
         <p class="hint">Usa el código del colaborador y la referencia de un pago que ya realizaste. El registro descuenta el importe de su saldo y aparece en su historial. Entorno de pruebas.</p>
+        <a class="admin-inline-link" href="/creator-portal.html#directorio">Buscar un colaborador por nombre</a>
         <form id="creator-payment">
           <div class="fields">
             <label>Código del colaborador<input name="code" maxlength="40" required></label>
@@ -128,33 +141,43 @@
           <p id="creator-payment-status" role="status"></p>
         </form>
       </section>
-      <section class="card" aria-labelledby="archive-title">
-        <h2 id="archive-title">Archivo por fecha de emisión</h2>
+      <section class="card" id="consultas" aria-labelledby="period-title">
+        <h2 id="period-title">Período de consulta</h2>
         <form id="period" class="filters">
           <label>Año<input name="year" type="number" min="1900" max="2199" required></label>
           <label>Mes<select name="month"><option value="">Todos los meses</option></select></label>
-          <button type="submit">Consultar</button>
-          <button id="export" type="button">Exportar período a CSV</button>
+          <button class="g-button g-button--primary" type="submit">Consultar período</button>
         </form>
+        <nav class="admin-section-links" aria-label="Consultas del período">
+          <a href="#archivo">Archivo</a>
+          <a href="#movimientos">Movimientos</a>
+          <a href="#ventas">Ventas</a>
+        </nav>
+      </section>
+      <section class="card" id="archivo" aria-labelledby="archive-title">
+        <h2 id="archive-title">Archivo por fecha de emisión</h2>
+        <button id="export" type="button">Exportar período a CSV</button>
         <p id="archive-status" role="status"></p>
         <div id="documents"></div>
         <button id="more" type="button" hidden>Cargar más comprobantes</button>
       </section>
-      <section class="card" aria-labelledby="journal-title">
+      <section class="card" id="movimientos" aria-labelledby="journal-title">
         <h2 id="journal-title">Libro de movimientos</h2>
         <p class="hint">Usa los filtros de año y mes para consultar ventas, gastos y comisiones por programa. Para cotejar cobros en PayPal, importa el CSV Activity Download en inglés con código de evento.</p>
+        <details class="admin-paypal"><summary>Importar actividad de PayPal</summary>
         <form id="paypal-import" class="filters">
           <label>Archivo PayPal<input name="file" type="file" accept=".csv,text/csv" required></label>
           <label>Fechas del CSV<select name="format" required><option value="">Selecciona el orden</option><option value="MDY">Mes/día/año o ISO</option><option value="DMY">Día/mes/año o ISO</option></select></label>
           <button type="submit">Importar actividad</button>
         </form>
         <p id="paypal-status" role="status"></p>
+        </details>
         <button id="journal-load" type="button">Consultar movimientos</button>
         <p id="journal-status" role="status"></p>
         <div id="journal-entries"></div>
         <button id="journal-more" type="button" hidden>Cargar más movimientos</button>
       </section>
-      <section class="card" aria-labelledby="billing-title">
+      <section class="card" id="ventas" aria-labelledby="billing-title">
         <h2 id="billing-title">Ventas y comprobantes</h2>
         <p class="hint">Capturas de PayPal Sandbox para el período consultado.</p>
         <button id="billing-load" type="button">Consultar ventas</button>

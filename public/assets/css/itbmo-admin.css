@@ -1,0 +1,106 @@
+.admin-nav[hidden], .planner-admin-menu[hidden], .admin-workspace [hidden] { display: none !important; }
+.admin-nav, .admin-shortcuts, .admin-section-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+.admin-nav {
+  align-items: center;
+  margin-bottom: 1rem;
+  padding: .5rem;
+  border: 1px solid var(--g-line, #d9e8f2);
+  border-radius: 18px;
+  background: #f7fcff;
+}
+.admin-nav a, .admin-shortcuts a, .admin-section-links a, .planner-admin-menu a, .planner-admin-menu summary {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  padding: .55rem .85rem;
+  border-radius: 12px;
+  color: #104b71;
+  font-weight: 700;
+  font-size: .88rem;
+  line-height: 1.3;
+  text-decoration: none;
+}
+.admin-nav [aria-current="page"], .admin-nav a:hover, .admin-section-links a:hover, .planner-admin-menu a:hover {
+  background: #e2f4fc;
+  color: #123b61;
+}
+.admin-nav [aria-current="page"] { box-shadow: inset 0 -2px #f17c4a; }
+.admin-nav a:last-child { margin-inline-start: auto; }
+.admin-shortcuts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  margin-bottom: 1rem;
+}
+.admin-shortcuts a { background: #edf8fe; border: 1px solid #d9e9f4; }
+.admin-shortcuts a:hover { background: #dff2fc; }
+.admin-inline-link { display: inline-block; color: #105f87; text-decoration: underline; text-underline-offset: .2em; }
+.admin-nav a:focus-visible, .admin-shortcuts a:focus-visible, .admin-section-links a:focus-visible,
+.planner-admin-menu :focus-visible, .admin-directory-tools :focus-visible {
+  outline: 2px solid #067ab9;
+  outline-offset: 3px;
+}
+.accounting-main [id].card, .admin-workspace [id].card { scroll-margin-top: 6.5rem; }
+.accounting-main #export, .admin-paypal { margin-bottom: .8rem; }
+.admin-paypal { padding: .8rem; border: 1px solid #daeaf4; border-radius: 12px; }
+.admin-paypal summary { font-weight: 700; color: #104b71; }
+.creator-main .admin-workspace .admin-hero { background: radial-gradient(ellipse at top right, #dff6fa, transparent 75%), #fbfdff; }
+.admin-hero h1 { margin: 0 0 .55rem; font-size: clamp(1.85rem, 4vw, 3.25rem); letter-spacing: -.045em; line-height: 1.12; }
+.admin-workspace { display: grid; gap: 1rem; }
+.creator-main .admin-workspace > .card { margin: 0; }
+.creator-main .admin-directory-tools input { width: auto; }
+.admin-directory-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .6rem;
+  margin: 1rem 0;
+}
+.admin-directory-tools input { flex: 1; min-width: min(100%, 12rem); }
+.admin-directory-tools label { flex-basis: 100%; }
+.admin-directory {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+  gap: .8rem;
+}
+.admin-directory article { padding: 1rem; border: 1px solid #d9e8f2; border-radius: 16px; background: #f8fcff; }
+.admin-directory h3 { margin: 0; overflow-wrap: anywhere; }
+.admin-directory article p { margin-block: .3rem; overflow-wrap: anywhere; }
+.admin-directory article .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); margin: .8rem 0; }
+.admin-directory article .stats > div { min-width: 0; overflow-wrap: anywhere; }
+#directory-more { margin-top: .8rem; }
+.planner-admin-menu { position: relative; align-self: center; z-index: 8; }
+.planner-admin-menu summary { display: flex; list-style: none; cursor: pointer; background: #eaf7ff; border: 1px solid #cce5f4; }
+.planner-admin-menu summary::-webkit-details-marker { display: none; }
+.planner-admin-menu summary::after { content: '▾'; padding-inline-start: .42rem; }
+.planner-admin-menu nav {
+  position: absolute;
+  inset: calc(100% + .35rem) 0 auto auto;
+  z-index: 2;
+  display: grid;
+  min-width: 10.5rem;
+  background: #fff;
+  padding: .35rem;
+  border: 1px solid #d9e8f2;
+  border-radius: 14px;
+  box-shadow: 0 10px 30px #173b6326;
+}
+@media (max-width: 560px) {
+  .admin-nav a:last-child { margin-inline-start: 0; }
+}
+.creator-share-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: .6rem;
+  align-items: end;
+  margin-top: .75rem;
+}
+.creator-share-row label { min-width: 0; }
+.creator-share-row input { width: 100%; }
+@media (max-width: 420px) {
+  .creator-share-row { grid-template-columns: minmax(0, 1fr); }
+  .creator-share-row button { justify-self: start; }
+}
