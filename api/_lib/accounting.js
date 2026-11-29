@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { resolveSession } from './itbmo-foundation.js';
-import { accountingFiscalProfile } from './accounting-fiscal.js';
+import { accountingFiscalProfile, accountingFiscalReadiness } from './accounting-fiscal.js';
 import { parsePayPalActivity } from './accounting-paypal.js';
 import { receiveImpactAction } from './accounting-impact.js';
 
@@ -251,7 +251,10 @@ export default async function accounting(req, res, impactPostback = false) {
       case 'access': result = {}; break;
       case 'list': {
         const rows = await listDocuments(body);
-        result = { documents: rows.slice(0, 100), more: rows.length > 100, fiscal_profile: accountingFiscalProfile };
+        result = {
+          documents: rows.slice(0, 100), more: rows.length > 100,
+          fiscal_profile: { ...accountingFiscalProfile, readiness: accountingFiscalReadiness() }
+        };
         break;
       }
       case 'upload': result = await saveDocument(session.user_id, parseAccountingUpload(body)); break;

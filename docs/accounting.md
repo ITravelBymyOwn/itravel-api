@@ -15,15 +15,15 @@ La API requiere la rama `preview/accounting`, el proyecto Supabase QA y `ITBMO_A
 
 Las dependencias de extracción se construyen con `npm ci --prefix accounting-assets && npm run --prefix accounting-assets build`. El constructor estático de Vercel publica esos recursos en `/accounting-assets/`.
 
-## Perfil fiscal propuesto
+## Perfil fiscal configurado en Preview
 
-ITBMO cobra por generar un itinerario con su aplicación web. Con ese modelo, la candidata principal en TRIBU-CR es **6311.0 — Procesamiento de datos, hospedaje y actividades conexas**. La clase CIIU 6311 incluye la provisión de servicios de aplicaciones y el procesamiento de datos facilitados por clientes. [Clasificador de Hacienda](https://www.hacienda.go.cr/ClasificacionActividadesEconomicas.html) · [Detalle de la CIIU Rev. 4](https://unstats.un.org/unsd/classifications/Econ/Detail/EN/27/6311)
+ITBMO cobra por generar un itinerario con su aplicación web. Con ese modelo, la actividad principal confirmada por ITBMO es **6311.0 — Procesamiento de datos, hospedaje y actividades conexas**. La clase CIIU 6311 incluye la provisión de servicios de aplicaciones y el procesamiento de datos facilitados por clientes. [Clasificador de Hacienda](https://www.hacienda.go.cr/ClasificacionActividadesEconomicas.html) · [Detalle de la CIIU Rev. 4](https://unstats.un.org/unsd/classifications/Econ/Detail/EN/27/6311)
 
-La clase **7990** merece validación si Hacienda considera que el servicio contratado consiste principalmente en entregar información turística al viajero. Su alcance incluye información al visitante, además de reservas. Cuando el cliente compra el uso de la aplicación para generar el itinerario, la clase 6311 es la hipótesis de trabajo. [Alcance de la clase 7990](https://unstats.un.org/unsd/classifications/Econ/Structure/Detail/EN/27/7990)
+La clase **7990** merece validación si Hacienda considera que el servicio contratado consiste principalmente en entregar información turística al viajero. Su alcance incluye información al visitante, además de reservas. El checkout de itinerarios corresponde al acceso a la aplicación para generar el itinerario. [Alcance de la clase 7990](https://unstats.un.org/unsd/classifications/Econ/Structure/Detail/EN/27/7990)
 
-El CABYS candidato para la línea del itinerario es **8439200000000 — Servicios de programas informáticos en línea, n.c.p.**. Si se confirma que lo facturado es información al visitante, revisar **8556200000000**. Las comisiones de afiliados se registran por separado y su clasificación se confirma según el servicio previsto en cada contrato. [Catálogo CABYS del BCCR](https://www.bccr.fi.cr/cr/es/noticias/listado-de-noticias/2025/actualizacion-del-catalogo-de-bienes-y-servicios-cabys-2025.html)
+El CABYS seleccionado para preparar la línea del itinerario es **8439200000000 — Servicios de programas informáticos en línea, n.c.p.**. Si se confirma que lo facturado es información al visitante, revisar **8556200000000**. Para promoción por enlaces y referencias remuneradas, se propone **8361900000000 — Servicios de publicidad, n.c.p.**, sujeto al contrato. **8362000000000** corresponde a compra o venta de espacio o tiempo publicitario a comisión o por contrato. **8363300000000** corresponde a venta de espacio publicitario en internet y excluye los servicios a comisión. [Catálogo CABYS del BCCR](https://www.bccr.fi.cr/cr/es/noticias/listado-de-noticias/2025/actualizacion-del-catalogo-de-bienes-y-servicios-cabys-2025.html)
 
-El perfil interno queda en estado borrador hasta contrastar la actividad y el CABYS con OVi. Para valorar una exportación de servicios se documentará dónde se utiliza el servicio. La moneda, el medio de pago y el destino del itinerario no sustituyen esa evidencia. [Artículo 8 de la Ley 6826](https://www.pgrweb.go.cr/DOCS/NORMAS/1/VIGENTE/L/1980-1989/1980-1984/1982/7F0E/16282E.HTML)
+Las dos actividades se configuraron dentro de ITBMO y aún se debe cotejar su vigencia en el RUT. Para valorar una exportación de servicios se documentará dónde se utiliza el servicio. La moneda, el medio de pago y el destino del itinerario no sustituyen esa evidencia. [Artículo 8 de la Ley 6826](https://www.pgrweb.go.cr/DOCS/NORMAS/1/VIGENTE/L/1980-1989/1980-1984/1982/7F0E/16282E.HTML)
 
 ## Siguiente incremento
 
@@ -35,11 +35,22 @@ El perfil interno queda en estado borrador hasta contrastar la actividad y el CA
 
 ## Compras y comprobantes electrónicos
 
-- Configuración acordada para ITBMO: **6311.0** como actividad principal de la aplicación y **7310.0 — Publicidad** como secundaria para publicidad y referencias remuneradas. El CABYS de itinerarios permanece como candidato hasta verificar su aplicación en OVi. Las comisiones de afiliados conservan su propia categoría y se revisan por contrato. [Catálogo de Hacienda](https://www.hacienda.go.cr/ClasificacionActividadesEconomicas.html)
+- Configuración acordada para ITBMO: **6311.0** como actividad principal de la aplicación y **7310.0 — Publicidad** como secundaria para publicidad y referencias remuneradas. El CABYS de itinerarios se verificó en la API oficial de Hacienda y quedó en el perfil interno. Las comisiones de afiliados conservan su propia categoría y se revisan por contrato. [Catálogo de Hacienda](https://www.hacienda.go.cr/ClasificacionActividadesEconomicas.html)
 - El piloto registra una tarea de facturación dentro de la misma transacción que confirma el pago PayPal Sandbox de un itinerario. La referencia de captura impide duplicados y los pagos pendientes, gratuitos o de producción quedan fuera del piloto.
 - Una venta de prueba exige revisión del uso territorial. Para uso en Costa Rica se puede elegir factura (01) o tiquete de consumidor final (04). Para uso comprobado en el exterior se registra la propuesta de factura de exportación (09). La revisión conserva la evidencia, el perfil y la fecha. El piloto supone precio con IVA incluido para Costa Rica. Con USD 7.99, el borrador registra USD 7.07 de base y USD 0.92 de IVA. [Ley 6826, exenciones](https://www.pgrweb.go.cr/DOCS/NORMAS/1/VIGENTE/L/1980-1989/1980-1984/1982/7F0E/16282E.HTML) · [Tipos de comprobantes](https://www.hacienda.go.cr/docs/AspectosGeneralesComprobantesElectronicos.pdf)
 
 ### Conexión pendiente con Hacienda
+
+Contabilidad muestra el estado de los datos siguientes desde variables privadas de servidor en Preview. El indicador comprueba formato básico o presencia, según el dato. No valida la inscripción, acceso a Hacienda, certificado ni consecutivos disponibles.
+
+| Dato | Configuración privada |
+| --- | --- |
+| Datos fiscales del emisor | `ITBMO_CR_FISCAL_ISSUER` como JSON con `legal_name`, `id_type`, `id_number`, `email` y `location` con `province`, `canton`, `district`, `address`. Usar los valores del RUT. |
+| Sucursal y terminal | `ITBMO_CR_FISCAL_BRANCH` (3 dígitos) y `ITBMO_CR_FISCAL_TERMINAL` (5 dígitos). Confirmar los consecutivos ya utilizados en esa combinación antes de emitir. |
+| Credenciales de Hacienda en pruebas | `ITBMO_CR_FE_SANDBOX_USERNAME` y `ITBMO_CR_FE_SANDBOX_PASSWORD`. |
+| Firma electrónica de pruebas | `ITBMO_CR_FE_SANDBOX_P12_BASE64` y `ITBMO_CR_FE_SANDBOX_PIN`. |
+
+La interfaz de Contabilidad recibe solo los estados. Cargar las credenciales y la llave en el gestor de secretos de Vercel con alcance de Preview, sin copiarlas al repositorio. Las credenciales de producción se solicitan aparte después de completar la prueba oficial.
 
 1. Incorporar al checkout el correo de entrega, tipo de receptor, identificación cuando aplique y país de uso declarado con evidencia suficiente. País de cobro, moneda, país de la tarjeta y destino turístico son señales auxiliares. Los casos contradictorios requieren revisión.
 2. Generar el XML v4.4, validar contra el XSD que corresponda y asignar clave y consecutivo una sola vez. Firmar con la llave criptográfica según las especificaciones de Hacienda. Obtener en Tico Factura las credenciales y la llave de **pruebas** y guardarlas como secretos de servidor. [Anexos técnicos](https://www.hacienda.go.cr/docs/ANEXOS_Y_ESTRUCTURAS_V4.4.pdf) · [Credenciales de pruebas](https://www.hacienda.go.cr/docs/GuiaparaCredencialesEntornodepruebas.pdf)

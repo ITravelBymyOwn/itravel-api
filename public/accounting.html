@@ -14,7 +14,7 @@
   <link rel="stylesheet" href="/assets/css/itbmo-growth.css?v=297.7">
   <link rel="stylesheet" href="/assets/css/itbmo-accounting.css?v=2">
   <link rel="stylesheet" href="/assets/css/itbmo-admin.css?v=1">
-  <script type="module" src="/assets/js/itbmo-accounting.mjs?v=5"></script>
+  <script type="module" src="/assets/js/itbmo-accounting.mjs?v=6"></script>
 </head>
 <body>
   <a class="g-skip" href="#contenido">Ir al contenido</a>
@@ -48,23 +48,24 @@
         <a href="#consultas">Consultar movimientos y ventas</a>
       </nav>
       <details id="fiscal-profile" class="card" hidden>
-        <summary>Perfil fiscal · Borrador</summary>
+        <summary>Perfil fiscal y preparación para Hacienda</summary>
         <dl class="fiscal-details">
-          <dt>Actividad propuesta en TRIBU-CR</dt>
+          <dt>Actividad principal confirmada para ITBMO</dt>
           <dd id="fiscal-activity"></dd>
           <dt>Descripción de ITBMO</dt>
           <dd id="fiscal-description"></dd>
           <dt>Actividad secundaria para publicidad y afiliados</dt>
           <dd id="fiscal-affiliate"></dd>
-          <dt>CABYS candidato para itinerarios</dt>
+          <dt>CABYS de trabajo para generación de itinerarios</dt>
           <dd id="fiscal-cabys"></dd>
+          <dt>CABYS de referencia para promoción por afiliación</dt>
+          <dd id="fiscal-affiliate-cabys"></dd>
+          <dd>Validar por programa según el servicio descrito en su contrato.</dd>
         </dl>
-        <h3>Verificaciones en OVi y Hacienda</h3>
-        <ul>
-          <li>En Mis datos, confirmar las actividades económicas del RUT, su vigencia y las obligaciones tributarias.</li>
-          <li>Verificar el CABYS del itinerario y el tratamiento fiscal de comisiones, ventas nacionales y operaciones con clientes del exterior.</li>
-          <li>Verificar credenciales y llave de firma de comprobantes en pruebas y producción. Validar un XML de prueba antes de habilitar la emisión automática.</li>
-        </ul>
+        <h3>Datos para conectar la emisión</h3>
+        <ul id="fiscal-readiness"></ul>
+        <p class="hint">Los estados muestran si están cargados los datos. Las credenciales se comprueban al conectar y probar el envío de un XML v4.4.</p>
+        <p class="hint">En OVi queda por cotejar la vigencia de las actividades en el RUT y sus obligaciones tributarias. Revisa el lugar de uso de cada servicio antes de clasificarlo como exportación.</p>
         <div class="admin-section-links">
           <a href="https://www.hacienda.go.cr/docs/cGuiasRapidasPasoAPasoParaOViyTRIBU-CR.pdf" target="_blank" rel="noopener">Guía de OVi</a>
           <a href="https://www.hacienda.go.cr/docs/GuiaparaCredencialesEntornodepruebas.pdf" target="_blank" rel="noopener">Credenciales de pruebas</a>

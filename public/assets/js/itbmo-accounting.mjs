@@ -161,7 +161,10 @@ function updateCategoryOptions() {
 function renderFiscalProfile(profile) {
   if (!profile) return;
   fiscalProfile = profile;
-  for (const [id, info] of [['fiscal-activity', profile.activity], ['fiscal-cabys', profile.itinerary_cabys], ['fiscal-affiliate', profile.affiliate_activity]]) {
+  for (const [id, info] of [
+    ['fiscal-activity', profile.activity], ['fiscal-cabys', profile.itinerary_cabys],
+    ['fiscal-affiliate', profile.affiliate_activity], ['fiscal-affiliate-cabys', profile.affiliate_cabys]
+  ]) {
     if (!info) continue;
     const link = makeNode('a', `${info.code} · ${info.label}`);
     link.href = info.source_url;
@@ -170,6 +173,16 @@ function renderFiscalProfile(profile) {
     byId(id).replaceChildren(link);
   }
   byId('fiscal-description').textContent = profile.activity.business_description;
+  const checks = [
+    ['Datos del emisor', 'issuer_configured'],
+    ['Sucursal y terminal', 'numbering_configured'],
+    ['Usuario y contraseña de Hacienda en pruebas', 'sandbox_credentials_configured'],
+    ['Llave de firma y PIN de pruebas', 'sandbox_key_configured']
+  ];
+  const readiness = checks.map(([label, key]) =>
+    makeNode('li', label + ' · ' + (profile.readiness?.[key] ? 'Cargados' : 'Pendientes')));
+  readiness.push(makeNode('li', 'Emisión automática · Pendiente de conexión y prueba con Hacienda'));
+  byId('fiscal-readiness').replaceChildren(...readiness);
   byId('fiscal-profile').hidden = false;
   updateCategoryOptions();
 }
