@@ -11,6 +11,7 @@ const BUCKET = 'itbmo-accounting';
 const MAX_BYTES = 3 * 1024 * 1024;
 const CREATOR_CODE = /^[A-Z0-9][A-Z0-9_-]{2,39}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const OPENING_FIELDS = 'id,opening_date,currency,status,total::text,created_at,approved_at,discarded_at';
 const RULE_FIELDS = 'id,country,rule_kind,rule_key,version,title,criterion,source_reference,source_url,effective_from,status,review_note,reviewed_at';
 const FISCAL = ['pending', 'eligible', 'ineligible', 'partial', 'not_applicable'];
 const FILE_TYPES = {
@@ -240,6 +241,18 @@ export function parseCreatorPayment(body) {
   return { p_code: code, p_amount: cents, p_date: date, p_method: body.method, p_reference: reference };
 }
 
+async function saveOpeningBatch(session, entity, fields) {
+  const outcome = await rest('/rpc/itbmo_opening_batch', {
+    method: 'POST', body: JSON.stringify({ p_entity: entity, p_profile: session.user_id, ...fields })
+  });
+  if (outcome?.status === 'forbidden') throw new AccountingError(403, 'ACCOUNTING_FORBIDDEN');
+  if (outcome?.status === 'conflict') throw new AccountingError(409,
+    fields.p_action === 'save' ? 'OPENING_DATE_CONFLICT' : 'OPENING_REVIEW_CONFLICT');
+  if (!['saved','unchanged'].includes(outcome?.status)) throw new AccountingError(400,
+    fields.p_action === 'save' ? 'INVALID_OPENING_BALANCES' : 'INVALID_OPENING_REVIEW');
+  return { id: outcome.id, changed: outcome.status === 'saved' };
+}
+
 export default async function accounting(req, res, impactPostback = false) {
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('X-Robots-Tag', 'noindex, nofollow');
@@ -256,7 +269,7 @@ export default async function accounting(req, res, impactPostback = false) {
     const [member] = await rest(`/accounting_members?select=profile_id,profiles!inner(email_verified,account_status)&profile_id=eq.${session.user_id}&enabled=eq.true&profiles.email_verified=eq.true&profiles.account_status=eq.active`);
     if (!member) throw new AccountingError(403, 'ACCOUNTING_FORBIDDEN');
     const body = (typeof req.body === 'string' ? JSON.parse(req.body) : req.body) || {};
-    const scopedActions = ['configuration','configuration_history','configuration_rename','opening_preview','chart_list','rules_list','rules_resolve','rules_create','rules_review','list','download','upload','affiliate_settlement'];
+    const scopedActions = ['configuration','configuration_history','configuration_rename','opening_preview','opening_save','opening_list','opening_get','opening_review','chart_list','rules_list','rules_resolve','rules_create','rules_review','list','download','upload','affiliate_settlement'];
     const memberships = scopedActions.includes(body.action)
       ? await rest('/accounting_entity_memberships?select=entity_key,can_edit&profile_id=eq.' + session.user_id)
       : [];
@@ -280,8 +293,12 @@ export default async function accounting(req, res, impactPostback = false) {
         })) };
         break;
       }
-      case 'opening_preview': {
-        if (!memberships.some(row => row.entity_key === body.entity_key)) throw new AccountingError(403, 'ACCOUNTING_FORBIDDEN');
+      case 'opening_preview':
+      case 'opening_save': {
+        const saving = body.action === 'opening_save';
+        if (!memberships.some(row => row.entity_key === body.entity_key && (!saving || row.can_edit))) {
+          throw new AccountingError(403, 'ACCOUNTING_FORBIDDEN');
+        }
         const date = field(body.opening_date, 11);
         requireValue(validDate(date) && typeof body.currency === 'string' && /^[A-Z]{3}$/.test(body.currency) &&
           typeof body.csv === 'string' && body.csv.length <= 65536, 'INVALID_OPENING_BALANCES');
@@ -293,7 +310,53 @@ export default async function accounting(req, res, impactPostback = false) {
         requireValue(currencies.some(row => row.currency === body.currency), 'INVALID_OPENING_CURRENCY');
         const preview = previewOpeningBalances(body.csv, accounts);
         requireValue(preview !== null, 'INVALID_OPENING_BALANCES');
-        result = { opening_date: date, currency: body.currency, preview };
+        if (saving) {
+          requireValue(preview.balanced, 'OPENING_NOT_BALANCED');
+          result = await saveOpeningBatch(session, body.entity_key, {
+            p_action: 'save', p_date: date, p_currency: body.currency, p_lines: preview.lines
+          });
+        } else {
+          result = { opening_date: date, currency: body.currency, preview };
+        }
+        break;
+      }
+      case 'opening_list':
+      case 'opening_get': {
+        if (!memberships.some(row => row.entity_key === body.entity_key)) throw new AccountingError(403, 'ACCOUNTING_FORBIDDEN');
+        const query = new URLSearchParams({ entity_key: 'eq.' + body.entity_key });
+        if (body.action === 'opening_get') {
+          requireValue(typeof body.id === 'string' && UUID.test(body.id), 'INVALID_OPENING_BALANCES');
+          query.set('id', 'eq.' + body.id);
+          query.set('select', OPENING_FIELDS + ',lines,approval_note,discard_note,' +
+            'creator:profiles!accounting_opening_batches_created_by_fkey(first_name,last_name),' +
+            'approver:profiles!accounting_opening_batches_approved_by_fkey(first_name,last_name),' +
+            'discarder:profiles!accounting_opening_batches_discarded_by_fkey(first_name,last_name)');
+          const [batch] = await rest('/accounting_opening_batches?' + query);
+          if (!batch) throw new AccountingError(404, 'OPENING_BATCH_NOT_FOUND');
+          result = { batch };
+        } else {
+          const offset = body.offset ?? 0;
+          requireValue(Number.isInteger(offset) && offset >= 0 && offset <= 100000, 'INVALID_OPENING_BALANCES');
+          query.set('select', OPENING_FIELDS);
+          query.set('order', 'created_at.desc,id.desc');
+          query.set('limit', '21');
+          query.set('offset', String(offset));
+          const batches = await rest('/accounting_opening_batches?' + query);
+          result = { batches: batches.slice(0, 20), more: batches.length > 20 };
+        }
+        break;
+      }
+      case 'opening_review': {
+        if (!memberships.some(row => row.entity_key === body.entity_key && row.can_edit)) {
+          throw new AccountingError(403, 'ACCOUNTING_FORBIDDEN');
+        }
+        const note = field(body.note, 501);
+        requireValue(typeof body.id === 'string' && UUID.test(body.id) && note.length >= 5 && note.length <= 500 &&
+          ((body.decision === 'approve' && body.expected === 'draft') ||
+           (body.decision === 'discard' && ['draft','approved'].includes(body.expected))), 'INVALID_OPENING_REVIEW');
+        result = await saveOpeningBatch(session, body.entity_key, {
+          p_action: body.decision, p_id: body.id, p_expected: body.expected, p_note: note
+        });
         break;
       }
       case 'chart_list': {

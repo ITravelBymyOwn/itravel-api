@@ -66,3 +66,5 @@ Diseñar el aviso de alta de colaborador sobre la transacción existente de insc
 [Catálogo de cuentas por entidad en Preview](etapa-2a-catalogo-de-cuentas.md).
 
 [Validación de saldos de apertura por CSV y moneda del lote](etapa-2a-validacion-saldos-apertura.md).
+
+[Borradores y aprobación de saldos de apertura](etapa-2a-borradores-de-apertura.md).

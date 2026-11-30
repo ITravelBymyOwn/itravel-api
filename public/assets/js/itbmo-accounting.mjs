@@ -23,6 +23,11 @@ const errorMessages = {
   ACCOUNTING_RULE_CONFLICT: 'La versión ya fue revisada o no está disponible. Actualiza el listado.',
   ACCOUNTING_RULE_EFFECTIVE_CONFLICT: 'Ya hay una versión aprobada de esta regla con esa fecha de vigencia.',
   INVALID_OPENING_BALANCES: 'Revisa la fecha y el CSV. Usa las columnas codigo, debe y haber, con un máximo de 250 filas.',
+  OPENING_NOT_BALANCED: 'Corrige el lote y vuelve a validarlo antes de guardarlo.',
+  OPENING_DATE_CONFLICT: 'Ya hay un lote activo para esa fecha. Revisa los lotes guardados antes de sustituirlo.',
+  OPENING_REVIEW_CONFLICT: 'El lote cambió o el catálogo ya no admite alguna cuenta. Actualiza y revisa nuevamente.',
+  OPENING_BATCH_NOT_FOUND: 'No se encontró este lote en la entidad seleccionada.',
+  INVALID_OPENING_REVIEW: 'Revisa el estado y escribe un motivo de 5 a 500 caracteres.',
   INVALID_OPENING_CURRENCY: 'Selecciona una moneda registrada para esta entidad.',
   ACCOUNTING_UNAVAILABLE: 'El módulo aún no está habilitado en este entorno.',
   ACCOUNTING_SIGN_IN: 'Inicia sesión con tu cuenta de ITBMO.',
@@ -1011,12 +1016,147 @@ function renderChartOfAccounts(entity) {
   return details;
 }
 
+const openingStates = { draft: 'Borrador', approved: 'Aprobado para apertura', discarded: 'Descartado' };
+
+function openingLines(lines) {
+  const rows = makeNode('ul');
+  rows.append(...lines.map(row => makeNode('li', row.code + ' · ' + row.name +
+    ' · Debe ' + row.debit + ' · Haber ' + row.credit)));
+  return rows;
+}
+
+function renderOpeningHistory(entity) {
+  const panel = makeNode('details');
+  const message = makeNode('p');
+  message.setAttribute('role', 'status');
+  const items = makeNode('ul');
+  const selected = makeNode('section');
+  const refresh = makeNode('button', 'Actualizar lotes', 'g-button');
+  const previous = makeNode('button', 'Anteriores', 'g-button');
+  const next = makeNode('button', 'Siguientes', 'g-button');
+  previous.hidden = next.hidden = true;
+  let offset = 0;
+  let selection = 0;
+
+  async function load(target = 0) {
+    if (refresh.disabled) return;
+    refresh.disabled = previous.disabled = next.disabled = true;
+    message.textContent = 'Cargando lotes…';
+    try {
+      const { batches, more } = await request('opening_list', { entity_key: entity.entity_key, offset: target });
+      items.replaceChildren();
+      for (const batch of batches) {
+        const row = makeNode('li');
+        const view = makeNode('button', 'Revisar lote del ' + batch.opening_date, 'g-button');
+        view.addEventListener('click', () => show(batch.id));
+        row.append(makeNode('p', batch.opening_date + ' · ' + openingStates[batch.status] + ' · ' +
+          batch.total + ' ' + batch.currency), view);
+        items.append(row);
+      }
+      offset = target;
+      previous.hidden = !offset;
+      next.hidden = !more;
+      message.textContent = batches.length ? '' : 'Aún no hay lotes en esta página.';
+    } catch (error) {
+      message.textContent = error.message;
+    } finally {
+      refresh.disabled = previous.disabled = next.disabled = false;
+    }
+  }
+
+  async function show(id) {
+    const version = ++selection;
+    const feedback = makeNode('p', 'Cargando detalle…');
+    feedback.setAttribute('role', 'status');
+    selected.replaceChildren(feedback);
+    try {
+      const { batch } = await request('opening_get', { entity_key: entity.entity_key, id });
+      if (version !== selection) return;
+      feedback.textContent = '';
+      const close = makeNode('button', 'Cerrar detalle', 'g-button');
+      close.addEventListener('click', () => { selection++; selected.replaceChildren(); });
+      selected.append(makeNode('h4', 'Apertura del ' + batch.opening_date), close,
+        makeNode('p', openingStates[batch.status] + ' · ' + batch.total + ' ' + batch.currency),
+        openingLines(batch.lines));
+      const dateTime = new Intl.DateTimeFormat('es-CR', {
+        dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/Costa_Rica'
+      });
+      for (const [label, date, person, note] of [
+        ['Creación', batch.created_at, batch.creator, null],
+        ['Aprobación', batch.approved_at, batch.approver, batch.approval_note],
+        ['Descarte', batch.discarded_at, batch.discarder, batch.discard_note]
+      ]) {
+        if (!date) continue;
+        const name = [person?.first_name, person?.last_name].filter(Boolean).join(' ');
+        selected.append(makeNode('p', label + ' · ' + dateTime.format(new Date(date)) +
+          (name ? ' · ' + name : '') + (note ? ' · ' + note : '')));
+      }
+      if (!entity.can_edit || batch.status === 'discarded') return;
+      const review = makeNode('form', '', 'filters');
+      const label = makeNode('label', 'Motivo de la revisión');
+      const note = document.createElement('textarea');
+      note.required = true;
+      note.minLength = 5;
+      note.maxLength = 500;
+      label.append(note);
+      review.append(label);
+      if (batch.status === 'draft') {
+        const approve = makeNode('button', 'Aprobar lote', 'g-button g-button--primary');
+        approve.type = 'submit';
+        approve.value = 'approve';
+        review.append(approve);
+      }
+      const discard = makeNode('button', 'Descartar lote', 'g-button');
+      discard.type = 'submit';
+      discard.value = 'discard';
+      review.append(discard);
+      const cancel = makeNode('button', 'Limpiar motivo', 'g-button');
+      cancel.type = 'button';
+      cancel.addEventListener('click', () => { review.reset(); note.focus(); });
+      review.append(cancel);
+      review.addEventListener('submit', async event => {
+        event.preventDefault();
+        const decision = event.submitter?.value;
+        if (!['approve','discard'].includes(decision)) return;
+        if (decision === 'discard' && !window.confirm('¿Descartar el lote? El historial se conserva y podrás cargar otro para la misma fecha.')) return;
+        const fields = { entity_key: entity.entity_key, id, decision, expected: batch.status, note: note.value };
+        const controls = Array.from(review.elements);
+        for (const control of controls) control.disabled = true;
+        try {
+          await request('opening_review', fields);
+          await load(offset);
+          if (version === selection) await show(id);
+        } catch (error) {
+          feedback.textContent = error.message;
+        } finally {
+          for (const control of controls) control.disabled = false;
+        }
+      });
+      selected.append(review);
+    } catch (error) {
+      if (version === selection) feedback.textContent = error.message;
+    }
+  }
+
+  refresh.addEventListener('click', () => {
+    selection++;
+    selected.replaceChildren();
+    load();
+  });
+  previous.addEventListener('click', () => load(Math.max(0, offset - 20)));
+  next.addEventListener('click', () => load(offset + 20));
+  panel.append(makeNode('summary', 'Lotes e historial de apertura'), refresh, previous, next, message, items, selected);
+  panel.addEventListener('toggle', () => { if (panel.open) load(); });
+  return { panel, load };
+}
+
 function renderOpeningBalances(entity) {
   const details = makeNode('details');
   const form = makeNode('form', '', 'filters');
   const status = makeNode('p');
   status.setAttribute('role', 'status');
   const output = makeNode('div');
+  const history = renderOpeningHistory(entity);
 
   function field(label, element) {
     const wrapper = makeNode('label', label);
@@ -1060,9 +1200,8 @@ function renderOpeningBalances(entity) {
     for (const element of controls) element.disabled = true;
     status.textContent = 'Validando saldos…';
     try {
-      const { preview, currency: code, opening_date } = await request('opening_preview', {
-        ...fields, csv: await file.text()
-      });
+      const csv = await file.text();
+      const { preview, currency: code, opening_date } = await request('opening_preview', { ...fields, csv });
       status.textContent = preview.balanced ? 'El lote cuadra y está listo para revisión.' : 'El lote requiere correcciones.';
       output.append(makeNode('h4', 'Resultados para ' + opening_date),
         makeNode('p', 'Debe: ' + preview.debit + ' ' + code + ' · Haber: ' + preview.credit + ' ' + code +
@@ -1073,10 +1212,29 @@ function renderOpeningBalances(entity) {
         output.append(makeNode('h4', 'Filas por corregir'), issues);
       }
       if (preview.lines.length) {
-        const rows = makeNode('ul');
-        rows.append(...preview.lines.map(row => makeNode('li', row.code + ' · ' + row.name +
-          ' · Debe ' + row.debit + ' · Haber ' + row.credit)));
-        output.append(makeNode('h4', 'Cuentas reconocidas'), rows);
+        output.append(makeNode('h4', 'Cuentas reconocidas'), openingLines(preview.lines));
+      }
+      if (entity.can_edit && preview.balanced) {
+        const save = makeNode('button', 'Guardar borrador', 'g-button g-button--primary');
+        save.type = 'button';
+        save.addEventListener('click', async () => {
+          save.disabled = true;
+          for (const element of controls) element.disabled = true;
+          let saved = false;
+          try {
+            const { changed } = await request('opening_save', { ...fields, csv });
+            saved = true;
+            status.textContent = changed ? 'Borrador guardado.' : 'El lote ya está guardado.';
+            if (history.panel.open) await history.load();
+            else history.panel.open = true;
+          } catch (error) {
+            status.textContent = error.message;
+          } finally {
+            save.disabled = saved;
+            for (const element of controls) element.disabled = false;
+          }
+        });
+        output.append(save);
       }
     } catch (error) {
       status.textContent = error.message;
@@ -1088,9 +1246,9 @@ function renderOpeningBalances(entity) {
   const template = makeNode('a', 'Descargar ejemplo de CSV');
   template.download = 'ejemplo-saldos-apertura.csv';
   template.href = 'data:text/csv;charset=utf-8,' + encodeURIComponent('codigo,debe,haber\r\n1100,100.00,\r\n3100,,100.00\r\n');
-  details.append(makeNode('summary', 'Validar saldos de apertura'),
-    makeNode('p', 'Usa importes expresados en una sola moneda. La selección se aplica solo a esta revisión. Puedes usar el archivo de ejemplo para probar. Esta revisión no guarda saldos ni registra asientos.'),
-    template, form, status, output);
+  details.append(makeNode('summary', 'Saldos de apertura'),
+    makeNode('p', 'Usa importes expresados en una sola moneda. La selección se aplica solo a esta revisión. Puedes usar el archivo de ejemplo para probar. Guarda el lote validado como borrador para revisarlo. Los lotes aprobados quedan pendientes de contabilización.'),
+    template, form, status, output, history.panel);
   return details;
 }
 
