@@ -903,6 +903,50 @@ function renderEntityRules(entity) {
     editor.append(makeNode('summary', 'Registrar versión'), makeNode('p', 'Reutiliza el código de regla para registrar otra versión.'), form);
     details.append(editor);
   }
+  if (entity.accounting_entity_jurisdictions.length) {
+    const preview = makeNode('details');
+    const form = makeNode('form', '', 'filters');
+    const country = document.createElement('select');
+    for (const row of entity.accounting_entity_jurisdictions) country.append(new Option(row.country, row.country));
+    const kind = document.createElement('select');
+    kind.append(new Option('Contable', 'accounting'), new Option('Fiscal', 'tax'));
+    attachField(form, 'Jurisdicción de la operación', 'country', country);
+    attachField(form, 'Tipo de regla', 'rule_kind', kind);
+    const key = attachField(form, 'Código de regla', 'rule_key', input('text', 2, 40));
+    key.pattern = '[a-z][a-z0-9_\\-]{1,39}';
+    attachField(form, 'Fecha de la operación', 'operation_date', input('date'));
+    const button = makeNode('button', 'Consultar versión aplicable', 'g-button g-button--primary');
+    button.type = 'submit';
+    form.append(button);
+    const previewStatus = makeNode('p');
+    previewStatus.setAttribute('role', 'status');
+    const output = makeNode('div');
+    const clear = () => { output.replaceChildren(); previewStatus.textContent = ''; };
+    form.addEventListener('input', clear);
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      if (button.disabled) return;
+      const filters = Object.fromEntries(new FormData(form));
+      const controls = Array.from(form.elements);
+      for (const control of controls) control.disabled = true;
+      clear();
+      previewStatus.textContent = 'Consultando versión…';
+      try {
+        const { rule } = await request('rules_resolve', { ...filters, entity_key: entity.entity_key });
+        previewStatus.textContent = rule
+          ? 'Versión aplicable al ' + filters.operation_date + '.'
+          : 'No hay una versión aprobada vigente para ese código, jurisdicción y fecha.';
+        if (rule) output.append(card(rule));
+      } catch (error) {
+        previewStatus.textContent = error.message;
+      } finally {
+        for (const control of controls) control.disabled = false;
+      }
+    });
+    preview.append(makeNode('summary', 'Simular vigencia por fecha'),
+      makeNode('p', 'Consulta de solo lectura para una fecha de operación.'), form, previewStatus, output);
+    details.append(preview);
+  }
   details.append(status, list, more);
   details.addEventListener('toggle', () => { if (details.open && !loaded) void load(false); });
   more.addEventListener('click', () => { if (!mutating) void load(true); });

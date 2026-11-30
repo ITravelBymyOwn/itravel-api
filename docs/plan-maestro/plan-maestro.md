@@ -56,3 +56,6 @@ Diseñar el aviso de alta de colaborador sobre la transacción existente de insc
 ### Etapa 1C · Primer incremento
 
 [Registro de reglas contables y fiscales por jurisdicción, con versiones y aprobación](etapa-1c-reglas-contables-fiscales.md).
+
+
+[Simulación de vigencia de reglas por fecha y jurisdicción](etapa-1c-simulacion-vigencia.md).

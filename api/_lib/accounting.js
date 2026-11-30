@@ -10,6 +10,7 @@ const BUCKET = 'itbmo-accounting';
 const MAX_BYTES = 3 * 1024 * 1024;
 const CREATOR_CODE = /^[A-Z0-9][A-Z0-9_-]{2,39}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const RULE_FIELDS = 'id,country,rule_kind,rule_key,version,title,criterion,source_reference,source_url,effective_from,status,review_note,reviewed_at';
 const FISCAL = ['pending', 'eligible', 'ineligible', 'partial', 'not_applicable'];
 const FILE_TYPES = {
   xml: ['application/xml', bytes => /^\s*(?:<\?xml\b[^]*?\?>\s*)?</i.test(bytes.toString('utf8', 0, 2048)) && !/<!doctype|<!entity/i.test(bytes.toString('utf8'))],
@@ -72,6 +73,12 @@ function validDate(value) {
   const date = new Date(value + 'T00:00:00.000Z');
   return /^(19|20|21)\d{2}-\d{2}-\d{2}$/.test(value) &&
     Number.isFinite(date.valueOf()) && date.toISOString().slice(0, 10) === value;
+}
+
+function validRuleScope({ country, rule_kind, rule_key }) {
+  return typeof country === 'string' && /^[A-Z]{2}$/.test(country) &&
+    ['accounting','tax'].includes(rule_kind) && typeof rule_key === 'string' &&
+    /^[a-z][a-z0-9_-]{1,39}$/.test(rule_key);
 }
 
 export function parseAccountingUpload(body) {
@@ -248,7 +255,7 @@ export default async function accounting(req, res, impactPostback = false) {
     const [member] = await rest(`/accounting_members?select=profile_id,profiles!inner(email_verified,account_status)&profile_id=eq.${session.user_id}&enabled=eq.true&profiles.email_verified=eq.true&profiles.account_status=eq.active`);
     if (!member) throw new AccountingError(403, 'ACCOUNTING_FORBIDDEN');
     const body = (typeof req.body === 'string' ? JSON.parse(req.body) : req.body) || {};
-    const scopedActions = ['configuration','configuration_history','configuration_rename','rules_list','rules_create','rules_review','list','download','upload','affiliate_settlement'];
+    const scopedActions = ['configuration','configuration_history','configuration_rename','rules_list','rules_resolve','rules_create','rules_review','list','download','upload','affiliate_settlement'];
     const memberships = scopedActions.includes(body.action)
       ? await rest('/accounting_entity_memberships?select=entity_key,can_edit&profile_id=eq.' + session.user_id)
       : [];
@@ -278,11 +285,25 @@ export default async function accounting(req, res, impactPostback = false) {
         requireValue(Number.isSafeInteger(offset) && offset >= 0 && offset <= 100000, 'INVALID_ACCOUNTING_RULE');
         const query = new URLSearchParams({
           entity_key: 'eq.' + body.entity_key,
-          select: 'id,country,rule_kind,rule_key,version,title,criterion,source_reference,source_url,effective_from,status,review_note,reviewed_at',
+          select: RULE_FIELDS,
           order: 'created_at.desc,id.desc', offset: String(offset), limit: '26'
         });
         const rows = await rest('/accounting_rule_versions?' + query);
         result = { rules: rows.slice(0, 25), more: rows.length > 25 };
+        break;
+      }
+      case 'rules_resolve': {
+        if (!memberships.some(row => row.entity_key === body.entity_key)) throw new AccountingError(403, 'ACCOUNTING_FORBIDDEN');
+        const date = field(body.operation_date, 11);
+        requireValue(validDate(date) && validRuleScope(body), 'INVALID_ACCOUNTING_RULE');
+        const query = new URLSearchParams({
+          entity_key: 'eq.' + body.entity_key, country: 'eq.' + body.country,
+          rule_kind: 'eq.' + body.rule_kind, rule_key: 'eq.' + body.rule_key,
+          status: 'eq.approved', effective_from: 'lte.' + date, order: 'effective_from.desc',
+          select: RULE_FIELDS, limit: '1'
+        });
+        const [rule = null] = await rest('/accounting_rule_versions?' + query);
+        result = { rule };
         break;
       }
       case 'rules_create':
@@ -299,8 +320,7 @@ export default async function accounting(req, res, impactPostback = false) {
           const url = field(body.source_url, 601);
           const effective = field(body.effective_from, 11);
           const parsedUrl = url ? URL.canParse(url) && new URL(url) : null;
-          requireValue(/^[A-Z]{2}$/.test(body.country || '') && ['accounting','tax'].includes(body.rule_kind) &&
-            /^[a-z][a-z0-9_-]{1,39}$/.test(body.rule_key || '') && title.length >= 2 && title.length <= 120 &&
+          requireValue(validRuleScope(body) && title.length >= 2 && title.length <= 120 &&
             criterion.length >= 5 && criterion.length <= 2000 && source.length >= 3 && source.length <= 240 &&
             (!url || (url.length <= 600 && parsedUrl?.protocol === 'https:' && !parsedUrl.username && !parsedUrl.password)) &&
             validDate(effective), 'INVALID_ACCOUNTING_RULE');
