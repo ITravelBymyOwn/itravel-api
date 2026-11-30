@@ -19,6 +19,9 @@ const fieldLabels = {
 const errorMessages = {
   ENTITY_CONFIGURATION_CONFLICT: 'Otro administrador actualizó la configuración. Revisa el nombre actual antes de volver a guardar.',
   INVALID_ENTITY_CONFIGURATION: 'Ingresa un nombre de 2 a 100 caracteres.',
+  INVALID_ACCOUNTING_RULE: 'Revisa los datos de la regla y su jurisdicción.',
+  ACCOUNTING_RULE_CONFLICT: 'La versión ya fue revisada o no está disponible. Actualiza el listado.',
+  ACCOUNTING_RULE_EFFECTIVE_CONFLICT: 'Ya hay una versión aprobada de esta regla con esa fecha de vigencia.',
   ACCOUNTING_UNAVAILABLE: 'El módulo aún no está habilitado en este entorno.',
   ACCOUNTING_SIGN_IN: 'Inicia sesión con tu cuenta de ITBMO.',
   ACCOUNTING_FORBIDDEN: 'Esta cuenta no tiene acceso al archivo contable.',
@@ -762,6 +765,150 @@ function renderEntityHistory(entity) {
   return details;
 }
 
+function renderEntityRules(entity) {
+  const details = makeNode('details');
+  const status = makeNode('p');
+  status.setAttribute('role', 'status');
+  const list = makeNode('div');
+  const more = makeNode('button', 'Cargar más versiones');
+  more.type = 'button';
+  more.hidden = true;
+  let offset = 0;
+  let busy = false;
+  let loaded = false;
+  let mutating = false;
+
+  function attachField(form, labelText, name, control) {
+    const label = makeNode('label', labelText);
+    control.name = name;
+    label.append(control);
+    form.append(label);
+    return control;
+  }
+
+  function input(type, min, max) {
+    const element = document.createElement(type === 'textarea' ? 'textarea' : 'input');
+    if (type !== 'textarea') element.type = type;
+    if (min) element.minLength = min;
+    if (max) element.maxLength = max;
+    element.required = true;
+    return element;
+  }
+
+  async function submit(form, action, fixed = {}) {
+    if (busy || mutating) return;
+    mutating = true;
+    const button = form.querySelector('button[type="submit"]');
+    button.disabled = true;
+    status.textContent = 'Guardando…';
+    try {
+      await request(action, { ...Object.fromEntries(new FormData(form)), ...fixed, entity_key: entity.entity_key });
+      form.reset();
+      if (await load(false)) status.textContent = action === 'rules_create' ? 'Borrador registrado.' : 'Revisión registrada.';
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      button.disabled = false;
+      mutating = false;
+    }
+  }
+
+  function card(rule) {
+    const article = makeNode('article', '', 'card');
+    const kinds = { accounting: 'Contable', tax: 'Fiscal' };
+    const states = { approved: 'Aprobada', rejected: 'Rechazada', draft: 'Borrador' };
+    article.append(makeNode('h4', rule.title), makeNode('p',
+      [kinds[rule.rule_kind], rule.country, rule.rule_key, 'Versión ' + rule.version, states[rule.status]].join(' · ')),
+      makeNode('p', 'Vigencia desde ' + rule.effective_from), makeNode('p', rule.criterion));
+    const source = makeNode('p', 'Fuente · ' + rule.source_reference);
+    if (rule.source_url) {
+      const url = URL.canParse(rule.source_url) && new URL(rule.source_url);
+      if (url?.protocol === 'https:') {
+        const link = makeNode('a', 'Abrir fuente');
+        link.href = url.href;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        source.append(' — ', link);
+      }
+    }
+    article.append(source);
+    if (rule.review_note) article.append(makeNode('p', 'Motivo de revisión · ' + rule.review_note));
+    if (entity.can_edit && rule.status === 'draft') {
+      const form = makeNode('form', '', 'filters');
+      const decision = document.createElement('select');
+      decision.required = true;
+      decision.append(new Option('Seleccionar decisión', ''), new Option('Aprobar', 'approved'), new Option('Rechazar', 'rejected'));
+      attachField(form, 'Decisión', 'decision', decision);
+      attachField(form, 'Motivo', 'note', input('text', 3, 500));
+      const button = makeNode('button', 'Guardar revisión');
+      button.type = 'submit';
+      form.append(button);
+      form.addEventListener('submit', event => {
+        event.preventDefault();
+        void submit(form, 'rules_review', { id: rule.id });
+      });
+      article.append(form);
+    }
+    return article;
+  }
+
+  async function load(append) {
+    if (busy) return false;
+    busy = more.disabled = true;
+    status.textContent = 'Consultando reglas…';
+    try {
+      const data = await request('rules_list', { entity_key: entity.entity_key, offset: append ? offset : 0 });
+      const cards = data.rules.map(card);
+      if (append) list.append(...cards);
+      else list.replaceChildren(...cards);
+      offset = (append ? offset : 0) + cards.length;
+      more.hidden = !data.more;
+      status.textContent = offset ? '' : 'Aún no hay reglas registradas.';
+      loaded = true;
+      return true;
+    } catch (error) {
+      status.textContent = error.message;
+      return false;
+    } finally {
+      busy = more.disabled = false;
+    }
+  }
+
+  details.append(makeNode('summary', 'Reglas contables y fiscales'),
+    makeNode('p', 'Registra las fuentes y revisa cada versión. Estas reglas están en preparación para el motor fiscal.'));
+  if (entity.can_edit && entity.accounting_entity_jurisdictions.length) {
+    const editor = makeNode('details');
+    const form = makeNode('form', '', 'filters');
+    const country = document.createElement('select');
+    for (const row of entity.accounting_entity_jurisdictions) country.append(new Option(row.country, row.country));
+    const kind = document.createElement('select');
+    kind.append(new Option('Contable', 'accounting'), new Option('Fiscal', 'tax'));
+    attachField(form, 'Jurisdicción', 'country', country);
+    attachField(form, 'Tipo', 'rule_kind', kind);
+    const key = attachField(form, 'Código de regla', 'rule_key', input('text', 2, 40));
+    key.pattern = '[a-z][a-z0-9_\\-]{1,39}';
+    key.placeholder = 'por ejemplo, iva-servicios';
+    attachField(form, 'Título', 'title', input('text', 2, 120));
+    attachField(form, 'Criterio', 'criterion', input('textarea', 5, 2000));
+    attachField(form, 'Fuente de respaldo', 'source_reference', input('text', 3, 240));
+    attachField(form, 'Enlace HTTPS de la fuente (opcional)', 'source_url', input('url', 0, 600)).required = false;
+    attachField(form, 'Vigente desde', 'effective_from', input('date'));
+    const save = makeNode('button', 'Guardar borrador', 'g-button g-button--primary');
+    save.type = 'submit';
+    form.append(save);
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      void submit(form, 'rules_create');
+    });
+    editor.append(makeNode('summary', 'Registrar versión'), makeNode('p', 'Reutiliza el código de regla para registrar otra versión.'), form);
+    details.append(editor);
+  }
+  details.append(status, list, more);
+  details.addEventListener('toggle', () => { if (details.open && !loaded) void load(false); });
+  more.addEventListener('click', () => { if (!mutating) void load(true); });
+  return details;
+}
+
 function renderConfiguration() {
   const entity = configuredEntities.find(item => item.entity_key === entitySelector.value);
   configurationContent.replaceChildren();
@@ -774,7 +921,7 @@ function renderConfiguration() {
   const legalForm = entity.legal_form === 'individual' ? 'Persona física' : 'Persona jurídica';
   configurationContent.append(makeNode('p', legalForm + ' · ' + countryNames.of(entity.home_country)));
   if (entity.can_edit) configurationContent.append(renderEntityEditor(entity));
-  configurationContent.append(renderEntityHistory(entity));
+  configurationContent.append(renderEntityHistory(entity), renderEntityRules(entity));
 
   function appendList(title, values) {
     const list = document.createElement('ul');

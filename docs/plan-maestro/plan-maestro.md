@@ -51,3 +51,8 @@ Diseñar el aviso de alta de colaborador sobre la transacción existente de insc
 ### Etapa 1B · Segundo incremento
 
 [Permisos por entidad, edición del nombre con historial y vínculo documental](etapa-1b-permisos-y-documentos.md).
+
+
+### Etapa 1C · Primer incremento
+
+[Registro de reglas contables y fiscales por jurisdicción, con versiones y aprobación](etapa-1c-reglas-contables-fiscales.md).

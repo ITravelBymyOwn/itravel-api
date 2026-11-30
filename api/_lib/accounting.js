@@ -248,7 +248,7 @@ export default async function accounting(req, res, impactPostback = false) {
     const [member] = await rest(`/accounting_members?select=profile_id,profiles!inner(email_verified,account_status)&profile_id=eq.${session.user_id}&enabled=eq.true&profiles.email_verified=eq.true&profiles.account_status=eq.active`);
     if (!member) throw new AccountingError(403, 'ACCOUNTING_FORBIDDEN');
     const body = (typeof req.body === 'string' ? JSON.parse(req.body) : req.body) || {};
-    const scopedActions = ['configuration','configuration_history','configuration_rename','list','download','upload','affiliate_settlement'];
+    const scopedActions = ['configuration','configuration_history','configuration_rename','rules_list','rules_create','rules_review','list','download','upload','affiliate_settlement'];
     const memberships = scopedActions.includes(body.action)
       ? await rest('/accounting_entity_memberships?select=entity_key,can_edit&profile_id=eq.' + session.user_id)
       : [];
@@ -270,6 +270,57 @@ export default async function accounting(req, res, impactPostback = false) {
         result = { entities: entities.map(entity => ({
           ...entity, can_edit: memberships.some(row => row.entity_key === entity.entity_key && row.can_edit)
         })) };
+        break;
+      }
+      case 'rules_list': {
+        if (!memberships.some(row => row.entity_key === body.entity_key)) throw new AccountingError(403, 'ACCOUNTING_FORBIDDEN');
+        const offset = body.offset ?? 0;
+        requireValue(Number.isSafeInteger(offset) && offset >= 0 && offset <= 100000, 'INVALID_ACCOUNTING_RULE');
+        const query = new URLSearchParams({
+          entity_key: 'eq.' + body.entity_key,
+          select: 'id,country,rule_kind,rule_key,version,title,criterion,source_reference,source_url,effective_from,status,review_note,reviewed_at',
+          order: 'created_at.desc,id.desc', offset: String(offset), limit: '26'
+        });
+        const rows = await rest('/accounting_rule_versions?' + query);
+        result = { rules: rows.slice(0, 25), more: rows.length > 25 };
+        break;
+      }
+      case 'rules_create':
+      case 'rules_review': {
+        if (!memberships.some(row => row.entity_key === body.entity_key && row.can_edit)) {
+          throw new AccountingError(403, 'ACCOUNTING_FORBIDDEN');
+        }
+        const creating = body.action === 'rules_create';
+        let fields;
+        if (creating) {
+          const title = field(body.title, 121);
+          const criterion = field(body.criterion, 2001);
+          const source = field(body.source_reference, 241);
+          const url = field(body.source_url, 601);
+          const effective = field(body.effective_from, 11);
+          const parsedUrl = url ? URL.canParse(url) && new URL(url) : null;
+          requireValue(/^[A-Z]{2}$/.test(body.country || '') && ['accounting','tax'].includes(body.rule_kind) &&
+            /^[a-z][a-z0-9_-]{1,39}$/.test(body.rule_key || '') && title.length >= 2 && title.length <= 120 &&
+            criterion.length >= 5 && criterion.length <= 2000 && source.length >= 3 && source.length <= 240 &&
+            (!url || (url.length <= 600 && parsedUrl?.protocol === 'https:' && !parsedUrl.username && !parsedUrl.password)) &&
+            validDate(effective), 'INVALID_ACCOUNTING_RULE');
+          fields = { p_country: body.country, p_kind: body.rule_kind, p_key: body.rule_key, p_title: title,
+            p_criterion: criterion, p_source: source, p_url: url || null, p_effective: effective };
+        } else {
+          const note = field(body.note, 501);
+          requireValue(typeof body.id === 'string' && UUID.test(body.id) &&
+            ['approved','rejected'].includes(body.decision) && note.length >= 3 && note.length <= 500, 'INVALID_ACCOUNTING_RULE');
+          fields = { p_id: body.id, p_decision: body.decision, p_note: note };
+        }
+        const operation = creating ? 'itbmo_create_accounting_rule' : 'itbmo_review_accounting_rule';
+        const outcome = await rest('/rpc/' + operation, { method: 'POST', body: JSON.stringify({
+          p_profile: session.user_id, p_entity: body.entity_key, ...fields
+        }) });
+        if (outcome === 'forbidden') throw new AccountingError(403, 'ACCOUNTING_FORBIDDEN');
+        if (outcome === 'conflict') throw new AccountingError(409, 'ACCOUNTING_RULE_CONFLICT');
+        if (outcome === 'effective_conflict') throw new AccountingError(409, 'ACCOUNTING_RULE_EFFECTIVE_CONFLICT');
+        if (!['saved','unchanged'].includes(outcome)) throw new AccountingError(400, 'INVALID_ACCOUNTING_RULE');
+        result = { changed: outcome === 'saved' };
         break;
       }
       case 'configuration_history': {
