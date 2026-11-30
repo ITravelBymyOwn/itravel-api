@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { resolveSession } from './itbmo-foundation.js';
 import { accountingFiscalProfile, accountingFiscalReadiness } from './accounting-fiscal.js';
+import { previewOpeningBalances } from './accounting-opening.js';
 import { parsePayPalActivity } from './accounting-paypal.js';
 import { receiveImpactAction } from './accounting-impact.js';
 
@@ -255,7 +256,7 @@ export default async function accounting(req, res, impactPostback = false) {
     const [member] = await rest(`/accounting_members?select=profile_id,profiles!inner(email_verified,account_status)&profile_id=eq.${session.user_id}&enabled=eq.true&profiles.email_verified=eq.true&profiles.account_status=eq.active`);
     if (!member) throw new AccountingError(403, 'ACCOUNTING_FORBIDDEN');
     const body = (typeof req.body === 'string' ? JSON.parse(req.body) : req.body) || {};
-    const scopedActions = ['configuration','configuration_history','configuration_rename','chart_list','rules_list','rules_resolve','rules_create','rules_review','list','download','upload','affiliate_settlement'];
+    const scopedActions = ['configuration','configuration_history','configuration_rename','opening_preview','chart_list','rules_list','rules_resolve','rules_create','rules_review','list','download','upload','affiliate_settlement'];
     const memberships = scopedActions.includes(body.action)
       ? await rest('/accounting_entity_memberships?select=entity_key,can_edit&profile_id=eq.' + session.user_id)
       : [];
@@ -277,6 +278,22 @@ export default async function accounting(req, res, impactPostback = false) {
         result = { entities: entities.map(entity => ({
           ...entity, can_edit: memberships.some(row => row.entity_key === entity.entity_key && row.can_edit)
         })) };
+        break;
+      }
+      case 'opening_preview': {
+        if (!memberships.some(row => row.entity_key === body.entity_key)) throw new AccountingError(403, 'ACCOUNTING_FORBIDDEN');
+        const date = field(body.opening_date, 11);
+        requireValue(validDate(date) && typeof body.currency === 'string' && /^[A-Z]{3}$/.test(body.currency) &&
+          typeof body.csv === 'string' && body.csv.length <= 65536, 'INVALID_OPENING_BALANCES');
+        const scope = 'entity_key=eq.' + encodeURIComponent(body.entity_key);
+        const [currencies, accounts] = await Promise.all([
+          rest('/accounting_entity_currencies?' + scope + '&select=currency'),
+          rest('/accounting_chart_accounts?' + scope + '&select=code,name,postable')
+        ]);
+        requireValue(currencies.some(row => row.currency === body.currency), 'INVALID_OPENING_CURRENCY');
+        const preview = previewOpeningBalances(body.csv, accounts);
+        requireValue(preview !== null, 'INVALID_OPENING_BALANCES');
+        result = { opening_date: date, currency: body.currency, preview };
         break;
       }
       case 'chart_list': {

@@ -22,6 +22,8 @@ const errorMessages = {
   INVALID_ACCOUNTING_RULE: 'Revisa los datos de la regla y su jurisdicción.',
   ACCOUNTING_RULE_CONFLICT: 'La versión ya fue revisada o no está disponible. Actualiza el listado.',
   ACCOUNTING_RULE_EFFECTIVE_CONFLICT: 'Ya hay una versión aprobada de esta regla con esa fecha de vigencia.',
+  INVALID_OPENING_BALANCES: 'Revisa la fecha y el CSV. Usa las columnas codigo, debe y haber, con un máximo de 250 filas.',
+  INVALID_OPENING_CURRENCY: 'Selecciona una moneda registrada para esta entidad.',
   ACCOUNTING_UNAVAILABLE: 'El módulo aún no está habilitado en este entorno.',
   ACCOUNTING_SIGN_IN: 'Inicia sesión con tu cuenta de ITBMO.',
   ACCOUNTING_FORBIDDEN: 'Esta cuenta no tiene acceso al archivo contable.',
@@ -1009,6 +1011,89 @@ function renderChartOfAccounts(entity) {
   return details;
 }
 
+function renderOpeningBalances(entity) {
+  const details = makeNode('details');
+  const form = makeNode('form', '', 'filters');
+  const status = makeNode('p');
+  status.setAttribute('role', 'status');
+  const output = makeNode('div');
+
+  function field(label, element) {
+    const wrapper = makeNode('label', label);
+    element.required = true;
+    wrapper.append(element);
+    form.append(wrapper);
+  }
+
+  const date = document.createElement('input');
+  date.type = 'date';
+  const currency = document.createElement('select');
+  currency.append(new Option('Selecciona la moneda', ''));
+  for (const { currency: code } of entity.accounting_entity_currencies) currency.append(new Option(code, code));
+  const upload = document.createElement('input');
+  upload.type = 'file';
+  upload.accept = '.csv,text/csv';
+  field('Fecha de apertura', date);
+  field('Moneda del lote', currency);
+  field('Archivo CSV', upload);
+  const button = makeNode('button', 'Validar saldos', 'g-button g-button--primary');
+  button.type = 'submit';
+  form.append(button);
+
+  function clear() {
+    status.textContent = '';
+    output.replaceChildren();
+  }
+  form.addEventListener('input', clear);
+  form.addEventListener('change', clear);
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (button.disabled) return;
+    clear();
+    const file = upload.files[0];
+    if (!file || file.size > 65536) {
+      status.textContent = 'Selecciona un CSV de hasta 64 KB.';
+      return;
+    }
+    const fields = { entity_key: entity.entity_key, opening_date: date.value, currency: currency.value };
+    const controls = Array.from(form.elements);
+    for (const element of controls) element.disabled = true;
+    status.textContent = 'Validando saldos…';
+    try {
+      const { preview, currency: code, opening_date } = await request('opening_preview', {
+        ...fields, csv: await file.text()
+      });
+      status.textContent = preview.balanced ? 'El lote cuadra y está listo para revisión.' : 'El lote requiere correcciones.';
+      output.append(makeNode('h4', 'Resultados para ' + opening_date),
+        makeNode('p', 'Debe: ' + preview.debit + ' ' + code + ' · Haber: ' + preview.credit + ' ' + code +
+          ' · Diferencia: ' + preview.difference + ' ' + code));
+      if (preview.issues.length) {
+        const issues = makeNode('ul');
+        issues.append(...preview.issues.map(issue => makeNode('li', 'Fila de datos ' + issue.line + '. ' + issue.message)));
+        output.append(makeNode('h4', 'Filas por corregir'), issues);
+      }
+      if (preview.lines.length) {
+        const rows = makeNode('ul');
+        rows.append(...preview.lines.map(row => makeNode('li', row.code + ' · ' + row.name +
+          ' · Debe ' + row.debit + ' · Haber ' + row.credit)));
+        output.append(makeNode('h4', 'Cuentas reconocidas'), rows);
+      }
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      for (const element of controls) element.disabled = false;
+    }
+  });
+
+  const template = makeNode('a', 'Descargar ejemplo de CSV');
+  template.download = 'ejemplo-saldos-apertura.csv';
+  template.href = 'data:text/csv;charset=utf-8,' + encodeURIComponent('codigo,debe,haber\r\n1100,100.00,\r\n3100,,100.00\r\n');
+  details.append(makeNode('summary', 'Validar saldos de apertura'),
+    makeNode('p', 'Usa importes expresados en una sola moneda. La selección se aplica solo a esta revisión. Puedes usar el archivo de ejemplo para probar. Esta revisión no guarda saldos ni registra asientos.'),
+    template, form, status, output);
+  return details;
+}
+
 function renderConfiguration() {
   const entity = configuredEntities.find(item => item.entity_key === entitySelector.value);
   configurationContent.replaceChildren();
@@ -1021,7 +1106,7 @@ function renderConfiguration() {
   const legalForm = entity.legal_form === 'individual' ? 'Persona física' : 'Persona jurídica';
   configurationContent.append(makeNode('p', legalForm + ' · ' + countryNames.of(entity.home_country)));
   if (entity.can_edit) configurationContent.append(renderEntityEditor(entity));
-  configurationContent.append(renderEntityHistory(entity), renderChartOfAccounts(entity), renderEntityRules(entity));
+  configurationContent.append(renderEntityHistory(entity), renderChartOfAccounts(entity), renderOpeningBalances(entity), renderEntityRules(entity));
 
   function appendList(title, values) {
     const list = document.createElement('ul');

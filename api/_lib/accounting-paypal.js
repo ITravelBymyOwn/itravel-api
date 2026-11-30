@@ -1,6 +1,6 @@
 const FIELD_NAMES = ['Date', 'Name', 'Status', 'Currency', 'Gross', 'Fee', 'Net', 'Transaction ID', 'Transaction Event Code'];
 
-function parseCsv(text) {
+export function parseCsv(text, delimiter = ',') {
   const rows = [];
   let row = [], value = '', quoted = false, closed = false;
   for (let index = 0; index <= text.length; index++) {
@@ -10,11 +10,11 @@ function parseCsv(text) {
       if (char === '"' && text[index + 1] === '"') { value += '"'; index++; }
       else if (char === '"') { quoted = false; closed = true; }
       else value += char;
-    } else if (char === ',' || char === '\r' || char === '\n' || char === undefined) {
+    } else if (char === delimiter || char === '\r' || char === '\n' || char === undefined) {
       row.push(value);
       value = '';
       closed = false;
-      if (char !== ',') {
+      if (char !== delimiter) {
         if (row.some(cell => cell.trim())) rows.push(row);
         row = [];
         if (char === '\r' && text[index + 1] === '\n') index++;
