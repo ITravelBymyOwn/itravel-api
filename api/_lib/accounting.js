@@ -50,7 +50,15 @@ async function privateRequest(path, options = {}) {
     },
     signal: AbortSignal.timeout(12000)
   });
-  if (!response.ok) throw new AccountingError(502, 'ACCOUNTING_STORAGE_ERROR');
+  if (!response.ok) {
+    if (path === '/rest/v1/rpc/itbmo_post_accounting_opening' && response.status === 400) {
+      const error = await response.json().catch(() => null);
+      if (error?.code === '23514' && error.message === 'ITBMO_ACCOUNTING_PERIOD_BLOCKED') {
+        throw new AccountingError(409, 'ACCOUNTING_PERIOD_BLOCKED');
+      }
+    }
+    throw new AccountingError(502, 'ACCOUNTING_STORAGE_ERROR');
+  }
   if (response.status === 204) return null;
   const raw = await response.text();
   return raw ? JSON.parse(raw) : null;
@@ -269,7 +277,7 @@ export default async function accounting(req, res, impactPostback = false) {
     const [member] = await rest(`/accounting_members?select=profile_id,profiles!inner(email_verified,account_status)&profile_id=eq.${session.user_id}&enabled=eq.true&profiles.email_verified=eq.true&profiles.account_status=eq.active`);
     if (!member) throw new AccountingError(403, 'ACCOUNTING_FORBIDDEN');
     const body = (typeof req.body === 'string' ? JSON.parse(req.body) : req.body) || {};
-    const scopedActions = ['configuration','configuration_history','configuration_rename','opening_preview','opening_save','opening_list','opening_get','opening_review','opening_post','opening_journal','chart_list','rules_list','rules_resolve','rules_create','rules_review','list','download','upload','affiliate_settlement'];
+    const scopedActions = ['configuration','configuration_history','configuration_rename','opening_preview','opening_save','opening_list','opening_get','opening_review','opening_post','opening_journal','period_report','period_change','chart_list','rules_list','rules_resolve','rules_create','rules_review','list','download','upload','affiliate_settlement'];
     const memberships = scopedActions.includes(body.action)
       ? await rest('/accounting_entity_memberships?select=entity_key,can_edit&profile_id=eq.' + session.user_id)
       : [];
@@ -343,6 +351,41 @@ export default async function accounting(req, res, impactPostback = false) {
           query.set('offset', String(offset));
           const batches = await rest('/accounting_opening_batches?' + query);
           result = { batches: batches.slice(0, 20), more: batches.length > 20 };
+        }
+        break;
+      }
+      case 'period_report':
+      case 'period_change': {
+        const changing = body.action === 'period_change';
+        if (!memberships.some(row => row.entity_key === body.entity_key && (!changing || row.can_edit))) {
+          throw new AccountingError(403, 'ACCOUNTING_FORBIDDEN');
+        }
+        const month = typeof body.month === 'string' && /^\d{4}-\d{2}$/.test(body.month) ? body.month + '-01' : '';
+        requireValue(validDate(month), 'INVALID_ACCOUNTING_PERIOD');
+        const fields = { p_entity: body.entity_key, p_profile: session.user_id, p_month: month };
+        if (changing) {
+          const reason = field(body.reason, 501);
+          requireValue(typeof body.blocked === 'boolean' && Number.isSafeInteger(body.version) &&
+            body.version >= 0 && body.version < 2147483647 && reason.length >= 5 && reason.length <= 500,
+          'INVALID_ACCOUNTING_PERIOD');
+          const change = await rest('/rpc/itbmo_change_accounting_period', {
+            method: 'POST', body: JSON.stringify({ ...fields, p_version: body.version, p_blocked: body.blocked, p_reason: reason })
+          });
+          if (change === 'forbidden') throw new AccountingError(403, 'ACCOUNTING_FORBIDDEN');
+          if (change === 'conflict') throw new AccountingError(409, 'ACCOUNTING_PERIOD_CONFLICT');
+          requireValue(['changed','unchanged'].includes(change), 'INVALID_ACCOUNTING_PERIOD');
+          result = { changed: change === 'changed' };
+        } else {
+          const { currency, code = null, offset = 0 } = body;
+          requireValue(typeof currency === 'string' && /^[A-Z]{3}$/.test(currency) &&
+            (code === null || (typeof code === 'string' && /^\d{4}$/.test(code))) &&
+            Number.isSafeInteger(offset) && offset >= 0 && offset <= 100000, 'INVALID_ACCOUNTING_PERIOD');
+          const report = await rest('/rpc/itbmo_accounting_reports', {
+            method: 'POST', body: JSON.stringify({ ...fields, p_currency: currency, p_code: code, p_offset: offset })
+          });
+          if (report?.status === 'forbidden') throw new AccountingError(403, 'ACCOUNTING_FORBIDDEN');
+          requireValue(report?.status === 'ok', 'INVALID_ACCOUNTING_PERIOD');
+          result = { report };
         }
         break;
       }

@@ -26,6 +26,9 @@ const errorMessages = {
   OPENING_NOT_BALANCED: 'Corrige el lote y vuelve a validarlo antes de guardarlo.',
   OPENING_DATE_CONFLICT: 'Ya hay un lote activo para esa fecha. Revisa los lotes guardados antes de sustituirlo.',
   OPENING_REVIEW_CONFLICT: 'El lote cambió o el catálogo ya no admite alguna cuenta. Actualiza y revisa nuevamente.',
+  INVALID_ACCOUNTING_PERIOD: 'Revisa el mes, la moneda y los datos del período.',
+  ACCOUNTING_PERIOD_CONFLICT: 'Otro administrador cambió este período. Consulta el mes otra vez antes de continuar.',
+  ACCOUNTING_PERIOD_BLOCKED: 'El mes del asiento está bloqueado. Revisa el período contable antes de contabilizar.',
   OPENING_CONFIGURATION_PENDING: 'Falta confirmar la moneda funcional y la fecha de corte de esta entidad.',
   OPENING_CONFIGURATION_MISMATCH: 'La moneda o la fecha del lote no coincide con la configuración de apertura.',
   OPENING_ALREADY_POSTED: 'Esta entidad ya tiene un asiento de apertura.',
@@ -1345,6 +1348,207 @@ function renderOpeningBalances(entity, journal) {
   return details;
 }
 
+function reportTable(headers, rows, caption) {
+  const region = makeNode('div');
+  region.style.overflowX = 'auto';
+  region.tabIndex = 0;
+  region.setAttribute('role', 'region');
+  region.setAttribute('aria-label', caption);
+  const table = makeNode('table');
+  table.style.width = '100%';
+  const head = table.createTHead().insertRow();
+  for (const title of headers) {
+    const cell = makeNode('th', title);
+    cell.scope = 'col';
+    head.append(cell);
+  }
+  const body = table.createTBody();
+  for (const values of rows) {
+    const row = body.insertRow();
+    for (const value of values) row.insertCell().append(value);
+  }
+  region.append(table);
+  return region;
+}
+
+function accountingSide(amount) {
+  if (/^0(?:\.0+)?$/.test(amount)) return amount;
+  return amount.startsWith('-') ? amount.slice(1) + ' acreedor' : amount + ' deudor';
+}
+
+function renderAccountingReports(entity) {
+  const panel = makeNode('details');
+  const form = makeNode('form', '', 'filters');
+  const month = document.createElement('input');
+  month.type = 'month';
+  month.min = '1900-01';
+  month.max = '2199-12';
+  month.required = true;
+  month.placeholder = 'AAAA-MM';
+  month.pattern = '[0-9]{4}-[0-9]{2}';
+  month.value = todayParts.year + '-' + todayParts.month;
+  const currency = document.createElement('select');
+  currency.required = true;
+  currency.append(new Option('Selecciona una moneda', ''));
+  for (const row of entity.accounting_entity_currencies) currency.append(new Option(row.currency, row.currency));
+  const monthLabel = makeNode('label', 'Mes contable');
+  monthLabel.append(month);
+  const currencyLabel = makeNode('label', 'Moneda del reporte');
+  currencyLabel.append(currency);
+  const submit = makeNode('button', 'Consultar mes contable', 'g-button g-button--primary');
+  submit.type = 'submit';
+  form.append(monthLabel, currencyLabel, submit);
+  const status = makeNode('p');
+  status.setAttribute('role', 'status');
+  const output = makeNode('div');
+  let chart;
+  let version = 0;
+
+  function clear() {
+    version++;
+    output.replaceChildren();
+    status.textContent = '';
+  }
+  form.addEventListener('change', clear);
+  form.addEventListener('submit', event => { event.preventDefault(); void load(); });
+
+  async function load() {
+    clear();
+    const current = version;
+    const fields = { entity_key: entity.entity_key, month: month.value, currency: currency.value };
+    status.textContent = 'Consultando período…';
+    try {
+      const [{ report }, accounts] = await Promise.all([
+        request('period_report', fields),
+        chart || request('chart_list', { entity_key: entity.entity_key }).then(result => result.accounts)
+      ]);
+      if (current !== version) return;
+      chart = accounts;
+      status.textContent = '';
+      renderPeriod(report.history, fields);
+      const { rows } = report;
+      output.append(makeNode('h4', 'Balance de comprobación'),
+        makeNode('p', 'Debe del mes ' + report.debit + ' · Haber del mes ' + report.credit + ' ' + fields.currency),
+        makeNode('p', 'Saldos deudores ' + report.closing_debit + ' · Saldos acreedores ' + report.closing_credit + ' ' + fields.currency));
+      if (rows.length) {
+        output.append(reportTable(['Cuenta','Saldo inicial','Debe','Haber','Saldo final'],
+          rows.map(row => [row.code + ' · ' + row.name, accountingSide(row.initial), row.debit,
+            row.credit, accountingSide(row.closing)]), 'Balance de comprobación por cuenta'));
+      } else output.append(makeNode('p', 'No hay saldos ni movimientos contabilizados para esta moneda y período.'));
+      renderGeneralLedger(fields, accounts, rows);
+    } catch (error) {
+      if (current === version) status.textContent = error.message;
+    }
+  }
+
+  function renderPeriod(history, fields) {
+    const last = history[0];
+    const blocked = last?.blocked || false;
+    output.append(makeNode('h4', blocked ? 'Período bloqueado' : 'Período abierto'));
+    if (history.length) {
+      const details = makeNode('details');
+      const items = makeNode('ul');
+      const date = new Intl.DateTimeFormat('es-CR', { dateStyle:'medium', timeStyle:'short', timeZone:'America/Costa_Rica' });
+      for (const event of history) {
+        const who = [event.first_name, event.last_name].filter(Boolean).join(' ');
+        items.append(makeNode('li', (event.blocked ? 'Bloqueado' : 'Reabierto') + ' · ' +
+          date.format(new Date(event.recorded_at)) + (who ? ' · ' + who : '') + ' · ' + event.reason));
+      }
+      details.append(makeNode('summary', 'Historial reciente del período'), items);
+      output.append(details);
+    }
+    if (!entity.can_edit) return;
+    const edit = makeNode('form', '', 'filters');
+    const reasonLabel = makeNode('label', 'Motivo del cambio de período');
+    const reason = document.createElement('textarea');
+    reason.required = true;
+    reason.minLength = 5;
+    reason.maxLength = 500;
+    reasonLabel.append(reason);
+    const button = makeNode('button', blocked ? 'Reabrir período' : 'Bloquear período', 'g-button');
+    button.type = 'submit';
+    const feedback = makeNode('p');
+    feedback.setAttribute('role', 'status');
+    edit.append(reasonLabel, button);
+    edit.addEventListener('submit', async event => {
+      event.preventDefault();
+      const question = blocked ? '¿Reabrir este mes para permitir nuevos asientos?' : '¿Bloquear este mes para impedir nuevos asientos?';
+      if (!window.confirm(question)) return;
+      const current = version;
+      reason.disabled = button.disabled = true;
+      try {
+        await request('period_change', { entity_key: fields.entity_key, month: fields.month,
+          blocked: !blocked, version: last?.version || 0, reason: reason.value });
+        if (current === version) await load();
+      } catch (error) {
+        feedback.textContent = error.message;
+      } finally {
+        reason.disabled = button.disabled = false;
+      }
+    });
+    output.append(edit, feedback);
+  }
+
+  function renderGeneralLedger(fields, accounts, trialRows) {
+    const ledger = makeNode('form', '', 'filters');
+    const selector = document.createElement('select');
+    selector.required = true;
+    selector.append(new Option('Selecciona una cuenta', ''));
+    const active = new Set(trialRows.map(row => row.code));
+    for (const account of accounts.filter(row => row.postable || active.has(row.code))) {
+      selector.append(new Option(account.code + ' · ' + account.name, account.code));
+    }
+    const label = makeNode('label', 'Cuenta del mayor');
+    label.append(selector);
+    const search = makeNode('button', 'Consultar cuenta', 'g-button');
+    search.type = 'submit';
+    ledger.append(label, search);
+    const note = makeNode('p');
+    note.setAttribute('role', 'status');
+    const result = makeNode('div');
+    let requestVersion = 0;
+    selector.addEventListener('change', () => {
+      requestVersion++;
+      note.textContent = '';
+      result.replaceChildren();
+    });
+    ledger.addEventListener('submit', event => { event.preventDefault(); void loadPage(0); });
+
+    async function loadPage(offset) {
+      const current = ++requestVersion;
+      note.textContent = 'Consultando cuenta…';
+      result.replaceChildren();
+      try {
+        const { report } = await request('period_report', { ...fields, code: selector.value, offset });
+        if (current !== requestVersion) return;
+        note.textContent = '';
+        result.append(makeNode('p', 'Saldo inicial ' + accountingSide(report.initial) + ' · Saldo final ' +
+          accountingSide(report.closing) + ' · ' + fields.currency));
+        if (report.rows.length) {
+          result.append(reportTable(['Fecha','Asiento','Debe','Haber','Saldo'],
+            report.rows.map(row => [row.date, (row.opening ? 'Apertura · ' : '') + row.id,
+              row.debit,row.credit,accountingSide(row.balance)]), 'Mayor general de la cuenta'));
+        } else result.append(makeNode('p', 'Esta cuenta no tiene asientos en el mes seleccionado.'));
+        for (const [show, text, target] of [[offset>0,'Movimientos anteriores',offset-50],
+          [report.more,'Movimientos siguientes',offset+50]]) {
+          if (!show) continue;
+          const button = makeNode('button', text, 'g-button');
+          button.type = 'button';
+          button.addEventListener('click', () => loadPage(target));
+          result.append(button);
+        }
+      } catch (error) {
+        if (current === requestVersion) note.textContent = error.message;
+      }
+    }
+    output.append(makeNode('h4', 'Mayor general'), ledger, note, result);
+  }
+
+  panel.append(makeNode('summary', 'Períodos y libros contables'),
+    makeNode('p', 'Consulta los saldos y movimientos del diario por mes y moneda.'), form, status, output);
+  return panel;
+}
+
 function renderConfiguration() {
   const entity = configuredEntities.find(item => item.entity_key === entitySelector.value);
   configurationContent.replaceChildren();
@@ -1359,7 +1563,7 @@ function renderConfiguration() {
   if (entity.can_edit) configurationContent.append(renderEntityEditor(entity));
   const journal = renderOpeningJournal(entity);
   configurationContent.append(renderEntityHistory(entity), renderChartOfAccounts(entity),
-    renderOpeningBalances(entity, journal), journal.panel, renderEntityRules(entity));
+    renderOpeningBalances(entity, journal), journal.panel, renderAccountingReports(entity), renderEntityRules(entity));
 
   function appendList(title, values) {
     const list = document.createElement('ul');
