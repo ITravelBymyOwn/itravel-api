@@ -84,3 +84,5 @@ Diseñar el aviso de alta de colaborador sobre la transacción existente de insc
 [Retiros de PayPal, diferencias cambiarias y trazabilidad en el mayor](etapa-2a-retiros-paypal-y-diferencias-cambiarias.md).
 
 [Estados de cuenta, partidas pendientes y control mensual](etapa-2a-estados-bancarios-y-control-mensual.md).
+
+[Correcciones auditadas y resolución de partidas bancarias](etapa-2a-resolucion-de-partidas-bancarias.md).

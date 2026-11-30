@@ -26,6 +26,12 @@ const errorMessages = {
   OPENING_NOT_BALANCED: 'Corrige el lote y vuelve a validarlo antes de guardarlo.',
   OPENING_DATE_CONFLICT: 'Ya hay un lote activo para esa fecha. Revisa los lotes guardados antes de sustituirlo.',
   OPENING_REVIEW_CONFLICT: 'El lote cambió o el catálogo ya no admite alguna cuenta. Actualiza y revisa nuevamente.',
+  INVALID_BANK_LINE: 'Revisa la operación, el motivo y los datos de la partida.',
+  BANK_LINE_NOT_FOUND: 'La fila ya no está disponible para esta cuenta.',
+  BANK_LINE_REVISION_CONFLICT: 'Otra persona actualizó la fila. Ábrela de nuevo para ver la última revisión.',
+  BANK_LINE_UNLINK_FIRST: 'Desvincula el asiento antes de modificar o excluir esta fila.',
+  BANK_LINE_MATCH_UNAVAILABLE: 'El asiento ya está vinculado o no coincide con fecha, moneda e importe.',
+  BANK_REFERENCE_ALREADY_LINKED: 'La referencia bancaria ya está conciliada manualmente. Revisa ese vínculo.',
   INVALID_BANK_STATEMENT: 'Revisa el mes, la moneda, el alias y los saldos del estado de cuenta.',
   INVALID_BANK_CSV: 'Usa el CSV indicado, con referencias únicas y fechas dentro del mes. El máximo es 500 filas.',
   BANK_STATEMENT_CONFLICT: 'Una referencia ya existe con otra fecha o importe. Se rechazó toda la importación.',
@@ -612,7 +618,7 @@ function renderSaleRefund(row) {
 
   async function load(fields, render, posting = false) {
     if (busy) return;
-    const controls = [...output.querySelectorAll('input,button')].filter(control => !control.disabled);
+    const controls = [...output.querySelectorAll('input,select,button')].filter(control => !control.disabled);
     for (const control of controls) control.disabled = true;
     busy = reference.disabled = check.disabled = refresh.disabled = true;
     status.textContent = posting ? 'Contabilizando devolución…' : 'Consultando devolución…';
@@ -2063,9 +2069,14 @@ function renderPayPalBank(entity) {
   return panel;
 }
 
+const bankReviewLabels = {
+  correct: 'Corregir fecha o importe', exclude: 'Excluir fila del extracto', restore: 'Restaurar fila',
+  link: 'Vincular asiento', unlink: 'Desvincular asiento'
+};
+
 const bankStatementLabels = {
   matched: 'Conciliado', difference: 'Diferencia', bank_pending: 'Pendiente de cotejo',
-  ledger_pending: 'Pendiente en el extracto'
+  ledger_pending: 'Pendiente en el extracto', excluded: 'Excluido'
 };
 
 function renderBankStatements(entity) {
@@ -2119,7 +2130,8 @@ function renderBankStatements(entity) {
     output.append(makeNode('h4', title),
       makeNode('p', statement.period_blocked ? 'Período contable bloqueado.' : 'Período contable abierto.'),
       makeNode('p', 'Conciliados ' + statement.matched + ' · Diferencias ' + statement.differences +
-        ' · Filas bancarias pendientes ' + statement.bank_pending + ' · Abonos del diario pendientes ' + statement.ledger_pending),
+        ' · Filas bancarias pendientes ' + statement.bank_pending + ' · Abonos de PayPal pendientes ' + statement.ledger_pending +
+        ' · Excluidas ' + (statement.excluded ?? 0)),
       makeNode('p', 'Movimiento neto del extracto importado ' + statement.statement_net + ' ' + fields.currency));
     if (statement.check) {
       const check = statement.check;
@@ -2128,17 +2140,30 @@ function renderBankStatements(entity) {
         makeNode('p', 'Respaldo de saldos ' + check.evidence + ' · Revisión ' + check.revision));
     } else output.append(makeNode('p', 'Falta registrar los saldos de control del estado de cuenta.'));
     if (statement.rows.length) {
-      output.append(reportTable(['Estado','Referencia','Fecha banco','Importe banco','Asiento de abono'],
+      const reviewTarget = makeNode('div');
+      output.append(reportTable(['Estado','Referencia','Fecha banco','Importe banco','Asiento','Revisión'],
         statement.rows.map(row => {
           let detail = '—';
           if (row.entry_id) {
             detail = makeNode('details');
             detail.style.overflowWrap = 'anywhere';
             detail.append(makeNode('summary', row.journal_date + ' · ' + row.journal_amount + ' ' + row.journal_currency),
-              makeNode('p', 'Asiento ' + row.entry_id), makeNode('p', 'Retiro PayPal ' + row.paypal_reference));
+              makeNode('p', 'Asiento ' + row.entry_id));
+            if (row.paypal_reference) detail.append(makeNode('p', 'Retiro PayPal ' + row.paypal_reference));
           }
-          return [bankStatementLabels[row.state],row.reference,row.date || '—',row.amount || '—',detail];
-        }), 'Detalle de conciliación bancaria'));
+          let review = '—';
+          if (row.revision != null) {
+            review = makeNode('button', 'Revisar ' + row.reference, 'g-button');
+            review.type = 'button';
+            review.addEventListener('click', () => {
+              const panel = renderLineReview(fields,row,offset);
+              reviewTarget.replaceChildren(panel);
+              panel.open = true;
+              panel.scrollIntoView({block:'nearest'});
+            });
+          }
+          return [bankStatementLabels[row.state],row.reference,row.date || '—',row.amount || '—',detail,review];
+        }), 'Detalle de conciliación bancaria'), reviewTarget);
     } else output.append(makeNode('p', 'Sin partidas para este mes.'));
     for (const [visible,label,target] of [[offset>0,'Partidas anteriores',offset-50],[statement.more,'Partidas siguientes',offset+50]]) {
       if (!visible) continue;
@@ -2148,6 +2173,94 @@ function renderBankStatements(entity) {
       output.append(button);
     }
     if (entity.can_edit) renderEditor(fields, statement.check);
+  }
+
+  function renderLineReview(fields, row, offset) {
+    const reviewPanel = makeNode('details');
+    const content = makeNode('section');
+    const message = makeNode('p');
+    message.setAttribute('role', 'status');
+    const ref = { entity_key: fields.entity_key, bank_account: fields.bank_account, currency: fields.currency, reference: row.reference };
+
+    function renderHistory(detail) {
+      const history = makeNode('details');
+      history.append(makeNode('summary', 'Historial de revisiones'));
+      if (!detail.history.length) history.append(makeNode('p', 'Sin correcciones ni cambios de vínculo.'));
+      for (const event of detail.history) {
+        const change = makeNode('div');
+        const state = value => value.date + ' · ' + value.amount +
+          (value.excluded ? ' · Excluida' : '') + (value.linked ? ' · Asiento ' + value.linked : '');
+        change.append(makeNode('p', 'Revisión ' + event.revision + ' · ' + bankReviewLabels[event.action] +
+          ' · ' + event.author + ' · ' + event.recorded_at.slice(0,10) + ' · ' + event.reason),
+          makeNode('p', 'Antes ' + state(event.previous_state)), makeNode('p', 'Después ' + state(event.new_state)));
+        history.append(change);
+      }
+      content.append(history);
+    }
+
+    function renderActions(detail) {
+      const form = makeNode('form', '', 'filters');
+      const select = input(form, 'Acción sobre ' + row.reference, { tag: 'select' });
+      select.append(new Option('Selecciona una acción', ''));
+      const choices = detail.linked ? ['unlink'] : detail.excluded ? ['restore'] : ['correct','exclude'];
+      if (detail.candidates.length) choices.push('link');
+      for (const choice of choices) select.append(new Option(bankReviewLabels[choice], choice));
+      const extra = makeNode('div');
+      form.append(extra);
+      const reason = input(form, 'Motivo y referencia de respaldo', { attributes: { minLength: 5, maxLength: 500 } });
+      const submit = makeNode('button', 'Guardar revisión', 'g-button');
+      submit.type = 'submit';
+      form.append(submit);
+      let date, amount, entry;
+      select.addEventListener('change', () => {
+        extra.replaceChildren();
+        if (select.value === 'correct') {
+          date = input(extra, 'Fecha corregida', { attributes: { type: 'date', value: detail.date } });
+          amount = input(extra, 'Importe corregido', { attributes: { inputMode: 'decimal', value: detail.amount,
+            pattern: '-?[0-9]{1,13}([.][0-9]{1,2})?' } });
+        }
+        if (select.value === 'link') {
+          entry = input(extra, 'Asiento candidato confirmado', { tag: 'select' });
+          entry.append(new Option('Verifica el identificador contra el respaldo', ''));
+          for (const candidate of detail.candidates) {
+            entry.append(new Option(candidate.entry_date + ' · ' + candidate.amount + ' · ' + candidate.id,candidate.id));
+          }
+        }
+      });
+      if (!detail.linked && !detail.excluded && !detail.candidates.length && row.state === 'bank_pending') {
+        content.append(makeNode('p', 'Sin asientos disponibles con la misma fecha, moneda e importe en Bancos (1100).'));
+      }
+      form.addEventListener('submit', event => {
+        event.preventDefault();
+        const action = select.value;
+        const payload = { ...ref, operation: action, revision: detail.revision, reason: reason.value };
+        if (action === 'link') payload.entry_id = entry.value;
+        if (action === 'correct') Object.assign(payload,{date:date.value,amount:amount.value});
+        if (!window.confirm('¿Guardar la revisión de esta partida?')) return;
+        void operation(async () => {
+          await request('bank_line_review',payload);
+          await show(fields,offset,'Revisión guardada.');
+        }, 'Guardando revisión…');
+      });
+      content.append(form);
+    }
+
+    let loading = false;
+    reviewPanel.addEventListener('toggle', async () => {
+      if (!reviewPanel.open || loading) return;
+      loading = true;
+      content.replaceChildren();
+      message.textContent = 'Consultando partida…';
+      try {
+        const { review } = await request('bank_line_review',{ ...ref, operation: 'inspect' });
+        message.textContent = 'Revisión ' + review.revision;
+        renderHistory(review);
+        if (entity.can_edit) renderActions(review);
+      } catch (error) { message.textContent = error.message; }
+      finally { loading = false; }
+    });
+    reviewPanel.append(makeNode('summary','Partida ' + row.reference),message,content);
+    return reviewPanel;
   }
 
   function renderEditor(fields, check) {
