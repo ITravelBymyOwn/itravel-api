@@ -388,7 +388,9 @@
       el('admin').hidden = !data.is_admin;
       if (data.web_offer) renderWebOffer(data.web_offer);
       if (data.is_admin && !directoryLoaded) {
+        if (openLinkedTask) directorySearch.value = taskLinkCode;
         void loadDirectory();
+        void loadAgreementTasks();
         const section = document.getElementById(location.hash.slice(1));
         if (section && el('admin').contains(section)) section.scrollIntoView();
       }
@@ -595,6 +597,51 @@
   let directoryLoaded = false;
   let searchTimer;
 
+  const taskLinkCode = new URLSearchParams(location.search).get('convenio');
+  let openLinkedTask = /^[A-Z0-9][A-Z0-9_-]{2,39}$/.test(taskLinkCode || '');
+  let loadingTasks = false;
+
+  async function loadAgreementTasks() {
+    if (el('admin').hidden || loadingTasks) return;
+    loadingTasks = true;
+    const message = el('agreement-task-status');
+    try {
+      const data = await request('creator_agreement_tasks');
+      if (!data.ok) throw new Error();
+      const rows = data.tasks.map(task => {
+        const row = document.createElement('li');
+        const link = document.createElement('a');
+        link.href = '?lang=es&convenio=' + encodeURIComponent(task.code);
+        link.textContent = 'Configurar ' + task.code;
+        row.append(link, ' · Avisos enviados: ' + task.sent + '/' + task.recipients);
+        if (task.sent < task.recipients) {
+          const retry = document.createElement('button');
+          retry.type = 'button';
+          retry.className = 'g-button g-button--ghost g-button--compact';
+          retry.textContent = 'Reintentar aviso';
+          retry.addEventListener('click', async () => {
+            retry.disabled = true;
+            try {
+              const result = await request('creator_agreement_retry', { code: task.code });
+              if (!result.ok) throw new Error();
+              await loadAgreementTasks();
+              message.textContent = result.attempted
+                ? 'Avisos enviados en este intento: ' + result.sent + '/' + result.attempted + '.'
+                : 'No hay avisos disponibles para reintentar. Si hubo un intento reciente, espera un minuto.';
+            } catch { message.textContent = 'No se pudo reintentar el aviso.'; }
+            finally { retry.disabled = false; }
+          });
+          row.append(' ', retry);
+        }
+        return row;
+      });
+      el('agreement-task-list').replaceChildren(...rows);
+      if (!rows.length) message.textContent = 'No hay convenios pendientes.';
+      else message.textContent = '';
+    } catch { message.textContent = 'No se pudieron consultar los convenios pendientes.'; }
+    finally { loadingTasks = false; }
+  }
+
   function directoryCard(row) {
     const card = document.createElement('article');
     const heading = document.createElement('h3');
@@ -628,6 +675,7 @@
     if (row.agreement && ['draft', 'active'].includes(row.status)) {
       const agreement = document.createElement('button');
       agreement.type = 'button';
+      agreement.dataset.agreementCode = row.code;
       agreement.className = 'g-button g-button--ghost g-button--compact';
       agreement.textContent = row.status === 'draft' ? t('Configurar convenio', 'Configure agreement') : t('Editar convenio', 'Edit agreement');
       agreement.addEventListener('click', () => {
@@ -668,6 +716,12 @@
       if (!data.ok) throw new Error(errors[data.code] || unavailable);
       directoryLoaded = true;
       directory.append(...data.creators.map(directoryCard));
+      if (openLinkedTask) {
+        openLinkedTask = false;
+        const button = Array.from(directory.querySelectorAll('[data-agreement-code]'))
+          .find(item => item.dataset.agreementCode === taskLinkCode);
+        button?.click();
+      }
       cursor = data.creators.at(-1)?.code || cursor;
       directoryMore.hidden = !data.more;
       directoryStatus.textContent = directory.children.length ? '' :
@@ -733,6 +787,7 @@
         save.textContent = result.notification === 'sent'
           ? t('Publicar convenio', 'Publish agreement') : t('Reintentar correo', 'Retry email');
         void loadDirectory();
+        void loadAgreementTasks();
       }
     } catch {
       status.textContent = unavailable;
@@ -740,5 +795,12 @@
       controls.forEach(control => { control.disabled = false; });
     }
   });
+  el('agreement-task-refresh').addEventListener('click', loadAgreementTasks);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) void loadAgreementTasks();
+  });
+  setInterval(() => {
+    if (!document.hidden) void loadAgreementTasks();
+  }, 30000);
   void init();
 })();

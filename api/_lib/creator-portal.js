@@ -53,6 +53,30 @@ async function notifyCreator(result, agreement) {
   return 'sent';
 }
 
+async function notifyAdministrators(code) {
+  const claims = await supabaseFetch('/rpc/itbmo_claim_creator_agreement_alerts', {
+    method: 'POST', body: JSON.stringify({ p_code: code })
+  });
+  const sender = process.env.BREVO_SUPPORT_SENDER_EMAIL || process.env.BREVO_DOCUMENTS_SENDER_EMAIL;
+  const link = 'https://itravelbymyown-api-git-preview-cfe8e9-itravelbymyowns-projects.vercel.app/creator-portal.html?lang=es&convenio=' + encodeURIComponent(code);
+  const results = await Promise.allSettled(claims.map(async ({ delivery_id, recipient }) => {
+    try {
+      await sendBrevo({
+        to: [{ email: recipient }],
+        subject: 'ITBMO Preview · Configurar convenio de colaborador',
+        textContent: 'El código ' + code + ' está pendiente de configurar en Preview. Inicia sesión como administrador para abrir el convenio: ' + link,
+        headers: { idempotencyKey: delivery_id }
+      }, sender, AbortSignal.timeout(6500));
+    } catch (error) {
+      if (error.code !== 'EMAIL_DUPLICATE_REQUEST') throw error;
+    }
+    await supabaseFetch('/creator_agreement_alerts?id=eq.' + delivery_id, {
+      method: 'PATCH', body: JSON.stringify({ sent_at: new Date().toISOString() })
+    });
+  }));
+  return { sent: results.filter(result => result.status === 'fulfilled').length, attempted: claims.length };
+}
+
 export async function creatorPortal(req, res, body) {
   res.setHeader('Cache-Control', 'no-store');
 
@@ -66,7 +90,7 @@ export async function creatorPortal(req, res, body) {
     return res.status(401).json({ ok: false, code: 'REGISTERED_SESSION_REQUIRED' });
   }
 
-  const isAdmin = ['creator_summary', 'creator_create', 'creator_web_offer', 'creator_directory'].includes(body.action) &&
+  const isAdmin = ['creator_summary', 'creator_create', 'creator_web_offer', 'creator_directory', 'creator_agreement_tasks', 'creator_agreement_retry'].includes(body.action) &&
     await supabaseFetch('/rpc/itbmo_accounting_admin', {
       method: 'POST', body: JSON.stringify({ p_profile: session.user_id })
     }) === true;
@@ -105,6 +129,10 @@ export async function creatorPortal(req, res, body) {
       method: 'POST',
       body: JSON.stringify({ p_profile: session.user_id, p_name: name, p_payout_email: payoutEmail })
     });
+    if (code) {
+      try { await notifyAdministrators(code); }
+      catch { console.warn('ITBMO: aviso de convenio pendiente'); }
+    }
     return code
       ? res.status(200).json({ ok: true, code })
       : res.status(409).json({ ok: false, code: 'CREATOR_ENROLLMENT_UNAVAILABLE' });
@@ -112,6 +140,21 @@ export async function creatorPortal(req, res, body) {
 
   if (!isAdmin) {
     return res.status(403).json({ ok: false, code: 'ADMIN_ACCESS_REQUIRED' });
+  }
+
+  if (body.action === 'creator_agreement_tasks') {
+    const pending = await supabaseFetch('/creator_agreement_tasks?resolved_at=is.null&select=code,created_at,creator_agreement_alerts(sent_at)&order=created_at.asc&limit=50');
+    return res.status(200).json({ ok: true, tasks: pending.map(task => ({
+      code: task.code, sent: task.creator_agreement_alerts.filter(alert => alert.sent_at).length,
+      recipients: task.creator_agreement_alerts.length
+    })) });
+  }
+
+  if (body.action === 'creator_agreement_retry') {
+    if (typeof body.code !== 'string' || !codePattern.test(body.code)) {
+      return res.status(400).json({ ok: false, code: 'CREATOR_CODE_NOT_FOUND' });
+    }
+    return res.status(200).json({ ok: true, ...await notifyAdministrators(body.code) });
   }
 
   if (body.action === 'creator_directory') {

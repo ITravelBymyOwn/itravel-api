@@ -13,7 +13,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&amp;display=swap">
 
 <link rel="stylesheet" href="/assets/css/itbmo-admin.css?v=3">
-<script src="/assets/js/itbmo-creator-portal.js?v=17" defer></script>
+<script src="/assets/js/itbmo-creator-portal.js?v=18" defer></script>
 </head>
 <body>
 <header class="g-header"><div class="g-header__inner creator-header">
@@ -115,6 +115,12 @@
     <a id="offer-jump" href="#promocion">Promoción web</a>
   </nav>
 </header>
+<section class="card" id="tareas-convenios">
+  <h2>Convenios pendientes</h2>
+  <p id="agreement-task-status" role="status"></p>
+  <ul id="agreement-task-list"></ul>
+  <button id="agreement-task-refresh" class="g-button g-button--ghost g-button--compact" type="button">Actualizar tareas</button>
+</section>
 <section class="card" id="directorio" aria-labelledby="directory-title">
   <h2 id="directory-title">Directorio y saldos</h2>
   <p id="directory-help">Configura los códigos pendientes y consulta el saldo de cada colaborador.</p>
