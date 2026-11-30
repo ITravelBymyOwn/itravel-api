@@ -5,6 +5,7 @@ import { parsePayPalActivity } from './accounting-paypal.js';
 import { receiveImpactAction } from './accounting-impact.js';
 
 const QA_PROJECT = 'https://gpfoqnnznncqisunmrlc.supabase.co';
+const DOCUMENT_ENTITY = 'itbmo-cr';
 const BUCKET = 'itbmo-accounting';
 const MAX_BYTES = 3 * 1024 * 1024;
 const CREATOR_CODE = /^[A-Z0-9][A-Z0-9_-]{2,39}$/;
@@ -162,7 +163,7 @@ async function saveDocument(profileId, { metadata, bytes }) {
   await privateRequest(`/storage/v1/object/${BUCKET}/${reservation.object_path}`, {
     method: 'POST', headers: { 'Content-Type': metadata.content_type, 'x-upsert': 'true' }, body: bytes
   });
-  await rest(`/accounting_documents?id=eq.${reservation.document_id}`, {
+  await rest(`/accounting_documents?id=eq.${reservation.document_id}&entity_key=eq.${DOCUMENT_ENTITY}`, {
     method: 'PATCH', body: JSON.stringify({ ready: true })
   });
   return { id: reservation.document_id };
@@ -189,6 +190,7 @@ function listDocuments(body) {
   const query = listPeriod(body, 'issue_date');
   query.set('select', SELECT_FIELDS);
   query.set('ready', 'eq.true');
+  query.set('entity_key', 'eq.' + DOCUMENT_ENTITY);
   query.set('order', 'issue_date.desc,id.asc');
   return rest('/accounting_documents?' + query);
 }
@@ -202,7 +204,7 @@ function listBillingSales(body) {
 
 async function downloadDocument(body) {
   requireValue(typeof body.id === 'string' && UUID.test(body.id), 'INVALID_DOCUMENT');
-  const [document] = await rest(`/accounting_documents?id=eq.${body.id}&ready=eq.true&select=storage_path`);
+  const [document] = await rest(`/accounting_documents?id=eq.${body.id}&entity_key=eq.${DOCUMENT_ENTITY}&ready=eq.true&select=storage_path`);
   if (!document?.storage_path) throw new AccountingError(404, 'DOCUMENT_NOT_FOUND');
   const signed = await privateRequest(`/storage/v1/object/sign/${BUCKET}/${document.storage_path}`, {
     method: 'POST', body: JSON.stringify({ expiresIn: 60 })
@@ -246,15 +248,55 @@ export default async function accounting(req, res, impactPostback = false) {
     const [member] = await rest(`/accounting_members?select=profile_id,profiles!inner(email_verified,account_status)&profile_id=eq.${session.user_id}&enabled=eq.true&profiles.email_verified=eq.true&profiles.account_status=eq.active`);
     if (!member) throw new AccountingError(403, 'ACCOUNTING_FORBIDDEN');
     const body = (typeof req.body === 'string' ? JSON.parse(req.body) : req.body) || {};
+    const scopedActions = ['configuration','configuration_history','configuration_rename','list','download','upload','affiliate_settlement'];
+    const memberships = scopedActions.includes(body.action)
+      ? await rest('/accounting_entity_memberships?select=entity_key,can_edit&profile_id=eq.' + session.user_id)
+      : [];
+    if (['list','download','upload','affiliate_settlement'].includes(body.action) &&
+        !memberships.some(row => row.entity_key === DOCUMENT_ENTITY)) {
+      throw new AccountingError(403, 'ACCOUNTING_FORBIDDEN');
+    }
     let result;
     switch (body.action) {
       case 'access': result = {}; break;
       case 'configuration': {
+        if (!memberships.length) { result = { entities: [] }; break; }
         const query = new URLSearchParams({
-          select: 'entity_key,display_name,legal_form,home_country,accounting_entity_currencies(currency,usage),accounting_entity_jurisdictions(country,status),accounting_entity_providers(provider_key,display_name,category,tracking_mode)',
+          entity_key: 'in.(' + memberships.map(row => row.entity_key).join(',') + ')',
+          select: 'entity_key,config_version,display_name,legal_form,home_country,accounting_entity_currencies(currency,usage),accounting_entity_jurisdictions(country,status),accounting_entity_providers(provider_key,display_name,category,tracking_mode)',
           order: 'display_name.asc,entity_key.asc'
         });
-        result = { entities: await rest('/accounting_entities?' + query) };
+        const entities = await rest('/accounting_entities?' + query);
+        result = { entities: entities.map(entity => ({
+          ...entity, can_edit: memberships.some(row => row.entity_key === entity.entity_key && row.can_edit)
+        })) };
+        break;
+      }
+      case 'configuration_history': {
+        if (!memberships.some(row => row.entity_key === body.entity_key)) throw new AccountingError(403, 'ACCOUNTING_FORBIDDEN');
+        const query = new URLSearchParams({
+          entity_key: 'eq.' + body.entity_key, select: 'version,changed_at,previous_name,display_name',
+          order: 'version.desc', limit: '25'
+        });
+        result = { history: await rest('/accounting_entity_config_history?' + query) };
+        break;
+      }
+      case 'configuration_rename': {
+        if (!memberships.some(row => row.entity_key === body.entity_key && row.can_edit)) {
+          throw new AccountingError(403, 'ACCOUNTING_FORBIDDEN');
+        }
+        requireValue(typeof body.display_name === 'string' && body.display_name.trim().length >= 2 &&
+          body.display_name.length <= 100 && Number.isInteger(body.version) &&
+          body.version >= 1 && body.version <= 2147483647, 'INVALID_ENTITY_CONFIGURATION');
+        const outcome = await rest('/rpc/itbmo_rename_accounting_entity', {
+          method: 'POST', body: JSON.stringify({
+            p_profile: session.user_id, p_entity: body.entity_key, p_version: body.version, p_name: body.display_name
+          })
+        });
+        if (outcome === 'conflict') throw new AccountingError(409, 'ENTITY_CONFIGURATION_CONFLICT');
+        if (outcome === 'forbidden') throw new AccountingError(403, 'ACCOUNTING_FORBIDDEN');
+        if (!['saved','unchanged'].includes(outcome)) throw new AccountingError(400, 'INVALID_ENTITY_CONFIGURATION');
+        result = { changed: outcome === 'saved' };
         break;
       }
       case 'list': {

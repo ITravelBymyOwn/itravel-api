@@ -17,6 +17,8 @@ const fieldLabels = {
   income_tax_treatment: 'Deducibilidad de renta', paypal_reference: 'ID de PayPal', notes: 'Notas', original_name: 'Archivo'
 };
 const errorMessages = {
+  ENTITY_CONFIGURATION_CONFLICT: 'Otro administrador actualizó la configuración. Revisa el nombre actual antes de volver a guardar.',
+  INVALID_ENTITY_CONFIGURATION: 'Ingresa un nombre de 2 a 100 caracteres.',
   ACCOUNTING_UNAVAILABLE: 'El módulo aún no está habilitado en este entorno.',
   ACCOUNTING_SIGN_IN: 'Inicia sesión con tu cuenta de ITBMO.',
   ACCOUNTING_FORBIDDEN: 'Esta cuenta no tiene acceso al archivo contable.',
@@ -697,6 +699,69 @@ const refreshConfiguration = byId('configuration-refresh');
 let configuredEntities = [];
 let configurationLoaded = false;
 
+function renderEntityEditor(entity) {
+  const form = makeNode('form', '', 'filters');
+  const label = makeNode('label', 'Nombre visible de la entidad');
+  const input = document.createElement('input');
+  input.value = entity.display_name;
+  input.required = true;
+  input.minLength = 2;
+  input.maxLength = 100;
+  const save = makeNode('button', 'Guardar nombre', 'g-button g-button--primary');
+  save.type = 'submit';
+  label.append(input);
+  form.append(label, save);
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    input.disabled = save.disabled = entitySelector.disabled = refreshConfiguration.disabled = true;
+    configurationStatus.textContent = 'Guardando configuración…';
+    let message;
+    let refresh = false;
+    try {
+      const data = await request('configuration_rename', {
+        entity_key: entity.entity_key, version: entity.config_version, display_name: input.value.trim()
+      });
+      refresh = true;
+      message = data.changed ? 'Nombre actualizado.' : 'El nombre ya estaba actualizado.';
+    } catch (error) {
+      refresh = error.message === errorMessages.ENTITY_CONFIGURATION_CONFLICT;
+      message = error.message;
+    } finally {
+      input.disabled = save.disabled = entitySelector.disabled = refreshConfiguration.disabled = false;
+    }
+    if (refresh) {
+      const loaded = await loadConfiguration();
+      if (!loaded) return;
+    }
+    configurationStatus.textContent = message;
+  });
+  return form;
+}
+
+function renderEntityHistory(entity) {
+  const details = document.createElement('details');
+  const entries = makeNode('ul');
+  const status = makeNode('p');
+  status.setAttribute('role','status');
+  details.append(makeNode('summary', 'Historial de nombres'), status, entries);
+  details.addEventListener('toggle', async () => {
+    if (!details.open) return;
+    status.textContent = 'Consultando historial…';
+    try {
+      const data = await request('configuration_history', { entity_key: entity.entity_key });
+      const formatter = new Intl.DateTimeFormat('es-CR', {
+        dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/Costa_Rica'
+      });
+      entries.replaceChildren(...data.history.map(row => makeNode('li',
+        formatter.format(new Date(row.changed_at)) + ' · ' + row.previous_name + ' → ' + row.display_name)));
+      status.textContent = data.history.length ? '' : 'Sin cambios registrados.';
+    } catch (error) {
+      status.textContent = error.message;
+    }
+  });
+  return details;
+}
+
 function renderConfiguration() {
   const entity = configuredEntities.find(item => item.entity_key === entitySelector.value);
   configurationContent.replaceChildren();
@@ -708,6 +773,8 @@ function renderConfiguration() {
     development: 'Desarrollo', domain: 'Dominio', tax: 'Tributación', marketing: 'Marketing', design: 'Diseño' };
   const legalForm = entity.legal_form === 'individual' ? 'Persona física' : 'Persona jurídica';
   configurationContent.append(makeNode('p', legalForm + ' · ' + countryNames.of(entity.home_country)));
+  if (entity.can_edit) configurationContent.append(renderEntityEditor(entity));
+  configurationContent.append(renderEntityHistory(entity));
 
   function appendList(title, values) {
     const list = document.createElement('ul');
@@ -744,8 +811,10 @@ async function loadConfiguration() {
     configurationStatus.textContent = configuredEntities.length ? '' : 'No hay entidades registradas.';
     renderConfiguration();
     configurationLoaded = true;
+    return true;
   } catch (error) {
     configurationStatus.textContent = error.message;
+    return false;
   } finally {
     refreshConfiguration.disabled = false;
   }

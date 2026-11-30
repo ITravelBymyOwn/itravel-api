@@ -46,3 +46,8 @@ La Etapa 1A está implementada para Preview, con verificación técnica y acepta
 
 ## Etapa 1A
 Diseñar el aviso de alta de colaborador sobre la transacción existente de inscripción. Identificador de evento único por código; destinatarios asociados a las dos membresías verificadas; tarea compartida con acceso directo a su convenio y resolución al publicar. Enviar por Brevo con estado independiente por destinatario, reintentos, trazabilidad y contenido interno en español. Pruebas: alta repetida, dos administradores, usuario ajeno, fallo parcial, edición simultánea, correo y flujo de compra QA. Documentar cambios, migración y despliegue del bloque. Consultar el [expediente de la Etapa 1A y política de precios](etapa-1a-y-precios.md). La fundación multiempresa y la activación comercial son bloques posteriores.
+
+
+### Etapa 1B · Segundo incremento
+
+[Permisos por entidad, edición del nombre con historial y vínculo documental](etapa-1b-permisos-y-documentos.md).
