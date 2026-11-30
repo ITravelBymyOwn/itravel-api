@@ -26,6 +26,7 @@ const errorMessages = {
   OPENING_NOT_BALANCED: 'Corrige el lote y vuelve a validarlo antes de guardarlo.',
   OPENING_DATE_CONFLICT: 'Ya hay un lote activo para esa fecha. Revisa los lotes guardados antes de sustituirlo.',
   OPENING_REVIEW_CONFLICT: 'El lote cambió o el catálogo ya no admite alguna cuenta. Actualiza y revisa nuevamente.',
+  INVALID_PAYPAL_BANK: 'Revisa la referencia de PayPal y los datos del depósito bancario.',
   INVALID_REFUND_EVIDENCE: 'Revisa la clave, fecha, importes y confirmación de la nota de crédito.',
   INVALID_SALE_JOURNAL: 'Selecciona una venta de itinerario para cotejar.',
   INVALID_AFFILIATE_JOURNAL: 'Revisa el ID de PayPal y el respaldo de la liquidación.',
@@ -1610,6 +1611,21 @@ function accountingSide(amount) {
   return amount.startsWith('-') ? amount.slice(1) + ' acreedor' : amount + ' deudor';
 }
 
+const journalSourceLabels = {
+  opening: 'Apertura', sale: 'Venta', fee: 'Tarifa de PayPal', refund: 'Devolución',
+  affiliate: 'Liquidación de afiliados', paypal_departure: 'Retiro de PayPal', bank_credit: 'Abono bancario'
+};
+
+function journalTrace(row) {
+  const details = makeNode('details');
+  details.style.overflowWrap = 'anywhere';
+  details.append(makeNode('summary', journalSourceLabels[row.source] || (row.opening ? 'Apertura' : 'Asiento')),
+    makeNode('p', 'Asiento ' + row.id));
+  if (row.source_reference) details.append(makeNode('p', 'Referencia ' + row.source_reference));
+  if (row.related_id) details.append(makeNode('p', 'Asiento relacionado ' + row.related_id));
+  return details;
+}
+
 function renderAccountingReports(entity) {
   const panel = makeNode('details');
   const form = makeNode('form', '', 'filters');
@@ -1760,7 +1776,7 @@ function renderAccountingReports(entity) {
           accountingSide(report.closing) + ' · ' + fields.currency));
         if (report.rows.length) {
           result.append(reportTable(['Fecha','Asiento','Debe','Haber','Saldo'],
-            report.rows.map(row => [row.date, (row.opening ? 'Apertura · ' : '') + row.id,
+            report.rows.map(row => [row.date, journalTrace(row),
               row.debit,row.credit,accountingSide(row.balance)]), 'Mayor general de la cuenta'));
         } else result.append(makeNode('p', 'Esta cuenta no tiene asientos en el mes seleccionado.'));
         for (const [show, text, target] of [[offset>0,'Movimientos anteriores',offset-50],
@@ -1885,6 +1901,165 @@ function renderAffiliateJournal(entity) {
   return panel;
 }
 
+const paypalBankMessages = {
+  movement_missing: 'Importa el retiro desde la actividad de PayPal Sandbox.',
+  transfer_mismatch: 'Verifica que sea un retiro bancario y que cuadren los importes de PayPal y del banco.',
+  opening_pending: 'La contabilización espera el asiento de apertura de la entidad.',
+  transfer_basis: 'El abono debe estar en la moneda funcional y el retiro debe ser posterior al corte.',
+  fx_month: 'Una transferencia con cambio de moneda entre meses requiere revisar la revaluación de cierre.',
+  fx_evidence: 'Ingresa el valor contable del retiro y su respaldo en moneda funcional.',
+  conflict: 'Esta referencia bancaria ya está conciliada para la cuenta indicada.',
+  accounts_missing: 'Alguna cuenta del asiento ya no admite registros. Revisa el catálogo.',
+  period_blocked: 'El período del retiro o del abono está bloqueado.'
+};
+
+function renderPayPalBank(entity) {
+  const panel = makeNode('details');
+  const status = makeNode('p');
+  status.setAttribute('role', 'status');
+  const history = makeNode('div');
+  const report = makeNode('div');
+  const form = makeNode('form', '', 'filters');
+  let busy = false;
+
+  function control(target, labelText, attributes = {}) {
+    const label = makeNode('label', labelText);
+    const input = document.createElement('input');
+    Object.assign(input, { required: true, ...attributes });
+    label.append(input);
+    target.append(label);
+    return input;
+  }
+
+  const reference = control(form, 'ID del retiro de PayPal', { maxLength: 64, pattern: '[A-Za-z0-9\\-]{1,64}' });
+  const lookup = makeNode('button', 'Cotejar retiro', 'g-button g-button--primary');
+  lookup.type = 'submit';
+  const refresh = makeNode('button', 'Actualizar retiros conciliados', 'g-button');
+  refresh.type = 'button';
+  form.append(lookup);
+  reference.addEventListener('input', () => report.replaceChildren());
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    report.replaceChildren();
+    const fields = { reference: reference.value.trim() };
+    void load(fields, result => show(result, fields));
+  });
+
+  const requestTransfer = (fields, posting = false) => request(posting ? 'paypal_bank_post' : 'paypal_bank_preview',
+    { entity_key: entity.entity_key, ...fields });
+
+  async function load(fields, render, posting = false) {
+    if (busy) return;
+    const controls = [reference, lookup, refresh, ...report.querySelectorAll('input,button')].filter(item => !item.disabled);
+    busy = true;
+    for (const item of controls) item.disabled = true;
+    status.textContent = posting ? 'Contabilizando transferencia…' : 'Consultando transferencia…';
+    try {
+      const { transfer, can_post } = await requestTransfer(fields, posting);
+      status.textContent = '';
+      await render(transfer, can_post);
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      for (const item of controls) item.disabled = false;
+      busy = false;
+    }
+  }
+
+  function showHistory(data) {
+    history.replaceChildren(makeNode('h4', 'Retiros conciliados recientemente'));
+    if (!data.rows.length) history.append(makeNode('p', 'Sin retiros conciliados.'));
+    for (const row of data.rows) {
+      const item = makeNode('details');
+      item.append(makeNode('summary', row.bank_date + ' · ' + row.bank_amount + ' ' + row.currency + ' · ' + row.bank_reference),
+        makeNode('p', 'Retiro ' + row.paypal_reference + ' del ' + row.paypal_date + ' · ' + row.source_gross + ' ' + row.source_currency),
+        makeNode('p', 'Cuenta bancaria ' + row.bank_account + ' · Diferencia ' + row.difference + ' ' + row.currency),
+        makeNode('p', 'Asiento de salida ' + row.departure_id), makeNode('p', 'Asiento del abono ' + row.deposit_id));
+      history.append(item);
+    }
+  }
+
+  function show(result, fields, target = report) {
+    if (result.status === 'posted') {
+      target.append(makeNode('h4', 'Transferencia contabilizada'),
+        makeNode('p', 'Asiento de salida ' + result.departure_id), makeNode('p', 'Asiento del abono ' + result.deposit_id));
+      if (result.bank_reference) {
+        target.append(makeNode('p', 'Cuenta ' + result.bank_account + ' · Referencia bancaria ' + result.bank_reference),
+          makeNode('p', 'Respaldo bancario ' + result.bank_evidence));
+        if (result.source_evidence) target.append(makeNode('p', 'Respaldo del valor contable ' + result.source_evidence));
+      }
+    } else if (result.status === 'transfer_evidence_needed') {
+      target.append(makeNode('h4', 'Retiro localizado'),
+        makeNode('p', result.date + ' · Importe ' + result.gross + ' · Cargo ' + result.fee +
+          ' · Salida total ' + result.net + ' ' + result.currency));
+      if (result.posting_status !== 'ready') target.append(makeNode('p', paypalBankMessages[result.posting_status]));
+      else renderEvidence(result, fields);
+    } else target.append(makeNode('p', paypalBankMessages[result.status]));
+  }
+
+  function renderEvidence(info, fields) {
+    const source = makeNode('form', '', 'filters');
+    const isFx = info.currency !== info.functional_currency;
+    const money = { inputMode: 'decimal', pattern: '[0-9]{1,13}([.][0-9]{1,2})?' };
+    const date = control(source, 'Fecha del abono bancario', { type: 'date', min: info.date });
+    const currency = control(source, 'Moneda del abono bancario', { value: info.functional_currency, maxLength: 3, pattern: '[A-Za-z]{3}' });
+    const amount = control(source, 'Importe abonado por el banco', money);
+    const account = control(source, 'Alias de cuenta bancaria', { maxLength: 40, placeholder: 'BANCO-1234' });
+    const bankRef = control(source, 'Referencia bancaria', { maxLength: 80 });
+    const proof = control(source, 'Referencia de respaldo bancario', { minLength: 5, maxLength: 500 });
+    let book;
+    let bookProof;
+    if (isFx) source.append(makeNode('p', 'Usa el abono antes de cargos bancarios registrados por separado.'));
+    if (isFx) {
+      book = control(source, 'Valor contable retirado incluido el cargo, en ' + info.functional_currency, money);
+      bookProof = control(source, 'Respaldo del valor contable antes del retiro', { minLength: 5, maxLength: 500 });
+    }
+    const confirmed = control(source, 'Verifiqué el abono, la titularidad de la cuenta y sus respaldos.', { type: 'checkbox' });
+    const submit = makeNode('button', 'Revisar asientos de la transferencia', 'g-button');
+    submit.type = 'submit';
+    source.append(submit);
+    const result = makeNode('div');
+    source.addEventListener('input', () => result.replaceChildren());
+    source.addEventListener('submit', event => {
+      event.preventDefault();
+      result.replaceChildren();
+      const values = { ...fields, bank_date: date.value, bank_currency: currency.value.toUpperCase(), bank_amount: amount.value,
+        bank_account: account.value, bank_reference: bankRef.value, bank_evidence: proof.value,
+        book_gross: book?.value, book_evidence: bookProof?.value, confirmed: confirmed.checked };
+      void load(values, (data, canPost) => {
+        if (data.status !== 'preview') { show(data, fields, result); return; }
+        result.append(makeNode('h4', 'Salida de PayPal del ' + data.paypal_date),
+          openingLines(data.lines.filter(line => line.leg === 'departure')),
+          makeNode('h4', 'Abono bancario del ' + data.bank_date),
+          openingLines(data.lines.filter(line => line.leg === 'deposit')),
+          makeNode('p', 'Diferencia cambiaria ' + data.difference + ' ' + data.currency));
+        if (data.posting_status !== 'ready') result.append(makeNode('p', paypalBankMessages[data.posting_status]));
+        else if (canPost) {
+          const post = makeNode('button', 'Contabilizar transferencia', 'g-button g-button--primary');
+          post.type = 'button';
+          post.addEventListener('click', () => {
+            if (!window.confirm('¿Registrar el retiro y el abono en el diario?')) return;
+            void load(values, async saved => {
+              result.replaceChildren();
+              show(saved, fields, result);
+              if (saved.status === 'posted') showHistory((await requestTransfer({})).transfer);
+            }, true);
+          });
+          result.append(post);
+        }
+      });
+    });
+    report.append(source, result);
+  }
+
+  const reload = () => { void load({}, showHistory); };
+  refresh.addEventListener('click', reload);
+  panel.addEventListener('toggle', () => { if (panel.open) reload(); });
+  panel.append(makeNode('summary', 'Conciliar retiros de PayPal al banco'),
+    makeNode('p', 'Importa la actividad de PayPal Sandbox y usa el respaldo del depósito bancario.'), form, status, report, refresh, history);
+  return panel;
+}
+
 function renderConfiguration() {
   const entity = configuredEntities.find(item => item.entity_key === entitySelector.value);
   configurationContent.replaceChildren();
@@ -1901,7 +2076,7 @@ function renderConfiguration() {
   configurationContent.append(renderEntityHistory(entity), renderChartOfAccounts(entity),
     renderOpeningBalances(entity, journal), journal.panel, renderAccountingReports(entity), renderEntityRules(entity));
 
-  if (entity.entity_key === 'itbmo-cr') configurationContent.append(renderAffiliateJournal(entity));
+  if (entity.entity_key === 'itbmo-cr') configurationContent.append(renderAffiliateJournal(entity), renderPayPalBank(entity));
 
   function appendList(title, values) {
     const list = document.createElement('ul');

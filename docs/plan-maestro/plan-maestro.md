@@ -80,3 +80,5 @@ Diseñar el aviso de alta de colaborador sobre la transacción existente de insc
 [Conciliación de tarifas de PayPal por captura](etapa-2a-tarifas-paypal.md).
 
 [Devoluciones y notas de crédito en PayPal](etapa-2a-devoluciones-paypal.md).
+
+[Retiros de PayPal, diferencias cambiarias y trazabilidad en el mayor](etapa-2a-retiros-paypal-y-diferencias-cambiarias.md).
