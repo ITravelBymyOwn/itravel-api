@@ -19,7 +19,9 @@ Las membresías de solo lectura pueden consultar y validar. Las membresías con 
 
 - En Supabase QA y con el rol de servicio, se verificaron el cuadre, catálogo y moneda, rechazo de acceso cruzado, restricciones de clientes, reintento idempotente con filas en otro orden, conflicto por fecha, aprobación por otro administrador, rechazo de revisión obsoleta, descarte, reemplazo y exactitud del monto. Se revirtió la transacción. Quedaron cero lotes de la prueba.
 - Se comprobó la sintaxis del cliente y el servidor. Con sesión y API de datos simuladas se verificaron los permisos por rol, las consultas por entidad, paginación, sesión requerida, revalidación antes de guardar y respuestas de conflicto.
-- Quedan pendientes las pruebas visuales y con sesión administrativa real. Para aceptación, usa el archivo de ejemplo con una fecha de prueba, guarda el lote desde una cuenta, revisa y aprueba desde la otra, luego descarta y comprueba que siguen visibles la aprobación y el descarte. Actualiza el historial en cada cuenta para ver el nuevo estado.
+- Chromium, con los estilos de la aplicación y una API simulada, completó el flujo a 390 y 1440 píxeles. Se verificaron guardar, revisar, aprobar, cancelar un descarte, confirmar el descarte, mostrar su historial y ocultar la acción de guardar a una membresía de solo lectura. No se detectó desbordamiento horizontal en esas dos vistas.
+- Vercel marcó como listo el despliegue del código `2afc672441626cac9a2471beb51106ac3d3084ae`. El alias de Preview sirvió el cliente actualizado y devolvió 401 al intentar guardar sin sesión.
+- Queda pendiente probar el recorrido completo con sesiones administrativas reales. Para aceptación, usa el archivo de ejemplo con una fecha de prueba, guarda el lote desde una cuenta, revisa y aprueba desde la otra, luego descarta y comprueba que siguen visibles la aprobación y el descarte. Actualiza el historial en cada cuenta para ver el nuevo estado.
 
 ## Siguiente incremento
 
