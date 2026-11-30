@@ -688,3 +688,71 @@ creatorPayment.addEventListener('submit', async event => {
 });
 
 void loadArchive();
+
+const configuration = byId('configuracion-contable');
+const entitySelector = byId('configuration-entity');
+const configurationStatus = byId('configuration-status');
+const configurationContent = byId('configuration-content');
+const refreshConfiguration = byId('configuration-refresh');
+let configuredEntities = [];
+let configurationLoaded = false;
+
+function renderConfiguration() {
+  const entity = configuredEntities.find(item => item.entity_key === entitySelector.value);
+  configurationContent.replaceChildren();
+  if (!entity) return;
+  const countryNames = new Intl.DisplayNames(['es-CR'], { type: 'region' });
+  const currencyNames = new Intl.DisplayNames(['es-CR'], { type: 'currency' });
+  const taxStatus = { domestic_pending_verification: 'Verificación de OVi pendiente', under_review: 'En revisión', reviewed: 'Revisada' };
+  const categoryNames = { payments: 'Pagos', infrastructure: 'Infraestructura', ai: 'IA', communications: 'Comunicaciones',
+    development: 'Desarrollo', domain: 'Dominio', tax: 'Tributación', marketing: 'Marketing', design: 'Diseño' };
+  const legalForm = entity.legal_form === 'individual' ? 'Persona física' : 'Persona jurídica';
+  configurationContent.append(makeNode('p', legalForm + ' · ' + countryNames.of(entity.home_country)));
+
+  function appendList(title, values) {
+    const list = document.createElement('ul');
+    list.append(...values.map(value => makeNode('li', value)));
+    configurationContent.append(makeNode('h3', title), list);
+  }
+
+  appendList('Monedas', [...entity.accounting_entity_currencies].sort((a,b) => a.currency.localeCompare(b.currency))
+    .map(row => row.currency + ' · ' + currencyNames.of(row.currency) + ' · ' +
+      (row.usage === 'reporting_reference' ? 'Referencia para reportes' : 'Moneda de operación')));
+  appendList('Jurisdicción fiscal', [...entity.accounting_entity_jurisdictions].sort((a,b) => a.country.localeCompare(b.country))
+    .map(row => countryNames.of(row.country) + ' · ' + taxStatus[row.status]));
+  appendList('Proveedores', [...entity.accounting_entity_providers].sort((a,b) => a.display_name.localeCompare(b.display_name,'es'))
+    .map(row => row.display_name + ' · ' + categoryNames[row.category] + ' · ' +
+      (row.tracking_mode === 'existing_flow' ? 'Uso identificado en ITBMO' : 'Seguimiento pendiente de configurar')));
+
+  const fiscalLink = makeNode('a', 'Revisar requisitos de Hacienda');
+  fiscalLink.href = '#fiscal-profile';
+  fiscalLink.addEventListener('click', () => { byId('fiscal-profile').open = true; });
+  if (entity.home_country === 'CR') configurationContent.append(fiscalLink);
+}
+
+async function loadConfiguration() {
+  if (refreshConfiguration.disabled) return;
+  refreshConfiguration.disabled = true;
+  configurationStatus.textContent = 'Consultando configuración…';
+  try {
+    const data = await request('configuration');
+    const selected = entitySelector.value;
+    configuredEntities = data.entities;
+    entitySelector.replaceChildren(...configuredEntities.map(entity => new Option(entity.display_name, entity.entity_key)));
+    if (configuredEntities.some(entity => entity.entity_key === selected)) entitySelector.value = selected;
+    entitySelector.hidden = configuredEntities.length === 0;
+    configurationStatus.textContent = configuredEntities.length ? '' : 'No hay entidades registradas.';
+    renderConfiguration();
+    configurationLoaded = true;
+  } catch (error) {
+    configurationStatus.textContent = error.message;
+  } finally {
+    refreshConfiguration.disabled = false;
+  }
+}
+
+entitySelector.addEventListener('change', renderConfiguration);
+refreshConfiguration.addEventListener('click', loadConfiguration);
+configuration.addEventListener('toggle', () => {
+  if (configuration.open && !configurationLoaded) void loadConfiguration();
+});

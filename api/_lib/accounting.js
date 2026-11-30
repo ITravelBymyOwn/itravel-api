@@ -249,6 +249,14 @@ export default async function accounting(req, res, impactPostback = false) {
     let result;
     switch (body.action) {
       case 'access': result = {}; break;
+      case 'configuration': {
+        const query = new URLSearchParams({
+          select: 'entity_key,display_name,legal_form,home_country,accounting_entity_currencies(currency,usage),accounting_entity_jurisdictions(country,status),accounting_entity_providers(provider_key,display_name,category,tracking_mode)',
+          order: 'display_name.asc,entity_key.asc'
+        });
+        result = { entities: await rest('/accounting_entities?' + query) };
+        break;
+      }
       case 'list': {
         const rows = await listDocuments(body);
         result = {

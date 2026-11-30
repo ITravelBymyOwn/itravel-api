@@ -14,7 +14,7 @@
   <link rel="stylesheet" href="/assets/css/itbmo-growth.css?v=297.7">
   <link rel="stylesheet" href="/assets/css/itbmo-accounting.css?v=2">
   <link rel="stylesheet" href="/assets/css/itbmo-admin.css?v=1">
-  <script type="module" src="/assets/js/itbmo-accounting.mjs?v=6"></script>
+  <script type="module" src="/assets/js/itbmo-accounting.mjs?v=7"></script>
 </head>
 <body>
   <a class="g-skip" href="#contenido">Ir al contenido</a>
@@ -45,8 +45,17 @@
         <a href="#comprobantes">Cargar comprobante</a>
         <a href="#afiliados">Registrar ingreso de afiliados</a>
         <a href="#pago-colaborador">Registrar pago a colaborador</a>
+        <a href="#configuracion-contable">Configuración contable</a>
         <a href="#consultas">Consultar movimientos y ventas</a>
       </nav>
+      <details id="configuracion-contable" class="card">
+        <summary>Configuración contable</summary>
+        <p id="configuration-status" role="status"></p>
+        <label for="configuration-entity">Entidad</label>
+        <select id="configuration-entity" hidden></select>
+        <div id="configuration-content"></div>
+        <button id="configuration-refresh" type="button">Actualizar configuración</button>
+      </details>
       <details id="fiscal-profile" class="card" hidden>
         <summary>Perfil fiscal y preparación para Hacienda</summary>
         <dl class="fiscal-details">
