@@ -26,6 +26,9 @@ const errorMessages = {
   OPENING_NOT_BALANCED: 'Corrige el lote y vuelve a validarlo antes de guardarlo.',
   OPENING_DATE_CONFLICT: 'Ya hay un lote activo para esa fecha. Revisa los lotes guardados antes de sustituirlo.',
   OPENING_REVIEW_CONFLICT: 'El lote cambió o el catálogo ya no admite alguna cuenta. Actualiza y revisa nuevamente.',
+  INVALID_BANK_STATEMENT: 'Revisa el mes, la moneda, el alias y los saldos del estado de cuenta.',
+  INVALID_BANK_CSV: 'Usa el CSV indicado, con referencias únicas y fechas dentro del mes. El máximo es 500 filas.',
+  BANK_STATEMENT_CONFLICT: 'Una referencia ya existe con otra fecha o importe. Se rechazó toda la importación.',
   INVALID_PAYPAL_BANK: 'Revisa la referencia de PayPal y los datos del depósito bancario.',
   INVALID_REFUND_EVIDENCE: 'Revisa la clave, fecha, importes y confirmación de la nota de crédito.',
   INVALID_SALE_JOURNAL: 'Selecciona una venta de itinerario para cotejar.',
@@ -2060,6 +2063,151 @@ function renderPayPalBank(entity) {
   return panel;
 }
 
+const bankStatementLabels = {
+  matched: 'Conciliado', difference: 'Diferencia', bank_pending: 'Pendiente de cotejo',
+  ledger_pending: 'Pendiente en el extracto'
+};
+
+function renderBankStatements(entity) {
+  const panel = makeNode('details');
+  const search = makeNode('form', '', 'filters');
+  const status = makeNode('p');
+  status.setAttribute('role', 'status');
+  const output = makeNode('div');
+  let active = null;
+
+  function input(form, name, options) {
+    const label = makeNode('label', name);
+    const element = document.createElement(options.tag || 'input');
+    Object.assign(element, { required: true }, options.attributes);
+    label.append(element);
+    form.append(label);
+    return element;
+  }
+
+  const alias = input(search, 'Alias del extracto bancario', { attributes: { maxLength: 40, placeholder: 'BANCO-1234', pattern: '[A-Za-z0-9\\-]{3,40}' } });
+  const month = input(search, 'Mes del extracto', { attributes: { type: 'month', value: todayParts.year + '-' + todayParts.month,
+    min: '1900-01', max: '2199-12', placeholder: 'AAAA-MM', pattern: '[0-9]{4}-[0-9]{2}' } });
+  const currency = input(search, 'Moneda del extracto', { tag: 'select' });
+  currency.append(new Option('Selecciona una moneda', ''));
+  for (const row of entity.accounting_entity_currencies) currency.append(new Option(row.currency, row.currency));
+  const go = makeNode('button', 'Consultar conciliación', 'g-button g-button--primary');
+  go.type = 'submit';
+  search.append(go);
+
+  let busy = false;
+  async function operation(task, message) {
+    if (busy) return;
+    busy = true;
+    const controls = [...search.elements, ...output.querySelectorAll('input,button')].filter(item => !item.disabled);
+    for (const control of controls) control.disabled = true;
+    status.textContent = message;
+    try { await task(); }
+    catch (error) { status.textContent = error.message; }
+    finally {
+      for (const control of controls) control.disabled = false;
+      busy = false;
+    }
+  }
+
+  async function show(fields, offset = 0, message = '') {
+    const { statement } = await request('bank_statement_report', { ...fields, offset });
+    active = fields;
+    output.replaceChildren();
+    status.textContent = message;
+    const title = statement.ready ? 'Controles bancarios de este extracto en orden' : 'Conciliación con pendientes';
+    output.append(makeNode('h4', title),
+      makeNode('p', statement.period_blocked ? 'Período contable bloqueado.' : 'Período contable abierto.'),
+      makeNode('p', 'Conciliados ' + statement.matched + ' · Diferencias ' + statement.differences +
+        ' · Filas bancarias pendientes ' + statement.bank_pending + ' · Abonos del diario pendientes ' + statement.ledger_pending),
+      makeNode('p', 'Movimiento neto del extracto importado ' + statement.statement_net + ' ' + fields.currency));
+    if (statement.check) {
+      const check = statement.check;
+      output.append(makeNode('p', 'Saldo inicial ' + check.opening + ' · Saldo final ' + check.closing +
+        ' · Diferencia de control ' + check.difference + ' ' + fields.currency),
+        makeNode('p', 'Respaldo de saldos ' + check.evidence + ' · Revisión ' + check.revision));
+    } else output.append(makeNode('p', 'Falta registrar los saldos de control del estado de cuenta.'));
+    if (statement.rows.length) {
+      output.append(reportTable(['Estado','Referencia','Fecha banco','Importe banco','Asiento de abono'],
+        statement.rows.map(row => {
+          let detail = '—';
+          if (row.entry_id) {
+            detail = makeNode('details');
+            detail.style.overflowWrap = 'anywhere';
+            detail.append(makeNode('summary', row.journal_date + ' · ' + row.journal_amount + ' ' + row.journal_currency),
+              makeNode('p', 'Asiento ' + row.entry_id), makeNode('p', 'Retiro PayPal ' + row.paypal_reference));
+          }
+          return [bankStatementLabels[row.state],row.reference,row.date || '—',row.amount || '—',detail];
+        }), 'Detalle de conciliación bancaria'));
+    } else output.append(makeNode('p', 'Sin partidas para este mes.'));
+    for (const [visible,label,target] of [[offset>0,'Partidas anteriores',offset-50],[statement.more,'Partidas siguientes',offset+50]]) {
+      if (!visible) continue;
+      const button = makeNode('button', label, 'g-button');
+      button.type = 'button';
+      button.addEventListener('click', () => operation(() => show(fields,target), 'Consultando partidas…'));
+      output.append(button);
+    }
+    if (entity.can_edit) renderEditor(fields, statement.check);
+  }
+
+  function renderEditor(fields, check) {
+    const importer = makeNode('form', '', 'filters');
+    const file = input(importer, 'CSV del estado bancario', { attributes: { type: 'file', accept: '.csv,text/csv' } });
+    const importButton = makeNode('button', 'Importar extracto', 'g-button');
+    importButton.type = 'submit';
+    importer.append(importButton);
+    const sample = makeNode('a', 'Descargar encabezado CSV', 'admin-inline-link');
+    sample.href = 'data:text/csv;charset=utf-8,fecha%2Creferencia%2Cimporte%0A';
+    sample.download = 'formato-estado-bancario.csv';
+    importer.addEventListener('submit', event => {
+      event.preventDefault();
+      const selected = file.files[0];
+      if (!selected || selected.size > 262144) { status.textContent = errorMessages.INVALID_BANK_CSV; return; }
+      void operation(async () => {
+        const { statement } = await request('bank_statement_import', { ...fields, csv: await selected.text() });
+        await show(fields,0,'Importadas ' + statement.inserted + ' · Duplicadas ' + statement.duplicates);
+      }, 'Importando extracto…');
+    });
+
+    const balances = makeNode('form', '', 'filters');
+    const money = { inputMode: 'decimal', pattern: '-?[0-9]{1,13}([.][0-9]{1,2})?' };
+    const opening = input(balances, 'Saldo inicial del extracto', { attributes: { ...money, value: check?.opening || '' } });
+    const closing = input(balances, 'Saldo final del extracto', { attributes: { ...money, value: check?.closing || '' } });
+    const evidence = input(balances, 'Referencia del estado de cuenta', { attributes: { minLength: 5, maxLength: 500, value: check?.evidence || '' } });
+    const confirmed = input(balances, 'Verifiqué los saldos contra el estado bancario.', { attributes: { type: 'checkbox' } });
+    const record = makeNode('button', 'Guardar saldos de control', 'g-button');
+    record.type = 'submit';
+    balances.append(record);
+    balances.addEventListener('submit', event => {
+      event.preventDefault();
+      const values = { ...fields, opening: opening.value, closing: closing.value, evidence: evidence.value, confirmed: confirmed.checked };
+      void operation(async () => {
+        await request('bank_statement_check', values);
+        await show(fields,0,'Saldos de control guardados.');
+      }, 'Guardando saldos…');
+    });
+    output.append(makeNode('h4', 'Estado de cuenta'),
+      makeNode('p', 'Usa fecha AAAA-MM-DD, referencia única e importe con punto decimal. Escribe los cargos con signo negativo.'),
+      sample, importer, balances);
+  }
+
+  search.addEventListener('change', () => {
+    if (!active) return;
+    active = null;
+    output.replaceChildren();
+    status.textContent = '';
+  });
+  search.addEventListener('submit', event => {
+    event.preventDefault();
+    const fields = { entity_key: entity.entity_key, bank_account: alias.value.trim().toUpperCase(), month: month.value, currency: currency.value };
+    output.replaceChildren();
+    void operation(() => show(fields), 'Consultando conciliación…');
+  });
+  panel.append(makeNode('summary', 'Estados de cuenta y conciliación mensual'),
+    makeNode('p', 'Usa el mismo alias que en los retiros de PayPal. El cotejo cruza los abonos ya contabilizados.'), search, status, output);
+  return panel;
+}
+
 function renderConfiguration() {
   const entity = configuredEntities.find(item => item.entity_key === entitySelector.value);
   configurationContent.replaceChildren();
@@ -2076,7 +2224,7 @@ function renderConfiguration() {
   configurationContent.append(renderEntityHistory(entity), renderChartOfAccounts(entity),
     renderOpeningBalances(entity, journal), journal.panel, renderAccountingReports(entity), renderEntityRules(entity));
 
-  if (entity.entity_key === 'itbmo-cr') configurationContent.append(renderAffiliateJournal(entity), renderPayPalBank(entity));
+  if (entity.entity_key === 'itbmo-cr') configurationContent.append(renderAffiliateJournal(entity), renderPayPalBank(entity), renderBankStatements(entity));
 
   function appendList(title, values) {
     const list = document.createElement('ul');

@@ -82,3 +82,5 @@ Diseñar el aviso de alta de colaborador sobre la transacción existente de insc
 [Devoluciones y notas de crédito en PayPal](etapa-2a-devoluciones-paypal.md).
 
 [Retiros de PayPal, diferencias cambiarias y trazabilidad en el mayor](etapa-2a-retiros-paypal-y-diferencias-cambiarias.md).
+
+[Estados de cuenta, partidas pendientes y control mensual](etapa-2a-estados-bancarios-y-control-mensual.md).

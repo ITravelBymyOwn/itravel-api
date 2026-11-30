@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { resolveSession } from './itbmo-foundation.js';
 import { accountingFiscalProfile, accountingFiscalReadiness } from './accounting-fiscal.js';
 import { previewOpeningBalances } from './accounting-opening.js';
-import { parsePayPalActivity } from './accounting-paypal.js';
+import { parseCsv, parsePayPalActivity } from './accounting-paypal.js';
 import { receiveImpactAction } from './accounting-impact.js';
 
 const QA_PROJECT = 'https://gpfoqnnznncqisunmrlc.supabase.co';
@@ -79,6 +79,26 @@ function money(value, required = false) {
   }
   requireValue(typeof value === 'string' && /^\d{1,13}(\.\d{1,5})?$/.test(value));
   return value;
+}
+
+function parseBankStatement(csv, month) {
+  requireValue(typeof csv === 'string' && csv.length <= 262144, 'INVALID_BANK_CSV');
+  let parsed;
+  try { parsed = parseCsv(csv.replace(/^\uFEFF/, '')); }
+  catch { throw new AccountingError(400, 'INVALID_BANK_CSV'); }
+  const [header, ...rows] = parsed;
+  requireValue(header?.length === 3 && header.map(item => item.trim().toLowerCase()).join(',') === 'fecha,referencia,importe'
+    && rows.length >= 1 && rows.length <= 500, 'INVALID_BANK_CSV');
+  const references = new Set();
+  return rows.map(row => {
+    const [booked_on, rawReference, amount] = row.map(item => item.trim());
+    const reference = rawReference?.toUpperCase();
+    requireValue(row.length === 3 && validDate(booked_on) && booked_on.startsWith(month + '-') &&
+      typeof reference === 'string' && /^[A-Z0-9/_-]{3,80}$/.test(reference) && !references.has(reference) &&
+      /^-?\d{1,13}(?:\.\d{1,2})?$/.test(amount) && /[1-9]/.test(amount), 'INVALID_BANK_CSV');
+    references.add(reference);
+    return { booked_on, reference, amount };
+  });
 }
 
 function validDate(value) {
@@ -279,7 +299,7 @@ export default async function accounting(req, res, impactPostback = false) {
     const [member] = await rest(`/accounting_members?select=profile_id,profiles!inner(email_verified,account_status)&profile_id=eq.${session.user_id}&enabled=eq.true&profiles.email_verified=eq.true&profiles.account_status=eq.active`);
     if (!member) throw new AccountingError(403, 'ACCOUNTING_FORBIDDEN');
     const body = (typeof req.body === 'string' ? JSON.parse(req.body) : req.body) || {};
-    const scopedActions = ['configuration','configuration_history','configuration_rename','opening_preview','opening_save','opening_list','opening_get','opening_review','opening_post','opening_journal','period_report','period_change','affiliate_journal_preview','affiliate_journal_post','sale_journal_preview','sale_journal_post','sale_fee_preview','sale_fee_post','sale_refund_preview','sale_refund_post','paypal_bank_preview','paypal_bank_post','chart_list','rules_list','rules_resolve','rules_create','rules_review','list','download','upload','affiliate_settlement'];
+    const scopedActions = ['configuration','configuration_history','configuration_rename','opening_preview','opening_save','opening_list','opening_get','opening_review','opening_post','opening_journal','period_report','period_change','affiliate_journal_preview','affiliate_journal_post','sale_journal_preview','sale_journal_post','sale_fee_preview','sale_fee_post','sale_refund_preview','sale_refund_post','paypal_bank_preview','paypal_bank_post','bank_statement_report','bank_statement_import','bank_statement_check','chart_list','rules_list','rules_resolve','rules_create','rules_review','list','download','upload','affiliate_settlement'];
     const memberships = scopedActions.includes(body.action)
       ? await rest('/accounting_entity_memberships?select=entity_key,can_edit&profile_id=eq.' + session.user_id)
       : [];
@@ -617,6 +637,41 @@ export default async function accounting(req, res, impactPostback = false) {
           body: JSON.stringify(entries.map(entry => ({ parent_reference: null, ...entry, imported_by: session.user_id })))
         }) : [];
         result = { imported: stored.length, duplicates: entries.length - stored.length };
+        break;
+      }
+      case 'bank_statement_report':
+      case 'bank_statement_import':
+      case 'bank_statement_check': {
+        const writing = body.action !== 'bank_statement_report';
+        const member = memberships.find(row => row.entity_key === DOCUMENT_ENTITY);
+        if (body.entity_key !== DOCUMENT_ENTITY || !member || (writing && !member.can_edit)) {
+          throw new AccountingError(403, 'ACCOUNTING_FORBIDDEN');
+        }
+        const alias = field(body.bank_account, 41).toUpperCase();
+        const month = typeof body.month === 'string' && /^\d{4}-\d{2}$/.test(body.month) ? body.month + '-01' : '';
+        const offset = body.offset ?? 0;
+        requireValue(/^[A-Z0-9-]{3,40}$/.test(alias) && validDate(month) &&
+          typeof body.currency === 'string' && /^[A-Z]{3}$/.test(body.currency) &&
+          Number.isSafeInteger(offset) && offset >= 0 && offset <= 100000, 'INVALID_BANK_STATEMENT');
+        let options = {};
+        if (body.action === 'bank_statement_import') options = { p_rows: parseBankStatement(body.csv, body.month) };
+        if (body.action === 'bank_statement_check') {
+          const decimal = /^-?\d{1,13}(?:\.\d{1,2})?$/;
+          const evidence = field(body.evidence, 501);
+          requireValue(typeof body.opening === 'string' && decimal.test(body.opening) &&
+            typeof body.closing === 'string' && decimal.test(body.closing) &&
+            evidence.length >= 5 && evidence.length <= 500 && body.confirmed === true, 'INVALID_BANK_STATEMENT');
+          options = { p_opening: body.opening, p_closing: body.closing, p_evidence: evidence };
+        }
+        const statement = await rest('/rpc/itbmo_bank_statement', { method: 'POST', body: JSON.stringify({
+          p_entity: DOCUMENT_ENTITY, p_profile: session.user_id, p_account: alias, p_currency: body.currency,
+          p_month: month, p_offset: offset, ...options
+        }) });
+        if (statement?.status === 'forbidden') throw new AccountingError(403, 'ACCOUNTING_FORBIDDEN');
+        if (statement?.status === 'invalid') throw new AccountingError(400, 'INVALID_BANK_STATEMENT');
+        if (statement?.status === 'conflict') throw new AccountingError(409, 'BANK_STATEMENT_CONFLICT');
+        if (!['report','imported','saved'].includes(statement?.status)) throw new AccountingError(502, 'ACCOUNTING_STORAGE_ERROR');
+        result = { statement };
         break;
       }
       case 'paypal_bank_preview':
