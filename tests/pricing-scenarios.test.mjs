@@ -28,3 +28,13 @@ test('missing costs or rate and commission above standard are rejected', () => {
   assert.throws(() => quoteScenario({taxBps:0,taxIncluded:true,costCents:{},commissionBps:3000}),RangeError);
   assert.throws(() => quoteScenario({taxBps:0,taxIncluded:true,costCents,commissionBps:4001}),RangeError);
 });
+
+test('regionalization requires explicit activation and unconfigured markets use global price', () => {
+  const common = { taxBps:0,taxIncluded:true,costCents };
+  const policy = { enabled:false,priceCentsByMarket:{CR:1099} };
+  assert.equal(quoteScenario({...common,market:'CR',regionalPolicy:policy}).regularCents,1199);
+  policy.enabled = true;
+  assert.equal(quoteScenario({...common,market:'CR',regionalPolicy:policy}).regularCents,1099);
+  assert.equal(quoteScenario({...common,market:'GB',regionalPolicy:policy}).regularCents,1199);
+  assert.equal(quoteScenario({...common,market:'CR',regionalPolicy:policy,experimentPriceCents:1299}).regularCents,1299);
+});

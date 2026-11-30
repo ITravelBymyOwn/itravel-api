@@ -22,6 +22,8 @@ export function quoteScenario({
   taxBps,
   taxIncluded,
   experimentPriceCents,
+  market,
+  regionalPolicy,
   commissionBps = commercialPolicy.initialCommissionBps,
   costCents,
   fx
@@ -29,8 +31,15 @@ export function quoteScenario({
   if (typeof taxIncluded !== 'boolean') throw new TypeError('Se requiere el tratamiento del impuesto.');
   integer(taxBps, 10000, 'Tarifa fiscal inválida');
   integer(commissionBps, commercialPolicy.maximumCommissionBps, 'Comisión fuera de política');
-  const regularCents = experimentPriceCents ?? commercialPolicy.globalPriceCents;
-  if (!commercialPolicy.experimentPriceCents.includes(regularCents)) throw new RangeError('Precio de escenario inválido');
+  if (experimentPriceCents !== undefined && !commercialPolicy.experimentPriceCents.includes(experimentPriceCents)) {
+    throw new RangeError('Precio de escenario inválido');
+  }
+  const regionalEnabled = regionalPolicy?.enabled ?? commercialPolicy.regionalPricingEnabled;
+  if (regionalEnabled && !/^[A-Z]{2}$/.test(market || '')) throw new RangeError('Mercado inválido');
+  const localRule = regionalEnabled && Object.hasOwn(regionalPolicy?.priceCentsByMarket ?? {}, market)
+    ? regionalPolicy.priceCentsByMarket[market] : undefined;
+  const regularCents = experimentPriceCents ?? localRule ?? commercialPolicy.globalPriceCents;
+  if (!integer(regularCents, 100000000, 'Precio inválido')) throw new RangeError('Precio inválido');
   const discountCents = multiplyDivide(regularCents, commercialPolicy.standardDiscountBps, 10000);
   const discountedCents = regularCents - discountCents;
   const netCents = taxIncluded ? multiplyDivide(discountedCents, 10000, 10000 + taxBps) : discountedCents;
