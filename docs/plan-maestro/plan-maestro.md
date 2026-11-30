@@ -78,3 +78,5 @@ Diseñar el aviso de alta de colaborador sobre la transacción existente de insc
 [Contabilización de ventas de itinerarios](etapa-2a-ventas-de-itinerarios.md).
 
 [Conciliación de tarifas de PayPal por captura](etapa-2a-tarifas-paypal.md).
+
+[Devoluciones y notas de crédito en PayPal](etapa-2a-devoluciones-paypal.md).

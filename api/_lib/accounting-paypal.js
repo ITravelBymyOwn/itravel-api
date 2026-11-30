@@ -45,6 +45,7 @@ export function parsePayPalActivity(input, format) {
   const [header, ...rows] = parseCsv(input.replace(/^\uFEFF/, ''));
   if (!header || !rows.length || rows.length > 1000) throw new Error('INVALID_PAYPAL_CSV');
   const normalized = header.map(field => field.trim().toLowerCase());
+  const parentIndex = normalized.indexOf('reference txn id');
   const fields = FIELD_NAMES.map(field => normalized.indexOf(field.toLowerCase()));
   if (fields.includes(-1) || new Set(normalized).size !== normalized.length) throw new Error('INVALID_PAYPAL_CSV');
   return rows.flatMap(row => {
@@ -56,7 +57,9 @@ export function parsePayPalActivity(input, format) {
         !amount.test(gross) || !amount.test(fee) || !amount.test(net) || !/^T\d{4}$/.test(code)) {
       throw new Error('INVALID_PAYPAL_CSV');
     }
-    return [{ movement_date: normalizeDate(date, format), counterparty: counterparty.slice(0, 200), currency,
+    const parent = row[parentIndex]?.trim();
+    if (code === 'T1107' && parent && !/^[A-Za-z0-9-]{1,64}$/.test(parent)) throw new Error('INVALID_PAYPAL_CSV');
+    return [{ ...(code === 'T1107' && parent ? { parent_reference: parent } : {}), movement_date: normalizeDate(date, format), counterparty: counterparty.slice(0, 200), currency,
       gross_amount: gross, fee_amount: fee, net_amount: net, reference, event_code: code }];
   });
 }

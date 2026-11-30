@@ -26,6 +26,7 @@ const errorMessages = {
   OPENING_NOT_BALANCED: 'Corrige el lote y vuelve a validarlo antes de guardarlo.',
   OPENING_DATE_CONFLICT: 'Ya hay un lote activo para esa fecha. Revisa los lotes guardados antes de sustituirlo.',
   OPENING_REVIEW_CONFLICT: 'El lote cambió o el catálogo ya no admite alguna cuenta. Actualiza y revisa nuevamente.',
+  INVALID_REFUND_EVIDENCE: 'Revisa la clave, fecha, importes y confirmación de la nota de crédito.',
   INVALID_SALE_JOURNAL: 'Selecciona una venta de itinerario para cotejar.',
   INVALID_AFFILIATE_JOURNAL: 'Revisa el ID de PayPal y el respaldo de la liquidación.',
   INVALID_ACCOUNTING_PERIOD: 'Revisa el mes, la moneda y los datos del período.',
@@ -542,6 +543,169 @@ function renderSaleJournal(row, fee = false) {
   return panel;
 }
 
+const refundMessages = {
+  sale_pending: 'Primero contabiliza el asiento de la venta.',
+  refund_movement_missing: 'Importa el movimiento de devolución desde la actividad de PayPal Sandbox.',
+  refund_mismatch: 'Revisa el tipo de movimiento, el ID de la captura original, la fecha, la moneda y el cuadre.',
+  refund_limit: 'La devolución excede el saldo disponible del cobro, la base o el IVA.',
+  refund_fee_pending: 'Revisa la tarifa original y sus abonos antes de contabilizar.',
+  refund_evidence_invalid: 'Revisa la clave de nota de crédito, la fecha, el respaldo y que base e IVA sumen el bruto devuelto.',
+  conflict: 'La nota de crédito o el movimiento ya está vinculado a otro asiento.'
+};
+
+function renderSaleRefund(row) {
+  const panel = makeNode('details');
+  const history = makeNode('div');
+  const status = makeNode('p');
+  status.setAttribute('role', 'status');
+  const output = makeNode('div');
+  const form = makeNode('form', '', 'filters');
+  const reference = field(form, 'ID de la devolución en PayPal', 'text');
+  reference.maxLength = 64;
+  reference.pattern = '[A-Za-z0-9\\-]{1,64}';
+  const check = makeNode('button', 'Cotejar devolución', 'g-button g-button--primary');
+  check.type = 'submit';
+  const refresh = makeNode('button', 'Actualizar historial', 'g-button');
+  refresh.type = 'button';
+  form.append(check);
+  let busy = false;
+
+  function field(container, name, type) {
+    const label = makeNode('label', name);
+    const input = document.createElement('input');
+    input.type = type;
+    input.required = true;
+    label.append(input);
+    container.append(label);
+    return input;
+  }
+
+  function renderHistory(data) {
+    history.replaceChildren();
+    form.hidden = data.status !== 'history';
+    if (form.hidden) {
+      history.append(makeNode('p', refundMessages[data.status]));
+      return;
+    }
+    history.append(makeNode('p', 'Bruto de la venta ' + data.gross + ' · Devuelto ' + data.refunded +
+      ' · Disponible ' + data.remaining + ' ' + data.currency));
+    if (!data.history.length) {
+      history.append(makeNode('p', 'Sin devoluciones contabilizadas.'));
+      return;
+    }
+    for (const recorded of data.history) {
+      const details = makeNode('details');
+      details.append(makeNode('summary', recorded.date + ' · ' + recorded.reference + ' · ' + recorded.gross + ' ' + data.currency),
+        makeNode('p', 'Asiento ' + recorded.id), makeNode('p', 'Nota de crédito ' + recorded.credit_note),
+        makeNode('p', 'Respaldo ' + recorded.evidence));
+      history.append(details);
+    }
+  }
+
+  async function requestRefund(fields, posting = false) {
+    return request(posting ? 'sale_refund_post' : 'sale_refund_preview', { id: row.payment_id, ...fields });
+  }
+
+  async function load(fields, render, posting = false) {
+    if (busy) return;
+    const controls = [...output.querySelectorAll('input,button')].filter(control => !control.disabled);
+    for (const control of controls) control.disabled = true;
+    busy = reference.disabled = check.disabled = refresh.disabled = true;
+    status.textContent = posting ? 'Contabilizando devolución…' : 'Consultando devolución…';
+    try {
+      const { refund, can_post } = await requestRefund(fields, posting);
+      status.textContent = '';
+      await render(refund, can_post);
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      busy = reference.disabled = check.disabled = refresh.disabled = false;
+      for (const control of controls) control.disabled = false;
+    }
+  }
+
+  function renderNote(info, fields) {
+    output.append(makeNode('h4', 'Nota de crédito aceptada'),
+      makeNode('p', 'Comprobante original ' + info.original_key),
+      makeNode('p', info.date + ' · Bruto devuelto ' + info.gross + ' · Tarifa recuperada ' + info.fee +
+        ' · Salida neta ' + info.net + ' ' + info.currency));
+    const note = makeNode('form', '', 'filters');
+    const key = field(note, 'Clave de la nota de crédito', 'text');
+    key.pattern = '[0-9]{50}';
+    key.maxLength = 50;
+    key.inputMode = 'numeric';
+    const date = field(note, 'Fecha de emisión de la nota', 'date');
+    date.value = info.date;
+    const base = field(note, 'Base devuelta', 'text');
+    const vat = field(note, 'IVA devuelto', 'text');
+    for (const value of [base, vat]) {
+      value.inputMode = 'decimal';
+      value.pattern = '[0-9]{1,13}([.][0-9]{1,2})?';
+    }
+    const evidence = field(note, 'Referencia de la respuesta de Hacienda', 'text');
+    evidence.minLength = 5;
+    evidence.maxLength = 500;
+    const attestation = field(note, 'Verifiqué la aceptación, el comprobante original y los importes en la nota de crédito.', 'checkbox');
+    const submit = makeNode('button', 'Revisar asiento de devolución', 'g-button');
+    submit.type = 'submit';
+    note.append(submit);
+    const preview = makeNode('div');
+    note.addEventListener('input', () => preview.replaceChildren());
+    note.addEventListener('submit', event => {
+      event.preventDefault();
+      const evidenceFields = { ...fields, credit_note: key.value.trim(), note_date: date.value, base: base.value,
+        vat: vat.value, evidence: evidence.value, confirmed: attestation.checked };
+      preview.replaceChildren();
+      void load(evidenceFields, (result, canPost) => {
+        if (result.status !== 'preview') {
+          renderResult(result, fields, preview);
+          return;
+        }
+        preview.append(makeNode('h4', 'Asiento propuesto'), openingLines(result.lines),
+          makeNode('p', 'Saldo por devolver después de este asiento ' + result.remaining_after.replace(/(\.\d{2})0+$/, '$1') + ' ' + result.currency));
+        if (result.posting_status !== 'ready') {
+          preview.append(makeNode('p', saleJournalMessages[result.posting_status]));
+        } else if (canPost) {
+          const post = makeNode('button', 'Contabilizar devolución', 'g-button g-button--primary');
+          post.type = 'button';
+          post.addEventListener('click', () => {
+            if (!window.confirm('¿Registrar este asiento de devolución en el diario?')) return;
+            void load(evidenceFields, async posted => {
+              preview.replaceChildren();
+              renderResult(posted, fields, preview);
+              if (posted.status === 'posted') renderHistory((await requestRefund({})).refund);
+            }, true);
+          });
+          preview.append(post);
+        }
+      });
+    });
+    output.append(note, preview);
+  }
+
+  function renderResult(result, fields, target = output) {
+    if (result.status === 'refund_evidence_needed') renderNote(result, fields);
+    else if (result.status === 'posted') target.append(makeNode('p', 'Devolución contabilizada · Asiento ' + result.id));
+    else target.append(makeNode('p', refundMessages[result.status] || saleJournalMessages[result.status]));
+  }
+
+  function reload() { void load({}, renderHistory); }
+  reference.addEventListener('input', () => output.replaceChildren());
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    output.replaceChildren();
+    const fields = { reference: reference.value.trim() };
+    void load(fields, result => renderResult(result, fields));
+  });
+  form.hidden = true;
+  refresh.addEventListener('click', reload);
+  panel.addEventListener('toggle', () => { if (panel.open) reload(); });
+  panel.append(makeNode('summary', 'Conciliar devoluciones de PayPal'),
+    makeNode('p', 'Consulta devoluciones registradas o coteja un ID del reporte de PayPal con esta venta.'),
+    refresh, history, form, status, output);
+  return panel;
+}
+
 async function loadBillingSales(append = false) {
   if (!append && !period.reportValidity()) return;
   const version = ++salesVersion;
@@ -579,7 +743,7 @@ async function loadBillingSales(append = false) {
       }
       entry.append(detail);
       if (row.fiscal_status === 'pending_review') entry.append(billingReview(row));
-      entry.append(renderSaleJournal(row), renderSaleJournal(row, true));
+      entry.append(renderSaleJournal(row), renderSaleJournal(row, true), renderSaleRefund(row));
       if (row.vat_amount != null) {
         detail.append(makeNode('p', `Base ${row.net_amount} · IVA ${row.vat_amount} ${row.currency}`, 'metadata'));
       }
