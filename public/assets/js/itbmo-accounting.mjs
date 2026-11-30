@@ -26,6 +26,7 @@ const errorMessages = {
   OPENING_NOT_BALANCED: 'Corrige el lote y vuelve a validarlo antes de guardarlo.',
   OPENING_DATE_CONFLICT: 'Ya hay un lote activo para esa fecha. Revisa los lotes guardados antes de sustituirlo.',
   OPENING_REVIEW_CONFLICT: 'El lote cambió o el catálogo ya no admite alguna cuenta. Actualiza y revisa nuevamente.',
+  INVALID_AFFILIATE_JOURNAL: 'Revisa el ID de PayPal y el respaldo de la liquidación.',
   INVALID_ACCOUNTING_PERIOD: 'Revisa el mes, la moneda y los datos del período.',
   ACCOUNTING_PERIOD_CONFLICT: 'Otro administrador cambió este período. Consulta el mes otra vez antes de continuar.',
   ACCOUNTING_PERIOD_BLOCKED: 'El mes del asiento está bloqueado. Revisa el período contable antes de contabilizar.',
@@ -1549,6 +1550,108 @@ function renderAccountingReports(entity) {
   return panel;
 }
 
+const affiliateJournalMessages = {
+  document_missing: 'Registra la liquidación pagada con este ID de PayPal y completa el ingreso antes de cotejar.',
+  movement_missing: 'El ID no figura en la actividad importada. Revisa el ID o importa el CSV de PayPal.',
+  ineligible: 'Este movimiento no corresponde a los tipos de cobro admitidos o coincide con una venta del checkout.',
+  mismatch: 'Revisa que coincidan fecha, moneda y bruto, y que bruto, tarifa y neto cuadren con dos decimales.',
+  accounts_missing: 'Alguna de las cuentas de registro ya no admite asientos. Revisa el catálogo.',
+  opening_pending: 'El cotejo está disponible. La contabilización se habilita cuando la entidad tenga su asiento de apertura.',
+  outside_opening: 'La contabilización exige la moneda funcional y una fecha posterior al corte de apertura.',
+  period_blocked: 'El mes del cobro está bloqueado.',
+  conflict: 'La liquidación o el movimiento está vinculado a otro asiento. Revisa las referencias.'
+};
+
+function renderAffiliateJournal(entity) {
+  const panel = makeNode('details');
+  const form = makeNode('form', '', 'filters');
+  const label = makeNode('label', 'ID de PayPal para cotejar');
+  const reference = document.createElement('input');
+  reference.required = true;
+  reference.maxLength = 64;
+  reference.pattern = '[A-Za-z0-9\\-]{1,64}';
+  reference.autocomplete = 'off';
+  reference.spellcheck = false;
+  label.append(reference);
+  const check = makeNode('button', 'Cotejar liquidación', 'g-button g-button--primary');
+  check.type = 'submit';
+  form.append(label, check);
+  const status = makeNode('p');
+  status.setAttribute('role', 'status');
+  const result = makeNode('div');
+
+  function render(settlement, fields) {
+    result.replaceChildren();
+    if (settlement.status === 'posted') {
+      status.textContent = 'Liquidación contabilizada.';
+      result.append(makeNode('p', 'Referencia del asiento ' + settlement.id),
+        makeNode('p', 'Puedes ubicar el asiento en Períodos y libros contables, cuenta 4200.'));
+      return;
+    }
+    if (settlement.status !== 'preview') {
+      status.textContent = affiliateJournalMessages[settlement.status];
+      return;
+    }
+    status.textContent = 'Liquidación y movimiento de PayPal cotejados.';
+    result.append(makeNode('h4', 'Asiento propuesto'),
+      makeNode('p', settlement.issuer + ' · Liquidación ' + settlement.document +
+        ' · ' + settlement.date + ' · ' + settlement.currency),
+      openingLines(settlement.lines));
+    if (settlement.posting_status !== 'ready') {
+      result.append(makeNode('p', affiliateJournalMessages[settlement.posting_status]));
+      return;
+    }
+    if (!entity.can_edit) return;
+    const confirmForm = makeNode('form', '', 'filters');
+    const evidenceLabel = makeNode('label', 'Referencia o nota de respaldo verificado');
+    const evidence = document.createElement('textarea');
+    evidence.required = true;
+    evidence.minLength = 5;
+    evidence.maxLength = 500;
+    evidenceLabel.append(evidence);
+    const button = makeNode('button', 'Contabilizar liquidación', 'g-button g-button--primary');
+    button.type = 'submit';
+    confirmForm.append(evidenceLabel, button);
+    confirmForm.addEventListener('submit', async event => {
+      event.preventDefault();
+      if (!window.confirm('¿Confirmas que verificaste el respaldo del afiliado y autorizas registrar este asiento?')) return;
+      reference.disabled = check.disabled = evidence.disabled = button.disabled = true;
+      try {
+        const data = await request('affiliate_journal_post', { ...fields, evidence: evidence.value });
+        render(data.settlement, fields);
+      } catch (error) {
+        status.textContent = error.message;
+      } finally {
+        reference.disabled = check.disabled = evidence.disabled = button.disabled = false;
+      }
+    });
+    result.append(confirmForm);
+  }
+
+  reference.addEventListener('input', () => {
+    status.textContent = '';
+    result.replaceChildren();
+  });
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    const fields = { entity_key: entity.entity_key, reference: reference.value.trim() };
+    reference.disabled = check.disabled = true;
+    result.replaceChildren();
+    status.textContent = 'Cotejando liquidación…';
+    try {
+      const data = await request('affiliate_journal_preview', fields);
+      render(data.settlement, fields);
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      reference.disabled = check.disabled = false;
+    }
+  });
+  panel.append(makeNode('summary', 'Conciliar comisiones de afiliados en PayPal'),
+    makeNode('p', 'Registra la liquidación pagada con el ID de PayPal e importa el CSV de actividad para cotejarlos.'), form, status, result);
+  return panel;
+}
+
 function renderConfiguration() {
   const entity = configuredEntities.find(item => item.entity_key === entitySelector.value);
   configurationContent.replaceChildren();
@@ -1564,6 +1667,8 @@ function renderConfiguration() {
   const journal = renderOpeningJournal(entity);
   configurationContent.append(renderEntityHistory(entity), renderChartOfAccounts(entity),
     renderOpeningBalances(entity, journal), journal.panel, renderAccountingReports(entity), renderEntityRules(entity));
+
+  if (entity.entity_key === 'itbmo-cr') configurationContent.append(renderAffiliateJournal(entity));
 
   function appendList(title, values) {
     const list = document.createElement('ul');
@@ -1609,6 +1714,7 @@ async function loadConfiguration() {
   }
 }
 
+byId('affiliate-journal-link').addEventListener('click', () => { configuration.open = true; });
 entitySelector.addEventListener('change', renderConfiguration);
 refreshConfiguration.addEventListener('click', loadConfiguration);
 configuration.addEventListener('toggle', () => {

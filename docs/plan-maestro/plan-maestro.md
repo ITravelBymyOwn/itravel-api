@@ -72,3 +72,5 @@ Diseñar el aviso de alta de colaborador sobre la transacción existente de insc
 [Diario de partida doble y contabilización de apertura](etapa-2a-diario-de-partida-doble.md).
 
 [Períodos, mayor general y balance de comprobación](etapa-2a-periodos-y-reportes.md).
+
+[Conciliación de cobros de afiliados en PayPal](etapa-2a-cobros-de-afiliados-paypal.md).
