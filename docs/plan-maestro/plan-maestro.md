@@ -59,3 +59,8 @@ Diseñar el aviso de alta de colaborador sobre la transacción existente de insc
 
 
 [Simulación de vigencia de reglas por fecha y jurisdicción](etapa-1c-simulacion-vigencia.md).
+
+
+### Etapa 2A · Catálogo inicial
+
+[Catálogo de cuentas por entidad en Preview](etapa-2a-catalogo-de-cuentas.md).

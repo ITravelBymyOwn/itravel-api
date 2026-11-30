@@ -953,6 +953,62 @@ function renderEntityRules(entity) {
   return details;
 }
 
+function renderChartOfAccounts(entity) {
+  const details = makeNode('details');
+  const status = makeNode('p');
+  status.setAttribute('role', 'status');
+  const results = makeNode('div');
+  const label = makeNode('label', 'Buscar cuenta por código o nombre');
+  const search = document.createElement('input');
+  search.type = 'search';
+  label.hidden = true;
+  label.append(search);
+  const accountTypes = {
+    asset: 'Activos', liability: 'Pasivos', equity: 'Patrimonio',
+    income: 'Ingresos', cost: 'Costos directos', expense: 'Gastos operativos'
+  };
+  const normalize = value => value.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase('es');
+  let accounts;
+  let loading = false;
+
+  function showMatches() {
+    const term = normalize(search.value.trim());
+    const matches = accounts.filter(row => row.postable && normalize(row.code + ' ' + row.name).includes(term));
+    results.replaceChildren();
+    status.textContent = matches.length
+      ? matches.length + (matches.length === 1 ? ' cuenta' : ' cuentas')
+      : 'No hay cuentas para mostrar.';
+    for (const [type, title] of Object.entries(accountTypes)) {
+      const rows = matches.filter(row => row.account_type === type);
+      if (!rows.length) continue;
+      const list = makeNode('ul');
+      list.append(...rows.map(row => makeNode('li',
+        row.code + ' · ' + row.name + ' · ' + (row.normal_side === 'debit' ? 'Deudora' : 'Acreedora'))));
+      results.append(makeNode('h3', title), list);
+    }
+  }
+
+  search.addEventListener('input', showMatches);
+  details.addEventListener('toggle', async () => {
+    if (!details.open || accounts || loading) return;
+    loading = true;
+    status.textContent = 'Consultando catálogo…';
+    try {
+      const data = await request('chart_list', { entity_key: entity.entity_key });
+      accounts = data.accounts;
+      label.hidden = false;
+      showMatches();
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      loading = false;
+    }
+  });
+  details.append(makeNode('summary', 'Catálogo de cuentas'),
+    makeNode('p', 'Catálogo inicial para revisar antes de registrar saldos de apertura.'), label, status, results);
+  return details;
+}
+
 function renderConfiguration() {
   const entity = configuredEntities.find(item => item.entity_key === entitySelector.value);
   configurationContent.replaceChildren();
@@ -965,7 +1021,7 @@ function renderConfiguration() {
   const legalForm = entity.legal_form === 'individual' ? 'Persona física' : 'Persona jurídica';
   configurationContent.append(makeNode('p', legalForm + ' · ' + countryNames.of(entity.home_country)));
   if (entity.can_edit) configurationContent.append(renderEntityEditor(entity));
-  configurationContent.append(renderEntityHistory(entity), renderEntityRules(entity));
+  configurationContent.append(renderEntityHistory(entity), renderChartOfAccounts(entity), renderEntityRules(entity));
 
   function appendList(title, values) {
     const list = document.createElement('ul');

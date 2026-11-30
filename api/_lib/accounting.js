@@ -255,7 +255,7 @@ export default async function accounting(req, res, impactPostback = false) {
     const [member] = await rest(`/accounting_members?select=profile_id,profiles!inner(email_verified,account_status)&profile_id=eq.${session.user_id}&enabled=eq.true&profiles.email_verified=eq.true&profiles.account_status=eq.active`);
     if (!member) throw new AccountingError(403, 'ACCOUNTING_FORBIDDEN');
     const body = (typeof req.body === 'string' ? JSON.parse(req.body) : req.body) || {};
-    const scopedActions = ['configuration','configuration_history','configuration_rename','rules_list','rules_resolve','rules_create','rules_review','list','download','upload','affiliate_settlement'];
+    const scopedActions = ['configuration','configuration_history','configuration_rename','chart_list','rules_list','rules_resolve','rules_create','rules_review','list','download','upload','affiliate_settlement'];
     const memberships = scopedActions.includes(body.action)
       ? await rest('/accounting_entity_memberships?select=entity_key,can_edit&profile_id=eq.' + session.user_id)
       : [];
@@ -277,6 +277,15 @@ export default async function accounting(req, res, impactPostback = false) {
         result = { entities: entities.map(entity => ({
           ...entity, can_edit: memberships.some(row => row.entity_key === entity.entity_key && row.can_edit)
         })) };
+        break;
+      }
+      case 'chart_list': {
+        if (!memberships.some(row => row.entity_key === body.entity_key)) throw new AccountingError(403, 'ACCOUNTING_FORBIDDEN');
+        const query = new URLSearchParams({
+          entity_key: 'eq.' + body.entity_key, select: 'code,name,account_type,normal_side,parent_code,postable',
+          order: 'code.asc'
+        });
+        result = { accounts: await rest('/accounting_chart_accounts?' + query) };
         break;
       }
       case 'rules_list': {
