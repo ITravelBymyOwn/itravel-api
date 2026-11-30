@@ -476,6 +476,11 @@ function billingReview(row) {
 let salesVersion = 0;
 
 const saleJournalMessages = {
+  sale_pending: 'Contabiliza primero el asiento de la venta.',
+  movement_missing: 'Importa el CSV de actividad de la cuenta de pruebas de PayPal que contiene esta captura.',
+  fee_ineligible: 'El tipo de movimiento o el signo de la tarifa requiere revisión.',
+  fee_mismatch: 'La fecha, la moneda o los importes del movimiento requieren revisión.',
+  no_fee: 'La captura cuadra y el reporte no indica una tarifa para registrar.',
   missing: 'La venta no figura en la cola de facturación de pruebas.',
   capture_not_verified: 'El cobro y la factura no coinciden, o la venta tiene un reembolso.',
   fiscal_review_pending: 'Completa primero la revisión fiscal y su evidencia.',
@@ -488,7 +493,7 @@ const saleJournalMessages = {
   conflict: 'La referencia del cobro ya está vinculada a otro asiento.'
 };
 
-function renderSaleJournal(row) {
+function renderSaleJournal(row, fee = false) {
   const panel = makeNode('details');
   const status = makeNode('p');
   status.setAttribute('role', 'status');
@@ -500,23 +505,26 @@ function renderSaleJournal(row) {
     if (refresh.disabled) return;
     refresh.disabled = true;
     output.replaceChildren();
-    status.textContent = posting ? 'Contabilizando venta…' : 'Cotejando cobro y comprobante…';
+    status.textContent = posting ? 'Contabilizando…' : (fee ? 'Cotejando tarifa de PayPal…' : 'Cotejando cobro y comprobante…');
     try {
-      const { sale, can_post } = await request(posting ? 'sale_journal_post' : 'sale_journal_preview', { id: row.payment_id });
+      const action = fee ? 'sale_fee' : 'sale_journal';
+      const { sale, can_post } = await request(action + (posting ? '_post' : '_preview'), { id: row.payment_id });
       if (sale.status === 'posted') {
-        status.textContent = 'Venta contabilizada.';
+        status.textContent = fee ? 'Tarifa contabilizada.' : 'Venta contabilizada.';
         output.append(makeNode('p', 'Referencia del asiento ' + sale.id),
-          makeNode('p', 'Consulta la cuenta 4100 en el mayor general para ver el asiento.'));
+          makeNode('p', 'Consulta la cuenta ' + (fee ? '5100' : '4100') + ' en el mayor general para ver el asiento.'));
       } else if (sale.status === 'preview') {
-        status.textContent = sale.posting_status === 'ready' ? 'Cobro y comprobante cotejados.' : saleJournalMessages[sale.posting_status];
+        status.textContent = sale.posting_status === 'ready' ? (fee ? 'Tarifa de PayPal cotejada.' : 'Cobro y comprobante cotejados.') : saleJournalMessages[sale.posting_status];
         output.append(makeNode('h4', 'Asiento propuesto'),
           makeNode('p', sale.date + ' · ' + sale.currency + ' · PayPal ' + sale.reference),
           openingLines(sale.lines));
+        if (fee) output.append(makeNode('p', 'Bruto ' + sale.gross + ' · Tarifa ' + sale.fee + ' · Neto ' + sale.net),
+          makeNode('p', 'Asiento de la venta ' + sale.sale_id));
         if (can_post) {
-          const post = makeNode('button', 'Contabilizar venta', 'g-button g-button--primary');
+          const post = makeNode('button', fee ? 'Contabilizar tarifa' : 'Contabilizar venta', 'g-button g-button--primary');
           post.type = 'button';
           post.addEventListener('click', () => {
-            if (window.confirm('¿Contabilizar esta venta de itinerario en el diario?')) void load(true);
+            if (window.confirm(fee ? '¿Contabilizar esta tarifa de PayPal?' : '¿Contabilizar esta venta de itinerario en el diario?')) void load(true);
           });
           output.append(post);
         }
@@ -530,7 +538,7 @@ function renderSaleJournal(row) {
 
   refresh.addEventListener('click', () => { void load(); });
   panel.addEventListener('toggle', () => { if (panel.open) void load(); });
-  panel.append(makeNode('summary', 'Revisar asiento de la venta'), refresh, status, output);
+  panel.append(makeNode('summary', fee ? 'Conciliar tarifa de PayPal' : 'Revisar asiento de la venta'), refresh, status, output);
   return panel;
 }
 
@@ -571,7 +579,7 @@ async function loadBillingSales(append = false) {
       }
       entry.append(detail);
       if (row.fiscal_status === 'pending_review') entry.append(billingReview(row));
-      entry.append(renderSaleJournal(row));
+      entry.append(renderSaleJournal(row), renderSaleJournal(row, true));
       if (row.vat_amount != null) {
         detail.append(makeNode('p', `Base ${row.net_amount} · IVA ${row.vat_amount} ${row.currency}`, 'metadata'));
       }
