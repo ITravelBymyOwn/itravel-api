@@ -51,7 +51,8 @@ async function privateRequest(path, options = {}) {
     signal: AbortSignal.timeout(12000)
   });
   if (!response.ok) {
-    if (['/rest/v1/rpc/itbmo_post_accounting_opening','/rest/v1/rpc/itbmo_paypal_affiliate_journal'].includes(path) && response.status === 400) {
+    if (['/rest/v1/rpc/itbmo_post_accounting_opening','/rest/v1/rpc/itbmo_paypal_affiliate_journal',
+      '/rest/v1/rpc/itbmo_checkout_sale_journal'].includes(path) && response.status === 400) {
       const error = await response.json().catch(() => null);
       if (error?.code === '23514' && error.message === 'ITBMO_ACCOUNTING_PERIOD_BLOCKED') {
         throw new AccountingError(409, 'ACCOUNTING_PERIOD_BLOCKED');
@@ -277,7 +278,7 @@ export default async function accounting(req, res, impactPostback = false) {
     const [member] = await rest(`/accounting_members?select=profile_id,profiles!inner(email_verified,account_status)&profile_id=eq.${session.user_id}&enabled=eq.true&profiles.email_verified=eq.true&profiles.account_status=eq.active`);
     if (!member) throw new AccountingError(403, 'ACCOUNTING_FORBIDDEN');
     const body = (typeof req.body === 'string' ? JSON.parse(req.body) : req.body) || {};
-    const scopedActions = ['configuration','configuration_history','configuration_rename','opening_preview','opening_save','opening_list','opening_get','opening_review','opening_post','opening_journal','period_report','period_change','affiliate_journal_preview','affiliate_journal_post','chart_list','rules_list','rules_resolve','rules_create','rules_review','list','download','upload','affiliate_settlement'];
+    const scopedActions = ['configuration','configuration_history','configuration_rename','opening_preview','opening_save','opening_list','opening_get','opening_review','opening_post','opening_journal','period_report','period_change','affiliate_journal_preview','affiliate_journal_post','sale_journal_preview','sale_journal_post','chart_list','rules_list','rules_resolve','rules_create','rules_review','list','download','upload','affiliate_settlement'];
     const memberships = scopedActions.includes(body.action)
       ? await rest('/accounting_entity_memberships?select=entity_key,can_edit&profile_id=eq.' + session.user_id)
       : [];
@@ -615,6 +616,25 @@ export default async function accounting(req, res, impactPostback = false) {
           body: JSON.stringify(entries.map(entry => ({ ...entry, imported_by: session.user_id })))
         }) : [];
         result = { imported: stored.length, duplicates: entries.length - stored.length };
+        break;
+      }
+      case 'sale_journal_preview':
+      case 'sale_journal_post': {
+        const posting = body.action === 'sale_journal_post';
+        const member = memberships.find(row => row.entity_key === DOCUMENT_ENTITY);
+        if (!member || (posting && !member.can_edit)) throw new AccountingError(403, 'ACCOUNTING_FORBIDDEN');
+        requireValue(typeof body.id === 'string' && UUID.test(body.id), 'INVALID_SALE_JOURNAL');
+        const sale = await rest('/rpc/itbmo_checkout_sale_journal', {
+          method: 'POST', body: JSON.stringify({
+            p_entity: DOCUMENT_ENTITY, p_profile: session.user_id, p_payment: body.id, p_post: posting
+          })
+        });
+        if (sale?.status === 'forbidden') throw new AccountingError(403, 'ACCOUNTING_FORBIDDEN');
+        if (!['preview','posted','missing','capture_not_verified','fiscal_review_pending','fiscal_values_invalid',
+          'fiscal_acceptance_pending','accounts_missing','opening_pending','outside_opening','period_blocked','conflict'].includes(sale?.status)) {
+          throw new AccountingError(502, 'ACCOUNTING_STORAGE_ERROR');
+        }
+        result = { sale, can_post: member.can_edit && sale.posting_status === 'ready' };
         break;
       }
       case 'billing_sales': {

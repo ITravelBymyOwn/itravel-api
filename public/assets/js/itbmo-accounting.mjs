@@ -26,6 +26,7 @@ const errorMessages = {
   OPENING_NOT_BALANCED: 'Corrige el lote y vuelve a validarlo antes de guardarlo.',
   OPENING_DATE_CONFLICT: 'Ya hay un lote activo para esa fecha. Revisa los lotes guardados antes de sustituirlo.',
   OPENING_REVIEW_CONFLICT: 'El lote cambió o el catálogo ya no admite alguna cuenta. Actualiza y revisa nuevamente.',
+  INVALID_SALE_JOURNAL: 'Selecciona una venta de itinerario para cotejar.',
   INVALID_AFFILIATE_JOURNAL: 'Revisa el ID de PayPal y el respaldo de la liquidación.',
   INVALID_ACCOUNTING_PERIOD: 'Revisa el mes, la moneda y los datos del período.',
   ACCOUNTING_PERIOD_CONFLICT: 'Otro administrador cambió este período. Consulta el mes otra vez antes de continuar.',
@@ -474,6 +475,65 @@ function billingReview(row) {
 
 let salesVersion = 0;
 
+const saleJournalMessages = {
+  missing: 'La venta no figura en la cola de facturación de pruebas.',
+  capture_not_verified: 'El cobro y la factura no coinciden, o la venta tiene un reembolso.',
+  fiscal_review_pending: 'Completa primero la revisión fiscal y su evidencia.',
+  fiscal_values_invalid: 'La base, el impuesto o el tipo de documento requieren revisión.',
+  fiscal_acceptance_pending: 'Asiento preliminar. La contabilización espera la aceptación del comprobante por Hacienda.',
+  accounts_missing: 'Alguna cuenta del asiento ya no admite registros. Revisa el catálogo.',
+  opening_pending: 'La contabilización espera el asiento de apertura de la entidad.',
+  outside_opening: 'La contabilización exige la moneda funcional y una fecha posterior al corte de apertura.',
+  period_blocked: 'El mes del cobro está bloqueado.',
+  conflict: 'La referencia del cobro ya está vinculada a otro asiento.'
+};
+
+function renderSaleJournal(row) {
+  const panel = makeNode('details');
+  const status = makeNode('p');
+  status.setAttribute('role', 'status');
+  const output = makeNode('div');
+  const refresh = makeNode('button', 'Actualizar cotejo', 'g-button');
+  refresh.type = 'button';
+
+  async function load(posting = false) {
+    if (refresh.disabled) return;
+    refresh.disabled = true;
+    output.replaceChildren();
+    status.textContent = posting ? 'Contabilizando venta…' : 'Cotejando cobro y comprobante…';
+    try {
+      const { sale, can_post } = await request(posting ? 'sale_journal_post' : 'sale_journal_preview', { id: row.payment_id });
+      if (sale.status === 'posted') {
+        status.textContent = 'Venta contabilizada.';
+        output.append(makeNode('p', 'Referencia del asiento ' + sale.id),
+          makeNode('p', 'Consulta la cuenta 4100 en el mayor general para ver el asiento.'));
+      } else if (sale.status === 'preview') {
+        status.textContent = sale.posting_status === 'ready' ? 'Cobro y comprobante cotejados.' : saleJournalMessages[sale.posting_status];
+        output.append(makeNode('h4', 'Asiento propuesto'),
+          makeNode('p', sale.date + ' · ' + sale.currency + ' · PayPal ' + sale.reference),
+          openingLines(sale.lines));
+        if (can_post) {
+          const post = makeNode('button', 'Contabilizar venta', 'g-button g-button--primary');
+          post.type = 'button';
+          post.addEventListener('click', () => {
+            if (window.confirm('¿Contabilizar esta venta de itinerario en el diario?')) void load(true);
+          });
+          output.append(post);
+        }
+      } else status.textContent = saleJournalMessages[sale.status];
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      refresh.disabled = false;
+    }
+  }
+
+  refresh.addEventListener('click', () => { void load(); });
+  panel.addEventListener('toggle', () => { if (panel.open) void load(); });
+  panel.append(makeNode('summary', 'Revisar asiento de la venta'), refresh, status, output);
+  return panel;
+}
+
 async function loadBillingSales(append = false) {
   if (!append && !period.reportValidity()) return;
   const version = ++salesVersion;
@@ -511,6 +571,7 @@ async function loadBillingSales(append = false) {
       }
       entry.append(detail);
       if (row.fiscal_status === 'pending_review') entry.append(billingReview(row));
+      entry.append(renderSaleJournal(row));
       if (row.vat_amount != null) {
         detail.append(makeNode('p', `Base ${row.net_amount} · IVA ${row.vat_amount} ${row.currency}`, 'metadata'));
       }
