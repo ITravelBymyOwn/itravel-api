@@ -26,6 +26,10 @@ const errorMessages = {
   OPENING_NOT_BALANCED: 'Corrige el lote y vuelve a validarlo antes de guardarlo.',
   OPENING_DATE_CONFLICT: 'Ya hay un lote activo para esa fecha. Revisa los lotes guardados antes de sustituirlo.',
   OPENING_REVIEW_CONFLICT: 'El lote cambió o el catálogo ya no admite alguna cuenta. Actualiza y revisa nuevamente.',
+  OPENING_CONFIGURATION_PENDING: 'Falta confirmar la moneda funcional y la fecha de corte de esta entidad.',
+  OPENING_CONFIGURATION_MISMATCH: 'La moneda o la fecha del lote no coincide con la configuración de apertura.',
+  OPENING_ALREADY_POSTED: 'Esta entidad ya tiene un asiento de apertura.',
+  OPENING_ACCOUNT_UNAVAILABLE: 'Alguna cuenta del lote ya no admite asientos. Revisa el catálogo.',
   OPENING_BATCH_NOT_FOUND: 'No se encontró este lote en la entidad seleccionada.',
   INVALID_OPENING_REVIEW: 'Revisa el estado y escribe un motivo de 5 a 500 caracteres.',
   INVALID_OPENING_CURRENCY: 'Selecciona una moneda registrada para esta entidad.',
@@ -1016,7 +1020,7 @@ function renderChartOfAccounts(entity) {
   return details;
 }
 
-const openingStates = { draft: 'Borrador', approved: 'Aprobado para apertura', discarded: 'Descartado' };
+const openingStates = { draft: 'Borrador', approved: 'Aprobado para apertura', discarded: 'Descartado', posted: 'Contabilizado' };
 
 function openingLines(lines) {
   const rows = makeNode('ul');
@@ -1025,7 +1029,48 @@ function openingLines(lines) {
   return rows;
 }
 
-function renderOpeningHistory(entity) {
+function renderOpeningJournal(entity) {
+  const panel = makeNode('details');
+  const status = makeNode('p');
+  status.setAttribute('role', 'status');
+  const output = makeNode('div');
+  const refresh = makeNode('button', 'Actualizar diario', 'g-button');
+  refresh.type = 'button';
+
+  async function load() {
+    if (refresh.disabled) return;
+    refresh.disabled = true;
+    status.textContent = 'Consultando diario…';
+    try {
+      const { settings, entry } = await request('opening_journal', { entity_key: entity.entity_key });
+      output.replaceChildren();
+      if (settings) output.append(makeNode('p', 'Moneda funcional ' + settings.functional_currency +
+        ' · Fecha de corte ' + settings.cutoff_date));
+      if (entry) {
+        const poster = [entry.poster?.first_name, entry.poster?.last_name].filter(Boolean).join(' ');
+        output.append(makeNode('h4', 'Asiento de apertura del ' + entry.entry_date),
+          makeNode('p', 'Debe ' + entry.total + ' ' + entry.currency + ' · Haber ' + entry.total + ' ' + entry.currency),
+          makeNode('p', 'Referencia del asiento ' + entry.id),
+          makeNode('p', 'Contabilizado el ' + new Intl.DateTimeFormat('es-CR', {
+            dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/Costa_Rica'
+          }).format(new Date(entry.posted_at)) + (poster ? ' · ' + poster : '')),
+          openingLines(entry.lines.map(row => ({ ...row, name: row.account?.name || 'Cuenta contable' }))));
+      }
+      status.textContent = entry ? '' : (settings ? 'Aún no hay un asiento de apertura.' : errorMessages.OPENING_CONFIGURATION_PENDING);
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      refresh.disabled = false;
+    }
+  }
+
+  refresh.addEventListener('click', load);
+  panel.addEventListener('toggle', () => { if (panel.open) void load(); });
+  panel.append(makeNode('summary', 'Diario de partida doble'), refresh, status, output);
+  return { panel, load };
+}
+
+function renderOpeningHistory(entity, journal) {
   const panel = makeNode('details');
   const message = makeNode('p');
   message.setAttribute('role', 'status');
@@ -1091,7 +1136,55 @@ function renderOpeningHistory(entity) {
         selected.append(makeNode('p', label + ' · ' + dateTime.format(new Date(date)) +
           (name ? ' · ' + name : '') + (note ? ' · ' + note : '')));
       }
+      if (batch.status === 'posted') {
+        const link = makeNode('button', 'Ver asiento en el diario', 'g-button');
+        link.type = 'button';
+        link.addEventListener('click', () => {
+          if (journal.panel.open) void journal.load();
+          else journal.panel.open = true;
+          journal.panel.scrollIntoView({ block: 'start' });
+        });
+        selected.append(link);
+        return;
+      }
       if (!entity.can_edit || batch.status === 'discarded') return;
+      let post;
+      if (batch.status === 'approved') {
+        const readiness = makeNode('p', 'Verificando requisitos para contabilizar…');
+        readiness.setAttribute('role', 'status');
+        selected.append(readiness);
+        try {
+          const { settings, entry } = await request('opening_journal', { entity_key: entity.entity_key });
+          if (version !== selection) return;
+          if (!settings) readiness.textContent = errorMessages.OPENING_CONFIGURATION_PENDING;
+          else if (entry) readiness.textContent = errorMessages.OPENING_ALREADY_POSTED;
+          else if (settings.cutoff_date !== batch.opening_date || settings.functional_currency !== batch.currency) {
+            readiness.textContent = errorMessages.OPENING_CONFIGURATION_MISMATCH;
+          } else {
+            readiness.textContent = 'El lote coincide con la moneda funcional y la fecha de corte confirmadas.';
+            post = makeNode('button', 'Contabilizar apertura', 'g-button g-button--primary');
+            post.type = 'button';
+            post.addEventListener('click', async () => {
+              if (!window.confirm('¿Contabilizar este lote como asiento de apertura? Una vez contabilizado, el lote queda bloqueado.')) return;
+              const controls = [...review.elements, post];
+              for (const control of controls) control.disabled = true;
+              try {
+                await request('opening_post', { entity_key: entity.entity_key, id });
+                if (journal.panel.open) void journal.load();
+                await load(offset);
+                if (version === selection) await show(id);
+              } catch (error) {
+                readiness.textContent = error.message;
+              } finally {
+                for (const control of controls) control.disabled = false;
+              }
+            });
+            selected.append(post);
+          }
+        } catch (error) {
+          readiness.textContent = error.message;
+        }
+      }
       const review = makeNode('form', '', 'filters');
       const label = makeNode('label', 'Motivo de la revisión');
       const note = document.createElement('textarea');
@@ -1120,7 +1213,7 @@ function renderOpeningHistory(entity) {
         if (!['approve','discard'].includes(decision)) return;
         if (decision === 'discard' && !window.confirm('¿Descartar el lote? El historial se conserva y podrás cargar otro para la misma fecha.')) return;
         const fields = { entity_key: entity.entity_key, id, decision, expected: batch.status, note: note.value };
-        const controls = Array.from(review.elements);
+        const controls = post ? [...review.elements, post] : Array.from(review.elements);
         for (const control of controls) control.disabled = true;
         try {
           await request('opening_review', fields);
@@ -1150,13 +1243,13 @@ function renderOpeningHistory(entity) {
   return { panel, load };
 }
 
-function renderOpeningBalances(entity) {
+function renderOpeningBalances(entity, journal) {
   const details = makeNode('details');
   const form = makeNode('form', '', 'filters');
   const status = makeNode('p');
   status.setAttribute('role', 'status');
   const output = makeNode('div');
-  const history = renderOpeningHistory(entity);
+  const history = renderOpeningHistory(entity, journal);
 
   function field(label, element) {
     const wrapper = makeNode('label', label);
@@ -1247,7 +1340,7 @@ function renderOpeningBalances(entity) {
   template.download = 'ejemplo-saldos-apertura.csv';
   template.href = 'data:text/csv;charset=utf-8,' + encodeURIComponent('codigo,debe,haber\r\n1100,100.00,\r\n3100,,100.00\r\n');
   details.append(makeNode('summary', 'Saldos de apertura'),
-    makeNode('p', 'Usa importes expresados en una sola moneda. La selección se aplica solo a esta revisión. Puedes usar el archivo de ejemplo para probar. Guarda el lote validado como borrador para revisarlo. Los lotes aprobados quedan pendientes de contabilización.'),
+    makeNode('p', 'Usa importes expresados en una sola moneda. La selección se aplica solo a esta revisión. Puedes usar el archivo de ejemplo para probar. Guarda el lote validado como borrador para revisarlo. Contabiliza un lote aprobado cuando la moneda funcional y la fecha de corte estén confirmadas.'),
     template, form, status, output, history.panel);
   return details;
 }
@@ -1264,7 +1357,9 @@ function renderConfiguration() {
   const legalForm = entity.legal_form === 'individual' ? 'Persona física' : 'Persona jurídica';
   configurationContent.append(makeNode('p', legalForm + ' · ' + countryNames.of(entity.home_country)));
   if (entity.can_edit) configurationContent.append(renderEntityEditor(entity));
-  configurationContent.append(renderEntityHistory(entity), renderChartOfAccounts(entity), renderOpeningBalances(entity), renderEntityRules(entity));
+  const journal = renderOpeningJournal(entity);
+  configurationContent.append(renderEntityHistory(entity), renderChartOfAccounts(entity),
+    renderOpeningBalances(entity, journal), journal.panel, renderEntityRules(entity));
 
   function appendList(title, values) {
     const list = document.createElement('ul');

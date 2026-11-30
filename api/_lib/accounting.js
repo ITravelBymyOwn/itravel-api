@@ -269,7 +269,7 @@ export default async function accounting(req, res, impactPostback = false) {
     const [member] = await rest(`/accounting_members?select=profile_id,profiles!inner(email_verified,account_status)&profile_id=eq.${session.user_id}&enabled=eq.true&profiles.email_verified=eq.true&profiles.account_status=eq.active`);
     if (!member) throw new AccountingError(403, 'ACCOUNTING_FORBIDDEN');
     const body = (typeof req.body === 'string' ? JSON.parse(req.body) : req.body) || {};
-    const scopedActions = ['configuration','configuration_history','configuration_rename','opening_preview','opening_save','opening_list','opening_get','opening_review','chart_list','rules_list','rules_resolve','rules_create','rules_review','list','download','upload','affiliate_settlement'];
+    const scopedActions = ['configuration','configuration_history','configuration_rename','opening_preview','opening_save','opening_list','opening_get','opening_review','opening_post','opening_journal','chart_list','rules_list','rules_resolve','rules_create','rules_review','list','download','upload','affiliate_settlement'];
     const memberships = scopedActions.includes(body.action)
       ? await rest('/accounting_entity_memberships?select=entity_key,can_edit&profile_id=eq.' + session.user_id)
       : [];
@@ -344,6 +344,44 @@ export default async function accounting(req, res, impactPostback = false) {
           const batches = await rest('/accounting_opening_batches?' + query);
           result = { batches: batches.slice(0, 20), more: batches.length > 20 };
         }
+        break;
+      }
+      case 'opening_journal': {
+        if (!memberships.some(row => row.entity_key === body.entity_key)) throw new AccountingError(403, 'ACCOUNTING_FORBIDDEN');
+        const base = { entity_key: 'eq.' + body.entity_key };
+        const settingsQuery = new URLSearchParams({ ...base, select: 'functional_currency,cutoff_date' });
+        const journalQuery = new URLSearchParams({
+          ...base, opening_batch_id: 'not.is.null',
+          select: 'id,entry_date,currency,opening_batch_id,total::text,posted_at,' +
+            'poster:profiles(first_name,last_name),' +
+            'lines:accounting_journal_lines(code,debit::text,credit::text,account:accounting_chart_accounts(name))',
+          'lines.order': 'code.asc'
+        });
+        const [[settings], [entry]] = await Promise.all([
+          rest('/accounting_opening_settings?' + settingsQuery),
+          rest('/accounting_journal_entries?' + journalQuery)
+        ]);
+        result = { settings: settings || null, entry: entry || null };
+        break;
+      }
+      case 'opening_post': {
+        if (!memberships.some(row => row.entity_key === body.entity_key && row.can_edit)) {
+          throw new AccountingError(403, 'ACCOUNTING_FORBIDDEN');
+        }
+        requireValue(typeof body.id === 'string' && UUID.test(body.id), 'INVALID_OPENING_BALANCES');
+        const outcome = await rest('/rpc/itbmo_post_accounting_opening', {
+          method: 'POST', body: JSON.stringify({ p_entity: body.entity_key, p_profile: session.user_id, p_batch: body.id })
+        });
+        if (outcome?.status === 'forbidden') throw new AccountingError(403, 'ACCOUNTING_FORBIDDEN');
+        if (outcome?.status === 'missing') throw new AccountingError(404, 'OPENING_BATCH_NOT_FOUND');
+        const conflicts = {
+          configuration_pending: 'OPENING_CONFIGURATION_PENDING', configuration_mismatch: 'OPENING_CONFIGURATION_MISMATCH',
+          not_approved: 'OPENING_REVIEW_CONFLICT', already_opened: 'OPENING_ALREADY_POSTED',
+          invalid_account: 'OPENING_ACCOUNT_UNAVAILABLE'
+        };
+        if (Object.hasOwn(conflicts, outcome?.status)) throw new AccountingError(409, conflicts[outcome.status]);
+        if (!['posted','unchanged'].includes(outcome?.status)) throw new AccountingError(502, 'ACCOUNTING_STORAGE_ERROR');
+        result = { entry_id: outcome.id, changed: outcome.status === 'posted' };
         break;
       }
       case 'opening_review': {
