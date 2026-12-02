@@ -33,3 +33,7 @@ Siguiente prioridad técnica: operaciones de cierre que puedan verificarse contr
 
 
 [Importación histórica por CSV y controles de revisión](etapa-2a-importacion-historica.md).
+
+## Prioridad operativa
+
+IVA por mes y renta por ejercicio al 31 de diciembre. [Hojas fiscales, fuentes, datos por cargar y validación](iva-mensual-y-renta-anual.md).

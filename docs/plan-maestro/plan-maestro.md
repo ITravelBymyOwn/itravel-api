@@ -102,3 +102,5 @@ Diseñar el aviso de alta de colaborador sobre la transacción existente de insc
 [Estados financieros internos y pendientes para cerrar Contabilidad](cierre-modulo-contabilidad.md).
 
 [Importación histórica por CSV y controles de revisión](etapa-2a-importacion-historica.md).
+
+[Prioridad operativa: IVA mensual y renta anual de ITBMO](iva-mensual-y-renta-anual.md).

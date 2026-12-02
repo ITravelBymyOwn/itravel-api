@@ -30,6 +30,7 @@ const errorMessages = {
   INVALID_EXPENSE_POSTING: 'Verifica la cuenta, la forma de registro y el respaldo del comprobante.',
   INVALID_PAYABLE_DOCUMENT: 'Verifica la fecha, el importe y el respaldo de la operación.',
   INVALID_HISTORICAL_CSV: 'El CSV, sus importes o la referencia de respaldo no cumplen el formato indicado.',
+  INVALID_TAX_WORKSHEET: 'Revisa el período y escribe los importes en colones, sin separadores de miles.',
   INVALID_FINANCIAL_SUMMARY: 'Selecciona una moneda y un intervalo de fechas válido.',
   INVALID_RECEIVABLES_REPORT: 'Revisa la fecha de corte, la moneda y la cuenta contable.',
   INVALID_PAYABLES_REPORT: 'Revisa la fecha de corte, la moneda y el filtro de proveedor.',
@@ -3307,3 +3308,151 @@ refreshConfiguration.addEventListener('click', loadConfiguration);
 configuration.addEventListener('toggle', () => {
   if (configuration.open && !configurationLoaded) void loadConfiguration();
 });
+
+function renderTaxWorksheet(tax) {
+  const annual = tax === 'isu';
+  const panel = makeNode('details');
+  const picker = makeNode('form','','filters');
+  const status = makeNode('p');
+  status.setAttribute('role','status');
+  const output = makeNode('div');
+  const period = document.createElement('input');
+  Object.assign(period, annual
+    ? {type:'number',min:'1900',max:'2199',step:'1',value:todayParts.year,required:true}
+    : {type:'month',min:'1900-01',max:'2199-12',value:todayParts.year+'-'+todayParts.month,required:true});
+  const periodLabel = makeNode('label',annual?'Ejercicio fiscal':'Mes del IVA');
+  periodLabel.append(period);
+  const consult = makeNode('button','Consultar período','g-button');
+  consult.type='submit';
+  picker.append(periodLabel,consult);
+  let generation=0;
+
+  function details(sheet, selected) {
+    output.replaceChildren(makeNode('p','Período del '+sheet.starts+' al '+sheet.ends));
+    output.append(makeNode('p','Comprobantes de gasto con tratamiento por revisar · '+sheet.expense_review_count+
+      ' · Ventas PayPal de prueba sin asiento · '+sheet.unposted_sales,'hint'));
+    if (sheet.accounting.length) {
+      output.append(reportTable(['Moneda','Asientos','Importe registrado en el diario'],
+        sheet.accounting.map(item=>[item.currency,String(item.entries),item.amount]),
+        annual?'Resultado contable por moneda':'IVA registrado en asientos de ventas y devoluciones'));
+    } else output.append(makeNode('p','El diario carece de asientos de operación para este período.','hint'));
+    output.append(makeNode('p',annual
+      ? 'El resultado contable es una referencia. Usa la renta neta fiscal en colones, con ajustes y deducciones ya revisados.'
+      : 'El diario muestra el IVA de ventas y devoluciones contabilizadas. Usa los importes fiscales conciliados en colones, incluido solo el crédito aplicable.',
+      'hint'));
+    if (!sheet.supported) {
+      output.append(makeNode('p','Los tramos de este ejercicio están pendientes de verificación.'));
+      return;
+    }
+    if (sheet.revision) output.append(makeNode('p','Borrador guardado · Revisión '+sheet.revision+' · Respaldo '+sheet.evidence,'hint'));
+    const form = makeNode('form','','filters');
+    const results = makeNode('div');
+    const definitions = annual ? [
+      ['base','Renta neta fiscal (CRC)'],['used_exemption','Exención usada en salario o pensión (CRC)'],
+      ['credits','Créditos fiscales del impuesto confirmados (CRC)'],['payments','Anticipos y retenciones aplicables confirmados (CRC)']
+    ] : [['debit','Débito fiscal neto (CRC)'],['credit','Crédito fiscal aplicable del mes (CRC)'],
+      ['carry','Saldo anterior aplicable confirmado (CRC)']];
+    const controls = new Map();
+    for (const [key,label] of definitions) {
+      const field = makeNode('label',label);
+      const input = Object.assign(document.createElement('input'),{required:true,inputMode:'decimal',
+        value:sheet.inputs?.[key]??'',maxLength:17,
+        pattern:(key==='base'||key==='debit'?'-?':'')+'[0-9]{1,13}([.,][0-9]{1,2})?'});
+      field.append(input);
+      controls.set(key,input);
+      form.append(field);
+    }
+    const calculate = makeNode('button','Calcular borrador','g-button g-button--primary');
+    calculate.type='submit';
+    form.append(calculate);
+    output.append(makeNode('p','Ingresa 0 cuando el concepto no aplique. Usa la documentación del período para confirmar los importes.','hint'),form,results);
+    let requestId=0;
+    const values = () => Object.fromEntries([...controls].map(([k,input])=>[k,input.value.trim().replace(',','.')]));
+    const showResult = result => {
+      results.replaceChildren();
+      const totals = annual ? [
+        ['Tramo exento disponible',result.exemption],['Impuesto antes de créditos',result.gross],
+        ['Impuesto después de créditos',result.after_credits],['Saldo estimado por pagar',result.payable],
+        ['Exceso de anticipos o retenciones por conciliar',result.excess_payments]
+      ] : [['Saldo estimado por pagar',result.payable],['Saldo estimado a favor',result.credit_balance]];
+      const elements = makeNode('dl','','payables-totals');
+      for (const [label,cents] of totals) {
+        const item=makeNode('div');
+        item.append(makeNode('dt',label),makeNode('dd',cents+' CRC'));
+        elements.append(item);
+      }
+      results.append(elements);
+    };
+    if (sheet.result) showResult(sheet.result);
+    form.addEventListener('input',()=>{
+      requestId++;
+      calculate.disabled=false;
+      status.textContent='';
+      results.replaceChildren();
+    });
+    form.addEventListener('submit',async event=>{
+      event.preventDefault();
+      if (calculate.disabled) return;
+      const id=++requestId, stamp=generation, amounts=values();
+      calculate.disabled=true;
+      status.textContent='Calculando…';
+      try {
+        const { sheet:response } = await request('tax_worksheet',{tax,period:selected,operation:'calculate',values:amounts});
+        if(id!==requestId||stamp!==generation) return;
+        if(response.status!=='calculated'){status.textContent='El cálculo está pendiente de configurar.';return;}
+        showResult(response.result);
+        status.textContent='Borrador calculado.';
+        if (!sheet.can_edit) return;
+        const saveForm=makeNode('form','','filters');
+        const label=makeNode('label','Referencia al respaldo del cálculo');
+        const evidence=Object.assign(document.createElement('input'),{required:true,minLength:5,maxLength:500,value:sheet.evidence??''});
+        label.append(evidence);
+        const save=makeNode('button','Guardar borrador','g-button');
+        save.type='submit';
+        saveForm.append(label,save);
+        results.append(saveForm);
+        saveForm.addEventListener('submit',async saveEvent=>{
+          saveEvent.preventDefault();
+          if(save.disabled || id!==requestId || stamp!==generation) return;
+          save.disabled=true;
+          status.textContent='Guardando…';
+          try {
+            const { sheet:saved } = await request('tax_worksheet',{tax,period:selected,operation:'save',
+              values:amounts,revision:sheet.revision,evidence:evidence.value.trim()});
+            if(stamp!==generation||id!==requestId) return;
+            if(saved.status==='conflict') {status.textContent='Hay una revisión más reciente. Consulta el período antes de volver a guardar.';return;}
+            if(saved.status==='saved') await load('Borrador guardado.');
+          } catch(error){if(stamp===generation && id===requestId)status.textContent=error.message;}
+          finally{save.disabled=false;}
+        });
+      }catch(error){if(id===requestId && stamp===generation)status.textContent=error.message;}
+      finally{if(id===requestId)calculate.disabled=false;}
+    });
+  }
+
+  async function load(success='') {
+    const stamp=++generation, selected=period.value;
+    status.textContent='Consultando período…';
+    consult.disabled=true;
+    output.replaceChildren();
+    try {
+      const { sheet } = await request('tax_worksheet',{tax,period:selected});
+      if(stamp!==generation) return;
+      details(sheet,selected);
+      status.textContent=success;
+    } catch(error){if(stamp===generation)status.textContent=error.message;}
+    finally{if(stamp===generation)consult.disabled=false;}
+  }
+
+  period.addEventListener('input',()=>{
+    generation++;
+    consult.disabled=false;
+    status.textContent='';
+    output.replaceChildren();
+  });
+  picker.addEventListener('submit',event=>{event.preventDefault();void load();});
+  panel.append(makeNode('summary',annual?'Renta anual · Cierre al 31 de diciembre':'IVA mensual'),picker,status,output);
+  return panel;
+}
+
+byId('tax-worksheets').append(renderTaxWorksheet('iva'),renderTaxWorksheet('isu'));

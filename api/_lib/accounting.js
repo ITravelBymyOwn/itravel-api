@@ -332,7 +332,7 @@ export default async function accounting(req, res, impactPostback = false) {
     const [member] = await rest(`/accounting_members?select=profile_id,profiles!inner(email_verified,account_status)&profile_id=eq.${session.user_id}&enabled=eq.true&profiles.email_verified=eq.true&profiles.account_status=eq.active`);
     if (!member) throw new AccountingError(403, 'ACCOUNTING_FORBIDDEN');
     const body = (typeof req.body === 'string' ? JSON.parse(req.body) : req.body) || {};
-    const scopedActions = ['configuration','configuration_history','configuration_rename','opening_preview','opening_save','opening_list','opening_get','opening_review','opening_post','opening_journal','period_report','period_change','affiliate_journal_preview','affiliate_journal_post','sale_journal_preview','sale_journal_post','sale_fee_preview','sale_fee_post','sale_refund_preview','sale_refund_post','paypal_bank_preview','paypal_bank_post','bank_statement_report','bank_statement_import','bank_statement_check','bank_line_review','expense_document_preview','expense_document_post','expense_movement_inspect','expense_movement_preview','expense_movement_post','payables_report','receivables_report','financial_summary','historical_journal_preview','historical_journal_post','payable_document','month_close_review','chart_list','rules_list','rules_resolve','rules_create','rules_review','list','download','upload','affiliate_settlement'];
+    const scopedActions = ['configuration','configuration_history','configuration_rename','opening_preview','opening_save','opening_list','opening_get','opening_review','opening_post','opening_journal','period_report','period_change','affiliate_journal_preview','affiliate_journal_post','sale_journal_preview','sale_journal_post','sale_fee_preview','sale_fee_post','sale_refund_preview','sale_refund_post','paypal_bank_preview','paypal_bank_post','bank_statement_report','bank_statement_import','bank_statement_check','bank_line_review','expense_document_preview','expense_document_post','expense_movement_inspect','expense_movement_preview','expense_movement_post','payables_report','receivables_report','financial_summary','tax_worksheet','historical_journal_preview','historical_journal_post','payable_document','month_close_review','chart_list','rules_list','rules_resolve','rules_create','rules_review','list','download','upload','affiliate_settlement'];
     const memberships = scopedActions.includes(body.action)
       ? await rest('/accounting_entity_memberships?select=entity_key,can_edit&profile_id=eq.' + session.user_id)
       : [];
@@ -788,6 +788,41 @@ export default async function accounting(req, res, impactPostback = false) {
         if (!['preview','posted','opening_pending','basis_mismatch','invalid_account','unbalanced',
           'reference_conflict','period_blocked'].includes(batch?.status)) throw new AccountingError(502,'ACCOUNTING_STORAGE_ERROR');
         result = { batch };
+        break;
+      }
+      case 'tax_worksheet': {
+        const { tax, operation = 'read' } = body;
+        const member = memberships.find(row => row.entity_key === DOCUMENT_ENTITY);
+        if (!member || (operation === 'save' && !member.can_edit)) throw new AccountingError(403,'ACCOUNTING_FORBIDDEN');
+        const period = typeof body.period === 'string' &&
+          (tax === 'iva' ? /^\d{4}-\d{2}$/.test(body.period) : /^\d{4}$/.test(body.period))
+          ? body.period + (tax === 'iva' ? '-01' : '-01-01') : '';
+        requireValue(['iva','isu'].includes(tax) && ['read','calculate','save'].includes(operation) &&
+          validDate(period), 'INVALID_TAX_WORKSHEET');
+        const fields = {};
+        if (operation !== 'read') {
+          const names = tax === 'iva' ? ['debit','credit','carry'] : ['base','used_exemption','credits','payments'];
+          const values = body.values;
+          requireValue(values && typeof values === 'object' && Object.keys(values).length === names.length &&
+            names.every(key => typeof values[key] === 'string' &&
+              (/^(?:base|debit)$/.test(key) ? /^-?\d{1,13}(?:\.\d{1,2})?$/ : /^\d{1,13}(?:\.\d{1,2})?$/).test(values[key])),
+            'INVALID_TAX_WORKSHEET');
+          fields.p_values = values;
+        }
+        if (operation === 'save') {
+          const evidence = field(body.evidence,501);
+          requireValue(evidence.length >= 5 && evidence.length <= 500 && Number.isInteger(body.revision) &&
+            body.revision >= 0 && body.revision < 2147483647, 'INVALID_TAX_WORKSHEET');
+          Object.assign(fields,{p_evidence:evidence,p_revision:body.revision});
+        }
+        const sheet = await rest('/rpc/itbmo_tax_worksheet', { method:'POST', body:JSON.stringify({
+          p_entity:DOCUMENT_ENTITY,p_profile:session.user_id,p_tax:tax,p_period:period,p_action:operation,...fields
+        }) });
+        if (sheet?.status === 'forbidden') throw new AccountingError(403,'ACCOUNTING_FORBIDDEN');
+        if (sheet?.status === 'invalid') throw new AccountingError(400,'INVALID_TAX_WORKSHEET');
+        if (!['detail','calculated','saved','conflict','unsupported_period'].includes(sheet?.status))
+          throw new AccountingError(502,'ACCOUNTING_STORAGE_ERROR');
+        result = { sheet };
         break;
       }
       case 'financial_summary': {

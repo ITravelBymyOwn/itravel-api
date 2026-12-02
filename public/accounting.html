@@ -14,7 +14,7 @@
   <link rel="stylesheet" href="/assets/css/itbmo-growth.css?v=297.7">
   <link rel="stylesheet" href="/assets/css/itbmo-accounting.css?v=3">
   <link rel="stylesheet" href="/assets/css/itbmo-admin.css?v=1">
-  <script type="module" src="/assets/js/itbmo-accounting.mjs?v=29"></script>
+  <script type="module" src="/assets/js/itbmo-accounting.mjs?v=30"></script>
 </head>
 <body>
   <a class="g-skip" href="#contenido">Ir al contenido</a>
@@ -45,9 +45,15 @@
         <a href="#comprobantes">Cargar comprobante</a>
         <a href="#afiliados">Registrar ingreso de afiliados</a>
         <a href="#pago-colaborador">Registrar pago a colaborador</a>
+        <a href="#iva-renta">IVA y renta</a>
         <a href="#configuracion-contable">Configuración contable</a>
         <a href="#consultas">Consultar movimientos y ventas</a>
       </nav>
+      <section id="iva-renta" class="card" aria-labelledby="iva-renta-title">
+        <h2 id="iva-renta-title">IVA y renta</h2>
+        <p class="hint">Consulta el respaldo contable y prepara tu borrador mensual de IVA o anual de renta.</p>
+        <div id="tax-worksheets"></div>
+      </section>
       <details id="configuracion-contable" class="card">
         <summary>Configuración contable</summary>
         <p id="configuration-status" role="status"></p>
