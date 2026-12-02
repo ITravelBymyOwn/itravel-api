@@ -770,6 +770,7 @@
 
   <footer class="footer">
     © 2026 ITravelByMyOwn
+    <p><a href="/compliance" data-policy-link="compliance">Compliance</a> · <a href="/terms" data-policy-link="terms">Terms</a> · <a href="/privacy-cookies" data-policy-link="privacy">Privacy</a> · <a href="/refund-policy" data-policy-link="refund">Refund Policy</a> · <a href="/support-contact" data-policy-link="support">Support</a></p>
   </footer>
 
 
@@ -901,11 +902,11 @@
       </div>
 
       <div class="checkout-legal">
-        <a id="checkout-refund-link" href="https://itravelbymyown.com/terminos#refunds" target="_blank" rel="noopener noreferrer">Refund Policy</a>
+        <a id="checkout-refund-link" data-policy-link="refund" href="/refund-policy" target="_blank" rel="noopener noreferrer">Refund Policy</a>
         <span>·</span>
-        <a href="https://itravelbymyown.com/privacidad-cookies" target="_blank" rel="noopener noreferrer">Privacy</a>
+        <a data-policy-link="privacy" href="/privacy-cookies" target="_blank" rel="noopener noreferrer">Privacy</a>
         <span>·</span>
-        <a href="https://itravelbymyown.com/terminos" target="_blank" rel="noopener noreferrer">Terms</a>
+        <a data-policy-link="terms" href="/terms" target="_blank" rel="noopener noreferrer">Terms</a>
       </div>
 
       <button id="checkout-support-link" class="checkout-support-link" type="button">Need help? Contact Customer Support</button>
@@ -1321,12 +1322,25 @@
 
 <!-- Core Planner. Export libraries are loaded on demand by planner.js. -->
 <script src="./travel-model-v2.js?v=285"></script>
-<script src="/assets/js/itbmo-public-price.js?v=2"></script>
+<script src="/assets/js/itbmo-public-price.js?v=3"></script>
 <script src="./assets/js/itbmo-creator-code.js?v=2"></script>
 <script src="./planner.js?v=333"></script>
 <script src="./planner-v298.js?v=299"></script>
 <script src="./assets/js/itbmo-platform.js?v=332"></script>
  
 <script src="/assets/js/itbmo-planner-admin.js?v=2" defer></script>
+<script>
+(() => {
+  const lang = new URL(location.href).searchParams.get('lang') || document.documentElement.lang;
+  if (lang.toLowerCase().split('-')[0] !== 'es') return;
+  const links = { refund: ['/reembolsos', 'Reembolsos'], privacy: ['/privacidad-cookies', 'Privacidad'], terms: ['/terminos', 'Términos'],
+    compliance: ['/cumplimiento','Cumplimiento'], support: ['/soporte-contacto','Soporte'] };
+  for (const link of document.querySelectorAll('[data-policy-link]')) {
+    const [url, label] = links[link.dataset.policyLink];
+    link.href = url;
+    link.textContent = label;
+  }
+})();
+</script>
 </body>
 </html>
