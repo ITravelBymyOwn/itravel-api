@@ -3,12 +3,12 @@ import { join } from 'node:path';
 import { commercePricing } from './promo-engine.js';
 
 const pages = {
-  "home": "preview-home.html",
-  "home-en": "preview-home-en.html",
-  "prices": "precios.html",
-  "pricing": "pricing.html",
-  "terms": "terms.html",
-  "terms-en": "terms-en.html"
+  "home": () => readFile(join(process.cwd(), 'public/preview-home.html'), 'utf8'),
+  "home-en": () => readFile(join(process.cwd(), 'public/preview-home-en.html'), 'utf8'),
+  "prices": () => readFile(join(process.cwd(), 'public/precios.html'), 'utf8'),
+  "pricing": () => readFile(join(process.cwd(), 'public/pricing.html'), 'utf8'),
+  "terms": () => readFile(join(process.cwd(), 'public/terms.html'), 'utf8'),
+  "terms-en": () => readFile(join(process.cwd(), 'public/terms-en.html'), 'utf8')
 };
 const spanish = new Set(['home', 'prices', 'terms']);
 const decimal = /^\d+\.\d{2}$/;
@@ -36,7 +36,7 @@ export default async function publicPage(req, res) {
     res.setHeader('Allow', 'GET, HEAD');
     return res.status(405).end();
   }
-  const template = await readFile(join(process.cwd(), 'public', pages[page]), 'utf8');
+  const template = await pages[page]();
   let offer;
   try {
     offer = await commercePricing();
