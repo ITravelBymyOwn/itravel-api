@@ -89,3 +89,23 @@ body { background: linear-gradient(165deg, #f2faff 0, #f8fbfd 26rem, #fff 72rem)
   .accounting-main .document { grid-template-columns: minmax(0, 1fr); }
   .accounting-main .document button { justify-self: start; }
 }
+
+.accounting-main .payables-output { min-width: 0; }
+.accounting-main .payables-totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  gap: .65rem;
+  margin: .9rem 0;
+}
+.accounting-main .payables-totals > div {
+  padding: .7rem .8rem;
+  border: 1px solid var(--g-line);
+  border-radius: 14px;
+  background: linear-gradient(135deg, #fff, #eaf8fb);
+  overflow-wrap: anywhere;
+}
+.accounting-main .payables-totals dt { color: var(--g-text); font-size: .84rem; }
+.accounting-main .payables-totals dd { margin: .25rem 0 0; font-weight: 750; font-variant-numeric: tabular-nums; }
+.accounting-main .payables-control { margin-bottom: 1rem; }
+.accounting-main .payables-control summary { margin-bottom: .55rem; }
+.accounting-main .payables-output td { vertical-align: top; overflow-wrap: anywhere; }

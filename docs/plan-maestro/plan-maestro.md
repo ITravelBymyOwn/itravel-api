@@ -92,3 +92,5 @@ Diseñar el aviso de alta de colaborador sobre la transacción existente de insc
 [Gastos desde comprobantes, conciliación agrupada y controles previos al cierre](etapa-2a-gastos-conciliacion-y-pre-cierre.md).
 
 [Pagos a proveedores y reversión de gastos](etapa-2a-pagos-proveedores-y-reversiones.md).
+
+[Auxiliar de cuentas por pagar, antigüedad y control con el mayor](etapa-2a-auxiliar-cuentas-por-pagar.md).

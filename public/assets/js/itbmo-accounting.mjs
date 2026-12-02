@@ -28,6 +28,7 @@ const errorMessages = {
   OPENING_REVIEW_CONFLICT: 'El lote cambió o el catálogo ya no admite alguna cuenta. Actualiza y revisa nuevamente.',
   INVALID_EXPENSE_MOVEMENT: 'Revisa la fecha, la referencia, el importe y el respaldo del movimiento.',
   INVALID_EXPENSE_POSTING: 'Verifica la cuenta, la forma de registro y el respaldo del comprobante.',
+  INVALID_PAYABLES_REPORT: 'Revisa la fecha de corte, la moneda y el filtro de proveedor.',
   INVALID_CLOSE_REVIEW: 'Selecciona un mes y una moneda válidos.',
   INVALID_BANK_LINE: 'Revisa la operación, el motivo y los datos de la partida.',
   BANK_LINE_NOT_FOUND: 'La fila ya no está disponible para esta cuenta.',
@@ -1948,6 +1949,121 @@ function journalTrace(row) {
   return details;
 }
 
+function renderPayablesReport(entity) {
+  const panel = makeNode('details');
+  const form = makeNode('form', '', 'filters');
+  const status = makeNode('p');
+  status.setAttribute('role', 'status');
+  const output = makeNode('div', '', 'payables-output');
+  const pagination = makeNode('div', '', 'actions');
+  function field(label, tag, options) {
+    const group = makeNode('label', label);
+    const control = Object.assign(document.createElement(tag), options);
+    group.append(control);
+    form.append(group);
+    return control;
+  }
+  const date = field('Fecha de corte', 'input', { type: 'date', required: true, min: '1900-01-01',
+    max: '2199-12-31', value: [todayParts.year,todayParts.month,todayParts.day].join('-') });
+  const currency = field('Moneda', 'select', { required: true });
+  currency.append(new Option('Selecciona una moneda', ''));
+  for (const row of entity.accounting_entity_currencies) currency.append(new Option(row.currency, row.currency));
+  const supplier = field('Proveedor o identificación', 'input', { type: 'search', maxLength: 100 });
+  const submit = makeNode('button', 'Consultar saldos', 'g-button g-button--primary');
+  submit.type = 'submit';
+  form.append(submit);
+  let version = 0;
+
+  function render(report, fields, offset) {
+    const money = amount => amount + ' ' + fields.currency;
+    output.replaceChildren();
+    const totals = makeNode('dl', '', 'payables-totals');
+    for (const [label, value] of [
+      ['Saldo del filtro',report.total], ['0 a 30 días',report.aging.days_0_30],
+      ['31 a 60 días',report.aging.days_31_60], ['61 a 90 días',report.aging.days_61_90],
+      ['Más de 90 días',report.aging.days_over_90]
+    ]) {
+      const item = makeNode('div');
+      item.append(makeNode('dt', label), makeNode('dd', money(value)));
+      totals.append(item);
+    }
+    const control = makeNode('details', '', 'payables-control');
+    const matches = /^0(?:\.0+)?$/.test(report.difference);
+    control.open = !matches;
+    control.append(makeNode('summary', matches ? 'Control con el mayor · Cuadra' : 'Control con el mayor · Diferencia por revisar'),
+      makeNode('p', 'Mayor de Proveedores (2100) ' + money(report.ledger) +
+        ' · Auxiliar documentado ' + money(report.documented) + ' · Diferencia ' + money(report.difference)),
+      makeNode('p', 'Este control incluye todos los proveedores. La diferencia puede incluir saldos de apertura y otros asientos sin vínculo con un comprobante.','hint'));
+    output.append(makeNode('h3', 'Saldos al ' + fields.as_of),
+      makeNode('p', report.count + ' comprobantes abiertos · ' + report.suppliers + ' proveedores'), totals, control);
+    if (report.rows.length) {
+      output.append(reportTable(['Proveedor','Comprobante','Emisión','Días','Importe original','Pago neto','Saldo del comprobante'],
+        report.rows.map(row => {
+          const name = makeNode('div');
+          name.append(makeNode('strong', row.issuer));
+          if (row.issuer_id) name.append(makeNode('div', row.issuer_id,'hint'));
+          name.append(makeNode('div', 'Saldo del proveedor ' + money(row.supplier_balance),'hint'));
+          const trace = makeNode('details');
+          trace.append(makeNode('summary', row.reference || 'Ver asiento'),
+            makeNode('p', 'Asiento original ' + row.entry_id));
+          const history = renderExpenseMovements(row.document_id, false);
+          history.querySelector('summary').textContent = 'Historial actual de pagos y reversiones';
+          trace.append(history);
+          return [name,trace,row.issue_date,String(row.age),money(row.amount),money(row.net_paid),money(row.outstanding)];
+        }), 'Detalle de cuentas por pagar'));
+    } else output.append(makeNode('p', 'Sin comprobantes pendientes para los filtros indicados.'));
+    pagination.replaceChildren();
+    for (const [show, label, next] of [
+      [offset>0,'Página anterior',offset-50], [offset+50<report.count && offset<100000,'Página siguiente',offset+50]
+    ]) {
+      if (!show) continue;
+      const button = makeNode('button',label,'g-button');
+      button.type = 'button';
+      button.addEventListener('click', () => { void load(fields,next); });
+      pagination.append(button);
+    }
+    if (report.rows.length && pagination.childElementCount) {
+      pagination.prepend(makeNode('span', (offset+1) + '–' + (offset+report.rows.length) + ' de ' + report.count));
+    }
+  }
+
+  async function load(fields, offset = 0) {
+    const current = ++version;
+    submit.disabled = true;
+    for (const button of pagination.querySelectorAll('button')) button.disabled = true;
+    status.textContent = 'Consultando cuentas por pagar…';
+    try {
+      const { report } = await request('payables_report', { ...fields, offset });
+      if (current !== version) return;
+      render(report, fields, offset);
+      status.textContent = 'Consulta actualizada.';
+    } catch (error) {
+      if (current === version) status.textContent = error.message;
+    } finally {
+      if (current === version) {
+        submit.disabled = false;
+        for (const button of pagination.querySelectorAll('button')) button.disabled = false;
+      }
+    }
+  }
+
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    void load({ entity_key: entity.entity_key, as_of: date.value, currency: currency.value, supplier: supplier.value.trim() });
+  });
+  form.addEventListener('input', () => {
+    version++;
+    submit.disabled = false;
+    status.textContent = '';
+    output.replaceChildren();
+    pagination.replaceChildren();
+  });
+  panel.append(makeNode('summary','Cuentas por pagar por proveedor'),
+    makeNode('p','Consulta el saldo pendiente a la fecha de corte. La antigüedad se cuenta desde la emisión del comprobante.','hint'),
+    form,status,output,pagination);
+  return panel;
+}
+
 function renderMonthCloseReview(fields) {
   const panel = makeNode('details');
   const status = makeNode('p');
@@ -2708,7 +2824,7 @@ function renderConfiguration() {
   configurationContent.append(renderEntityHistory(entity), renderChartOfAccounts(entity),
     renderOpeningBalances(entity, journal), journal.panel, renderAccountingReports(entity), renderEntityRules(entity));
 
-  if (entity.entity_key === 'itbmo-cr') configurationContent.append(renderAffiliateJournal(entity), renderPayPalBank(entity), renderBankStatements(entity));
+  if (entity.entity_key === 'itbmo-cr') configurationContent.append(renderPayablesReport(entity), renderAffiliateJournal(entity), renderPayPalBank(entity), renderBankStatements(entity));
 
   function appendList(title, values) {
     const list = document.createElement('ul');
