@@ -26,6 +26,7 @@ const errorMessages = {
   OPENING_NOT_BALANCED: 'Corrige el lote y vuelve a validarlo antes de guardarlo.',
   OPENING_DATE_CONFLICT: 'Ya hay un lote activo para esa fecha. Revisa los lotes guardados antes de sustituirlo.',
   OPENING_REVIEW_CONFLICT: 'El lote cambió o el catálogo ya no admite alguna cuenta. Actualiza y revisa nuevamente.',
+  INVALID_EXPENSE_MOVEMENT: 'Revisa la fecha, la referencia, el importe y el respaldo del movimiento.',
   INVALID_EXPENSE_POSTING: 'Verifica la cuenta, la forma de registro y el respaldo del comprobante.',
   INVALID_CLOSE_REVIEW: 'Selecciona un mes y una moneda válidos.',
   INVALID_BANK_LINE: 'Revisa la operación, el motivo y los datos de la partida.',
@@ -280,6 +281,7 @@ function renderDocumentExpense(id) {
   status.setAttribute('role', 'status');
   const content = makeNode('div');
   let busy = false;
+  let canEdit = false;
 
   async function run(message, task) {
     if (busy) return;
@@ -299,6 +301,7 @@ function renderDocumentExpense(id) {
     status.textContent = expense.status === 'posted'
       ? 'Gasto contabilizado · Asiento ' + expense.entry_id
       : expensePostingMessages[expense.status];
+    if (expense.status === 'posted') content.append(renderExpenseMovements(id, canEdit));
   }
 
   function renderChoices(expense, canPost) {
@@ -397,11 +400,171 @@ function renderDocumentExpense(id) {
     content.replaceChildren();
     void run('Consultando comprobante…', async () => {
       const { expense, can_post: canPost } = await request('expense_document_preview', { id });
+      canEdit = canPost;
       if (expense.status === 'select') renderChoices(expense, canPost);
       else renderResult(expense);
     });
   });
   panel.append(makeNode('summary', 'Contabilizar gasto'), status, content);
+  return panel;
+}
+
+const expenseMovementErrors = {
+  missing: 'El asiento no está disponible para este comprobante.',
+  unavailable: 'El comprobante ya no admite este movimiento.',
+  amount_review: 'El importe del pago debe ser mayor que cero y no superar el saldo pendiente.',
+  date_review: 'Usa una fecha igual o posterior al último movimiento del comprobante.',
+  period_blocked: 'El mes seleccionado está bloqueado.',
+  accounts_missing: 'Verifica que las cuentas del asiento estén habilitadas.',
+  reference_conflict: 'Esta referencia ya está registrada para el comprobante con datos diferentes.',
+  already_reversed: 'Este asiento ya tiene una reversión.',
+  payments_active: 'Si corresponde revertir el gasto completo, primero registra la reversión de sus pagos activos.'
+};
+
+function renderExpenseMovements(id, canEdit) {
+  const panel = makeNode('details');
+  const status = makeNode('p');
+  status.setAttribute('role', 'status');
+  const content = makeNode('div');
+  let busy = false;
+
+  async function run(message, task) {
+    if (busy) return;
+    busy = true;
+    status.textContent = message;
+    try { await task(); }
+    catch (error) { status.textContent = error.message; }
+    finally { busy = false; }
+  }
+
+  async function load(posted) {
+    const { movement } = await request('expense_movement_inspect', { id });
+    content.replaceChildren();
+    if (movement.status !== 'detail') {
+      status.textContent = expenseMovementErrors[movement.status];
+      return;
+    }
+    status.textContent = posted ? 'Movimiento registrado · Asiento ' + posted : '';
+    content.append(makeNode('p', 'Saldo pendiente ' + movement.outstanding + ' ' + movement.currency +
+      (movement.reversed ? ' · Gasto revertido' : '')));
+    const history = makeNode('ul');
+    for (const row of movement.history) {
+      const isPayment = row.operation === 'payment';
+      const item = makeNode('li');
+      const trace = makeNode('details');
+      trace.style.overflowWrap = 'anywhere';
+      trace.append(makeNode('summary', row.date + ' · ' + (isPayment ? 'Pago a proveedor' : 'Reversión') +
+        ' · ' + row.amount + ' ' + movement.currency + (row.reversed ? ' · Revertido' : '')),
+      makeNode('p', 'Asiento ' + row.entry_id),
+      makeNode('p', row.reference ? 'Referencia ' + row.reference : 'Asiento revertido ' + row.target),
+      makeNode('p', 'Respaldo ' + row.evidence), makeNode('p', 'Registrado por ' + row.author));
+      item.append(trace);
+      history.append(item);
+    }
+    if (history.childElementCount) content.append(history);
+    else content.append(makeNode('p', 'Sin pagos ni reversiones posteriores.'));
+    if (!canEdit || movement.reversed) return;
+
+    const actions = makeNode('div', '', 'filters');
+    const editor = makeNode('div');
+    function action(label, operation, target) {
+      const button = makeNode('button', label, 'g-button');
+      button.type = 'button';
+      button.addEventListener('click', () => {
+        if (busy) return;
+        status.textContent = '';
+        edit(movement, operation, target, editor, button);
+      });
+      actions.append(button);
+    }
+    if (Number(movement.outstanding) > 0) action('Registrar pago', 'payment');
+    if (movement.mode === 'bank' || Number(movement.outstanding) === Number(movement.total)) {
+      action('Revertir gasto', 'reversal', movement.entry_id);
+    }
+    for (const payment of movement.history.filter(row => row.operation === 'payment' && !row.reversed)) {
+      action('Revertir pago ' + payment.reference, 'reversal', payment.entry_id);
+    }
+    content.append(actions, editor);
+  }
+
+  function edit(movement, operation, target, editor, trigger) {
+    const payment = operation === 'payment';
+    const form = makeNode('form', '', 'filters');
+    function field(label, tag, attributes) {
+      const group = makeNode('label', label);
+      const input = Object.assign(document.createElement(tag), { required: true }, attributes);
+      group.append(input);
+      form.append(group);
+      return input;
+    }
+    const today = [todayParts.year, todayParts.month, todayParts.day].join('-');
+    const date = field(payment ? 'Fecha del pago' : 'Fecha de reversión', 'input',
+      { type: 'date', min: movement.last_date, max: '2199-12-31', value: today >= movement.last_date ? today : movement.last_date });
+    const amount = payment ? field('Importe del pago en ' + movement.currency, 'input',
+      { inputMode: 'decimal', value: movement.outstanding, pattern: '[0-9]{1,13}([.,][0-9]{1,2})?' }) : null;
+    const reference = payment ? field('Referencia bancaria', 'input', { maxLength: 80, minLength: 3 }) : null;
+    const evidence = field(payment ? 'Respaldo del pago' : 'Motivo y respaldo de la reversión', 'textarea', { minLength: 5, maxLength: 500 });
+    const preview = makeNode('button', 'Revisar asiento', 'g-button');
+    preview.type = 'submit';
+    const cancel = makeNode('button', 'Cancelar', 'g-button');
+    cancel.type = 'button';
+    cancel.addEventListener('click', () => {
+      if (busy) return;
+      editor.replaceChildren();
+      status.textContent = '';
+      trigger.focus();
+    });
+    form.append(preview, cancel);
+    const proposal = makeNode('div');
+    editor.replaceChildren(makeNode('h4', trigger.textContent));
+    if (!payment) editor.append(makeNode('p', 'La reversión conserva el asiento original. Si afecta Bancos, verifica el respaldo del movimiento o de la corrección.'));
+    editor.append(form, proposal);
+    date.focus();
+
+    function fields() {
+      return { id, operation, date: date.value, evidence: evidence.value.trim(), ...(payment
+        ? { amount: amount.value.trim().replace(',', '.'), reference: reference.value.trim() } : { target }) };
+    }
+    form.addEventListener('input', () => proposal.replaceChildren());
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      if (busy) return;
+      proposal.replaceChildren();
+      const reviewed = fields();
+      void run('Preparando asiento…', async () => {
+        const { movement: draft } = await request('expense_movement_preview', reviewed);
+        if (draft.status === 'posted') { await load(draft.entry_id); return; }
+        if (draft.status !== 'preview') { status.textContent = expenseMovementErrors[draft.status]; return; }
+        if (JSON.stringify(fields()) !== JSON.stringify(reviewed)) {
+          status.textContent = 'Los datos cambiaron. Vuelve a revisar el asiento.';
+          return;
+        }
+        status.textContent = 'Asiento propuesto · ' + draft.date + ' · ' + draft.currency;
+        const confirmed = document.createElement('input');
+        confirmed.type = 'checkbox';
+        const label = makeNode('label', 'Verifiqué el asiento y su respaldo.');
+        label.prepend(confirmed);
+        const post = makeNode('button', 'Confirmar y contabilizar', 'g-button g-button--primary');
+        post.type = 'button';
+        post.disabled = true;
+        confirmed.addEventListener('change', () => { post.disabled = !confirmed.checked; });
+        post.addEventListener('click', () => {
+          if (busy || !confirmed.checked) return;
+          void run('Contabilizando movimiento…', async () => {
+            const { movement: saved } = await request('expense_movement_post', { ...reviewed, confirmed: true });
+            if (saved.status === 'posted') { await load(saved.entry_id); return; }
+            status.textContent = expenseMovementErrors[saved.status];
+          });
+        });
+        proposal.append(openingLines(draft.lines), label, post);
+      });
+    });
+  }
+
+  panel.addEventListener('toggle', () => {
+    if (panel.open) void run('Consultando historial…', () => load());
+  });
+  panel.append(makeNode('summary', 'Pagos y reversiones'), status, content);
   return panel;
 }
 
@@ -1771,7 +1934,8 @@ function accountingSide(amount) {
 
 const journalSourceLabels = {
   opening: 'Apertura', sale: 'Venta', fee: 'Tarifa de PayPal', refund: 'Devolución',
-  affiliate: 'Liquidación de afiliados', expense: 'Gasto desde comprobante', paypal_departure: 'Retiro de PayPal', bank_credit: 'Abono bancario'
+  affiliate: 'Liquidación de afiliados', expense: 'Gasto desde comprobante',
+  expense_payment: 'Pago a proveedor', expense_reversal: 'Reversión de gasto o pago', paypal_departure: 'Retiro de PayPal', bank_credit: 'Abono bancario'
 };
 
 function journalTrace(row) {

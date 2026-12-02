@@ -90,3 +90,5 @@ Diseñar el aviso de alta de colaborador sobre la transacción existente de insc
 [Revisión de dominio Paddle y punto de reanudación contable](paddle-revision-de-dominio.md).
 
 [Gastos desde comprobantes, conciliación agrupada y controles previos al cierre](etapa-2a-gastos-conciliacion-y-pre-cierre.md).
+
+[Pagos a proveedores y reversión de gastos](etapa-2a-pagos-proveedores-y-reversiones.md).
