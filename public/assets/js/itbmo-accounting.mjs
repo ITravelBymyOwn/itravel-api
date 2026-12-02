@@ -28,6 +28,7 @@ const errorMessages = {
   OPENING_REVIEW_CONFLICT: 'El lote cambió o el catálogo ya no admite alguna cuenta. Actualiza y revisa nuevamente.',
   INVALID_EXPENSE_MOVEMENT: 'Revisa la fecha, la referencia, el importe y el respaldo del movimiento.',
   INVALID_EXPENSE_POSTING: 'Verifica la cuenta, la forma de registro y el respaldo del comprobante.',
+  INVALID_PAYABLE_DOCUMENT: 'Verifica la fecha, el importe y el respaldo de la operación.',
   INVALID_PAYABLES_REPORT: 'Revisa la fecha de corte, la moneda y el filtro de proveedor.',
   INVALID_CLOSE_REVIEW: 'Selecciona un mes y una moneda válidos.',
   INVALID_BANK_LINE: 'Revisa la operación, el motivo y los datos de la partida.',
@@ -258,7 +259,7 @@ function documentRow(row) {
   if (row.original_name) card.append(download);
   card.append(details);
   if (row.direction === 'expense' && ['invoice','receipt'].includes(row.document_kind)) {
-    card.append(renderDocumentExpense(row.id));
+    card.append(renderDocumentExpense(row.id), renderPayableDocument(row.id));
   }
   return card;
 }
@@ -479,7 +480,7 @@ function renderExpenseMovements(id, canEdit) {
       actions.append(button);
     }
     if (Number(movement.outstanding) > 0) action('Registrar pago', 'payment');
-    if (movement.mode === 'bank' || Number(movement.outstanding) === Number(movement.total)) {
+    if (!movement.opening && (movement.mode === 'bank' || Number(movement.outstanding) === Number(movement.total))) {
       action('Revertir gasto', 'reversal', movement.entry_id);
     }
     for (const payment of movement.history.filter(row => row.operation === 'payment' && !row.reversed)) {
@@ -1949,6 +1950,117 @@ function journalTrace(row) {
   return details;
 }
 
+const payableDocumentErrors = {
+  missing: 'Este comprobante de gasto todavía no está disponible.',
+  conflict: 'Ya existe una asignación para este comprobante o cambió la información. Vuelve a abrir el detalle.',
+  ineligible: 'El comprobante no corresponde a un saldo de apertura disponible en su moneda.',
+  over_balance: 'El importe debe ser positivo y no superar el saldo de apertura disponible ni el importe del comprobante.',
+  has_movements: 'La asignación tiene pagos o reversiones y requiere una corrección contable específica.'
+};
+
+function renderPayableDocument(id) {
+  const panel = makeNode('details');
+  const status = makeNode('p');
+  status.setAttribute('role','status');
+  const content = makeNode('div');
+  let busy = false;
+
+  async function load(message = '') {
+    const { document: data } = await request('payable_document', { id });
+    content.replaceChildren();
+    if (data.status !== 'detail') {
+      status.textContent = payableDocumentErrors[data.status];
+      return;
+    }
+    status.textContent = message;
+    content.append(makeNode('p', data.due_date ? 'Vencimiento confirmado · ' + data.due_date : 'Vencimiento pendiente de confirmar'));
+    if (data.due_evidence) content.append(makeNode('p','Respaldo del vencimiento · ' + data.due_evidence,'hint'));
+    if (data.can_edit) {
+      editor('Vencimiento', 'Guardar vencimiento', 'due','Referencia o motivo del cambio',
+        { name:'Fecha de vencimiento', type:'date', value:data.due_date || '', min:data.issue_date, max:'2199-12-31',
+          required:!data.due_date, hint:data.due_date ? 'Para quitar la fecha, deja el campo vacío e indica el motivo.' : 'Registra la fecha indicada en el comprobante o acuerdo.' },
+        control => ({ due_date:control.value || null, revision:data.revision }));
+    }
+    if (data.allocation_id) {
+      content.append(makeNode('p', 'Saldo asignado al corte ' + data.opening_date + ' · ' + data.allocated + ' ' + data.currency),
+        makeNode('p','Respaldo de la asignación · ' + data.allocation_evidence,'hint'),
+        renderExpenseMovements(id,data.can_edit));
+      if (data.can_edit && data.can_release) {
+        editor('Corregir asignación', 'Retirar asignación', 'release','Motivo del retiro', null,
+          () => ({ allocation:data.allocation_id }));
+      } else if (data.can_edit) {
+        content.append(makeNode('p','Esta asignación tiene movimientos y requiere una corrección contable para retirarla.','hint'));
+      }
+    } else if (data.eligible) {
+      content.append(makeNode('p','Disponible en el saldo de apertura del ' + data.opening_date + ' · ' + data.available + ' ' + data.currency,'hint'));
+      if (data.can_edit && Number(data.available)>0) {
+        editor('Saldo de apertura', 'Asignar saldo', 'allocate','Respaldo del saldo al corte',
+          { name:'Importe pendiente al corte en ' + data.currency, inputMode:'decimal', pattern:'[0-9]{1,13}([.,][0-9]{1,2})?',
+            required:true, hint:'Usa el importe que seguía pendiente a la fecha de apertura.' },
+          control => ({ amount:control.value.trim().replace(',','.') }));
+      }
+    }
+  }
+
+  function editor(title, buttonText, operation, evidenceLabel, attributes, fields) {
+    const disclosure = makeNode('details');
+    const form = makeNode('form','','filters');
+    let input;
+    if (attributes) {
+      const { name,hint,...options } = attributes;
+      const label = makeNode('label',name);
+      input = Object.assign(document.createElement('input'),options);
+      label.append(input);
+      form.append(label);
+      if (hint) disclosure.append(makeNode('summary',title),makeNode('p',hint,'hint'));
+    } else disclosure.append(makeNode('summary',title));
+    const label = makeNode('label',evidenceLabel);
+    const evidence = Object.assign(document.createElement('input'),{ required:true,minLength:5,maxLength:500 });
+    label.append(evidence);
+    const submit = makeNode('button',buttonText,'g-button g-button--primary');
+    submit.type = 'submit';
+    const cancel = makeNode('button','Cancelar','g-button');
+    cancel.type = 'button';
+    cancel.addEventListener('click',() => {
+      if (busy) return;
+      form.reset();
+      if (input) input.value = attributes.value || '';
+      disclosure.open = false;
+      disclosure.querySelector('summary').focus();
+    });
+    form.append(label,submit,cancel);
+    form.addEventListener('submit',event => {
+      event.preventDefault();
+      if (busy) return;
+      busy = true;
+      submit.disabled = true;
+      status.textContent = 'Guardando…';
+      void (async () => {
+        try {
+          const { document: result } = await request('payable_document', {
+            id,operation,evidence:evidence.value.trim(),...fields(input)
+          });
+          if (result.status === 'saved') await load('Cambio registrado.');
+          else status.textContent = payableDocumentErrors[result.status];
+        } catch (error) { status.textContent = error.message; }
+        finally { submit.disabled = false; busy = false; }
+      })();
+    });
+    disclosure.append(form);
+    content.append(disclosure);
+  }
+  panel.addEventListener('toggle',async () => {
+    if (!panel.open || busy) return;
+    busy = true;
+    status.textContent = 'Consultando comprobante…';
+    try { await load(); }
+    catch (error) { status.textContent = error.message; }
+    finally { busy = false; }
+  });
+  panel.append(makeNode('summary','Vencimiento y saldo de apertura'),status,content);
+  return panel;
+}
+
 function renderPayablesReport(entity) {
   const panel = makeNode('details');
   const form = makeNode('form', '', 'filters');
@@ -1981,7 +2093,7 @@ function renderPayablesReport(entity) {
     for (const [label, value] of [
       ['Saldo del filtro',report.total], ['0 a 30 días',report.aging.days_0_30],
       ['31 a 60 días',report.aging.days_31_60], ['61 a 90 días',report.aging.days_61_90],
-      ['Más de 90 días',report.aging.days_over_90]
+      ['Más de 90 días',report.aging.days_over_90], ['Vencido al corte',report.overdue], ['Sin fecha de vencimiento',report.without_due_date]
     ]) {
       const item = makeNode('div');
       item.append(makeNode('dt', label), makeNode('dd', money(value)));
@@ -1997,7 +2109,7 @@ function renderPayablesReport(entity) {
     output.append(makeNode('h3', 'Saldos al ' + fields.as_of),
       makeNode('p', report.count + ' comprobantes abiertos · ' + report.suppliers + ' proveedores'), totals, control);
     if (report.rows.length) {
-      output.append(reportTable(['Proveedor','Comprobante','Emisión','Días','Importe original','Pago neto','Saldo del comprobante'],
+      output.append(reportTable(['Proveedor','Comprobante','Emisión','Días','Vencimiento','Importe base','Pago neto','Saldo del comprobante'],
         report.rows.map(row => {
           const name = makeNode('div');
           name.append(makeNode('strong', row.issuer));
@@ -2005,11 +2117,12 @@ function renderPayablesReport(entity) {
           name.append(makeNode('div', 'Saldo del proveedor ' + money(row.supplier_balance),'hint'));
           const trace = makeNode('details');
           trace.append(makeNode('summary', row.reference || 'Ver asiento'),
-            makeNode('p', 'Asiento original ' + row.entry_id));
+            makeNode('p', (row.opening ? 'Asiento de apertura ' : 'Asiento original ') + row.entry_id));
           const history = renderExpenseMovements(row.document_id, false);
           history.querySelector('summary').textContent = 'Historial actual de pagos y reversiones';
           trace.append(history);
-          return [name,trace,row.issue_date,String(row.age),money(row.amount),money(row.net_paid),money(row.outstanding)];
+          const due = row.due_date ? row.due_date + (row.due_date < fields.as_of ? ' · Vencido' : '') : 'Por confirmar';
+          return [name,trace,row.issue_date,String(row.age),due,money(row.amount),money(row.net_paid),money(row.outstanding)];
         }), 'Detalle de cuentas por pagar'));
     } else output.append(makeNode('p', 'Sin comprobantes pendientes para los filtros indicados.'));
     pagination.replaceChildren();
