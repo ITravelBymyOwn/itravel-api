@@ -4,7 +4,7 @@ Actualizado el 2 de diciembre de 2026 · `preview/creator-affiliates` · Supabas
 
 ## Configuración confirmada
 
-Esteban confirmó CRC como moneda funcional. El ejercicio cierra el 31 de diciembre. Se conservan la moneda y el importe original de la operación. La apertura real espera fecha de corte y saldos documentados.
+Esteban confirmó CRC como moneda funcional, USD para todas las ventas de itinerarios, y USD o CRC para los gastos. El ejercicio cierra el 31 de diciembre. Se conservan la moneda y el importe original de la operación. La apertura real espera fecha de corte y saldos documentados.
 
 | Operación | Tratamiento habilitado en Preview |
 |---|---|
@@ -17,7 +17,7 @@ En [IVA y renta](https://itravelbymyown-api-git-preview-cfe8e9-itravelbymyowns-p
 
 ## Verificación y despliegue
 
-Migración `20261202203604_itbmo_post_sales_fees_and_paid_expenses_with_fx.sql` aplicada a Supabase QA. La prueba transaccional verificó el bloqueo ante una tasa ausente, la evidencia de la fecha fiscal, el IVA en CRC, la repetición idempotente de la venta, la tarifa con la tasa original tras una nueva revisión, un gasto con tasa vigente, el rechazo de una tasa desactualizada o de una obligación en USD, el bloqueo de devoluciones convertidas y la trazabilidad en el mayor. La prueba deshizo sus datos y verificó cero registros de conversión restantes. Sintaxis de los dos módulos JavaScript comprobada. La revisión personal se realiza en [Contabilidad de Preview](https://itravelbymyown-api-git-preview-cfe8e9-itravelbymyowns-projects.vercel.app/contabilidad) con una sesión administrativa.
+Migración `20261202203604_itbmo_post_sales_fees_and_paid_expenses_with_fx.sql` aplicada a Supabase QA. La prueba transaccional verificó el bloqueo ante una tasa ausente, la evidencia de la fecha fiscal, el IVA en CRC, la repetición idempotente de la venta, la tarifa con la tasa original tras una nueva revisión, un gasto con tasa vigente, el rechazo de una tasa desactualizada o de una obligación en USD, el bloqueo de devoluciones convertidas y la trazabilidad en el mayor. Una segunda prueba registró un gasto nativo en CRC y liquidó el IVA mensual de la venta USD ya convertida (₡650 en la cuenta 2220). Se verificó que los clientes públicos y autenticados no ejecutan los RPC privados ni leen su rastro directamente. La prueba deshizo sus datos y verificó cero registros de conversión restantes. Sintaxis de los dos módulos JavaScript comprobada. [Vercel Ready](https://vercel.com/itravelbymyowns-projects/itravelbymyown-api/8wVziLHgZhtcmssfGR32roSzTgv8) para el commit funcional `ad53e02`. La ruta contable respondió HTTP 200 y sirvió el módulo `v33`. La revisión personal se realiza en [Contabilidad de Preview](https://itravelbymyown-api-git-preview-cfe8e9-itravelbymyowns-projects.vercel.app/contabilidad) con una sesión administrativa.
 
 ## Condiciones para el cierre
 
