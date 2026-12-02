@@ -1,0 +1,92 @@
+/* Refund policy uses the same public navigation, typography and tokens as the rest of ITBMO. */
+.refund-page .refund-hero {
+  padding-block: clamp(2.5rem, 6vw, 5.25rem);
+  border-bottom: 1px solid var(--g-line);
+  background: radial-gradient(ellipse at 12% 0%, rgba(23,189,196,.19), transparent 62%),
+    radial-gradient(ellipse at 88% 12%, rgba(8,119,249,.14), transparent 60%), var(--g-soft);
+}
+.refund-hero h1 {
+  color: var(--g-navy);
+  font-size: clamp(2.45rem, 6vw, 4.8rem);
+  line-height: 1.04;
+  letter-spacing: -.058em;
+}
+.refund-hero p { max-width: 42rem; }
+.refund-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .65rem;
+  justify-content: center;
+  margin-top: 1.5rem;
+}
+.refund-actions svg { width: 1.1rem; height: 1.1rem; flex: none; }
+.refund-content {
+  padding-block: clamp(1.25rem, 4vw, 3.5rem) clamp(2.5rem, 6vw, 5rem);
+  background: linear-gradient(180deg, var(--g-soft), #fff);
+}
+.refund-content > .g-shell { max-width: 68rem; }
+.refund-index { display: flex; flex-wrap: wrap; gap: .55rem; margin-bottom: 1.25rem; }
+.refund-index a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: .55rem .85rem;
+  border: 1px solid var(--g-line);
+  border-radius: 999px;
+  color: var(--g-navy-2);
+  background: rgba(255,255,255,.82);
+  font-size: .86rem;
+  font-weight: 700;
+  line-height: 1.35;
+}
+.refund-index a:hover { background: #e6f6fc; }
+.refund-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+.refund-card {
+  scroll-margin-top: 100px;
+  background: linear-gradient(155deg, #fff, rgba(248,252,255,.94));
+  box-shadow: var(--g-shadow-soft);
+}
+.refund-card h2 {
+  display: flex;
+  align-items: center;
+  gap: .7rem;
+  margin: 0 0 .8rem;
+  color: var(--g-navy);
+  font-size: clamp(1.18rem, 2.3vw, 1.42rem);
+  line-height: 1.28;
+  letter-spacing: -.025em;
+}
+.refund-icon {
+  width: 2rem;
+  height: 2rem;
+  flex: none;
+  padding: .4rem;
+  border-radius: .65rem;
+  color: #075e79;
+  background: linear-gradient(140deg, #e1f0ff, #d8f6f7);
+}
+.refund-card--request .refund-icon {
+  color: #8b3d22;
+  background: rgba(241,124,74,.18);
+}
+.refund-card p { color: var(--g-ink); line-height: 1.7; overflow-wrap: anywhere; }
+.refund-card p:last-child { margin-bottom: 0; }
+.refund-card a { color: #075985; text-decoration: underline; text-underline-offset: .18em; }
+.refund-content a:focus-visible, .refund-page .g-lang a:focus-visible {
+  outline: 2px solid var(--g-blue);
+  outline-offset: 3px;
+}
+.refund-page .g-lang a, .refund-page .g-lang span {
+  display: grid;
+  width: 34px;
+  height: 30px;
+  place-items: center;
+  border-radius: 999px;
+  color: var(--g-navy-2);
+  font-size: .69rem;
+  font-weight: 900;
+}
+.refund-page .g-lang span { background: #fff; color: var(--g-blue); }
+@media (max-width: 760px) {
+  .refund-grid { grid-template-columns: 1fr; }
+}

@@ -59,3 +59,9 @@ Mantener un adaptador por procesador y registrar vendedor contractual, modalidad
 - El correo de Vercel se refería a la compilación QA anterior `2490d7a`. El tamaño se corrigió al limitar el trazado de archivos a seis plantillas estáticas. No se cambió el plan de Vercel.
 - Oferta de producción actualizada en Supabase por instrucción del titular. Antes: precio regular 799 centavos y promoción de respaldo de 299. Ahora: precio regular 1199 centavos y promoción de respaldo nula. Se conservó la referencia de campaña. Confirmados US$11,99 en el HTML sin JavaScript y en la API pública de checkout. La prueba de la configuración en Supabase QA se revirtió.
 - Compras reales, flujos autenticados de itinerarios y aprobación de Paddle quedan sin ejecutar. Paddle sigue inactivo. No se realizaron compras ni se cambió la lógica de PayPal.
+
+## Política de reembolsos · ajuste visual del 2 de diciembre de 2026
+
+- Las rutas públicas en español e inglés usan la navegación, el pie, las fuentes y los colores compartidos de ITBMO. El botón de inicio y el contacto con soporte quedan visibles desde el encabezado. El selector de idioma enlaza a la misma política en el otro idioma.
+- Se retiró de esta política la sección condicional sobre Paddle porque el checkout vigente opera con PayPal. Paddle pide que la política de reembolsos esté visible en la navegación durante la [revisión del dominio](https://www.paddle.com/help/start/account-verification/what-is-domain-verification). Cuando se active un canal nuevo, revisar el vendedor indicado en el checkout y el recibo, y publicar el procedimiento aplicable.
+- La vigencia de los párrafos de la política sobre compras, incidencias, solicitudes y retracto se conserva. El cambio de código se limita a la presentación y navegación de la política.
