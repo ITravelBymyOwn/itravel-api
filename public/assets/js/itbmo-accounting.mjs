@@ -30,6 +30,7 @@ const errorMessages = {
   INVALID_EXPENSE_POSTING: 'Verifica la cuenta, la forma de registro y el respaldo del comprobante.',
   INVALID_PAYABLE_DOCUMENT: 'Verifica la fecha, el importe y el respaldo de la operación.',
   INVALID_HISTORICAL_CSV: 'El CSV, sus importes o la referencia de respaldo no cumplen el formato indicado.',
+  INVALID_BCCR_RATE: 'Revisa la fecha, la tasa de venta y el respaldo del BCCR.',
   INVALID_TAX_WORKSHEET: 'Revisa el período y escribe los importes en colones, sin separadores de miles.',
   INVALID_FINANCIAL_SUMMARY: 'Selecciona una moneda y un intervalo de fechas válido.',
   INVALID_RECEIVABLES_REPORT: 'Revisa la fecha de corte, la moneda y la cuenta contable.',
@@ -3327,7 +3328,7 @@ function renderTaxWorksheet(tax) {
   picker.append(periodLabel,consult);
   let generation=0;
 
-  function details(sheet, selected) {
+  function details(sheet, selected, crc) {
     output.replaceChildren(makeNode('p','Período del '+sheet.starts+' al '+sheet.ends));
     output.append(makeNode('p','Comprobantes de gasto con tratamiento por revisar · '+sheet.expense_review_count+
       ' · Ventas PayPal de prueba sin asiento · '+sheet.unposted_sales,'hint'));
@@ -3340,6 +3341,7 @@ function renderTaxWorksheet(tax) {
       ? 'El resultado contable es una referencia. Usa la renta neta fiscal en colones, con ajustes y deducciones ya revisados.'
       : 'El diario muestra el IVA de ventas y devoluciones contabilizadas. Usa los importes fiscales conciliados en colones, incluido solo el crédito aplicable.',
       'hint'));
+    output.append(renderFiscalCRCReference(crc));
     if (!sheet.supported) {
       output.append(makeNode('p','Los tramos de este ejercicio están pendientes de verificación.'));
       return;
@@ -3436,9 +3438,9 @@ function renderTaxWorksheet(tax) {
     consult.disabled=true;
     output.replaceChildren();
     try {
-      const { sheet } = await request('tax_worksheet',{tax,period:selected});
+      const { sheet,crc } = await request('tax_worksheet',{tax,period:selected});
       if(stamp!==generation) return;
-      details(sheet,selected);
+      details(sheet,selected,crc);
       status.textContent=success;
     } catch(error){if(stamp===generation)status.textContent=error.message;}
     finally{if(stamp===generation)consult.disabled=false;}
@@ -3455,4 +3457,97 @@ function renderTaxWorksheet(tax) {
   return panel;
 }
 
-byId('tax-worksheets').append(renderTaxWorksheet('iva'),renderTaxWorksheet('isu'));
+function renderFiscalCRCReference(crc) {
+  const panel = makeNode('details');
+  panel.append(makeNode('summary','Conciliar importes del diario en colones'));
+  if (!crc.entries) {
+    panel.append(makeNode('p','Sin asientos con importes pertinentes en el período.'));
+    return panel;
+  }
+  if (crc.missing) {
+    panel.open=true;
+    panel.append(makeNode('p','Falta conversión para '+crc.missing+' asientos. Completa las fechas en Tipo de cambio BCCR.'));
+  } else {
+    panel.append(makeNode('p','Importe del diario convertido · '+crc.amount_crc+' CRC'));
+  }
+  panel.append(makeNode('p','Referencia por fecha contable. Antes de usarla en el borrador, concilia la fecha fiscal, los comprobantes y los ajustes que correspondan.','hint'));
+  panel.append(reportTable(['Fecha','Moneda','Asientos','Importe original','Tasa de venta','CRC','Fuente'],
+    crc.rows.map(row=>[row.date,row.currency,String(row.count),row.original,
+      row.rate ?? (row.currency==='CRC'?'—':'Pendiente'),row.crc ?? 'Pendiente',
+      row.evidence ? 'Revisión '+row.revision+' · '+row.evidence : '—']),
+    'Conversión fiscal por fecha y moneda'));
+  return panel;
+}
+
+function renderBccrRate() {
+  const panel=makeNode('details');
+  const picker=makeNode('form','','filters');
+  const status=makeNode('p');
+  status.setAttribute('role','status');
+  const output=makeNode('div');
+  const label=makeNode('label','Fecha de vigencia');
+  const date=Object.assign(document.createElement('input'),{required:true,type:'date',min:'1900-01-01',max:'2199-12-31',
+    value:[todayParts.year,todayParts.month,todayParts.day].join('-')});
+  const query=makeNode('button','Consultar tasa','g-button');
+  query.type='submit';
+  label.append(date);
+  picker.append(label,query);
+  const source=makeNode('a','Consultar tipo de cambio de venta del BCCR','admin-inline-link');
+  source.href='https://www.bccr.fi.cr/';
+  source.target='_blank';
+  source.rel='noopener';
+  let requestId=0;
+
+  function clear() {
+    requestId++;
+    status.textContent='';
+    query.disabled=false;
+    output.replaceChildren();
+  }
+  async function load(message='') {
+    const stamp=++requestId, selected=date.value;
+    query.disabled=true;
+    status.textContent='Consultando tasa…';
+    output.replaceChildren();
+    try {
+      const {rate}=await request('bccr_sale_rate',{date:selected});
+      if(stamp!==requestId) return;
+      status.textContent=message || (rate.rate ? 'Tasa vigente cargada · Revisión '+rate.revision : 'Fecha pendiente de cargar.');
+      if(rate.rate) output.append(makeNode('p',rate.rate+' CRC por USD · '+rate.evidence));
+      if(!rate.can_edit) return;
+      const form=makeNode('form','','filters');
+      const rateLabel=makeNode('label','Colones por USD · Venta');
+      const value=Object.assign(document.createElement('input'),{required:true,inputMode:'decimal',value:rate.rate??'',
+        maxLength:12,pattern:'[0-9]{1,6}([.,][0-9]{1,5})?'});
+      rateLabel.append(value);
+      const evidenceLabel=makeNode('label','Referencia al cuadro oficial');
+      const evidence=Object.assign(document.createElement('input'),{required:true,value:rate.evidence??'',minLength:5,maxLength:500});
+      evidenceLabel.append(evidence);
+      const save=makeNode('button','Guardar tasa','g-button g-button--primary');
+      save.type='submit';
+      form.append(rateLabel,evidenceLabel,save);
+      form.addEventListener('submit',async event=>{
+        event.preventDefault();
+        if(save.disabled || stamp!==requestId) return;
+        save.disabled=true;
+        status.textContent='Guardando…';
+        try {
+          const {rate:result}=await request('bccr_sale_rate',{date:selected,rate:value.value.trim().replace(',','.'),
+            evidence:evidence.value.trim(),revision:rate.revision});
+          if(stamp!==requestId) return;
+          if(result.status==='conflict') {status.textContent='Otra persona cambió la tasa. Vuelve a consultarla.';return;}
+          if(result.status==='saved') await load('Tasa de venta guardada. Vuelve a consultar el período fiscal para ver el efecto.');
+        }catch(error){if(stamp===requestId)status.textContent=error.message;}
+        finally{save.disabled=false;}
+      });
+      output.append(form);
+    }catch(error){if(stamp===requestId)status.textContent=error.message;}
+    finally{if(stamp===requestId)query.disabled=false;}
+  }
+  date.addEventListener('input',clear);
+  picker.addEventListener('submit',event=>{event.preventDefault();void load();});
+  panel.append(makeNode('summary','Tipo de cambio BCCR · USD a CRC'),source,picker,status,output);
+  return panel;
+}
+
+byId('tax-worksheets').append(renderTaxWorksheet('iva'),renderTaxWorksheet('isu'),renderBccrRate());

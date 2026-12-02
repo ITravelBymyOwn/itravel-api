@@ -332,7 +332,7 @@ export default async function accounting(req, res, impactPostback = false) {
     const [member] = await rest(`/accounting_members?select=profile_id,profiles!inner(email_verified,account_status)&profile_id=eq.${session.user_id}&enabled=eq.true&profiles.email_verified=eq.true&profiles.account_status=eq.active`);
     if (!member) throw new AccountingError(403, 'ACCOUNTING_FORBIDDEN');
     const body = (typeof req.body === 'string' ? JSON.parse(req.body) : req.body) || {};
-    const scopedActions = ['configuration','configuration_history','configuration_rename','opening_preview','opening_save','opening_list','opening_get','opening_review','opening_post','opening_journal','period_report','period_change','affiliate_journal_preview','affiliate_journal_post','sale_journal_preview','sale_journal_post','sale_fee_preview','sale_fee_post','sale_refund_preview','sale_refund_post','paypal_bank_preview','paypal_bank_post','bank_statement_report','bank_statement_import','bank_statement_check','bank_line_review','expense_document_preview','expense_document_post','expense_movement_inspect','expense_movement_preview','expense_movement_post','payables_report','receivables_report','financial_summary','tax_worksheet','historical_journal_preview','historical_journal_post','payable_document','month_close_review','chart_list','rules_list','rules_resolve','rules_create','rules_review','list','download','upload','affiliate_settlement'];
+    const scopedActions = ['configuration','configuration_history','configuration_rename','opening_preview','opening_save','opening_list','opening_get','opening_review','opening_post','opening_journal','period_report','period_change','affiliate_journal_preview','affiliate_journal_post','sale_journal_preview','sale_journal_post','sale_fee_preview','sale_fee_post','sale_refund_preview','sale_refund_post','paypal_bank_preview','paypal_bank_post','bank_statement_report','bank_statement_import','bank_statement_check','bank_line_review','expense_document_preview','expense_document_post','expense_movement_inspect','expense_movement_preview','expense_movement_post','payables_report','receivables_report','financial_summary','tax_worksheet','bccr_sale_rate','historical_journal_preview','historical_journal_post','payable_document','month_close_review','chart_list','rules_list','rules_resolve','rules_create','rules_review','list','download','upload','affiliate_settlement'];
     const memberships = scopedActions.includes(body.action)
       ? await rest('/accounting_entity_memberships?select=entity_key,can_edit&profile_id=eq.' + session.user_id)
       : [];
@@ -790,6 +790,28 @@ export default async function accounting(req, res, impactPostback = false) {
         result = { batch };
         break;
       }
+      case 'bccr_sale_rate': {
+        const member = memberships.find(row => row.entity_key === DOCUMENT_ENTITY);
+        const writing = body.rate !== undefined;
+        if (!member || (writing && !member.can_edit)) throw new AccountingError(403,'ACCOUNTING_FORBIDDEN');
+        requireValue(typeof body.date === 'string' && validDate(body.date),'INVALID_BCCR_RATE');
+        const fields = {};
+        if (writing) {
+          const evidence = field(body.evidence,501);
+          requireValue(typeof body.rate === 'string' && /^\d{1,6}(?:\.\d{1,5})?$/.test(body.rate) &&
+            Number(body.rate)>0 && evidence.length>=5 && evidence.length<=500 &&
+            Number.isInteger(body.revision) && body.revision>=0 && body.revision<2147483647,'INVALID_BCCR_RATE');
+          Object.assign(fields,{p_rate:body.rate,p_evidence:evidence,p_revision:body.revision});
+        }
+        const rate = await rest('/rpc/itbmo_bccr_sale_rate',{method:'POST',body:JSON.stringify({
+          p_entity:DOCUMENT_ENTITY,p_profile:session.user_id,p_date:body.date,...fields
+        })});
+        if (rate?.status==='forbidden') throw new AccountingError(403,'ACCOUNTING_FORBIDDEN');
+        if (rate?.status==='invalid') throw new AccountingError(400,'INVALID_BCCR_RATE');
+        if (!['detail','saved','conflict'].includes(rate?.status)) throw new AccountingError(502,'ACCOUNTING_STORAGE_ERROR');
+        result={rate};
+        break;
+      }
       case 'tax_worksheet': {
         const { tax, operation = 'read' } = body;
         const member = memberships.find(row => row.entity_key === DOCUMENT_ENTITY);
@@ -822,7 +844,11 @@ export default async function accounting(req, res, impactPostback = false) {
         if (sheet?.status === 'invalid') throw new AccountingError(400,'INVALID_TAX_WORKSHEET');
         if (!['detail','calculated','saved','conflict','unsupported_period'].includes(sheet?.status))
           throw new AccountingError(502,'ACCOUNTING_STORAGE_ERROR');
-        result = { sheet };
+        const crc = operation === 'read' ? await rest('/rpc/itbmo_fiscal_crc_reference',{method:'POST',body:JSON.stringify({
+          p_entity:DOCUMENT_ENTITY,p_profile:session.user_id,p_tax:tax,p_period:period
+        })}) : null;
+        if (operation==='read' && crc?.status!=='ok') throw new AccountingError(502,'ACCOUNTING_STORAGE_ERROR');
+        result = { sheet, crc };
         break;
       }
       case 'financial_summary': {

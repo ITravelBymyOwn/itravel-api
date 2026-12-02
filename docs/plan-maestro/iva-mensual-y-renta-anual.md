@@ -23,3 +23,5 @@ El [panel IVA y renta](https://itravelbymyown-api-git-preview-cfe8e9-itravelbymy
 ## Pruebas
 
 Migración `20261202195159_itbmo_monthly_vat_and_annual_income_tax_worksheets.sql` aplicada en QA. Pruebas SQL revertidas de IVA a pagar y a favor, cierre ordinario, renta marginal 2026, efecto de salario en exención, créditos y anticipos, bloqueo de ejercicios no verificados, permisos y conflicto de revisión. El diario permaneció intacto. Se verificó el controlador, la sintaxis y el recorrido consulta → cálculo → guardado en DOM simulado. Pendiente aceptación con sesión administrativa y datos respaldados.
+
+[Conciliación USD/CRC con tipos de cambio del BCCR](monedas-usd-crc-y-tipo-de-cambio-fiscal.md).
