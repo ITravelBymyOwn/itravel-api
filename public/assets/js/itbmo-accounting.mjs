@@ -17,6 +17,7 @@ const fieldLabels = {
   income_tax_treatment: 'Deducibilidad de renta', paypal_reference: 'ID de PayPal', notes: 'Notas', original_name: 'Archivo'
 };
 const errorMessages = {
+  INVALID_OWNER_TRANSFER: 'Verifica la fecha, el importe y el respaldo bancario del movimiento.',
   INVALID_FX_YEAR_END: 'Verifica el ejercicio, los importes y la referencia de la conciliación.',
   ENTITY_CONFIGURATION_CONFLICT: 'Otro administrador actualizó la configuración. Revisa el nombre actual antes de volver a guardar.',
   INVALID_ENTITY_CONFIGURATION: 'Ingresa un nombre de 2 a 100 caracteres.',
@@ -2606,6 +2607,150 @@ function renderFinancialSummary(entity) {
   return panel;
 }
 
+function renderOwnerTransfers() {
+  const panel = makeNode('details');
+  const status = makeNode('p');
+  status.setAttribute('role','status');
+  const editor = makeNode('div');
+  const history = makeNode('div');
+  const filter = makeNode('form','','filters');
+  const historyStatus = makeNode('p');
+  historyStatus.setAttribute('role','status');
+  const since = control(filter,'Desde','input',{type:'date'});
+  since.required = false;
+  const refresh = makeNode('button','Consultar historial','g-button');
+  refresh.type = 'submit';
+  filter.append(refresh);
+  const actions = makeNode('div','','filters');
+  const messages = {
+    ...fxPostingMessages,
+    opening_pending:'Registra la apertura contable para continuar.',
+    basis_mismatch:'Selecciona una fecha posterior al corte del libro en colones.',
+    invalid_account:'Verifica que Bancos, Aportes y Retiros admitan movimientos.',
+    reference_conflict:'La referencia ya se utilizó. Revisa el mayor o el historial.',
+    period_blocked:'El período está bloqueado.',
+    missing:'El asiento original no está disponible para reversión.',
+    already_reversed:'El movimiento ya tiene una reversión.'
+  };
+  let busy = false;
+
+  function control(form,label,tag,attrs = {}) {
+    const group = makeNode('label',label);
+    const input = Object.assign(document.createElement(tag),{required:true,...attrs});
+    group.append(input);
+    form.append(group);
+    return input;
+  }
+  function button(label,handler) {
+    const action = makeNode('button',label,'g-button');
+    action.type = 'button';
+    action.addEventListener('click',handler);
+    return action;
+  }
+  async function load() {
+    if (refresh.disabled) return;
+    refresh.disabled = true;
+    historyStatus.textContent = 'Consultando movimientos…';
+    try {
+      const {movement,can_post} = await request('owner_transfer',{since:since.value || undefined});
+      actions.replaceChildren();
+      history.replaceChildren();
+      if (can_post) actions.append(button('Registrar aporte',()=>edit('contribution')),button('Registrar retiro',()=>edit('withdrawal')));
+      historyStatus.textContent = movement.rows.length ? (movement.rows.length===100 ? 'Se muestran los 100 movimientos más recientes de la consulta.' : '') :
+        'Sin movimientos en el intervalo consultado.';
+      for (const row of movement.rows) {
+        const label = row.direction === 'contribution' ? 'Aporte' : 'Retiro';
+        const details = makeNode('details');
+        details.append(makeNode('summary',row.date+' · '+(row.reverses_entry_id ? 'Reversión de '+label.toLowerCase() : label)+
+          ' · '+row.original_amount+' '+row.original_currency),
+          makeNode('p','Asiento '+row.entry_id+' · '+row.book+' CRC'),
+          makeNode('p','Referencia '+row.reference+' · '+row.evidence));
+        if (row.reversal_id || row.reverses_entry_id) details.append(makeNode('p','Asiento relacionado '+(row.reversal_id || row.reverses_entry_id)));
+        if (can_post && !row.reversal_id && !row.reverses_entry_id) details.append(button('Revertir movimiento',()=>edit('reversal',row)));
+        history.append(details);
+      }
+    } catch (error) { historyStatus.textContent=error.message; }
+    finally { refresh.disabled=false; }
+  }
+
+  function edit(operation, original) {
+    if (busy) return;
+    const form = makeNode('form','','filters');
+    const proposal = makeNode('div');
+    const title = original ? 'Revertir '+original.reference : operation==='contribution' ? 'Registrar aporte' : 'Registrar retiro';
+    const today = [todayParts.year,todayParts.month,todayParts.day].join('-');
+    const date = control(form,'Fecha del movimiento','input',{type:'date',value:today,min:original?.date || '1900-01-01',max:today});
+    const reference = control(form,'Referencia bancaria','input',{minLength:3,maxLength:80});
+    const evidence = control(form,original ? 'Motivo y respaldo bancario de la reversión' : 'Referencia del respaldo bancario','input',{minLength:5,maxLength:500});
+    const numeric = {inputMode:'decimal',pattern:'[0-9]{1,13}([.,][0-9]{1,2})?'};
+    const currency = original ? null : control(form,'Moneda de la cuenta','select');
+    if (currency) currency.append(new Option('CRC','CRC'),new Option('USD','USD'));
+    const amount = currency ? control(form,'Importe del movimiento','input',numeric) : null;
+    const book = operation==='withdrawal' ? control(form,'Valor en libros de los dólares retirados en CRC','input',numeric) : null;
+    function showBook() {
+      if (!book) return;
+      book.disabled = currency.value!=='USD';
+      book.parentElement.hidden = book.disabled;
+    }
+    showBook();
+    const submit = makeNode('button','Revisar asiento','g-button');
+    submit.type='submit';
+    form.append(submit,button('Cancelar',()=>{
+      if (busy) return;
+      editor.replaceChildren();status.textContent='';
+    }));
+    editor.replaceChildren(makeNode('h4',title),form,proposal);
+    status.textContent='';
+    date.focus();
+    form.addEventListener('input',()=>{showBook();proposal.replaceChildren();});
+    form.addEventListener('submit',async event=>{
+      event.preventDefault();
+      if (busy) return;
+      busy = true;
+      proposal.replaceChildren();
+      const base = {operation,date:date.value,reference:reference.value.trim(),evidence:evidence.value.trim()};
+      const fields = {...base,...(original ? {target:original.entry_id} : {
+        currency:currency.value,amount:amount.value.trim().replace(',','.'),book:book?.disabled ? undefined : book?.value.trim().replace(',','.')
+      })};
+      const controls = [...form.elements].filter(input=>!input.disabled);
+      controls.forEach(input=>{input.disabled=true;});
+      function display(movement) {
+        status.textContent = movement.status==='posted' ? 'Movimiento contabilizado · '+movement.entry_id :
+          messages[movement.status] || 'Revisa el movimiento antes de continuar.';
+      }
+      try {
+        const {movement,can_post} = await request('owner_transfer',fields);
+        if (movement.status !== 'preview') { display(movement); if(movement.status==='posted') await load(); return; }
+        status.textContent='Asiento propuesto · '+movement.date+' · '+movement.book+' CRC';
+        proposal.append(makeNode('p',movement.concept+' · '+movement.original_amount+' '+movement.original_currency),
+          openingLines(movement.lines));
+        appendFxEvidence(proposal,movement.fx);
+        if (!can_post) return;
+        const post = button('Contabilizar',async ()=>{
+          if (busy || !window.confirm('¿Contabilizar el movimiento respaldado por el banco?')) return;
+          busy=true;
+          for(const input of [...controls,post]) input.disabled=true;
+          try {
+            const result = await request('owner_transfer',{...fields,confirmed:true,revision:movement.fx?.revision});
+            display(result.movement);
+            if (result.movement.status==='posted') { editor.replaceChildren(); await load(); }
+          } catch (error) {status.textContent=error.message;}
+          finally {busy=false;for(const input of [...controls,post]) input.disabled=false;showBook();}
+        });
+        proposal.append(post);
+      } catch(error) {status.textContent=error.message;}
+      finally {busy=false;controls.forEach(input=>{input.disabled=false;});showBook();}
+    });
+  }
+
+  panel.addEventListener('toggle',()=>{if(panel.open) void load();});
+  filter.addEventListener('submit',event=>{event.preventDefault();void load();});
+  panel.append(makeNode('summary','Aportes y retiros del propietario'),
+    makeNode('p','Registra transferencias bancarias del propietario que afectan el patrimonio de ITBMO.'),
+    actions,status,editor,filter,historyStatus,history);
+  return panel;
+}
+
 function renderFxYearEnd() {
   const panel = makeNode('details');
   const form = makeNode('form', '', 'filters');
@@ -3474,7 +3619,7 @@ function renderConfiguration() {
   configurationContent.append(renderEntityHistory(entity), renderChartOfAccounts(entity),
     renderOpeningBalances(entity, journal), journal.panel, renderAccountingReports(entity), renderFinancialSummary(entity), renderEntityRules(entity));
 
-  if (entity.entity_key === 'itbmo-cr') configurationContent.append(renderFxYearEnd(), renderHistoricalJournal(entity), renderPayablesReport(entity), renderReceivablesReport(entity), renderAffiliateJournal(entity), renderPayPalBank(entity), renderBankStatements(entity));
+  if (entity.entity_key === 'itbmo-cr') configurationContent.append(renderFxYearEnd(), renderOwnerTransfers(), renderHistoricalJournal(entity), renderPayablesReport(entity), renderReceivablesReport(entity), renderAffiliateJournal(entity), renderPayPalBank(entity), renderBankStatements(entity));
 
   function appendList(title, values) {
     const list = document.createElement('ul');

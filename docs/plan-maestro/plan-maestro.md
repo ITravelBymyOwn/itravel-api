@@ -110,3 +110,5 @@ Diseñar el aviso de alta de colaborador sobre la transacción existente de insc
 [Acuses, liquidación y pagos tributarios en CRC](declaracion-liquidacion-y-pagos-tributarios.md).
 
 [Contabilización de ventas, tarifas y gastos admitidos en el libro en CRC](contabilizacion-usd-en-libro-crc.md).
+
+[Aportes y retiros bancarios del propietario](aportes-y-retiros-del-propietario.md).

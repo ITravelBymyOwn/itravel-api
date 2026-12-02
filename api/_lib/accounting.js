@@ -54,7 +54,7 @@ async function privateRequest(path, options = {}) {
     if (['/rest/v1/rpc/itbmo_post_accounting_opening','/rest/v1/rpc/itbmo_paypal_affiliate_journal',
       '/rest/v1/rpc/itbmo_checkout_sale_journal','/rest/v1/rpc/itbmo_checkout_fee_journal',
       '/rest/v1/rpc/itbmo_checkout_refund_journal','/rest/v1/rpc/itbmo_paypal_bank_transfer',
-      '/rest/v1/rpc/itbmo_document_expense_fx','/rest/v1/rpc/itbmo_checkout_sale_journal_fx','/rest/v1/rpc/itbmo_document_expense','/rest/v1/rpc/itbmo_fx_year_end','/rest/v1/rpc/itbmo_expense_movement_fx_v2','/rest/v1/rpc/itbmo_expense_movement_fx','/rest/v1/rpc/itbmo_checkout_refund_journal_fx','/rest/v1/rpc/itbmo_expense_movement','/rest/v1/rpc/itbmo_historical_journal','/rest/v1/rpc/itbmo_tax_event'].includes(path) && response.status === 400) {
+      '/rest/v1/rpc/itbmo_document_expense_fx','/rest/v1/rpc/itbmo_checkout_sale_journal_fx','/rest/v1/rpc/itbmo_document_expense','/rest/v1/rpc/itbmo_fx_year_end','/rest/v1/rpc/itbmo_expense_movement_fx_v2','/rest/v1/rpc/itbmo_expense_movement_fx','/rest/v1/rpc/itbmo_checkout_refund_journal_fx','/rest/v1/rpc/itbmo_expense_movement','/rest/v1/rpc/itbmo_historical_journal','/rest/v1/rpc/itbmo_owner_transfer','/rest/v1/rpc/itbmo_tax_event'].includes(path) && response.status === 400) {
       const error = await response.json().catch(() => null);
       if (error?.code === '23514' && error.message === 'ITBMO_BANK_REFERENCE_LINKED') {
         throw new AccountingError(409, 'BANK_REFERENCE_ALREADY_LINKED');
@@ -775,6 +775,51 @@ export default async function accounting(req, res, impactPostback = false) {
           throw new AccountingError(502, 'ACCOUNTING_STORAGE_ERROR');
         }
         result = { document };
+        break;
+      }
+      case 'owner_transfer': {
+        const member = memberships.find(row => row.entity_key === DOCUMENT_ENTITY);
+        const posting = body.confirmed === true;
+        if (!member || (posting && !member.can_edit)) throw new AccountingError(403, 'ACCOUNTING_FORBIDDEN');
+        const operation = body.operation ?? 'list';
+        const options = {};
+        if (operation !== 'list') {
+          const evidence = field(body.evidence, 501);
+          const reference = field(body.reference, 81).toUpperCase();
+          const validAmount = value => typeof value === 'string' && /^\d{1,13}(?:\.\d{1,2})?$/.test(value) && Number(value)>0;
+          requireValue(['contribution','withdrawal','reversal'].includes(operation) &&
+            typeof body.date === 'string' && validDate(body.date) && /^[A-Z0-9][A-Z0-9/_.-]{2,79}$/.test(reference) &&
+            evidence.length >= 5 && evidence.length <= 500, 'INVALID_OWNER_TRANSFER');
+          Object.assign(options, { p_date:body.date,p_reference:reference,p_evidence:evidence });
+          if (operation === 'reversal') {
+            requireValue(typeof body.target === 'string' && UUID.test(body.target), 'INVALID_OWNER_TRANSFER');
+            options.p_target = body.target;
+          } else {
+            requireValue(['CRC','USD'].includes(body.currency) && validAmount(body.amount), 'INVALID_OWNER_TRANSFER');
+            Object.assign(options, { p_currency:body.currency,p_amount:body.amount });
+            if (body.currency === 'USD' && operation === 'withdrawal') {
+              requireValue(validAmount(body.book), 'INVALID_OWNER_TRANSFER');
+              options.p_book = body.book;
+            }
+            if (body.currency === 'USD' && operation === 'contribution' && posting) {
+              requireValue(Number.isInteger(body.revision) && body.revision>0 && body.revision<=2147483647, 'INVALID_OWNER_TRANSFER');
+              options.p_revision = body.revision;
+            }
+          }
+        } else {
+          requireValue(!posting && (body.since == null || (typeof body.since === 'string' && validDate(body.since))), 'INVALID_OWNER_TRANSFER');
+          options.p_before = body.since ?? null;
+        }
+        const movement = await rest('/rpc/itbmo_owner_transfer', { method:'POST', body:JSON.stringify({
+          p_entity:DOCUMENT_ENTITY,p_profile:session.user_id,p_operation:operation,p_post:posting,...options
+        }) });
+        if (movement?.status === 'forbidden') throw new AccountingError(403,'ACCOUNTING_FORBIDDEN');
+        if (movement?.status === 'invalid') throw new AccountingError(400,'INVALID_OWNER_TRANSFER');
+        if (!['list','preview','posted','opening_pending','basis_mismatch','invalid_account','unbalanced','reference_conflict',
+          'period_blocked','missing','already_reversed','fx_rate_missing','fx_rate_changed'].includes(movement?.status)) {
+          throw new AccountingError(502,'ACCOUNTING_STORAGE_ERROR');
+        }
+        result = { movement,can_post:member.can_edit };
         break;
       }
       case 'historical_journal_preview':
