@@ -4,7 +4,10 @@ import travelIntelligence from './travel-intelligence.js';
 import itineraryChanges from './itinerary-changes.js';
 import supabaseTest from './supabase-test.js';
 
+import publicPage from './_lib/public-page.js';
+
 const handlers=Object.freeze({
+  'public-page':publicPage,
   'platform-config':platformConfig,
   feedback,
   'travel-intelligence':travelIntelligence,

@@ -30,10 +30,12 @@
     pending = true;
     try {
       const response = await fetch('/api/payment?action=pricing', { cache: 'no-store' });
-      const offer = response.ok ? await response.json() : null;
+      if (!response.ok) return;
+      const offer = await response.json();
+      if (!/^\d+\.\d{2}$/.test(offer?.base_price)) return;
       for (const element of prices) render(element, offer, lang);
     } catch {
-      for (const element of prices) render(element, null, lang);
+      // Keep the server-rendered offer if a background refresh fails.
     } finally {
       pending = false;
     }

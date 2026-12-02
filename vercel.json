@@ -3,7 +3,17 @@
   "builds": [
     {
       "src": "api/platform.js",
-      "use": "@vercel/node"
+      "use": "@vercel/node",
+      "config": {
+        "includeFiles": [
+          "public/preview-home.html",
+          "public/preview-home-en.html",
+          "public/precios.html",
+          "public/pricing.html",
+          "public/terms.html",
+          "public/terms-en.html"
+        ]
+      }
     },
     {
       "src": "api/chat.js",
@@ -144,11 +154,11 @@
     },
     {
       "src": "^/$",
-      "dest": "/public/preview-home.html"
+      "dest": "/api/platform.js?endpoint=public-page&page=home"
     },
     {
       "src": "^/english/?$",
-      "dest": "/public/preview-home-en.html"
+      "dest": "/api/platform.js?endpoint=public-page&page=home-en"
     },
     {
       "src": "^/como-funciona/?$",
@@ -160,7 +170,7 @@
     },
     {
       "src": "^/precios/?$",
-      "dest": "/public/precios.html"
+      "dest": "/api/platform.js?endpoint=public-page&page=prices"
     },
     {
       "src": "^/acerca-de-itbmo/?$",
@@ -176,7 +186,7 @@
     },
     {
       "src": "^/pricing/?$",
-      "dest": "/public/pricing.html"
+      "dest": "/api/platform.js?endpoint=public-page&page=pricing"
     },
     {
       "src": "^/about-itbmo/?$",
@@ -224,11 +234,51 @@
     },
     {
       "src": "^/terminos/?$",
-      "dest": "/public/terms.html"
+      "dest": "/api/platform.js?endpoint=public-page&page=terms"
     },
     {
       "src": "^/terms/?$",
-      "dest": "/public/terms-en.html"
+      "dest": "/api/platform.js?endpoint=public-page&page=terms-en"
+    },
+    {
+      "src": "^/cumplimiento/?$",
+      "dest": "/public/compliance-es.html"
+    },
+    {
+      "src": "^/compliance/?$",
+      "dest": "/public/compliance.html"
+    },
+    {
+      "src": "^/reembolsos/?$",
+      "dest": "/public/refund-policy-es.html"
+    },
+    {
+      "src": "^/refund-policy/?$",
+      "dest": "/public/refund-policy.html"
+    },
+    {
+      "src": "^/preview-home\\.html$",
+      "dest": "/api/platform.js?endpoint=public-page&page=home"
+    },
+    {
+      "src": "^/preview-home-en\\.html$",
+      "dest": "/api/platform.js?endpoint=public-page&page=home-en"
+    },
+    {
+      "src": "^/precios\\.html$",
+      "dest": "/api/platform.js?endpoint=public-page&page=prices"
+    },
+    {
+      "src": "^/pricing\\.html$",
+      "dest": "/api/platform.js?endpoint=public-page&page=pricing"
+    },
+    {
+      "src": "^/terms\\.html$",
+      "dest": "/api/platform.js?endpoint=public-page&page=terms"
+    },
+    {
+      "src": "^/terms-en\\.html$",
+      "dest": "/api/platform.js?endpoint=public-page&page=terms-en"
     },
     {
       "src": "^/publicidad-afiliados/?$",
