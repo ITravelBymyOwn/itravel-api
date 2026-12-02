@@ -96,3 +96,5 @@ Diseñar el aviso de alta de colaborador sobre la transacción existente de insc
 [Auxiliar de cuentas por pagar, antigüedad y control con el mayor](etapa-2a-auxiliar-cuentas-por-pagar.md).
 
 [Saldos de apertura por proveedor y vencimientos confirmados](etapa-2a-apertura-proveedores-y-vencimientos.md).
+
+[Control de cuentas por cobrar al corte](etapa-2a-control-cuentas-por-cobrar.md).

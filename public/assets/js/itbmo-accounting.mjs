@@ -29,6 +29,7 @@ const errorMessages = {
   INVALID_EXPENSE_MOVEMENT: 'Revisa la fecha, la referencia, el importe y el respaldo del movimiento.',
   INVALID_EXPENSE_POSTING: 'Verifica la cuenta, la forma de registro y el respaldo del comprobante.',
   INVALID_PAYABLE_DOCUMENT: 'Verifica la fecha, el importe y el respaldo de la operación.',
+  INVALID_RECEIVABLES_REPORT: 'Revisa la fecha de corte, la moneda y la cuenta contable.',
   INVALID_PAYABLES_REPORT: 'Revisa la fecha de corte, la moneda y el filtro de proveedor.',
   INVALID_CLOSE_REVIEW: 'Selecciona un mes y una moneda válidos.',
   INVALID_BANK_LINE: 'Revisa la operación, el motivo y los datos de la partida.',
@@ -2177,6 +2178,100 @@ function renderPayablesReport(entity) {
   return panel;
 }
 
+function renderReceivablesReport(entity) {
+  const panel = makeNode('details');
+  const form = makeNode('form','','filters');
+  const output = makeNode('div','','payables-output');
+  const navigation = makeNode('div','','actions');
+  const status = makeNode('p');
+  status.setAttribute('role','status');
+  function field(name, tag, props) {
+    const label = makeNode('label',name);
+    const control = Object.assign(document.createElement(tag),props);
+    label.append(control);
+    form.append(label);
+    return control;
+  }
+  const date = field('Fecha de corte','input',{type:'date',required:true,min:'1900-01-01',max:'2199-12-31',
+    value:[todayParts.year,todayParts.month,todayParts.day].join('-')});
+  const currency = field('Moneda','select',{required:true});
+  currency.append(new Option('Selecciona una moneda',''));
+  for (const row of entity.accounting_entity_currencies) currency.append(new Option(row.currency,row.currency));
+  const code = field('Movimientos de la cuenta','select');
+  code.append(new Option('Ambas cuentas',''),new Option('1200 · Clientes','1200'),new Option('1210 · Afiliados','1210'));
+  const submit = makeNode('button','Consultar cuentas por cobrar','g-button g-button--primary');
+  submit.type='submit';
+  form.append(submit);
+
+  let version=0;
+  async function load(fields,offset=0) {
+    const current=++version;
+    submit.disabled=true;
+    for(const button of navigation.querySelectorAll('button')) button.disabled=true;
+    status.textContent='Consultando cuentas por cobrar…';
+    try {
+      const { report } = await request('receivables_report',{...fields,offset});
+      if(current!==version) return;
+      render(fields,report,offset);
+      status.textContent='Consulta actualizada.';
+    } catch(error) { if(current===version) status.textContent=error.message; }
+    finally {
+      if(current===version) {
+        submit.disabled=false;
+        for(const button of navigation.querySelectorAll('button')) button.disabled=false;
+      }
+    }
+  }
+
+  function render(fields,report,offset) {
+    const money = amount => amount + ' ' + fields.currency;
+    output.replaceChildren(makeNode('h3','Corte al '+fields.as_of),
+      makeNode('p','Saldo de ambas cuentas · '+money(report.total)));
+    output.append(reportTable(['Cuenta','Saldo de apertura','Debe posterior','Haber posterior','Saldo al corte'],
+      report.accounts.map(row => [row.code+' · '+row.name,money(row.opening),money(row.debit),money(row.credit),money(row.balance)]),
+      'Saldos de cuentas por cobrar'));
+    if(report.rows.length) {
+      const rows=report.rows.map(row=>{
+        const trace=makeNode('details');
+        trace.append(makeNode('summary',row.opening?'Asiento de apertura':'Ver asiento'),
+          makeNode('p','Asiento '+row.entry_id),openingLines(row.lines));
+        return [row.date,row.code,money(row.debit),money(row.credit),trace];
+      });
+      output.append(makeNode('h3','Movimientos contabilizados'),
+        reportTable(['Fecha','Cuenta','Debe','Haber','Asiento'],rows,'Movimientos de cuentas por cobrar'));
+    } else output.append(makeNode('p','Sin movimientos contabilizados para el corte y los filtros indicados.'));
+    navigation.replaceChildren();
+    for (const [visible,label,page] of [
+      [offset>0,'Página anterior',offset-50],[offset+50<report.count&&offset<100000,'Página siguiente',offset+50]
+    ]) {
+      if (!visible) continue;
+      const button=makeNode('button',label,'g-button');
+      button.type='button';
+      button.addEventListener('click',()=>{void load(fields,page);});
+      navigation.append(button);
+    }
+    if(report.rows.length) {
+      navigation.prepend(makeNode('span',(offset+1)+'–'+(offset+report.rows.length)+' de '+report.count+' movimientos'));
+    }
+  }
+
+  form.addEventListener('input',()=>{
+    version++;
+    submit.disabled=false;
+    status.textContent='';
+    output.replaceChildren();
+    navigation.replaceChildren();
+  });
+  form.addEventListener('submit',event=>{
+    event.preventDefault();
+    void load({entity_key:entity.entity_key,as_of:date.value,currency:currency.value,code:code.value || null});
+  });
+  panel.append(makeNode('summary','Cuentas por cobrar al corte'),
+    makeNode('p','Consulta los asientos registrados a clientes y afiliados. Las ventas y comisiones ya cobradas por PayPal se registran en Fondos en PayPal (1110).','hint'),
+    form,status,output,navigation);
+  return panel;
+}
+
 function renderMonthCloseReview(fields) {
   const panel = makeNode('details');
   const status = makeNode('p');
@@ -2937,7 +3032,7 @@ function renderConfiguration() {
   configurationContent.append(renderEntityHistory(entity), renderChartOfAccounts(entity),
     renderOpeningBalances(entity, journal), journal.panel, renderAccountingReports(entity), renderEntityRules(entity));
 
-  if (entity.entity_key === 'itbmo-cr') configurationContent.append(renderPayablesReport(entity), renderAffiliateJournal(entity), renderPayPalBank(entity), renderBankStatements(entity));
+  if (entity.entity_key === 'itbmo-cr') configurationContent.append(renderPayablesReport(entity), renderReceivablesReport(entity), renderAffiliateJournal(entity), renderPayPalBank(entity), renderBankStatements(entity));
 
   function appendList(title, values) {
     const list = document.createElement('ul');
