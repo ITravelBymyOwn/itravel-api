@@ -29,6 +29,7 @@ const errorMessages = {
   INVALID_EXPENSE_MOVEMENT: 'Revisa la fecha, la referencia, el importe y el respaldo del movimiento.',
   INVALID_EXPENSE_POSTING: 'Verifica la cuenta, la forma de registro y el respaldo del comprobante.',
   INVALID_PAYABLE_DOCUMENT: 'Verifica la fecha, el importe y el respaldo de la operación.',
+  INVALID_FINANCIAL_SUMMARY: 'Selecciona una moneda y un intervalo de fechas válido.',
   INVALID_RECEIVABLES_REPORT: 'Revisa la fecha de corte, la moneda y la cuenta contable.',
   INVALID_PAYABLES_REPORT: 'Revisa la fecha de corte, la moneda y el filtro de proveedor.',
   INVALID_CLOSE_REVIEW: 'Selecciona un mes y una moneda válidos.',
@@ -2272,6 +2273,121 @@ function renderReceivablesReport(entity) {
   return panel;
 }
 
+function renderFinancialSummary(entity) {
+  const panel = makeNode('details');
+  const form = makeNode('form', '', 'filters');
+  const output = makeNode('div');
+  const status = makeNode('p');
+  status.setAttribute('role', 'status');
+
+  function field(name, tag, attributes) {
+    const label = makeNode('label', name);
+    const control = Object.assign(document.createElement(tag), { required: true }, attributes);
+    label.append(control);
+    form.append(label);
+    return control;
+  }
+  const date = { type:'date', min:'1900-01-01', max:'2199-12-31' };
+  const from = field('Desde','input',{...date,value:[todayParts.year,todayParts.month,'01'].join('-')});
+  const to = field('Hasta','input',{...date,value:[todayParts.year,todayParts.month,todayParts.day].join('-')});
+  const currency = field('Moneda','select');
+  currency.append(new Option('Selecciona una moneda',''));
+  for (const row of entity.accounting_entity_currencies) currency.append(new Option(row.currency,row.currency));
+  const submit = makeNode('button','Consultar estados','g-button g-button--primary');
+  submit.type = 'submit';
+  form.append(submit);
+
+  function render(report, fields) {
+    const names = { asset:'Activos', liability:'Pasivos', equity:'Patrimonio',
+      income:'Ingresos netos', cost:'Costos directos', expense:'Gastos' };
+    const { position,results,funds } = report;
+    const money = value => value+' '+fields.currency;
+    const groups = [
+      ['Situación financiera',[
+        ['Activos',position.assets],['Pasivos',position.liabilities],['Patrimonio registrado',position.equity],
+        ['Resultado acumulado en cuentas de ingresos y gastos',position.accumulated_result],['Diferencia del balance',position.difference]
+      ],position.rows],
+      ['Estado de resultados',[
+        ['Ingresos netos',results.income],['Costos directos',results.costs],
+        ['Gastos',results.expenses],['Resultado del período',results.net]
+      ],results.rows],
+      ['Movimiento de fondos',[
+        ['Saldo antes del período',funds.initial],['Apertura contabilizada en el período',funds.opening],
+        ['Entradas netas por asiento',funds.inflows],['Salidas netas por asiento',funds.outflows],
+        ['Saldo al corte',funds.closing],['Diferencia del control de fondos',funds.difference]
+      ],[]]
+    ];
+
+    output.replaceChildren(makeNode('h3','Estados internos · '+fields.currency),
+      makeNode('p','Período del '+fields.from+' al '+fields.to+'. La situación financiera se presenta al '+fields.to+'.'));
+    if (!report.opening_posted) output.append(makeNode('p','La apertura aún está pendiente para esta moneda y corte.','hint'));
+    if (!/^0(?:\.0+)?$/.test(position.other_net)) {
+      output.append(makeNode('p','Hay saldo fuera de las clases del estado financiero · '+money(position.other_net),'hint'));
+    }
+    for (const [name,totals,rows] of groups) {
+      const section = makeNode('section');
+      section.append(makeNode('h4',name),reportTable(['Concepto','Importe'],totals.map(([label,value])=>[label,money(value)]),name));
+      if (rows.length) {
+        const details = makeNode('details');
+        details.append(makeNode('summary','Ver detalle por cuenta'),reportTable(['Cuenta','Grupo','Importe'],
+          rows.map(row=>[row.code+' · '+row.name,names[row.type],money(row.amount)]),name+' por cuenta'));
+        section.append(details);
+      }
+      if (name==='Movimiento de fondos') section.append(makeNode('p',
+        'Consolida Bancos, PayPal y transferencias en tránsito según el movimiento neto de cada asiento.','hint'));
+      output.append(section);
+    }
+    const download = makeNode('button','Descargar CSV','g-button');
+    download.type = 'button';
+    download.addEventListener('click',()=>{
+      const lines = [['Estado','Grupo','Código','Concepto','Moneda','Desde','Hasta','Importe'].map(csv).join(',')];
+      for (const [name,totals,rows] of groups) {
+        const values = [...totals.map(([label,amount])=>['Total','',label,amount]),
+          ...rows.map(row=>[names[row.type],row.code,row.name,row.amount])];
+        for (const [group,code,label,amount] of values) {
+          const dateFrom = name==='Situación financiera' ? '' : fields.from;
+          const amountCell = /^-?\d+(?:\.\d+)?$/.test(amount) ? amount : csv(amount);
+          lines.push([...[name,group,code,label,fields.currency,dateFrom,fields.to].map(csv),amountCell].join(','));
+        }
+      }
+      const url = URL.createObjectURL(new Blob(['\uFEFF',lines.join('\r\n')],{type:'text/csv;charset=utf-8'}));
+      const link = makeNode('a');
+      link.href = url;
+      link.download = 'ITBMO-estados-'+fields.currency+'-'+fields.to+'.csv';
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(()=>URL.revokeObjectURL(url),1000);
+    });
+    output.append(download);
+  }
+
+  let version = 0;
+  form.addEventListener('input',()=>{
+    version++;
+    submit.disabled = false;
+    status.textContent = '';
+    output.replaceChildren();
+  });
+  form.addEventListener('submit',async event=>{
+    event.preventDefault();
+    const current = ++version;
+    const fields = { entity_key:entity.entity_key, from:from.value, to:to.value, currency:currency.value };
+    status.textContent = 'Consultando estados…';
+    submit.disabled = true;
+    output.replaceChildren();
+    try {
+      const { report } = await request('financial_summary',fields);
+      if (current !== version) return;
+      render(report,fields);
+      status.textContent = 'Consulta actualizada.';
+    } catch(error) { if (current===version) status.textContent=error.message; }
+    finally { if (current===version) submit.disabled=false; }
+  });
+  panel.append(makeNode('summary','Estados financieros y movimiento de fondos'),form,status,output);
+  return panel;
+}
+
 function renderMonthCloseReview(fields) {
   const panel = makeNode('details');
   const status = makeNode('p');
@@ -3030,7 +3146,7 @@ function renderConfiguration() {
   if (entity.can_edit) configurationContent.append(renderEntityEditor(entity));
   const journal = renderOpeningJournal(entity);
   configurationContent.append(renderEntityHistory(entity), renderChartOfAccounts(entity),
-    renderOpeningBalances(entity, journal), journal.panel, renderAccountingReports(entity), renderEntityRules(entity));
+    renderOpeningBalances(entity, journal), journal.panel, renderAccountingReports(entity), renderFinancialSummary(entity), renderEntityRules(entity));
 
   if (entity.entity_key === 'itbmo-cr') configurationContent.append(renderPayablesReport(entity), renderReceivablesReport(entity), renderAffiliateJournal(entity), renderPayPalBank(entity), renderBankStatements(entity));
 

@@ -25,7 +25,7 @@ Este documento es el índice de decisiones, pruebas y pendientes. Antes de retom
 | Internacionalización | Catálogo central de textos, formatos y disponibilidad por idioma; ES, EN, DE, FR, PT-BR, IT. Afiliado en idioma elegido si lo soporta, EN como alternativa, preservando atribución. Algoritmos de planificación independientes de idioma. |
 
 ## Secuencia de implementación y aceptación
-La Etapa 1A está implementada para Preview, con verificación técnica y aceptación real de correo pendientes de completarse según el expediente. Se agregó el [registro inicial de configuración contable de la Etapa 1B](etapa-1b-configuracion-contable.md) en Preview. Las etapas 2 a 13 quedan por iniciar como programas de implementación. Los componentes previos que se reutilizan constan en el diagnóstico. Primero completar cada bloque y su evidencia. La investigación de Etapa 7 comienza en Etapa 0.
+La Etapa 1A está implementada para Preview, con verificación técnica y aceptación real de correo pendientes de completarse según el expediente. Se agregó el [registro inicial de configuración contable de la Etapa 1B](etapa-1b-configuracion-contable.md) en Preview. La Etapa 2 está en curso. Los estados y las brechas del módulo contable se detallan en el [expediente de cierre de Contabilidad](cierre-modulo-contabilidad.md). Los componentes previos que se reutilizan constan en el diagnóstico. Primero completar cada bloque y su evidencia. La investigación de Etapa 7 comienza en Etapa 0.
 
 | Etapa | Bloques en orden y dependencias | Criterio de aceptación |
 |---|---|---|
@@ -98,3 +98,5 @@ Diseñar el aviso de alta de colaborador sobre la transacción existente de insc
 [Saldos de apertura por proveedor y vencimientos confirmados](etapa-2a-apertura-proveedores-y-vencimientos.md).
 
 [Control de cuentas por cobrar al corte](etapa-2a-control-cuentas-por-cobrar.md).
+
+[Estados financieros internos y pendientes para cerrar Contabilidad](cierre-modulo-contabilidad.md).
