@@ -54,7 +54,7 @@ async function privateRequest(path, options = {}) {
     if (['/rest/v1/rpc/itbmo_post_accounting_opening','/rest/v1/rpc/itbmo_paypal_affiliate_journal',
       '/rest/v1/rpc/itbmo_checkout_sale_journal','/rest/v1/rpc/itbmo_checkout_fee_journal',
       '/rest/v1/rpc/itbmo_checkout_refund_journal','/rest/v1/rpc/itbmo_paypal_bank_transfer',
-      '/rest/v1/rpc/itbmo_document_expense_fx','/rest/v1/rpc/itbmo_checkout_sale_journal_fx','/rest/v1/rpc/itbmo_document_expense','/rest/v1/rpc/itbmo_expense_movement','/rest/v1/rpc/itbmo_historical_journal','/rest/v1/rpc/itbmo_tax_event'].includes(path) && response.status === 400) {
+      '/rest/v1/rpc/itbmo_document_expense_fx','/rest/v1/rpc/itbmo_checkout_sale_journal_fx','/rest/v1/rpc/itbmo_document_expense','/rest/v1/rpc/itbmo_fx_year_end','/rest/v1/rpc/itbmo_expense_movement_fx_v2','/rest/v1/rpc/itbmo_expense_movement_fx','/rest/v1/rpc/itbmo_checkout_refund_journal_fx','/rest/v1/rpc/itbmo_expense_movement','/rest/v1/rpc/itbmo_historical_journal','/rest/v1/rpc/itbmo_tax_event'].includes(path) && response.status === 400) {
       const error = await response.json().catch(() => null);
       if (error?.code === '23514' && error.message === 'ITBMO_BANK_REFERENCE_LINKED') {
         throw new AccountingError(409, 'BANK_REFERENCE_ALREADY_LINKED');
@@ -721,19 +721,24 @@ export default async function accounting(req, res, impactPostback = false) {
             const reference = field(body.reference, 81).toUpperCase();
             requireValue(/^[A-Z0-9][A-Z0-9/_.-]{2,79}$/.test(reference) &&
               typeof body.amount === 'string' && /^\d{1,13}(?:\.\d{1,2})?$/.test(body.amount), 'INVALID_EXPENSE_MOVEMENT');
-            Object.assign(fields, { p_amount: body.amount, p_reference: reference });
+            const decimal = /^\d{1,13}(?:\.\d{1,2})?$/;
+            requireValue((body.usd_amount == null || (typeof body.usd_amount === 'string' && decimal.test(body.usd_amount))) &&
+              (body.bank_currency == null || ['CRC','USD'].includes(body.bank_currency)) &&
+              (body.expected_carry == null || (typeof body.expected_carry === 'string' && decimal.test(body.expected_carry))), 'INVALID_EXPENSE_MOVEMENT');
+            Object.assign(fields, { p_amount: body.amount, p_reference: reference, p_usd_amount: body.usd_amount ?? null,
+              p_expected_carry: body.expected_carry ?? null, p_bank_currency: body.bank_currency ?? 'CRC' });
           } else {
             requireValue(typeof body.target === 'string' && UUID.test(body.target), 'INVALID_EXPENSE_MOVEMENT');
             fields.p_target = body.target;
           }
         }
-        const movement = await rest('/rpc/itbmo_expense_movement', { method: 'POST', body: JSON.stringify({
+        const movement = await rest('/rpc/itbmo_expense_movement_fx_v2', { method: 'POST', body: JSON.stringify({
           p_entity: DOCUMENT_ENTITY, p_profile: session.user_id, p_document: body.id, ...fields
         }) });
         if (movement?.status === 'forbidden') throw new AccountingError(403, 'ACCOUNTING_FORBIDDEN');
         if (movement?.status === 'invalid') throw new AccountingError(400, 'INVALID_EXPENSE_MOVEMENT');
         if (!['detail','preview','posted','missing','unavailable','amount_review','date_review','period_blocked',
-          'accounts_missing','reference_conflict','already_reversed','payments_active'].includes(movement?.status)) {
+          'accounts_missing','reference_conflict','already_reversed','payments_active','fx_payment_changed'].includes(movement?.status)) {
           throw new AccountingError(502, 'ACCOUNTING_STORAGE_ERROR');
         }
         result = { movement, can_post: member.can_edit };
@@ -885,6 +890,32 @@ export default async function accounting(req, res, impactPostback = false) {
           if(crc?.status!=='ok' || events?.status!=='detail') throw new AccountingError(502,'ACCOUNTING_STORAGE_ERROR');
         }
         result = { sheet, crc, events };
+        break;
+      }
+      case 'fx_year_end': {
+        const member = memberships.find(row => row.entity_key === DOCUMENT_ENTITY);
+        const posting = body.confirmed === true;
+        if (!member || (posting && !member.can_edit)) throw new AccountingError(403, 'ACCOUNTING_FORBIDDEN');
+        const decimal = /^\d{1,13}(?:\.\d{1,2})?$/;
+        const evidence = field(body.evidence, 501);
+        requireValue(typeof body.date === 'string' && validDate(body.date) && body.date.endsWith('-12-31') &&
+          ['1100','1110','2100'].includes(body.account) && typeof body.usd === 'string' && decimal.test(body.usd) &&
+          typeof body.carrying === 'string' && decimal.test(body.carrying) && evidence.length >= 5 && evidence.length <= 500 &&
+          (!posting || (Number.isInteger(body.revision) && body.revision > 0 && body.revision <= 2147483647 &&
+            typeof body.balance === 'string' && /^\d+(?:\.\d{1,2})?$/.test(body.balance) && body.balance.length <= 40)),
+          'INVALID_FX_YEAR_END');
+        const closing = await rest('/rpc/itbmo_fx_year_end', { method:'POST', body:JSON.stringify({
+          p_entity:DOCUMENT_ENTITY,p_profile:session.user_id,p_date:body.date,p_code:body.account,p_usd:body.usd,
+          p_carrying:body.carrying,p_evidence:evidence,p_post:posting,p_revision:posting?body.revision:null,
+          p_expected_balance:posting?body.balance:null
+        }) });
+        if (closing?.status === 'forbidden') throw new AccountingError(403, 'ACCOUNTING_FORBIDDEN');
+        if (closing?.status === 'invalid') throw new AccountingError(400, 'INVALID_FX_YEAR_END');
+        if (!['preview','posted','conflict','unchanged','opening_pending','period_blocked','fx_carrying_review',
+          'fx_payment_changed','fx_rate_missing','fx_rate_changed','fx_amount_invalid','accounts_missing'].includes(closing?.status)) {
+          throw new AccountingError(502, 'ACCOUNTING_STORAGE_ERROR');
+        }
+        result = { closing, can_post:member.can_edit };
         break;
       }
       case 'financial_summary': {
@@ -1094,8 +1125,11 @@ export default async function accounting(req, res, impactPostback = false) {
             && body.confirmed === true, 'INVALID_REFUND_EVIDENCE');
           note = { p_key: body.credit_note, p_note_date: body.note_date, p_base: body.base,
             p_vat: body.vat, p_evidence: body.evidence.trim() };
+          requireValue((body.note_rate == null || (typeof body.note_rate === 'string' && /^\d{1,6}(?:\.\d{1,5})?$/.test(body.note_rate))) &&
+            (body.fx_revision == null || (Number.isInteger(body.fx_revision) && body.fx_revision > 0 && body.fx_revision <= 2147483647)), 'INVALID_REFUND_EVIDENCE');
+          Object.assign(note, { p_note_rate: body.note_rate ?? null, p_fx_revision: body.fx_revision ?? null });
         }
-        const refund = await rest('/rpc/itbmo_checkout_refund_journal', {
+        const refund = await rest('/rpc/itbmo_checkout_refund_journal_fx', {
           method: 'POST', body: JSON.stringify({
             p_entity: DOCUMENT_ENTITY, p_profile: session.user_id, p_payment: body.id,
             p_reference: reference, p_post: posting, ...note
@@ -1104,7 +1138,7 @@ export default async function accounting(req, res, impactPostback = false) {
         if (refund?.status === 'forbidden') throw new AccountingError(403, 'ACCOUNTING_FORBIDDEN');
         if (!['history','preview','posted','sale_pending','refund_movement_missing','refund_mismatch','refund_limit',
           'refund_fee_pending','refund_evidence_needed','refund_evidence_invalid','accounts_missing',
-          'period_blocked','conflict','fx_refund_pending'].includes(refund?.status)) throw new AccountingError(502, 'ACCOUNTING_STORAGE_ERROR');
+          'period_blocked','conflict','fx_note_rate_mismatch','fx_rate_missing','fx_rate_changed','fx_amount_invalid'].includes(refund?.status)) throw new AccountingError(502, 'ACCOUNTING_STORAGE_ERROR');
         result = { refund, can_post: member.can_edit && refund.posting_status === 'ready' };
         break;
       }

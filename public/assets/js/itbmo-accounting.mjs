@@ -17,6 +17,7 @@ const fieldLabels = {
   income_tax_treatment: 'Deducibilidad de renta', paypal_reference: 'ID de PayPal', notes: 'Notas', original_name: 'Archivo'
 };
 const errorMessages = {
+  INVALID_FX_YEAR_END: 'Verifica el ejercicio, los importes y la referencia de la conciliación.',
   ENTITY_CONFIGURATION_CONFLICT: 'Otro administrador actualizó la configuración. Revisa el nombre actual antes de volver a guardar.',
   INVALID_ENTITY_CONFIGURATION: 'Ingresa un nombre de 2 a 100 caracteres.',
   INVALID_ACCOUNTING_RULE: 'Revisa los datos de la regla y su jurisdicción.',
@@ -355,8 +356,9 @@ function renderDocumentExpense(id) {
     for (const item of expense.accounts) account.append(new Option(item.code + ' · ' + item.name, item.code));
     const mode = control('Forma de registro', 'select');
     mode.append(new Option('Selecciona una opción', ''), new Option('Pagado por banco el día de emisión', 'bank'));
-    if (!expense.fx) mode.append(new Option('Pendiente de pagar a proveedor', 'payable'));
-    const evidence = control(expense.fx ? 'Respaldo de que el débito en colones coincide con el asiento propuesto' : 'Referencia del pago o de la obligación', 'input', { minLength: 5, maxLength: 500 });
+    mode.append(new Option('Pendiente de pagar a proveedor', 'payable'));
+    if (expense.fx) form.append(makeNode('p', 'Si el débito en colones difiere del importe convertido, registra primero la obligación y luego su pago.', 'hint'));
+    const evidence = control('Referencia del pago o de la obligación', 'input', { minLength: 5, maxLength: 500 });
     const preview = makeNode('button', 'Revisar asiento', 'g-button');
     preview.type = 'submit';
     form.append(preview);
@@ -438,6 +440,7 @@ function renderDocumentExpense(id) {
 }
 
 const expenseMovementErrors = {
+  fx_payment_changed: 'El saldo contable cambió. Actualiza el historial y revisa el pago nuevamente.',
   missing: 'El asiento no está disponible para este comprobante.',
   unavailable: 'El comprobante ya no admite este movimiento.',
   amount_review: 'El importe del pago debe ser mayor que cero y no superar el saldo pendiente.',
@@ -475,6 +478,7 @@ function renderExpenseMovements(id, canEdit) {
     status.textContent = posted ? 'Movimiento registrado · Asiento ' + posted : '';
     content.append(makeNode('p', 'Saldo pendiente ' + movement.outstanding + ' ' + movement.currency +
       (movement.reversed ? ' · Gasto revertido' : '')));
+    if (movement.outstanding_usd != null) content.append(makeNode('p', 'Saldo original ' + movement.outstanding_usd + ' USD'));
     const history = makeNode('ul');
     for (const row of movement.history) {
       const isPayment = row.operation === 'payment';
@@ -486,6 +490,8 @@ function renderExpenseMovements(id, canEdit) {
       makeNode('p', 'Asiento ' + row.entry_id),
       makeNode('p', row.reference ? 'Referencia ' + row.reference : 'Asiento revertido ' + row.target),
       makeNode('p', 'Respaldo ' + row.evidence), makeNode('p', 'Registrado por ' + row.author));
+      if (row.original_usd != null) trace.append(makeNode('p', row.original_usd + ' USD cancelados · Cuenta bancaria en ' +
+        (row.bank_currency || 'CRC') + ' · Salida contabilizada ' + row.bank_crc + ' CRC · Diferencia ' + row.difference_crc + ' CRC'));
       item.append(trace);
       history.append(item);
     }
@@ -528,8 +534,14 @@ function renderExpenseMovements(id, canEdit) {
     const today = [todayParts.year, todayParts.month, todayParts.day].join('-');
     const date = field(payment ? 'Fecha del pago' : 'Fecha de reversión', 'input',
       { type: 'date', min: movement.last_date, max: '2199-12-31', value: today >= movement.last_date ? today : movement.last_date });
-    const amount = payment ? field('Importe del pago en ' + movement.currency, 'input',
-      { inputMode: 'decimal', value: movement.outstanding, pattern: '[0-9]{1,13}([.,][0-9]{1,2})?' }) : null;
+    const fx = payment && movement.outstanding_usd != null;
+    const money = { inputMode: 'decimal', pattern: '[0-9]{1,13}([.,][0-9]{1,2})?' };
+    const usd = fx ? field('Saldo cancelado al proveedor en USD', 'input', { ...money, value: movement.outstanding_usd }) : null;
+    const bankCurrency = fx ? field('Moneda de la cuenta bancaria', 'select') : null;
+    if (bankCurrency) bankCurrency.append(new Option('CRC', 'CRC'), new Option('USD', 'USD'));
+    if (fx) form.append(makeNode('p', 'Si pagaste desde una cuenta en USD, usa el valor en libros en CRC de los dólares que salieron. Registra por separado cualquier tarifa bancaria.', 'hint'));
+    const amount = payment ? field(fx ? 'Salida bancaria en CRC o su valor en libros' : 'Importe del pago en ' + movement.currency, 'input',
+      { ...money, value: fx ? '' : movement.outstanding }) : null;
     const reference = payment ? field('Referencia bancaria', 'input', { maxLength: 80, minLength: 3 }) : null;
     const evidence = field(payment ? 'Respaldo del pago' : 'Motivo y respaldo de la reversión', 'textarea', { minLength: 5, maxLength: 500 });
     const preview = makeNode('button', 'Revisar asiento', 'g-button');
@@ -551,7 +563,7 @@ function renderExpenseMovements(id, canEdit) {
 
     function fields() {
       return { id, operation, date: date.value, evidence: evidence.value.trim(), ...(payment
-        ? { amount: amount.value.trim().replace(',', '.'), reference: reference.value.trim() } : { target }) };
+        ? { amount: amount.value.trim().replace(',', '.'), reference: reference.value.trim(), usd_amount: usd?.value.trim().replace(',', '.'), bank_currency: bankCurrency?.value } : { target }) };
     }
     form.addEventListener('input', () => proposal.replaceChildren());
     form.addEventListener('submit', event => {
@@ -579,7 +591,7 @@ function renderExpenseMovements(id, canEdit) {
         post.addEventListener('click', () => {
           if (busy || !confirmed.checked) return;
           void run('Contabilizando movimiento…', async () => {
-            const { movement: saved } = await request('expense_movement_post', { ...reviewed, confirmed: true });
+            const { movement: saved } = await request('expense_movement_post', { ...reviewed, confirmed: true, expected_carry: fx ? draft.carrying_crc : undefined });
             if (saved.status === 'posted') { await load(saved.entry_id); return; }
             status.textContent = expenseMovementErrors[saved.status];
           });
@@ -911,7 +923,8 @@ function renderSaleJournal(row, fee = false) {
 }
 
 const refundMessages = {
-  fx_refund_pending: 'La venta se convirtió a colones. La devolución espera el cotejo de la nota de crédito y la diferencia cambiaria.',
+  ...fxPostingMessages,
+  fx_note_rate_mismatch: 'El tipo de cambio de la nota de crédito requiere cotejo con el comprobante original.',
   sale_pending: 'Primero contabiliza el asiento de la venta.',
   refund_movement_missing: 'Importa el movimiento de devolución desde la actividad de PayPal Sandbox.',
   refund_mismatch: 'Revisa el tipo de movimiento, el ID de la captura original, la fecha, la moneda y el cuadre.',
@@ -1004,8 +1017,14 @@ function renderSaleRefund(row) {
     key.inputMode = 'numeric';
     const date = field(note, 'Fecha de emisión de la nota', 'date');
     date.value = info.date;
-    const base = field(note, 'Base devuelta', 'text');
-    const vat = field(note, 'IVA devuelto', 'text');
+    const base = field(note, 'Base devuelta en ' + info.currency, 'text');
+    const vat = field(note, 'IVA devuelto en ' + info.currency, 'text');
+    const noteRate = info.original_rate == null ? null : field(note, 'Tipo de cambio indicado en la nota · CRC por USD', 'text');
+    if (noteRate) {
+      noteRate.inputMode = 'decimal';
+      noteRate.pattern = '[0-9]{1,6}([.,][0-9]{1,5})?';
+      output.append(makeNode('p', 'Ten a mano la nota aceptada. El comprobante original se registró a ' + info.original_rate + ' CRC por USD.'));
+    }
     for (const value of [base, vat]) {
       value.inputMode = 'decimal';
       value.pattern = '[0-9]{1,13}([.][0-9]{1,2})?';
@@ -1022,7 +1041,8 @@ function renderSaleRefund(row) {
     note.addEventListener('submit', event => {
       event.preventDefault();
       const evidenceFields = { ...fields, credit_note: key.value.trim(), note_date: date.value, base: base.value,
-        vat: vat.value, evidence: evidence.value, confirmed: attestation.checked };
+        vat: vat.value, evidence: evidence.value, confirmed: attestation.checked,
+        note_rate: noteRate?.value.trim().replace(',', '.') };
       preview.replaceChildren();
       void load(evidenceFields, (result, canPost) => {
         if (result.status !== 'preview') {
@@ -1030,7 +1050,8 @@ function renderSaleRefund(row) {
           return;
         }
         preview.append(makeNode('h4', 'Asiento propuesto'), openingLines(result.lines),
-          makeNode('p', 'Saldo por devolver después de este asiento ' + result.remaining_after.replace(/(\.\d{2})0+$/, '$1') + ' ' + result.currency));
+          makeNode('p', 'Saldo por devolver después de este asiento ' + result.remaining_after.replace(/(\.\d{2})0+$/, '$1') + ' ' + (result.remaining_currency || result.currency)));
+        appendFxEvidence(preview, result.fx);
         if (result.posting_status !== 'ready') {
           preview.append(makeNode('p', saleJournalMessages[result.posting_status]));
         } else if (canPost) {
@@ -1038,7 +1059,7 @@ function renderSaleRefund(row) {
           post.type = 'button';
           post.addEventListener('click', () => {
             if (!window.confirm('¿Registrar este asiento de devolución en el diario?')) return;
-            void load(evidenceFields, async posted => {
+            void load({ ...evidenceFields, fx_revision: result.fx?.revision }, async posted => {
               preview.replaceChildren();
               renderResult(posted, fields, preview);
               if (posted.status === 'posted') renderHistory((await requestRefund({})).refund);
@@ -1979,6 +2000,7 @@ function accountingSide(amount) {
 }
 
 const journalSourceLabels = {
+  fx_year_end: 'Valoración cambiaria de cierre', fx_year_end_reversal: 'Reversión de valoración cambiaria',
   opening: 'Apertura', sale: 'Venta', fee: 'Tarifa de PayPal', refund: 'Devolución',
   affiliate: 'Liquidación de afiliados', expense: 'Gasto desde comprobante',
   tax_accrual: 'Liquidación tributaria', tax_payment: 'Pago de impuesto',
@@ -2581,6 +2603,114 @@ function renderFinancialSummary(entity) {
     finally { if (current===version) submit.disabled=false; }
   });
   panel.append(makeNode('summary','Estados financieros y movimiento de fondos'),form,status,output);
+  return panel;
+}
+
+function renderFxYearEnd() {
+  const panel = makeNode('details');
+  const form = makeNode('form', '', 'filters');
+  const status = makeNode('p');
+  status.setAttribute('role','status');
+  const output = makeNode('div');
+  const messages = {
+    ...fxPostingMessages,
+    invalid: 'Verifica el 31 de diciembre de un ejercicio finalizado, los importes y el respaldo.',
+    unchanged: 'El valor convertido coincide con el valor en libros.',
+    opening_pending: 'La valoración requiere una apertura en colones anterior al cierre.',
+    period_blocked: 'La valoración requiere diciembre y enero abiertos para poder registrar ambos asientos.',
+    conflict: 'La cuenta ya tiene una valoración registrada para este ejercicio.',
+    accounts_missing: 'Revisa las cuentas de valoración y diferencia cambiaria del catálogo.',
+    fx_payment_changed: 'Cambió el saldo del mayor. Vuelve a conciliar el importe y revisa la propuesta.',
+    fx_carrying_review: 'El componente en dólares no puede exceder el saldo de la cuenta en el mayor.'
+  };
+  function field(name, tag, attributes) {
+    const label = makeNode('label', name);
+    const element = Object.assign(document.createElement(tag), { required:true, ...attributes });
+    label.append(element);
+    form.append(label);
+    return element;
+  }
+  const latestYear = Number(todayParts.year) - (todayParts.month === '12' && todayParts.day === '31' ? 0 : 1);
+  const year = field('Ejercicio','input',{type:'number',min:1900,max:latestYear,value:latestYear,step:1});
+  const account = field('Cuenta','select');
+  account.append(new Option('Selecciona una cuenta',''), new Option('Bancos','1100'),
+    new Option('PayPal','1110'),new Option('Proveedores por pagar','2100'));
+  const money = {inputMode:'decimal',pattern:'[0-9]{1,13}([.,][0-9]{1,2})?'};
+  const usd = field('Saldo conciliado en USD','input',money);
+  const carrying = field('Valor en libros en CRC de ese saldo','input',money);
+  const evidence = field('Referencia de la conciliación o del auxiliar','input',{minLength:5,maxLength:500});
+  const submit = makeNode('button','Revisar valoración','g-button');
+  submit.type = 'submit';
+  form.append(submit);
+  let generation = 0;
+  let posting = false;
+  function report(close) {
+    status.textContent = close.status === 'posted' ? 'Valoración contabilizada.' :
+      close.status === 'preview' ? 'Propuesta lista para revisar.' : messages[close.status];
+    if (close.status === 'posted') {
+      output.replaceChildren(makeNode('p','Asiento de cierre ' + close.entry_id),
+        makeNode('p','Asiento de reversión ' + close.reversal_id));
+    }
+    if (close.status === 'fx_carrying_review') output.append(makeNode('p','Saldo del mayor ' + close.balance + ' CRC'));
+  }
+  form.addEventListener('input',()=>{
+    generation++;
+    submit.disabled = posting;
+    status.textContent = '';
+    output.replaceChildren();
+  });
+  form.addEventListener('submit',async event=>{
+    event.preventDefault();
+    if (posting) return;
+    const current = ++generation;
+    const fields = {date:year.value + '-12-31',account:account.value,usd:usd.value.replace(',','.'),
+      carrying:carrying.value.replace(',','.'),evidence:evidence.value.trim()};
+    output.replaceChildren();
+    status.textContent = 'Consultando valoración…';
+    submit.disabled = true;
+    try {
+      const {closing,can_post} = await request('fx_year_end',fields);
+      if (current !== generation) return;
+      report(closing);
+      if (closing.status !== 'preview') return;
+      appendFxEvidence(output, closing.fx);
+      output.append(makeNode('p','Valor de cierre ' + closing.crc_at_close + ' CRC · Reversión el ' + closing.reversal_date),
+        openingLines(closing.lines));
+      if (!can_post) return;
+      const confirm = document.createElement('input');
+      confirm.type = 'checkbox';
+      const label = makeNode('label','Verifiqué el saldo conciliado, su valor en libros y los dos asientos.');
+      label.prepend(confirm);
+      const post = makeNode('button','Contabilizar valoración y reversión','g-button g-button--primary');
+      post.type = 'button';
+      post.disabled = true;
+      confirm.addEventListener('change',()=>{ post.disabled = !confirm.checked; });
+      post.addEventListener('click',async ()=>{
+        if (posting || !confirm.checked || current !== generation) return;
+        posting = true;
+        const controls = [...form.elements,confirm,post];
+        controls.forEach(control=>{control.disabled=true;});
+        try {
+          const result = await request('fx_year_end',{...fields,confirmed:true,revision:closing.fx.revision,balance:closing.balance});
+          output.replaceChildren();
+          report(result.closing);
+        } catch(error) { status.textContent=error.message; }
+        finally {
+          posting = false;
+          controls.forEach(control=>{control.disabled=false;});
+          post.disabled = !confirm.checked;
+        }
+      });
+      output.append(label,post);
+    } catch(error) {
+      if(current===generation) status.textContent=error.message;
+    } finally {
+      if(current===generation) submit.disabled=false;
+    }
+  });
+  panel.append(makeNode('summary','Valoración anual de saldos en USD'),
+    makeNode('p','Usa el saldo en USD del estado de cuenta o auxiliar y el valor de ese mismo saldo en el libro en colones. El ajuste se registra al 31 de diciembre y se revierte el 1 de enero.'),
+    form,status,output);
   return panel;
 }
 
@@ -3344,7 +3474,7 @@ function renderConfiguration() {
   configurationContent.append(renderEntityHistory(entity), renderChartOfAccounts(entity),
     renderOpeningBalances(entity, journal), journal.panel, renderAccountingReports(entity), renderFinancialSummary(entity), renderEntityRules(entity));
 
-  if (entity.entity_key === 'itbmo-cr') configurationContent.append(renderHistoricalJournal(entity), renderPayablesReport(entity), renderReceivablesReport(entity), renderAffiliateJournal(entity), renderPayPalBank(entity), renderBankStatements(entity));
+  if (entity.entity_key === 'itbmo-cr') configurationContent.append(renderFxYearEnd(), renderHistoricalJournal(entity), renderPayablesReport(entity), renderReceivablesReport(entity), renderAffiliateJournal(entity), renderPayPalBank(entity), renderBankStatements(entity));
 
   function appendList(title, values) {
     const list = document.createElement('ul');
