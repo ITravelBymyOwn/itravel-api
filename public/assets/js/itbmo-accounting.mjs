@@ -17,6 +17,7 @@ const fieldLabels = {
   income_tax_treatment: 'Deducibilidad de renta', paypal_reference: 'ID de PayPal', notes: 'Notas', original_name: 'Archivo'
 };
 const errorMessages = {
+  INVALID_RECEIVABLE_ITEM: 'Verifica el tercero, la referencia, los importes y el respaldo.',
   INVALID_OWNER_TRANSFER: 'Verifica la fecha, el importe y el respaldo bancario del movimiento.',
   INVALID_FX_YEAR_END: 'Verifica el ejercicio, los importes y la referencia de la conciliación.',
   ENTITY_CONFIGURATION_CONFLICT: 'Otro administrador actualizó la configuración. Revisa el nombre actual antes de volver a guardar.',
@@ -2247,6 +2248,123 @@ function renderPayablesReport(entity) {
   return panel;
 }
 
+function renderReceivableItem(row, refreshReport) {
+  const panel = makeNode('details');
+  const status = makeNode('p');
+  status.setAttribute('role','status');
+  const content = makeNode('div');
+  const formArea = makeNode('div');
+  const source = {origin:row.entry_id,code:row.code};
+  const messages = {
+    missing:'La partida indicada ya no está disponible.',
+    assignment_required:'Asigna primero el tercero.',
+    assigned_conflict:'La partida ya tiene una asignación. Actualiza la consulta.',
+    balance_review:'El cobro supera el saldo pendiente o el importe no es válido.',
+    date_review:'Revisa la fecha de la partida y el orden de los cobros.',
+    already_reversed:'Este cobro ya tiene reversión.',
+    opening_pending:'Registra la apertura contable para continuar.',
+    basis_mismatch:'Verifica el corte y la moneda funcional.',
+    invalid_account:'Revisa el catálogo de cuentas.',
+    unbalanced:'El asiento requiere revisión.',
+    reference_conflict:'La referencia o el asiento ya se aplicó.',
+    period_blocked:'El período está bloqueado.',
+    unavailable:'El asiento debe corresponder a un ingreso bancario ya registrado contra esta cuenta por cobrar, en la misma moneda.',
+    unassigned_credit:'Hay abonos ya contabilizados sin asignar. Vincúlalos antes de registrar otro cobro.'
+  };
+  let busy = false;
+
+  function button(name, onClick) {
+    const control = makeNode('button',name,'g-button');
+    control.type='button';
+    control.addEventListener('click',onClick);
+    return control;
+  }
+  function describe(item) {
+    status.textContent = item.status==='assigned' ? 'Tercero registrado.' :
+      item.status==='posted' ? 'Movimiento aplicado · '+item.entry_id : messages[item.status] || 'Revisa el movimiento.';
+  }
+  async function read() {
+    if (busy) return;
+    busy=true;
+    try {
+      const {item,can_post} = await request('receivable_item',source);
+      content.replaceChildren();
+      if(item.status!=='detail') {describe(item);return;}
+      content.append(makeNode('p',item.party ? item.party+' · '+item.reference : 'Partida sin tercero asignado.'),
+        makeNode('p','Saldo actual '+item.balance+' '+item.currency+(item.due_on?' · Vencimiento '+item.due_on:'')));
+      if (!item.party && can_post) content.append(button('Asignar tercero',()=>edit('assign',item)));
+      if (item.party && can_post && Number(item.balance)>0) content.append(
+        button('Registrar cobro bancario',()=>edit('collect',item)),
+        button('Vincular cobro ya contabilizado',()=>edit('link',item)));
+      for(const movement of item.history) {
+        const detail=makeNode('details');
+        detail.append(makeNode('summary',movement.date+' · '+(movement.reverses?'Reversión':'Cobro')+' · '+movement.amount+' '+item.currency),
+          makeNode('p','Asiento '+movement.id+' · '+movement.reference),makeNode('p',movement.evidence));
+        if(can_post && !movement.reversed_by && !movement.reverses) detail.append(button('Revertir cobro',()=>edit('reverse',item,movement)));
+        content.append(detail);
+      }
+    } catch(error) {status.textContent=error.message;}
+    finally {busy=false;}
+  }
+  function edit(operation,item,movement) {
+    if (busy) return;
+    const form=makeNode('form','','filters');
+    const proposal=makeNode('div');
+    function field(label,attrs={}) {
+      const group=makeNode('label',label);
+      const input=Object.assign(document.createElement('input'),{required:true,...attrs});
+      group.append(input);form.append(group);return input;
+    }
+    const assign=operation==='assign', link=operation==='link';
+    const today=[todayParts.year,todayParts.month,todayParts.day].join('-');
+    const party=assign?field(row.code==='1210'?'Programa de afiliados':'Cliente',{maxLength:150,minLength:2}):null;
+    const due=assign?field('Vencimiento',{type:'date',required:false}):null;
+    const date=!assign&&!link?field('Fecha del movimiento',{type:'date',value:today,min:movement?.date||item.date,max:today}):null;
+    const reference=!link?field(assign?'Referencia del documento':'Referencia bancaria',{maxLength:assign?100:80,minLength:3}):null;
+    const evidence=field('Referencia del respaldo',{maxLength:500,minLength:5});
+    const amount=operation==='collect'?field('Importe en '+item.currency,{value:item.balance,inputMode:'decimal',pattern:'[0-9]{1,13}([.,][0-9]{1,2})?'}):null;
+    const target=link?field('ID del asiento bancario ya contabilizado',{minLength:36,maxLength:36}):null;
+    const submit=makeNode('button',assign?'Guardar tercero':'Revisar movimiento','g-button');
+    submit.type='submit';
+    form.append(submit,button('Cancelar',()=>{if(!busy)formArea.replaceChildren();}));
+    formArea.replaceChildren(form,proposal);
+    form.addEventListener('input',()=>proposal.replaceChildren());
+    form.addEventListener('submit',async event=>{
+      event.preventDefault();
+      if(busy)return;
+      proposal.replaceChildren();
+      const data={...source,operation,reference:reference?.value.trim(),evidence:evidence.value.trim(),
+        due:due?.value||undefined,party:party?.value.trim(),date:date?.value,
+        amount:amount?.value.trim().replace(',','.'),target:target?.value.trim()||movement?.id};
+      async function send(confirmed) {
+        busy=true;
+        const controls=[...form.elements,...proposal.querySelectorAll('button')];
+        controls.forEach(control=>{control.disabled=true;});
+        try {
+          const {item:result}=await request('receivable_item',{...data,confirmed});
+          if (result.status==='preview') {
+            proposal.replaceChildren(openingLines(result.lines),makeNode('p','Saldo posterior '+result.remaining+' '+result.currency),
+              button(link?'Confirmar vínculo':'Confirmar asiento',()=>{
+                if(!busy && window.confirm(link?'¿Aplicar este asiento existente?':'¿Contabilizar el movimiento bancario respaldado?'))void send(true);
+              }));
+            return;
+          }
+          describe(result);
+          if (result.status==='assigned' || result.status==='posted') {
+            formArea.replaceChildren();
+            await refreshReport();
+          }
+        } catch(error) {status.textContent=error.message;}
+        finally {busy=false;controls.forEach(control=>{control.disabled=false;});}
+      }
+      await send(assign);
+    });
+  }
+  panel.append(makeNode('summary',row.party ? 'Gestionar partida · '+row.party : 'Asignar o consultar tercero'),status,content,formArea);
+  panel.addEventListener('toggle',()=>{if(panel.open)void read();});
+  return panel;
+}
+
 function renderReceivablesReport(entity) {
   const panel = makeNode('details');
   const form = makeNode('form','','filters');
@@ -2296,14 +2414,15 @@ function renderReceivablesReport(entity) {
     const money = amount => amount + ' ' + fields.currency;
     output.replaceChildren(makeNode('h3','Corte al '+fields.as_of),
       makeNode('p','Saldo de ambas cuentas · '+money(report.total)));
-    output.append(reportTable(['Cuenta','Saldo de apertura','Debe posterior','Haber posterior','Saldo al corte'],
-      report.accounts.map(row => [row.code+' · '+row.name,money(row.opening),money(row.debit),money(row.credit),money(row.balance)]),
+    output.append(reportTable(['Cuenta','Saldo al corte','Auxiliar asignado','Diferencia por conciliar'],
+      report.accounts.map(row => [row.code+' · '+row.name,money(row.balance),money(row.assigned),money(row.difference)]),
       'Saldos de cuentas por cobrar'));
     if(report.rows.length) {
       const rows=report.rows.map(row=>{
         const trace=makeNode('details');
         trace.append(makeNode('summary',row.opening?'Asiento de apertura':'Ver asiento'),
           makeNode('p','Asiento '+row.entry_id),openingLines(row.lines));
+        if (row.assignable) trace.append(renderReceivableItem(row,()=>load(fields,offset)));
         return [row.date,row.code,money(row.debit),money(row.credit),trace];
       });
       output.append(makeNode('h3','Movimientos contabilizados'),
@@ -2499,7 +2618,7 @@ function renderFinancialSummary(entity) {
   function render(report, fields, quote, fxNotice) {
     const names = { asset:'Activos', liability:'Pasivos', equity:'Patrimonio',
       income:'Ingresos netos', cost:'Costos directos', expense:'Gastos' };
-    const { position,results,funds } = report;
+    const { position,results,funds,equity_changes: equity } = report;
     const money = value => value+' '+fields.currency;
     const equivalentAmount = value => convertCrcForDisplay(value, quote.rate);
     const amountHeaders = quote ? ['Importe CRC', 'Equivalente USD'] : ['Importe'];
@@ -2519,6 +2638,12 @@ function renderFinancialSummary(entity) {
         ['Saldo al corte',funds.closing],['Diferencia del control de fondos',funds.difference]
       ],[]]
     ];
+
+    if (equity) groups.splice(2,0,['Cambios en el patrimonio',[
+      ['Patrimonio antes del período',equity.initial],['Apertura registrada en el período',equity.opening],
+      ['Aportes netos',equity.contributed],['Retiros netos',equity.withdrawn],['Otros movimientos patrimoniales',equity.other],
+      ['Resultado del período',equity.net],['Patrimonio al corte',equity.closing],['Diferencia de conciliación',equity.difference]
+    ],equity.rows]);
 
     output.replaceChildren(makeNode('h3','Estados internos · '+fields.currency),
       makeNode('p','Período del '+fields.from+' al '+fields.to+'. La situación financiera se presenta al '+fields.to+'.'));

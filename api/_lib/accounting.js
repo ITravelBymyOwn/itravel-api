@@ -54,7 +54,7 @@ async function privateRequest(path, options = {}) {
     if (['/rest/v1/rpc/itbmo_post_accounting_opening','/rest/v1/rpc/itbmo_paypal_affiliate_journal',
       '/rest/v1/rpc/itbmo_checkout_sale_journal','/rest/v1/rpc/itbmo_checkout_fee_journal',
       '/rest/v1/rpc/itbmo_checkout_refund_journal','/rest/v1/rpc/itbmo_paypal_bank_transfer',
-      '/rest/v1/rpc/itbmo_document_expense_fx','/rest/v1/rpc/itbmo_checkout_sale_journal_fx','/rest/v1/rpc/itbmo_document_expense','/rest/v1/rpc/itbmo_fx_year_end','/rest/v1/rpc/itbmo_expense_movement_fx_v2','/rest/v1/rpc/itbmo_expense_movement_fx','/rest/v1/rpc/itbmo_checkout_refund_journal_fx','/rest/v1/rpc/itbmo_expense_movement','/rest/v1/rpc/itbmo_historical_journal','/rest/v1/rpc/itbmo_owner_transfer','/rest/v1/rpc/itbmo_tax_event'].includes(path) && response.status === 400) {
+      '/rest/v1/rpc/itbmo_document_expense_fx','/rest/v1/rpc/itbmo_checkout_sale_journal_fx','/rest/v1/rpc/itbmo_document_expense','/rest/v1/rpc/itbmo_fx_year_end','/rest/v1/rpc/itbmo_expense_movement_fx_v2','/rest/v1/rpc/itbmo_expense_movement_fx','/rest/v1/rpc/itbmo_checkout_refund_journal_fx','/rest/v1/rpc/itbmo_expense_movement','/rest/v1/rpc/itbmo_historical_journal','/rest/v1/rpc/itbmo_owner_transfer','/rest/v1/rpc/itbmo_receivable_item','/rest/v1/rpc/itbmo_tax_event'].includes(path) && response.status === 400) {
       const error = await response.json().catch(() => null);
       if (error?.code === '23514' && error.message === 'ITBMO_BANK_REFERENCE_LINKED') {
         throw new AccountingError(409, 'BANK_REFERENCE_ALREADY_LINKED');
@@ -978,6 +978,45 @@ export default async function accounting(req, res, impactPostback = false) {
         if (report?.status === 'invalid') throw new AccountingError(400, 'INVALID_FINANCIAL_SUMMARY');
         if (report?.status !== 'ok') throw new AccountingError(502, 'ACCOUNTING_STORAGE_ERROR');
         result = { report };
+        break;
+      }
+      case 'receivable_item': {
+        const member = memberships.find(row => row.entity_key === DOCUMENT_ENTITY);
+        const posting = body.confirmed === true;
+        if (!member || (posting && !member.can_edit)) throw new AccountingError(403, 'ACCOUNTING_FORBIDDEN');
+        const operation = body.operation ?? 'inspect';
+        const evidence = field(body.evidence, 501);
+        requireValue(typeof body.origin === 'string' && UUID.test(body.origin) && ['1200','1210'].includes(body.code) &&
+          ['inspect','assign','collect','reverse','link'].includes(operation) &&
+          (operation === 'inspect' ? !posting : evidence.length>=5 && evidence.length<=500), 'INVALID_RECEIVABLE_ITEM');
+        const data = { p_entity:DOCUMENT_ENTITY,p_profile:session.user_id,p_origin:body.origin,p_code:body.code,
+          p_operation:operation,p_post:posting,p_evidence:evidence||null };
+        if (operation === 'assign') {
+          const party = field(body.party,151), reference = field(body.reference,101);
+          requireValue(posting && party.length>=2 && party.length<=150 && reference.length>=3 && reference.length<=100 &&
+            (body.due == null || (typeof body.due === 'string' && validDate(body.due))), 'INVALID_RECEIVABLE_ITEM');
+          Object.assign(data,{p_party:party,p_reference:reference,p_due:body.due??null});
+        }
+        if (operation === 'collect' || operation === 'reverse') {
+          const reference = field(body.reference,81).toUpperCase();
+          requireValue(typeof body.date === 'string' && validDate(body.date) && /^[A-Z0-9][A-Z0-9/_.-]{2,79}$/.test(reference), 'INVALID_RECEIVABLE_ITEM');
+          Object.assign(data,{p_date:body.date,p_reference:reference});
+        }
+        if (operation === 'collect') {
+          requireValue(typeof body.amount === 'string' && /^\d{1,13}(?:\.\d{1,2})?$/.test(body.amount), 'INVALID_RECEIVABLE_ITEM');
+          data.p_amount = body.amount;
+        }
+        if (operation === 'reverse' || operation === 'link') {
+          requireValue(typeof body.target === 'string' && UUID.test(body.target), 'INVALID_RECEIVABLE_ITEM');
+          data.p_target = body.target;
+        }
+        const item = await rest('/rpc/itbmo_receivable_item',{method:'POST',body:JSON.stringify(data)});
+        if (item?.status==='forbidden') throw new AccountingError(403,'ACCOUNTING_FORBIDDEN');
+        if (item?.status==='invalid') throw new AccountingError(400,'INVALID_RECEIVABLE_ITEM');
+        if (!['detail','assigned','posted','preview','missing','assignment_required','assigned_conflict','date_review',
+          'balance_review','already_reversed','opening_pending','basis_mismatch','invalid_account','unbalanced','reference_conflict',
+          'period_blocked','unavailable','unassigned_credit'].includes(item?.status)) throw new AccountingError(502,'ACCOUNTING_STORAGE_ERROR');
+        result = {item,can_post:member.can_edit};
         break;
       }
       case 'receivables_report': {
