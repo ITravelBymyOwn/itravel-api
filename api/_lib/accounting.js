@@ -54,7 +54,7 @@ async function privateRequest(path, options = {}) {
     if (['/rest/v1/rpc/itbmo_post_accounting_opening','/rest/v1/rpc/itbmo_paypal_affiliate_journal',
       '/rest/v1/rpc/itbmo_checkout_sale_journal','/rest/v1/rpc/itbmo_checkout_fee_journal',
       '/rest/v1/rpc/itbmo_checkout_refund_journal','/rest/v1/rpc/itbmo_paypal_bank_transfer',
-      '/rest/v1/rpc/itbmo_document_expense','/rest/v1/rpc/itbmo_expense_movement','/rest/v1/rpc/itbmo_historical_journal','/rest/v1/rpc/itbmo_tax_event'].includes(path) && response.status === 400) {
+      '/rest/v1/rpc/itbmo_document_expense_fx','/rest/v1/rpc/itbmo_checkout_sale_journal_fx','/rest/v1/rpc/itbmo_document_expense','/rest/v1/rpc/itbmo_expense_movement','/rest/v1/rpc/itbmo_historical_journal','/rest/v1/rpc/itbmo_tax_event'].includes(path) && response.status === 400) {
       const error = await response.json().catch(() => null);
       if (error?.code === '23514' && error.message === 'ITBMO_BANK_REFERENCE_LINKED') {
         throw new AccountingError(409, 'BANK_REFERENCE_ALREADY_LINKED');
@@ -686,14 +686,17 @@ export default async function accounting(req, res, impactPostback = false) {
             ['bank','payable'].includes(body.mode) && evidence.length >= 5 && evidence.length <= 500 &&
             (!posting || body.confirmed === true), 'INVALID_EXPENSE_POSTING');
         }
-        const expense = await rest('/rpc/itbmo_document_expense', { method: 'POST', body: JSON.stringify({
+        requireValue(body.fx_revision == null || (Number.isInteger(body.fx_revision) && body.fx_revision > 0 && body.fx_revision <= 2147483647), 'INVALID_EXPENSE_POSTING');
+        const expense = await rest('/rpc/itbmo_document_expense_fx', { method: 'POST', body: JSON.stringify({
           p_entity: DOCUMENT_ENTITY, p_profile: session.user_id, p_document: body.id, p_post: posting,
-          p_account: body.account ?? null, p_mode: body.mode ?? null, p_evidence: evidence || null
+          p_account: body.account ?? null, p_mode: body.mode ?? null, p_evidence: evidence || null,
+          p_fx_revision: body.fx_revision ?? null
         }) });
         if (expense?.status === 'forbidden') throw new AccountingError(403, 'ACCOUNTING_FORBIDDEN');
         if (expense?.status === 'invalid') throw new AccountingError(400, 'INVALID_EXPENSE_POSTING');
         if (!['select','preview','posted','missing','ineligible','tax_review','amount_review','reference_missing',
-          'conflict','opening_pending','basis_pending','period_blocked','accounts_missing'].includes(expense?.status)) {
+          'conflict','opening_pending','basis_pending','period_blocked','accounts_missing','fx_rate_missing',
+          'fx_rate_changed','fx_amount_invalid','fx_payable_pending'].includes(expense?.status)) {
           throw new AccountingError(502, 'ACCOUNTING_STORAGE_ERROR');
         }
         result = { expense, can_post: member.can_edit };
@@ -1101,7 +1104,7 @@ export default async function accounting(req, res, impactPostback = false) {
         if (refund?.status === 'forbidden') throw new AccountingError(403, 'ACCOUNTING_FORBIDDEN');
         if (!['history','preview','posted','sale_pending','refund_movement_missing','refund_mismatch','refund_limit',
           'refund_fee_pending','refund_evidence_needed','refund_evidence_invalid','accounts_missing',
-          'period_blocked','conflict'].includes(refund?.status)) throw new AccountingError(502, 'ACCOUNTING_STORAGE_ERROR');
+          'period_blocked','conflict','fx_refund_pending'].includes(refund?.status)) throw new AccountingError(502, 'ACCOUNTING_STORAGE_ERROR');
         result = { refund, can_post: member.can_edit && refund.posting_status === 'ready' };
         break;
       }
@@ -1114,15 +1117,20 @@ export default async function accounting(req, res, impactPostback = false) {
         const member = memberships.find(row => row.entity_key === DOCUMENT_ENTITY);
         if (!member || (posting && !member.can_edit)) throw new AccountingError(403, 'ACCOUNTING_FORBIDDEN');
         requireValue(typeof body.id === 'string' && UUID.test(body.id), 'INVALID_SALE_JOURNAL');
-        const sale = await rest(fee ? '/rpc/itbmo_checkout_fee_journal' : '/rpc/itbmo_checkout_sale_journal', {
+        const fxEvidence = field(body.fx_evidence, 501);
+        requireValue((body.fx_revision == null || (Number.isInteger(body.fx_revision) && body.fx_revision > 0 && body.fx_revision <= 2147483647)) &&
+          (body.fx_evidence == null || (fxEvidence.length >= 5 && fxEvidence.length <= 500)), 'INVALID_SALE_JOURNAL');
+        const sale = await rest(fee ? '/rpc/itbmo_checkout_fee_journal' : '/rpc/itbmo_checkout_sale_journal_fx', {
           method: 'POST', body: JSON.stringify({
-            p_entity: DOCUMENT_ENTITY, p_profile: session.user_id, p_payment: body.id, p_post: posting
+            p_entity: DOCUMENT_ENTITY, p_profile: session.user_id, p_payment: body.id, p_post: posting,
+            ...(fee ? {} : { p_fx_revision: body.fx_revision ?? null, p_fx_evidence: fxEvidence || null })
           })
         });
         if (sale?.status === 'forbidden') throw new AccountingError(403, 'ACCOUNTING_FORBIDDEN');
         if (!['preview','posted','missing','capture_not_verified','fiscal_review_pending','fiscal_values_invalid',
           'fiscal_acceptance_pending','accounts_missing','opening_pending','outside_opening','period_blocked','conflict',
-          'sale_pending','movement_missing','fee_ineligible','fee_mismatch','no_fee'].includes(sale?.status)) {
+          'sale_pending','movement_missing','fee_ineligible','fee_mismatch','no_fee','fx_rate_missing','fx_rate_changed',
+          'fx_evidence_needed','fx_amount_invalid'].includes(sale?.status)) {
           throw new AccountingError(502, 'ACCOUNTING_STORAGE_ERROR');
         }
         result = { sale, can_post: member.can_edit && sale.posting_status === 'ready' };

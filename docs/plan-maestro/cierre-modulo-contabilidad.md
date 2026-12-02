@@ -39,3 +39,5 @@ Siguiente prioridad técnica: operaciones de cierre que puedan verificarse contr
 IVA por mes y renta por ejercicio al 31 de diciembre. [Hojas fiscales, fuentes, datos por cargar y validación](iva-mensual-y-renta-anual.md).
 
 El registro de acuses y los asientos de liquidación y pago de casos conciliados en CRC están en [Declaración, liquidación y pagos tributarios](declaracion-liquidacion-y-pagos-tributarios.md). Sigue pendiente el alcance multimoneda de punta a punta, las rectificaciones y reversiones tributarias, y la integración de crédito, anticipos y saldos a favor.
+
+[Contabilización de ventas, tarifas y gastos admitidos en el libro en CRC](contabilizacion-usd-en-libro-crc.md).

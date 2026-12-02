@@ -1,5 +1,5 @@
 # ITBMO · Plan maestro de desarrollo
-Actualizado el 30 de noviembre de 2026, hora de Costa Rica. Responsable del producto: Esteban. Administración: Esteban y Laura.
+Actualizado el 2 de diciembre de 2026, hora de Costa Rica. Responsable del producto: Esteban. Administración: Esteban y Laura.
 
 ## Continuidad entre chats
 Este documento es el índice de decisiones, pruebas y pendientes. Antes de retomar, leerlo junto con [el diagnóstico y expediente de Etapa 0](etapa-0-diagnostico.md), [la investigación fiscal y comercial](investigacion-fiscal-mor.md), [Contabilidad](../accounting.md), el historial de la rama y las migraciones aplicadas. Para cada bloque anotar fecha, requisito, estado, cambios y migraciones, despliegue, evidencia de pruebas, errores corregidos, pruebas del usuario, bloqueos y próxima decisión. Estados: por iniciar, implementado, probado técnicamente, aceptado por el usuario, bloqueado. Una ruta HTTP disponible no acredita transacción ni integración. No registrar secretos o datos personales. Los documentos de este directorio quedan fuera de `public/`.
@@ -108,3 +108,5 @@ Diseñar el aviso de alta de colaborador sobre la transacción existente de insc
 [USD y CRC: tipos de cambio y conciliación fiscal en colones](monedas-usd-crc-y-tipo-de-cambio-fiscal.md).
 
 [Acuses, liquidación y pagos tributarios en CRC](declaracion-liquidacion-y-pagos-tributarios.md).
+
+[Contabilización de ventas, tarifas y gastos admitidos en el libro en CRC](contabilizacion-usd-en-libro-crc.md).

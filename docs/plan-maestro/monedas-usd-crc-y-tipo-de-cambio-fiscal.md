@@ -4,7 +4,7 @@ Actualizado el 2 de diciembre de 2026 · `preview/creator-affiliates` · Supabas
 
 ## Decisiones y alcance
 
-- Ventas en USD y gastos en USD o CRC según su comprobante. Conservar archivo, moneda, fecha e importe originales. La declaración fiscal se prepara en CRC. La moneda fiscal de presentación no determina por sí sola la configuración contable de apertura.
+- Ventas en USD y gastos en USD o CRC según su comprobante. Conservar archivo, moneda, fecha e importe originales. La declaración fiscal se prepara en CRC. Esteban confirmó CRC como moneda funcional. La configuración de apertura real espera la fecha de corte y los saldos.
 - Para hechos generadores de IVA en moneda extranjera se usa la referencia de venta del BCCR vigente en ese momento (artículo 15 de la Ley 6826). Para operaciones que inciden en renta el artículo 5 de la Ley 7092 remite a la referencia de venta del BCCR y regula diferencias cambiarias entre operación, cobro/pago y cierre. La fecha contable de un asiento es la base de este control de conciliación y se debe cotejar con la fecha fiscal cuando difieran.
 - No se mezclan saldos en CRC y USD sin conversión. Una tasa del medio de pago o un promedio mensual no sustituye la tasa fiscal. La liquidación real de una transferencia mantiene su respaldo propio.
 
@@ -26,3 +26,5 @@ Consulta un mes de **IVA mensual** o un ejercicio de **Renta anual**. Abre **Con
 - [Ley 6826, artículo 15](https://www.pgrweb.go.cr/DOCS/NORMAS/1/VIGENTE/L/2010-2019/2015-2019/2018/156A8/180B1D.HTML).
 - [Ley 7092, artículo 5](https://sinalevi.go.cr/ResultadosNormativa/Informacion?param1=10969&param2=148972&param3=3+&param4=63821).
 - [BCCR · Servicio de indicadores económicos](https://gee.bccr.fi.cr/indicadoreseconomicos/Documentos/DocumentosMetodologiasNotasTecnicas/Webservices_de_indicadores_economicos.pdf).
+
+[Contabilización de ventas, tarifas y gastos admitidos en el libro en CRC](contabilizacion-usd-en-libro-crc.md).

@@ -270,7 +270,25 @@ function documentRow(row) {
   return card;
 }
 
+const fxPostingMessages = {
+  fx_rate_missing: 'Registra y verifica el tipo de cambio de venta del BCCR para la fecha indicada.',
+  fx_rate_changed: 'El tipo de cambio cambió. Actualiza y revisa el asiento.',
+  fx_evidence_needed: 'Indica el respaldo de la fecha fiscal para contabilizar la venta.',
+  fx_amount_invalid: 'Los importes convertidos requieren revisión.',
+  fx_payable_pending: 'Las obligaciones en USD requieren conciliación multimoneda.'
+};
+
+function appendFxEvidence(container, fx) {
+  if (!fx) return;
+  container.append(makeNode('p', 'Importe original ' + fx.original + ' USD'
+    + (Number(fx.original_tax) > 0 ? ' · IVA original ' + fx.original_tax + ' USD' : '')),
+    makeNode('p', 'BCCR · ' + fx.date + ' · ' + fx.rate + ' CRC por USD · versión ' + fx.revision));
+  if (fx.evidence) container.append(makeNode('p', 'Respaldo de la operación ' + fx.evidence));
+  if (fx.rate_evidence) container.append(makeNode('p', 'Respaldo del tipo de cambio ' + fx.rate_evidence));
+}
+
 const expensePostingMessages = {
+  ...fxPostingMessages,
   missing: 'El comprobante ya no está disponible.',
   ineligible: 'El comprobante no reúne las condiciones para contabilizar un gasto.',
   tax_review: 'Pendiente de revisión del IVA del comprobante.',
@@ -308,12 +326,13 @@ function renderDocumentExpense(id) {
     content.replaceChildren();
     status.textContent = expense.status === 'posted'
       ? 'Gasto contabilizado · Asiento ' + expense.entry_id
-      : expensePostingMessages[expense.status];
+      : expensePostingMessages[expense.status] + (expense.date ? ' ' + expense.date : '');
     if (expense.status === 'posted') content.append(renderExpenseMovements(id, canEdit));
   }
 
   function renderChoices(expense, canPost) {
     status.textContent = expense.date + ' · ' + expense.total + ' ' + expense.currency;
+    appendFxEvidence(content, expense.fx);
     if (expense.posting_status !== 'ready' || !expense.accounts.length) {
       content.append(makeNode('p', expensePostingMessages[expense.posting_status] || expensePostingMessages.accounts_missing));
       return;
@@ -335,9 +354,9 @@ function renderDocumentExpense(id) {
     account.append(new Option('Selecciona una cuenta', ''));
     for (const item of expense.accounts) account.append(new Option(item.code + ' · ' + item.name, item.code));
     const mode = control('Forma de registro', 'select');
-    mode.append(new Option('Selecciona una opción', ''), new Option('Pagado por banco el día de emisión', 'bank'),
-      new Option('Pendiente de pagar a proveedor', 'payable'));
-    const evidence = control('Referencia del pago o de la obligación', 'input', { minLength: 5, maxLength: 500 });
+    mode.append(new Option('Selecciona una opción', ''), new Option('Pagado por banco el día de emisión', 'bank'));
+    if (!expense.fx) mode.append(new Option('Pendiente de pagar a proveedor', 'payable'));
+    const evidence = control(expense.fx ? 'Respaldo de que el débito en colones coincide con el asiento propuesto' : 'Referencia del pago o de la obligación', 'input', { minLength: 5, maxLength: 500 });
     const preview = makeNode('button', 'Revisar asiento', 'g-button');
     preview.type = 'submit';
     form.append(preview);
@@ -387,7 +406,7 @@ function renderDocumentExpense(id) {
               const controls = [...form.elements, confirmed, post, cancel];
               controls.forEach(element => { element.disabled = true; });
               try {
-                const { expense: posted } = await request('expense_document_post', { ...fields, confirmed: true });
+                const { expense: posted } = await request('expense_document_post', { ...fields, confirmed: true, fx_revision: proposed.fx?.revision });
                 renderResult(posted);
               } finally {
                 controls.forEach(element => { element.disabled = false; });
@@ -395,6 +414,7 @@ function renderDocumentExpense(id) {
               }
             });
           });
+          appendFxEvidence(proposal, proposed.fx);
           proposal.append(makeNode('p', proposed.date + ' · ' + proposed.currency), openingLines(proposed.lines), label, post, cancel);
         } finally {
           preview.disabled = false;
@@ -807,6 +827,7 @@ function billingReview(row) {
 let salesVersion = 0;
 
 const saleJournalMessages = {
+  ...fxPostingMessages,
   sale_pending: 'Contabiliza primero el asiento de la venta.',
   movement_missing: 'Importa el CSV de actividad de la cuenta de pruebas de PayPal que contiene esta captura.',
   fee_ineligible: 'El tipo de movimiento o el signo de la tarifa requiere revisión.',
@@ -832,14 +853,14 @@ function renderSaleJournal(row, fee = false) {
   const refresh = makeNode('button', 'Actualizar cotejo', 'g-button');
   refresh.type = 'button';
 
-  async function load(posting = false) {
+  async function load(posting = false, fxFields = {}) {
     if (refresh.disabled) return;
     refresh.disabled = true;
     output.replaceChildren();
     status.textContent = posting ? 'Contabilizando…' : (fee ? 'Cotejando tarifa de PayPal…' : 'Cotejando cobro y comprobante…');
     try {
       const action = fee ? 'sale_fee' : 'sale_journal';
-      const { sale, can_post } = await request(action + (posting ? '_post' : '_preview'), { id: row.payment_id });
+      const { sale, can_post } = await request(action + (posting ? '_post' : '_preview'), { id: row.payment_id, ...fxFields });
       if (sale.status === 'posted') {
         status.textContent = fee ? 'Tarifa contabilizada.' : 'Venta contabilizada.';
         output.append(makeNode('p', 'Referencia del asiento ' + sale.id),
@@ -849,17 +870,33 @@ function renderSaleJournal(row, fee = false) {
         output.append(makeNode('h4', 'Asiento propuesto'),
           makeNode('p', sale.date + ' · ' + sale.currency + ' · PayPal ' + sale.reference),
           openingLines(sale.lines));
-        if (fee) output.append(makeNode('p', 'Bruto ' + sale.gross + ' · Tarifa ' + sale.fee + ' · Neto ' + sale.net),
+        appendFxEvidence(output, sale.fx);
+        if (fee) output.append(makeNode('p', 'Bruto ' + sale.gross + ' · Tarifa ' + sale.fee + ' · Neto ' + sale.net + ' ' + (sale.movement_currency || sale.currency)),
           makeNode('p', 'Asiento de la venta ' + sale.sale_id));
         if (can_post) {
           const post = makeNode('button', fee ? 'Contabilizar tarifa' : 'Contabilizar venta', 'g-button g-button--primary');
           post.type = 'button';
+          let evidence;
+          if (!fee && sale.fx) {
+            const label = makeNode('label', 'Documento que confirma que la fecha fiscal es ' + sale.fx.date);
+            evidence = Object.assign(document.createElement('input'), { minLength: 5, maxLength: 500, required: true });
+            label.append(evidence);
+            output.append(label);
+          }
           post.addEventListener('click', () => {
-            if (window.confirm(fee ? '¿Contabilizar esta tarifa de PayPal?' : '¿Contabilizar esta venta de itinerario en el diario?')) void load(true);
+            const reference = evidence?.value.trim();
+            if (evidence && reference.length < 5) {
+              status.textContent = saleJournalMessages.fx_evidence_needed;
+              evidence.focus();
+              return;
+            }
+            if (window.confirm(fee ? '¿Contabilizar esta tarifa de PayPal?' : '¿Contabilizar esta venta de itinerario en el diario?')) {
+              void load(true, evidence ? { fx_revision: sale.fx.revision, fx_evidence: reference } : {});
+            }
           });
           output.append(post);
         }
-      } else status.textContent = saleJournalMessages[sale.status];
+      } else status.textContent = saleJournalMessages[sale.status] + (sale.date ? ' ' + sale.date : '');
     } catch (error) {
       status.textContent = error.message;
     } finally {
@@ -874,6 +911,7 @@ function renderSaleJournal(row, fee = false) {
 }
 
 const refundMessages = {
+  fx_refund_pending: 'La venta se convirtió a colones. La devolución espera el cotejo de la nota de crédito y la diferencia cambiaria.',
   sale_pending: 'Primero contabiliza el asiento de la venta.',
   refund_movement_missing: 'Importa el movimiento de devolución desde la actividad de PayPal Sandbox.',
   refund_mismatch: 'Revisa el tipo de movimiento, el ID de la captura original, la fecha, la moneda y el cuadre.',
@@ -1954,6 +1992,7 @@ function journalTrace(row) {
     makeNode('p', 'Asiento ' + row.id));
   if (row.source_reference) details.append(makeNode('p', 'Referencia ' + row.source_reference));
   if (row.source_description) details.append(makeNode('p', row.source_description));
+  appendFxEvidence(details, row.fx);
   if (row.related_id) details.append(makeNode('p', 'Asiento relacionado ' + row.related_id));
   return details;
 }
