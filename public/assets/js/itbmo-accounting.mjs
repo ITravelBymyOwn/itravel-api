@@ -31,6 +31,7 @@ const errorMessages = {
   INVALID_PAYABLE_DOCUMENT: 'Verifica la fecha, el importe y el respaldo de la operación.',
   INVALID_HISTORICAL_CSV: 'El CSV, sus importes o la referencia de respaldo no cumplen el formato indicado.',
   INVALID_BCCR_RATE: 'Revisa la fecha, la tasa de venta y el respaldo del BCCR.',
+  INVALID_TAX_EVENT: 'Revisa la fecha, la referencia y los importes del comprobante.',
   INVALID_TAX_WORKSHEET: 'Revisa el período y escribe los importes en colones, sin separadores de miles.',
   INVALID_FINANCIAL_SUMMARY: 'Selecciona una moneda y un intervalo de fechas válido.',
   INVALID_RECEIVABLES_REPORT: 'Revisa la fecha de corte, la moneda y la cuenta contable.',
@@ -1942,6 +1943,7 @@ function accountingSide(amount) {
 const journalSourceLabels = {
   opening: 'Apertura', sale: 'Venta', fee: 'Tarifa de PayPal', refund: 'Devolución',
   affiliate: 'Liquidación de afiliados', expense: 'Gasto desde comprobante',
+  tax_accrual: 'Liquidación tributaria', tax_payment: 'Pago de impuesto',
   historical: 'Asiento de importación histórica', expense_payment: 'Pago a proveedor', expense_reversal: 'Reversión de gasto o pago', paypal_departure: 'Retiro de PayPal', bank_credit: 'Abono bancario'
 };
 
@@ -3328,20 +3330,20 @@ function renderTaxWorksheet(tax) {
   picker.append(periodLabel,consult);
   let generation=0;
 
-  function details(sheet, selected, crc) {
+  function details(sheet, selected, crc, events) {
     output.replaceChildren(makeNode('p','Período del '+sheet.starts+' al '+sheet.ends));
     output.append(makeNode('p','Comprobantes de gasto con tratamiento por revisar · '+sheet.expense_review_count+
       ' · Ventas PayPal de prueba sin asiento · '+sheet.unposted_sales,'hint'));
     if (sheet.accounting.length) {
       output.append(reportTable(['Moneda','Asientos','Importe registrado en el diario'],
         sheet.accounting.map(item=>[item.currency,String(item.entries),item.amount]),
-        annual?'Resultado contable por moneda':'IVA registrado en asientos de ventas y devoluciones'));
+        annual?'Resultado antes del impuesto por moneda':'IVA registrado en asientos de ventas y devoluciones'));
     } else output.append(makeNode('p','El diario carece de asientos de operación para este período.','hint'));
     output.append(makeNode('p',annual
-      ? 'El resultado contable es una referencia. Usa la renta neta fiscal en colones, con ajustes y deducciones ya revisados.'
+      ? 'El resultado contable antes del impuesto es una referencia. Usa la renta neta fiscal en colones, con ajustes y deducciones ya revisados.'
       : 'El diario muestra el IVA de ventas y devoluciones contabilizadas. Usa los importes fiscales conciliados en colones, incluido solo el crédito aplicable.',
       'hint'));
-    output.append(renderFiscalCRCReference(crc));
+    output.append(renderFiscalCRCReference(crc),renderTaxEvents(events,tax,selected,sheet.revision,()=>load('Registro actualizado.')));
     if (!sheet.supported) {
       output.append(makeNode('p','Los tramos de este ejercicio están pendientes de verificación.'));
       return;
@@ -3438,9 +3440,9 @@ function renderTaxWorksheet(tax) {
     consult.disabled=true;
     output.replaceChildren();
     try {
-      const { sheet,crc } = await request('tax_worksheet',{tax,period:selected});
+      const { sheet,crc,events } = await request('tax_worksheet',{tax,period:selected});
       if(stamp!==generation) return;
-      details(sheet,selected,crc);
+      details(sheet,selected,crc,events);
       status.textContent=success;
     } catch(error){if(stamp===generation)status.textContent=error.message;}
     finally{if(stamp===generation)consult.disabled=false;}
@@ -3454,6 +3456,88 @@ function renderTaxWorksheet(tax) {
   });
   picker.addEventListener('submit',event=>{event.preventDefault();void load();});
   panel.append(makeNode('summary',annual?'Renta anual · Cierre al 31 de diciembre':'IVA mensual'),picker,status,output);
+  return panel;
+}
+
+const taxEventMessages = {
+  conflict:'La referencia corresponde a otro registro o el período ya tiene una declaración.',
+  needs_worksheet:'Actualiza y guarda el borrador de este período.',
+  amount_mismatch:'El monto difiere del borrador o excede el saldo pendiente.',
+  needs_declaration:'Registra el acuse de la declaración presentada.',
+  needs_accrual:'Contabiliza primero la liquidación.',
+  opening_required:'Se requiere una apertura contabilizada en CRC, anterior a la fecha del asiento.',
+  period_blocked:'El mes de contabilización está bloqueado.',
+  no_payable:'La declaración tiene saldo por pagar de cero.',
+  needs_reconciliation:'Este caso necesita conciliar los créditos, anticipos o el IVA del diario con el respaldo fiscal.',
+  accounts_missing:'Faltan cuentas habilitadas para contabilizar.'
+};
+
+function renderTaxEvents(data,tax,period,revision,refresh) {
+  const panel=makeNode('details');
+  panel.append(makeNode('summary','Declaración, liquidación y pagos'),
+    makeNode('p','Registra aquí la declaración ya presentada y los pagos que ya realizaste.','hint'));
+  const today=[todayParts.year,todayParts.month,todayParts.day].join('-');
+  const hasDeclaration=Boolean(data.declaration);
+  if(hasDeclaration) {
+    const d=data.declaration;
+    panel.append(makeNode('p','Presentada el '+d.date+' · Acuse '+d.reference+' · Revisión '+d.revision),
+      makeNode('p','Monto declarado '+d.amount+' CRC · Pendiente '+data.outstanding+' CRC'));
+    if(data.accrual_id) panel.append(makeNode('p','Asiento de liquidación '+data.accrual_id));
+    if(data.payments.length) panel.append(reportTable(['Fecha','Referencia','Pago CRC','Asiento'],
+      data.payments.map(row=>[row.date,row.reference,row.amount,row.entry_id]),'Pagos del período'));
+  } else panel.append(makeNode('p','Acuse de presentación pendiente.'));
+  if(!data.can_edit) return panel;
+  if(today<data.period_end) {
+    panel.append(makeNode('p','El período cierra el '+data.period_end+'.'));
+    return panel;
+  }
+  if(!hasDeclaration && !revision) {
+    panel.append(makeNode('p','Guarda primero el borrador revisado del período.'));
+    return panel;
+  }
+  if(hasDeclaration && Number(data.outstanding)===0) return panel;
+
+  const operation=!hasDeclaration?'declaration':data.accrual_id?'payment':'accrual';
+  const captions={declaration:'Registrar declaración presentada',accrual:'Contabilizar liquidación',payment:'Contabilizar pago realizado'};
+  const form=makeNode('form','','filters');
+  function field(name,options) {
+    const label=makeNode('label',name);
+    const input=Object.assign(document.createElement('input'),{required:true,...options});
+    label.append(input);
+    form.append(label);
+    return input;
+  }
+  let date, amount, reference;
+  if(operation!=='accrual') {
+    date=field(operation==='payment'?'Fecha del pago':'Fecha de presentación',{
+      type:'date',min:operation==='payment'?data.declaration.date:data.period_end,max:today});
+    amount=field(operation==='payment'?'Monto pagado (CRC)':'Monto por pagar según el acuse (CRC)',{
+      inputMode:'decimal',pattern:'[0-9]{1,13}([.,][0-9]{1,2})?',maxLength:16});
+    reference=field(operation==='payment'?'Referencia del pago':'Número de acuse de TRIBU-CR',{maxLength:80,minLength:3});
+  }
+  if(operation==='accrual') panel.append(makeNode('p','La liquidación se registra al '+data.period_end+'.'));
+  const evidence=field('Referencia al respaldo',{maxLength:500,minLength:5});
+  const confirmed=field('Confirmo que revisé los importes y el respaldo.',{type:'checkbox'});
+  const result=makeNode('p');
+  result.setAttribute('role','status');
+  const submit=makeNode('button',captions[operation],'g-button g-button--primary');
+  submit.type='submit';
+  form.append(submit);
+  form.addEventListener('submit',async event=>{
+    event.preventDefault();
+    if(submit.disabled||!confirmed.checked) return;
+    const payload={tax,period,operation,confirmed:true,evidence:evidence.value.trim(),revision};
+    if(operation!=='accrual') Object.assign(payload,{date:date.value,amount:amount.value.trim().replace(',','.'),reference:reference.value.trim()});
+    submit.disabled=true;
+    result.textContent='Registrando…';
+    try {
+      const {event:saved}=await request('tax_event',payload);
+      if(saved.status==='saved') await refresh();
+      else result.textContent=taxEventMessages[saved.status];
+    } catch(error){result.textContent=error.message;}
+    finally{submit.disabled=false;}
+  });
+  panel.append(makeNode('h4',captions[operation]),form,result);
   return panel;
 }
 

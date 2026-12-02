@@ -106,3 +106,5 @@ Diseñar el aviso de alta de colaborador sobre la transacción existente de insc
 [Prioridad operativa: IVA mensual y renta anual de ITBMO](iva-mensual-y-renta-anual.md).
 
 [USD y CRC: tipos de cambio y conciliación fiscal en colones](monedas-usd-crc-y-tipo-de-cambio-fiscal.md).
+
+[Acuses, liquidación y pagos tributarios en CRC](declaracion-liquidacion-y-pagos-tributarios.md).
