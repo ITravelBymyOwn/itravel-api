@@ -29,6 +29,7 @@ const errorMessages = {
   INVALID_EXPENSE_MOVEMENT: 'Revisa la fecha, la referencia, el importe y el respaldo del movimiento.',
   INVALID_EXPENSE_POSTING: 'Verifica la cuenta, la forma de registro y el respaldo del comprobante.',
   INVALID_PAYABLE_DOCUMENT: 'Verifica la fecha, el importe y el respaldo de la operación.',
+  INVALID_HISTORICAL_CSV: 'El CSV, sus importes o la referencia de respaldo no cumplen el formato indicado.',
   INVALID_FINANCIAL_SUMMARY: 'Selecciona una moneda y un intervalo de fechas válido.',
   INVALID_RECEIVABLES_REPORT: 'Revisa la fecha de corte, la moneda y la cuenta contable.',
   INVALID_PAYABLES_REPORT: 'Revisa la fecha de corte, la moneda y el filtro de proveedor.',
@@ -1939,7 +1940,7 @@ function accountingSide(amount) {
 const journalSourceLabels = {
   opening: 'Apertura', sale: 'Venta', fee: 'Tarifa de PayPal', refund: 'Devolución',
   affiliate: 'Liquidación de afiliados', expense: 'Gasto desde comprobante',
-  expense_payment: 'Pago a proveedor', expense_reversal: 'Reversión de gasto o pago', paypal_departure: 'Retiro de PayPal', bank_credit: 'Abono bancario'
+  historical: 'Asiento de importación histórica', expense_payment: 'Pago a proveedor', expense_reversal: 'Reversión de gasto o pago', paypal_departure: 'Retiro de PayPal', bank_credit: 'Abono bancario'
 };
 
 function journalTrace(row) {
@@ -1948,6 +1949,7 @@ function journalTrace(row) {
   details.append(makeNode('summary', journalSourceLabels[row.source] || (row.opening ? 'Apertura' : 'Asiento')),
     makeNode('p', 'Asiento ' + row.id));
   if (row.source_reference) details.append(makeNode('p', 'Referencia ' + row.source_reference));
+  if (row.source_description) details.append(makeNode('p', row.source_description));
   if (row.related_id) details.append(makeNode('p', 'Asiento relacionado ' + row.related_id));
   return details;
 }
@@ -2270,6 +2272,111 @@ function renderReceivablesReport(entity) {
   panel.append(makeNode('summary','Cuentas por cobrar al corte'),
     makeNode('p','Consulta los asientos registrados a clientes y afiliados. Las ventas y comisiones ya cobradas por PayPal se registran en Fondos en PayPal (1110).','hint'),
     form,status,output,navigation);
+  return panel;
+}
+
+const historicalIssues = {
+  opening_pending: 'Primero contabiliza la apertura.',
+  basis_mismatch: 'Verifica que la fecha sea posterior a la apertura y corresponda a su moneda.',
+  invalid_account: 'Hay una cuenta repetida, inexistente o no habilitada para contabilizar.',
+  unbalanced: 'El Debe y el Haber no coinciden o el total supera el límite por asiento.',
+  reference_conflict: 'La referencia ya identifica un asiento con un origen o contenido distinto.',
+  period_blocked: 'El asiento corresponde a un mes bloqueado.'
+};
+
+function renderHistoricalJournal(entity) {
+  const panel = makeNode('details');
+  const form = makeNode('form', '', 'filters');
+  const status = makeNode('p');
+  status.setAttribute('role','status');
+  const output = makeNode('div');
+  function field(name, attributes) {
+    const label = makeNode('label',name);
+    const input = Object.assign(document.createElement('input'),{ required:true,...attributes });
+    label.append(input);
+    form.append(label);
+    return input;
+  }
+  const file = field('Archivo CSV del diario',{type:'file',accept:'.csv,text/csv'});
+  const evidence = field('Referencia del respaldo de origen',{maxLength:500,minLength:5});
+  const preview = makeNode('button','Revisar asientos','g-button g-button--primary');
+  preview.type = 'submit';
+  form.append(preview);
+  const template = makeNode('a','Descargar encabezado CSV','admin-inline-link');
+  template.href = 'data:text/csv;charset=utf-8,referencia%2Cfecha%2Cmoneda%2Ccuenta%2Cdebe%2Chaber%2Cconcepto%0A';
+  template.download = 'formato-diario-itbmo.csv';
+  let busy = false;
+
+  async function run(message, action) {
+    if (busy) return;
+    busy = true;
+    const controls = [...form.elements,...output.querySelectorAll('input,button')].filter(control=>!control.disabled);
+    for (const element of controls) element.disabled=true;
+    status.textContent=message;
+    try { await action(); }
+    catch(error) { status.textContent=error.message; }
+    finally {
+      for (const element of controls) element.disabled=false;
+      busy=false;
+    }
+  }
+
+  function show(batch, fields) {
+    output.replaceChildren();
+    if (!['preview','posted'].includes(batch.status)) {
+      status.textContent=historicalIssues[batch.status]+(batch.reference ? ' Referencia '+batch.reference+'.' : '');
+      return;
+    }
+    const names = { new:'Listo para contabilizar', existing:'Ya contabilizado', posted:'Contabilizado' };
+    status.textContent=batch.status==='posted'?'Resultado de contabilización':'Revisión completada';
+    output.append(reportTable(['Referencia','Fecha','Importe','Estado','Detalle'],
+      batch.entries.map(row=>{
+        const detail=makeNode('details');
+        detail.append(makeNode('summary','Ver líneas'),makeNode('p',row.concept),
+          reportTable(['Cuenta','Debe','Haber'],row.lines.map(line=>[line.code,line.debit,line.credit]),'Líneas de '+row.reference));
+        if (row.entry_id) detail.append(makeNode('p','Asiento '+row.entry_id));
+        return [row.reference,row.date,row.total+' '+row.currency,names[row.state],detail];
+      }),'Detalle de asientos históricos'));
+    if (batch.status==='posted' || !entity.can_edit || !batch.entries.some(row=>row.state==='new')) return;
+    const confirmed = document.createElement('input');
+    confirmed.type='checkbox';
+    const label=makeNode('label','Confirmo que revisé las líneas y que estos movimientos todavía no se han registrado por otra vía.');
+    label.prepend(confirmed);
+    const save=makeNode('button','Contabilizar lote','g-button g-button--primary');
+    save.type='button';
+    save.disabled=true;
+    confirmed.addEventListener('change',()=>{save.disabled=!confirmed.checked;});
+    save.addEventListener('click',()=>{
+      if (!confirmed.checked) return;
+      void run('Contabilizando lote…',async()=>{
+        const { batch:posted }=await request('historical_journal_post',{...fields,confirmed:true});
+        show(posted,fields);
+      });
+    });
+    output.append(label,save);
+  }
+
+  form.addEventListener('input',()=>{
+    output.replaceChildren();
+    status.textContent='';
+  });
+  form.addEventListener('submit',event=>{
+    event.preventDefault();
+    const selected=file.files[0];
+    if (!selected || selected.size>262144) {
+      status.textContent='Selecciona un CSV de hasta 256 KiB.';
+      return;
+    }
+    output.replaceChildren();
+    void run('Validando archivo…',async()=>{
+      const fields={entity_key:entity.entity_key,csv:await selected.text(),evidence:evidence.value.trim()};
+      const { batch }=await request('historical_journal_preview',fields);
+      show(batch,fields);
+    });
+  });
+  panel.append(makeNode('summary','Importar asientos históricos'),
+    makeNode('p','Usa asientos posteriores a la apertura, en su misma moneda. Repite la fecha, referencia y concepto en todas las líneas de cada asiento. Usa punto decimal.','hint'),
+    template,form,status,output);
   return panel;
 }
 
@@ -3148,7 +3255,7 @@ function renderConfiguration() {
   configurationContent.append(renderEntityHistory(entity), renderChartOfAccounts(entity),
     renderOpeningBalances(entity, journal), journal.panel, renderAccountingReports(entity), renderFinancialSummary(entity), renderEntityRules(entity));
 
-  if (entity.entity_key === 'itbmo-cr') configurationContent.append(renderPayablesReport(entity), renderReceivablesReport(entity), renderAffiliateJournal(entity), renderPayPalBank(entity), renderBankStatements(entity));
+  if (entity.entity_key === 'itbmo-cr') configurationContent.append(renderHistoricalJournal(entity), renderPayablesReport(entity), renderReceivablesReport(entity), renderAffiliateJournal(entity), renderPayPalBank(entity), renderBankStatements(entity));
 
   function appendList(title, values) {
     const list = document.createElement('ul');

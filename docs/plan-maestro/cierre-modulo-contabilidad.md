@@ -21,7 +21,7 @@ Migración `20261202172131_itbmo_financial_position_results_and_funds.sql` aplic
 
 | Bloque | Trabajo de desarrollo | Condición para validarlo o habilitarlo |
 |---|---|---|
-| Libro y operaciones | Importación histórica con control de duplicados, aportes y retiros documentados, partidas por cliente/programa de afiliados, cobros aplicados al auxiliar, comisiones y sus reversiones, correcciones documentales con historial. | Corte, moneda funcional, saldos iniciales y extractos o exportaciones respaldadas. Prueba de una captura, devolución y conciliación de PayPal Sandbox. |
+| Libro y operaciones | Importación histórica por CSV publicada en Preview, con revisión y mayor. Pendientes aportes y retiros mediante operación dedicada, partidas por cliente/programa de afiliados, cobros aplicados al auxiliar, comisiones y sus reversiones, correcciones documentales con historial. | Corte, moneda funcional, saldos iniciales y extractos o exportaciones respaldadas. Prueba de una captura, devolución y conciliación de PayPal Sandbox. |
 | Activos, ajustes y presupuesto | Registro de activos, depreciación/amortización, provisiones, tipos de cambio y evidencia, presupuesto versus real y flujo proyectado. | Inventario de activos, criterios y vidas útiles aprobados, fuente de tasas, supuestos presupuestarios y respaldo de ajustes. La base técnica se puede avanzar con pruebas. |
 | Cierre y auditoría | Cierre anual, flujos por actividad, cambios de patrimonio, notas, comparativos, PDF/Excel, expediente y acceso temporal de auditoría. | Cuadrar contra el mayor de un período, revisar los ajustes y verificar que las reversiones y reaperturas sean trazables. El informe interno y una certificación profesional tienen alcances distintos. |
 | Conciliación tributaria y deducciones | Auxiliares y conciliaciones de IVA y renta, obligaciones, respaldo de deducciones y reglas por período con revisión. | Cotejar actividades/régimen en RUT, residencia y lugar de consumo, evidencia de gastos y contratos. Validar los criterios antes de activar tratamientos o presentar declaraciones. |
@@ -29,4 +29,7 @@ Migración `20261202172131_itbmo_financial_position_results_and_funds.sql` aplic
 | Servicios y costos | Integraciones de datos de proveedores, presupuestos y alertas, conciliación entre uso, factura y pago. | Acceso a proveedores, facturas y límites aprobados. Cualquier contratación o cambio de plan requiere autorización. |
 | Promoción | Verificación integrada con sesiones administrativas, reversión y respaldo de despliegue. | Aceptación de Preview y autorización expresa para Main. |
 
-Siguiente prioridad técnica: importación histórica y operaciones de cierre que puedan verificarse contra el mayor. Con apertura y una muestra representativa ya es posible recorrer el ciclo de aceptación contable en QA.
+Siguiente prioridad técnica: operaciones de cierre que puedan verificarse contra el mayor y cuentas por cobrar por tercero. Con apertura y una muestra representativa ya es posible recorrer el ciclo de aceptación contable en QA.
+
+
+[Importación histórica por CSV y controles de revisión](etapa-2a-importacion-historica.md).

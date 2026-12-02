@@ -100,3 +100,5 @@ Diseñar el aviso de alta de colaborador sobre la transacción existente de insc
 [Control de cuentas por cobrar al corte](etapa-2a-control-cuentas-por-cobrar.md).
 
 [Estados financieros internos y pendientes para cerrar Contabilidad](cierre-modulo-contabilidad.md).
+
+[Importación histórica por CSV y controles de revisión](etapa-2a-importacion-historica.md).

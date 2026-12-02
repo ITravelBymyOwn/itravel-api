@@ -54,7 +54,7 @@ async function privateRequest(path, options = {}) {
     if (['/rest/v1/rpc/itbmo_post_accounting_opening','/rest/v1/rpc/itbmo_paypal_affiliate_journal',
       '/rest/v1/rpc/itbmo_checkout_sale_journal','/rest/v1/rpc/itbmo_checkout_fee_journal',
       '/rest/v1/rpc/itbmo_checkout_refund_journal','/rest/v1/rpc/itbmo_paypal_bank_transfer',
-      '/rest/v1/rpc/itbmo_document_expense','/rest/v1/rpc/itbmo_expense_movement'].includes(path) && response.status === 400) {
+      '/rest/v1/rpc/itbmo_document_expense','/rest/v1/rpc/itbmo_expense_movement','/rest/v1/rpc/itbmo_historical_journal'].includes(path) && response.status === 400) {
       const error = await response.json().catch(() => null);
       if (error?.code === '23514' && error.message === 'ITBMO_BANK_REFERENCE_LINKED') {
         throw new AccountingError(409, 'BANK_REFERENCE_ALREADY_LINKED');
@@ -103,6 +103,35 @@ function parseBankStatement(csv, month) {
     references.add(reference);
     return { booked_on, reference, amount };
   });
+}
+
+function parseHistoricalJournal(text) {
+  const error = 'INVALID_HISTORICAL_CSV';
+  requireValue(typeof text === 'string' && text.length <= 262144, error);
+  const csv = text.replace(/^\uFEFF/, '');
+  let parsed;
+  try { parsed = parseCsv(csv, csv.split(/\r?\n/,1)[0].includes(';') ? ';' : ','); }
+  catch { throw new AccountingError(400, error); }
+  const [header, ...rows] = parsed;
+  requireValue(header?.map(cell => cell.trim().toLowerCase()).join(',') ===
+    'referencia,fecha,moneda,cuenta,debe,haber,concepto' && rows.length >= 2 && rows.length <= 500, error);
+  const groups = new Map();
+  const money = /^\d{1,13}(?:\.\d{1,2})?$/;
+  for (const row of rows) {
+    requireValue(row.length === 7, error);
+    const [rawReference, entry_date, currency, code, debit, credit, concept] = row.map(cell => cell.trim());
+    const reference = rawReference.toUpperCase();
+    requireValue(/^[A-Z0-9][A-Z0-9/_.-]{2,79}$/.test(reference) &&
+      validDate(entry_date) && /^[A-Z]{3}$/.test(currency) && /^\d{4}$/.test(code) &&
+      money.test(debit || '0') && money.test(credit || '0') && concept.length >= 3 && concept.length <= 240, error);
+    const group = groups.get(reference) || { reference, entry_date, currency, concept, lines: [] };
+    requireValue(group.entry_date === entry_date && group.currency === currency &&
+      group.concept === concept && group.lines.length < 25, error);
+    group.lines.push({ code, debit: debit || '0', credit: credit || '0' });
+    groups.set(reference, group);
+  }
+  requireValue(groups.size <= 100, error);
+  return [...groups.values()];
 }
 
 function validDate(value) {
@@ -303,7 +332,7 @@ export default async function accounting(req, res, impactPostback = false) {
     const [member] = await rest(`/accounting_members?select=profile_id,profiles!inner(email_verified,account_status)&profile_id=eq.${session.user_id}&enabled=eq.true&profiles.email_verified=eq.true&profiles.account_status=eq.active`);
     if (!member) throw new AccountingError(403, 'ACCOUNTING_FORBIDDEN');
     const body = (typeof req.body === 'string' ? JSON.parse(req.body) : req.body) || {};
-    const scopedActions = ['configuration','configuration_history','configuration_rename','opening_preview','opening_save','opening_list','opening_get','opening_review','opening_post','opening_journal','period_report','period_change','affiliate_journal_preview','affiliate_journal_post','sale_journal_preview','sale_journal_post','sale_fee_preview','sale_fee_post','sale_refund_preview','sale_refund_post','paypal_bank_preview','paypal_bank_post','bank_statement_report','bank_statement_import','bank_statement_check','bank_line_review','expense_document_preview','expense_document_post','expense_movement_inspect','expense_movement_preview','expense_movement_post','payables_report','receivables_report','financial_summary','payable_document','month_close_review','chart_list','rules_list','rules_resolve','rules_create','rules_review','list','download','upload','affiliate_settlement'];
+    const scopedActions = ['configuration','configuration_history','configuration_rename','opening_preview','opening_save','opening_list','opening_get','opening_review','opening_post','opening_journal','period_report','period_change','affiliate_journal_preview','affiliate_journal_post','sale_journal_preview','sale_journal_post','sale_fee_preview','sale_fee_post','sale_refund_preview','sale_refund_post','paypal_bank_preview','paypal_bank_post','bank_statement_report','bank_statement_import','bank_statement_check','bank_line_review','expense_document_preview','expense_document_post','expense_movement_inspect','expense_movement_preview','expense_movement_post','payables_report','receivables_report','financial_summary','historical_journal_preview','historical_journal_post','payable_document','month_close_review','chart_list','rules_list','rules_resolve','rules_create','rules_review','list','download','upload','affiliate_settlement'];
     const memberships = scopedActions.includes(body.action)
       ? await rest('/accounting_entity_memberships?select=entity_key,can_edit&profile_id=eq.' + session.user_id)
       : [];
@@ -738,6 +767,27 @@ export default async function accounting(req, res, impactPostback = false) {
           throw new AccountingError(502, 'ACCOUNTING_STORAGE_ERROR');
         }
         result = { document };
+        break;
+      }
+      case 'historical_journal_preview':
+      case 'historical_journal_post': {
+        const posting = body.action === 'historical_journal_post';
+        const member = memberships.find(row => row.entity_key === DOCUMENT_ENTITY);
+        if (body.entity_key !== DOCUMENT_ENTITY || !member || (posting && !member.can_edit)) {
+          throw new AccountingError(403,'ACCOUNTING_FORBIDDEN');
+        }
+        const evidence = field(body.evidence,501);
+        requireValue(evidence.length >= 5 && evidence.length <= 500 &&
+          (!posting || body.confirmed === true), 'INVALID_HISTORICAL_CSV');
+        const batch = await rest('/rpc/itbmo_historical_journal', { method:'POST', body:JSON.stringify({
+          p_entity:DOCUMENT_ENTITY,p_profile:session.user_id,p_entries:parseHistoricalJournal(body.csv),
+          p_evidence:evidence,p_post:posting
+        }) });
+        if (batch?.status === 'forbidden') throw new AccountingError(403,'ACCOUNTING_FORBIDDEN');
+        if (batch?.status === 'invalid') throw new AccountingError(400,'INVALID_HISTORICAL_CSV');
+        if (!['preview','posted','opening_pending','basis_mismatch','invalid_account','unbalanced',
+          'reference_conflict','period_blocked'].includes(batch?.status)) throw new AccountingError(502,'ACCOUNTING_STORAGE_ERROR');
+        result = { batch };
         break;
       }
       case 'financial_summary': {
