@@ -19,6 +19,7 @@
     support:{es:'/soporte-contacto',en:'/support-contact'},
     privacy:{es:'/privacidad-cookies',en:'/privacy-cookies'},
     terms:{es:'/terminos',en:'/terms'},
+    refund:{es:'/reembolsos',en:'/refund-policy'},
     affiliates:{es:'/publicidad-afiliados',en:'/advertising-affiliates'}
   };
   const webflowRoutes={
@@ -33,6 +34,7 @@
     support:{es:'/soporte-contacto',en:'/support-contact'},
     privacy:{es:'/privacidad-cookies',en:'/privacy-cookies'},
     terms:{es:'/terminos',en:'/terms'},
+    refund:{es:'/reembolsos',en:'/refund-policy'},
     affiliates:{es:'/publicidad-afiliados',en:'/advertising-affiliates'}
   };
 
@@ -124,7 +126,7 @@
         try{window.top.location.href=parent?`${parent}${path}`:path;}catch(_){location.href=path;}
         return;
       }
-      const key=rawKey(location.pathname);
+      const key=page==='refund'?'refund':rawKey(location.pathname);
       const target=marketingTarget(key,targetLang);
       try{window.top.location.href=target;}catch(_){location.href=target;}
     });
