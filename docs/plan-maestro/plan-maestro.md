@@ -88,3 +88,5 @@ Diseñar el aviso de alta de colaborador sobre la transacción existente de insc
 [Correcciones auditadas y resolución de partidas bancarias](etapa-2a-resolucion-de-partidas-bancarias.md).
 
 [Revisión de dominio Paddle y punto de reanudación contable](paddle-revision-de-dominio.md).
+
+[Gastos desde comprobantes, conciliación agrupada y controles previos al cierre](etapa-2a-gastos-conciliacion-y-pre-cierre.md).

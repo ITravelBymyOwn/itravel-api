@@ -53,7 +53,8 @@ async function privateRequest(path, options = {}) {
   if (!response.ok) {
     if (['/rest/v1/rpc/itbmo_post_accounting_opening','/rest/v1/rpc/itbmo_paypal_affiliate_journal',
       '/rest/v1/rpc/itbmo_checkout_sale_journal','/rest/v1/rpc/itbmo_checkout_fee_journal',
-      '/rest/v1/rpc/itbmo_checkout_refund_journal','/rest/v1/rpc/itbmo_paypal_bank_transfer'].includes(path) && response.status === 400) {
+      '/rest/v1/rpc/itbmo_checkout_refund_journal','/rest/v1/rpc/itbmo_paypal_bank_transfer',
+      '/rest/v1/rpc/itbmo_document_expense'].includes(path) && response.status === 400) {
       const error = await response.json().catch(() => null);
       if (error?.code === '23514' && error.message === 'ITBMO_BANK_REFERENCE_LINKED') {
         throw new AccountingError(409, 'BANK_REFERENCE_ALREADY_LINKED');
@@ -302,7 +303,7 @@ export default async function accounting(req, res, impactPostback = false) {
     const [member] = await rest(`/accounting_members?select=profile_id,profiles!inner(email_verified,account_status)&profile_id=eq.${session.user_id}&enabled=eq.true&profiles.email_verified=eq.true&profiles.account_status=eq.active`);
     if (!member) throw new AccountingError(403, 'ACCOUNTING_FORBIDDEN');
     const body = (typeof req.body === 'string' ? JSON.parse(req.body) : req.body) || {};
-    const scopedActions = ['configuration','configuration_history','configuration_rename','opening_preview','opening_save','opening_list','opening_get','opening_review','opening_post','opening_journal','period_report','period_change','affiliate_journal_preview','affiliate_journal_post','sale_journal_preview','sale_journal_post','sale_fee_preview','sale_fee_post','sale_refund_preview','sale_refund_post','paypal_bank_preview','paypal_bank_post','bank_statement_report','bank_statement_import','bank_statement_check','bank_line_review','chart_list','rules_list','rules_resolve','rules_create','rules_review','list','download','upload','affiliate_settlement'];
+    const scopedActions = ['configuration','configuration_history','configuration_rename','opening_preview','opening_save','opening_list','opening_get','opening_review','opening_post','opening_journal','period_report','period_change','affiliate_journal_preview','affiliate_journal_post','sale_journal_preview','sale_journal_post','sale_fee_preview','sale_fee_post','sale_refund_preview','sale_refund_post','paypal_bank_preview','paypal_bank_post','bank_statement_report','bank_statement_import','bank_statement_check','bank_line_review','expense_document_preview','expense_document_post','month_close_review','chart_list','rules_list','rules_resolve','rules_create','rules_review','list','download','upload','affiliate_settlement'];
     const memberships = scopedActions.includes(body.action)
       ? await rest('/accounting_entity_memberships?select=entity_key,can_edit&profile_id=eq.' + session.user_id)
       : [];
@@ -642,6 +643,49 @@ export default async function accounting(req, res, impactPostback = false) {
         result = { imported: stored.length, duplicates: entries.length - stored.length };
         break;
       }
+      case 'expense_document_preview':
+      case 'expense_document_post': {
+        const posting = body.action === 'expense_document_post';
+        const member = memberships.find(row => row.entity_key === DOCUMENT_ENTITY);
+        if (!member || (posting && !member.can_edit)) {
+          throw new AccountingError(403, 'ACCOUNTING_FORBIDDEN');
+        }
+        const evidence = field(body.evidence, 501);
+        requireValue(typeof body.id === 'string' && UUID.test(body.id), 'INVALID_EXPENSE_POSTING');
+        if (posting || body.account != null) {
+          requireValue(typeof body.account === 'string' && /^[56]\d{3}$/.test(body.account) &&
+            ['bank','payable'].includes(body.mode) && evidence.length >= 5 && evidence.length <= 500 &&
+            (!posting || body.confirmed === true), 'INVALID_EXPENSE_POSTING');
+        }
+        const expense = await rest('/rpc/itbmo_document_expense', { method: 'POST', body: JSON.stringify({
+          p_entity: DOCUMENT_ENTITY, p_profile: session.user_id, p_document: body.id, p_post: posting,
+          p_account: body.account ?? null, p_mode: body.mode ?? null, p_evidence: evidence || null
+        }) });
+        if (expense?.status === 'forbidden') throw new AccountingError(403, 'ACCOUNTING_FORBIDDEN');
+        if (expense?.status === 'invalid') throw new AccountingError(400, 'INVALID_EXPENSE_POSTING');
+        if (!['select','preview','posted','missing','ineligible','tax_review','amount_review','reference_missing',
+          'conflict','opening_pending','basis_pending','period_blocked','accounts_missing'].includes(expense?.status)) {
+          throw new AccountingError(502, 'ACCOUNTING_STORAGE_ERROR');
+        }
+        result = { expense, can_post: member.can_edit };
+        break;
+      }
+      case 'month_close_review': {
+        if (!memberships.some(row => row.entity_key === body.entity_key)) {
+          throw new AccountingError(403, 'ACCOUNTING_FORBIDDEN');
+        }
+        const month = typeof body.month === 'string' && /^\d{4}-\d{2}$/.test(body.month) ? body.month + '-01' : '';
+        requireValue(validDate(month) && typeof body.currency === 'string' &&
+          /^[A-Z]{3}$/.test(body.currency), 'INVALID_CLOSE_REVIEW');
+        const review = await rest('/rpc/itbmo_month_close_review', { method: 'POST', body: JSON.stringify({
+          p_entity: body.entity_key, p_profile: session.user_id, p_month: month, p_currency: body.currency
+        }) });
+        if (review?.status === 'forbidden') throw new AccountingError(403, 'ACCOUNTING_FORBIDDEN');
+        if (review?.status === 'invalid') throw new AccountingError(400, 'INVALID_CLOSE_REVIEW');
+        if (!['review','unavailable'].includes(review?.status)) throw new AccountingError(502, 'ACCOUNTING_STORAGE_ERROR');
+        result = { review };
+        break;
+      }
       case 'bank_line_review': {
         const { operation, revision } = body;
         const editing = operation !== 'inspect';
@@ -663,10 +707,13 @@ export default async function accounting(req, res, impactPostback = false) {
             /^-?\d{1,13}(?:\.\d{1,2})?$/.test(body.amount), 'INVALID_BANK_LINE');
           evidence = { p_date: body.date, p_amount: body.amount };
         } else if (operation === 'link') {
-          requireValue(typeof body.entry_id === 'string' && UUID.test(body.entry_id), 'INVALID_BANK_LINE');
-          evidence = { p_entry: body.entry_id };
+          const entries = body.entry_ids ?? [body.entry_id];
+          requireValue(Array.isArray(entries) && entries.length >= 1 && entries.length <= 10 &&
+            entries.every(id => typeof id === 'string' && UUID.test(id)) &&
+            new Set(entries.map(id => id.toLowerCase())).size === entries.length, 'INVALID_BANK_LINE');
+          evidence = { p_entries: entries };
         }
-        const review = await rest('/rpc/itbmo_bank_line_review', { method: 'POST', body: JSON.stringify({
+        const review = await rest('/rpc/itbmo_bank_line_review_v2', { method: 'POST', body: JSON.stringify({
           p_entity: DOCUMENT_ENTITY, p_profile: session.user_id, p_account: alias, p_currency: body.currency,
           p_reference: reference, p_action: operation, p_revision: editing ? revision : null,
           p_reason: editing ? reason : null, ...evidence

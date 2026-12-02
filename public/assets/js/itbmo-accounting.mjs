@@ -26,11 +26,13 @@ const errorMessages = {
   OPENING_NOT_BALANCED: 'Corrige el lote y vuelve a validarlo antes de guardarlo.',
   OPENING_DATE_CONFLICT: 'Ya hay un lote activo para esa fecha. Revisa los lotes guardados antes de sustituirlo.',
   OPENING_REVIEW_CONFLICT: 'El lote cambió o el catálogo ya no admite alguna cuenta. Actualiza y revisa nuevamente.',
+  INVALID_EXPENSE_POSTING: 'Verifica la cuenta, la forma de registro y el respaldo del comprobante.',
+  INVALID_CLOSE_REVIEW: 'Selecciona un mes y una moneda válidos.',
   INVALID_BANK_LINE: 'Revisa la operación, el motivo y los datos de la partida.',
   BANK_LINE_NOT_FOUND: 'La fila ya no está disponible para esta cuenta.',
   BANK_LINE_REVISION_CONFLICT: 'Otra persona actualizó la fila. Ábrela de nuevo para ver la última revisión.',
   BANK_LINE_UNLINK_FIRST: 'Desvincula el asiento antes de modificar o excluir esta fila.',
-  BANK_LINE_MATCH_UNAVAILABLE: 'El asiento ya está vinculado o no coincide con fecha, moneda e importe.',
+  BANK_LINE_MATCH_UNAVAILABLE: 'Verifica que los asientos estén disponibles y que coincidan en fecha, moneda y sentido. Su suma debe igualar la partida.',
   BANK_REFERENCE_ALREADY_LINKED: 'La referencia bancaria ya está conciliada manualmente. Revisa ese vínculo.',
   INVALID_BANK_STATEMENT: 'Revisa el mes, la moneda, el alias y los saldos del estado de cuenta.',
   INVALID_BANK_CSV: 'Usa el CSV indicado, con referencias únicas y fechas dentro del mes. El máximo es 500 filas.',
@@ -253,7 +255,154 @@ function documentRow(row) {
   card.append(heading);
   if (row.original_name) card.append(download);
   card.append(details);
+  if (row.direction === 'expense' && ['invoice','receipt'].includes(row.document_kind)) {
+    card.append(renderDocumentExpense(row.id));
+  }
   return card;
+}
+
+const expensePostingMessages = {
+  missing: 'El comprobante ya no está disponible.',
+  ineligible: 'El comprobante no reúne las condiciones para contabilizar un gasto.',
+  tax_review: 'Pendiente de revisión del IVA del comprobante.',
+  amount_review: 'El subtotal y el impuesto no coinciden con el total registrado.',
+  reference_missing: 'Falta la clave electrónica o el número de comprobante.',
+  conflict: 'Ya se contabilizó un comprobante con la misma identificación.',
+  opening_pending: 'Falta contabilizar el saldo de apertura.',
+  basis_pending: 'Verifica que la fecha sea posterior al corte y que la moneda coincida con la moneda de apertura.',
+  period_blocked: 'El mes de emisión está bloqueado.',
+  accounts_missing: 'Las cuentas necesarias para este asiento no están habilitadas.'
+};
+
+function renderDocumentExpense(id) {
+  const panel = makeNode('details');
+  const status = makeNode('p');
+  status.setAttribute('role', 'status');
+  const content = makeNode('div');
+  let busy = false;
+
+  async function run(message, task) {
+    if (busy) return;
+    busy = true;
+    status.textContent = message;
+    try {
+      await task();
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      busy = false;
+    }
+  }
+
+  function renderResult(expense) {
+    content.replaceChildren();
+    status.textContent = expense.status === 'posted'
+      ? 'Gasto contabilizado · Asiento ' + expense.entry_id
+      : expensePostingMessages[expense.status];
+  }
+
+  function renderChoices(expense, canPost) {
+    status.textContent = expense.date + ' · ' + expense.total + ' ' + expense.currency;
+    if (expense.posting_status !== 'ready' || !expense.accounts.length) {
+      content.append(makeNode('p', expensePostingMessages[expense.posting_status] || expensePostingMessages.accounts_missing));
+      return;
+    }
+    if (!canPost) {
+      content.append(makeNode('p', 'Disponible para contabilización por un usuario con permiso de edición.'));
+      return;
+    }
+
+    const form = makeNode('form', '', 'filters');
+    function control(name, tag, attributes = {}) {
+      const label = makeNode('label', name);
+      const element = Object.assign(document.createElement(tag), { required: true }, attributes);
+      label.append(element);
+      form.append(label);
+      return element;
+    }
+    const account = control('Cuenta de gasto', 'select');
+    account.append(new Option('Selecciona una cuenta', ''));
+    for (const item of expense.accounts) account.append(new Option(item.code + ' · ' + item.name, item.code));
+    const mode = control('Forma de registro', 'select');
+    mode.append(new Option('Selecciona una opción', ''), new Option('Pagado por banco el día de emisión', 'bank'),
+      new Option('Pendiente de pagar a proveedor', 'payable'));
+    const evidence = control('Referencia del pago o de la obligación', 'input', { minLength: 5, maxLength: 500 });
+    const preview = makeNode('button', 'Revisar asiento', 'g-button');
+    preview.type = 'submit';
+    form.append(preview);
+    const proposal = makeNode('div');
+    content.append(form, proposal);
+
+    form.addEventListener('input', () => proposal.replaceChildren());
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      if (busy) return;
+      proposal.replaceChildren();
+      const fields = { id, account: account.value, mode: mode.value, evidence: evidence.value.trim() };
+      if (fields.evidence.length < 5) {
+        status.textContent = errorMessages.INVALID_EXPENSE_POSTING;
+        return;
+      }
+      void run('Preparando asiento…', async () => {
+        preview.disabled = true;
+        try {
+          const { expense: proposed } = await request('expense_document_preview', fields);
+          if (proposed.status !== 'preview') {
+            renderResult(proposed);
+            return;
+          }
+          if (account.value !== fields.account || mode.value !== fields.mode || evidence.value.trim() !== fields.evidence) {
+            status.textContent = 'Datos modificados. Revisa nuevamente el asiento.';
+            return;
+          }
+          status.textContent = 'Asiento propuesto';
+          const label = makeNode('label', 'Verifiqué el comprobante, la cuenta y el respaldo.');
+          const confirmed = document.createElement('input');
+          confirmed.type = 'checkbox';
+          label.prepend(confirmed);
+          const post = makeNode('button', 'Contabilizar gasto', 'g-button g-button--primary');
+          const cancel = makeNode('button', 'Editar propuesta', 'g-button');
+          post.type = cancel.type = 'button';
+          post.disabled = true;
+          confirmed.addEventListener('change', () => { post.disabled = !confirmed.checked; });
+          cancel.addEventListener('click', () => {
+            proposal.replaceChildren();
+            status.textContent = 'Puedes ajustar los datos y volver a revisar el asiento.';
+            account.focus();
+          });
+          post.addEventListener('click', () => {
+            if (busy || !confirmed.checked) return;
+            void run('Contabilizando gasto…', async () => {
+              const controls = [...form.elements, confirmed, post, cancel];
+              controls.forEach(element => { element.disabled = true; });
+              try {
+                const { expense: posted } = await request('expense_document_post', { ...fields, confirmed: true });
+                renderResult(posted);
+              } finally {
+                controls.forEach(element => { element.disabled = false; });
+                post.disabled = !confirmed.checked;
+              }
+            });
+          });
+          proposal.append(makeNode('p', proposed.date + ' · ' + proposed.currency), openingLines(proposed.lines), label, post, cancel);
+        } finally {
+          preview.disabled = false;
+        }
+      });
+    });
+  }
+
+  panel.addEventListener('toggle', () => {
+    if (!panel.open || busy) return;
+    content.replaceChildren();
+    void run('Consultando comprobante…', async () => {
+      const { expense, can_post: canPost } = await request('expense_document_preview', { id });
+      if (expense.status === 'select') renderChoices(expense, canPost);
+      else renderResult(expense);
+    });
+  });
+  panel.append(makeNode('summary', 'Contabilizar gasto'), status, content);
+  return panel;
 }
 
 function renderArchive() {
@@ -1622,7 +1771,7 @@ function accountingSide(amount) {
 
 const journalSourceLabels = {
   opening: 'Apertura', sale: 'Venta', fee: 'Tarifa de PayPal', refund: 'Devolución',
-  affiliate: 'Liquidación de afiliados', paypal_departure: 'Retiro de PayPal', bank_credit: 'Abono bancario'
+  affiliate: 'Liquidación de afiliados', expense: 'Gasto desde comprobante', paypal_departure: 'Retiro de PayPal', bank_credit: 'Abono bancario'
 };
 
 function journalTrace(row) {
@@ -1633,6 +1782,50 @@ function journalTrace(row) {
   if (row.source_reference) details.append(makeNode('p', 'Referencia ' + row.source_reference));
   if (row.related_id) details.append(makeNode('p', 'Asiento relacionado ' + row.related_id));
   return details;
+}
+
+function renderMonthCloseReview(fields) {
+  const panel = makeNode('details');
+  const status = makeNode('p');
+  status.setAttribute('role', 'status');
+  const results = makeNode('div');
+  const refresh = makeNode('button', 'Actualizar controles', 'g-button');
+  refresh.type = 'button';
+
+  async function load() {
+    if (refresh.disabled) return;
+    refresh.disabled = true;
+    status.textContent = 'Consultando controles…';
+    results.replaceChildren();
+    try {
+      const { review } = await request('month_close_review', fields);
+      if (review.status !== 'review') {
+        status.textContent = 'Los controles no están disponibles para esta entidad.';
+        return;
+      }
+      status.textContent = review.ready ? 'Controles consultados al día' : 'Hay controles pendientes';
+      results.append(makeNode('p', review.opening_booked ? 'Apertura contabilizada' : 'Apertura pendiente'),
+        makeNode('p', 'Comprobantes de gasto sin contabilizar · ' + review.expense_pending),
+        makeNode('p', 'Asientos de banco sin vínculo · ' + review.bank_unlinked));
+      if (!review.bank_accounts.length) results.append(makeNode('p', 'Sin extractos importados para este mes y moneda.'));
+      for (const bank of review.bank_accounts) {
+        results.append(makeNode('p', bank.account + (bank.ready ? ' · Conciliado' : ' · Requiere revisión') +
+          ' · Diferencias ' + bank.differences + ' · Filas bancarias pendientes ' + bank.bank_pending +
+          ' · Asientos pendientes ' + bank.ledger_pending +
+          (bank.balance_difference == null ? '' : ' · Diferencia de saldos ' + bank.balance_difference)));
+      }
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      refresh.disabled = false;
+    }
+  }
+  refresh.addEventListener('click', load);
+  panel.addEventListener('toggle', () => { if (panel.open) void load(); });
+  panel.append(makeNode('summary', 'Controles previos al cierre'),
+    makeNode('p', 'Consulta la apertura, los comprobantes pendientes y la conciliación. El bloqueo del período se gestiona en su propio control.'),
+    status, results, refresh);
+  return panel;
 }
 
 function renderAccountingReports(entity) {
@@ -1685,6 +1878,7 @@ function renderAccountingReports(entity) {
       chart = accounts;
       status.textContent = '';
       renderPeriod(report.history, fields);
+      if (fields.entity_key === 'itbmo-cr') output.append(renderMonthCloseReview(fields));
       const { rows } = report;
       output.append(makeNode('h4', 'Balance de comprobación'),
         makeNode('p', 'Debe del mes ' + report.debit + ' · Haber del mes ' + report.credit + ' ' + fields.currency),
@@ -2071,7 +2265,7 @@ function renderPayPalBank(entity) {
 
 const bankReviewLabels = {
   correct: 'Corregir fecha o importe', exclude: 'Excluir fila del extracto', restore: 'Restaurar fila',
-  link: 'Vincular asiento', unlink: 'Desvincular asiento'
+  link: 'Vincular asientos', unlink: 'Desvincular asientos'
 };
 
 const bankStatementLabels = {
@@ -2149,6 +2343,9 @@ function renderBankStatements(entity) {
             detail.style.overflowWrap = 'anywhere';
             detail.append(makeNode('summary', row.journal_date + ' · ' + row.journal_amount + ' ' + row.journal_currency),
               makeNode('p', 'Asiento ' + row.entry_id));
+            for (const id of row.matched_entries || []) {
+              if (id !== row.entry_id) detail.append(makeNode('p', 'Asiento ' + id));
+            }
             if (row.paypal_reference) detail.append(makeNode('p', 'Retiro PayPal ' + row.paypal_reference));
           }
           let review = '—';
@@ -2189,7 +2386,8 @@ function renderBankStatements(entity) {
       for (const event of detail.history) {
         const change = makeNode('div');
         const state = value => value.date + ' · ' + value.amount +
-          (value.excluded ? ' · Excluida' : '') + (value.linked ? ' · Asiento ' + value.linked : '');
+          (value.excluded ? ' · Excluida' : '') + (value.linked
+            ? ' · Asientos ' + (value.linked_entries?.length ? value.linked_entries : [value.linked]).join(', ') : '');
         change.append(makeNode('p', 'Revisión ' + event.revision + ' · ' + bankReviewLabels[event.action] +
           ' · ' + event.author + ' · ' + event.recorded_at.slice(0,10) + ' · ' + event.reason),
           makeNode('p', 'Antes ' + state(event.previous_state)), makeNode('p', 'Después ' + state(event.new_state)));
@@ -2211,7 +2409,7 @@ function renderBankStatements(entity) {
       const submit = makeNode('button', 'Guardar revisión', 'g-button');
       submit.type = 'submit';
       form.append(submit);
-      let date, amount, entry;
+      let date, amount;
       select.addEventListener('change', () => {
         extra.replaceChildren();
         if (select.value === 'correct') {
@@ -2220,21 +2418,30 @@ function renderBankStatements(entity) {
             pattern: '-?[0-9]{1,13}([.][0-9]{1,2})?' } });
         }
         if (select.value === 'link') {
-          entry = input(extra, 'Asiento candidato confirmado', { tag: 'select' });
-          entry.append(new Option('Verifica el identificador contra el respaldo', ''));
+          const group = makeNode('fieldset');
+          group.append(makeNode('legend', 'Asientos candidatos'),
+            makeNode('p', 'Selecciona de 1 a 10 asientos. La suma debe ser ' + detail.amount + ' ' + ref.currency + '.'));
           for (const candidate of detail.candidates) {
-            entry.append(new Option(candidate.entry_date + ' · ' + candidate.amount + ' · ' + candidate.id,candidate.id));
+            input(group, candidate.entry_date + ' · ' + candidate.amount + ' · ' + candidate.id,
+              { attributes: { type: 'checkbox', name: 'candidate', value: candidate.id, required: false } });
           }
+          extra.append(group);
         }
       });
       if (!detail.linked && !detail.excluded && !detail.candidates.length && row.state === 'bank_pending') {
-        content.append(makeNode('p', 'Sin asientos disponibles con la misma fecha, moneda e importe en Bancos (1100).'));
+        content.append(makeNode('p', 'Sin asientos candidatos disponibles con la misma fecha, moneda y sentido en Bancos (1100).'));
       }
       form.addEventListener('submit', event => {
         event.preventDefault();
         const action = select.value;
         const payload = { ...ref, operation: action, revision: detail.revision, reason: reason.value };
-        if (action === 'link') payload.entry_id = entry.value;
+        if (action === 'link') {
+          payload.entry_ids = [...extra.querySelectorAll('input[name="candidate"]:checked')].map(item => item.value);
+          if (payload.entry_ids.length < 1 || payload.entry_ids.length > 10) {
+            status.textContent = 'Selecciona de 1 a 10 asientos candidatos.';
+            return;
+          }
+        }
         if (action === 'correct') Object.assign(payload,{date:date.value,amount:amount.value});
         if (!window.confirm('¿Guardar la revisión de esta partida?')) return;
         void operation(async () => {
