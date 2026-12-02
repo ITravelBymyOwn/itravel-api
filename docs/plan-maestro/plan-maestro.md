@@ -86,3 +86,5 @@ Diseñar el aviso de alta de colaborador sobre la transacción existente de insc
 [Estados de cuenta, partidas pendientes y control mensual](etapa-2a-estados-bancarios-y-control-mensual.md).
 
 [Correcciones auditadas y resolución de partidas bancarias](etapa-2a-resolucion-de-partidas-bancarias.md).
+
+[Revisión de dominio Paddle y punto de reanudación contable](paddle-revision-de-dominio.md).
