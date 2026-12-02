@@ -2423,6 +2423,20 @@ function renderHistoricalJournal(entity) {
   return panel;
 }
 
+function convertCrcForDisplay(amount, rate) {
+  const colones = /^(-?)(\d+)(?:\.(\d+))?$/.exec(amount);
+  const exchange = /^(\d+)(?:\.(\d+))?$/.exec(rate);
+  if (!colones || !exchange) throw new Error('Formato de importe o tipo de cambio no válido.');
+  const [, sign, whole, decimals = ''] = colones;
+  const [, rateWhole, rateDecimals = ''] = exchange;
+  const divisor = BigInt(rateWhole + rateDecimals) * 10n ** BigInt(decimals.length);
+  if (divisor === 0n) throw new Error('El tipo de cambio debe ser mayor que cero.');
+  const scaled = BigInt(whole + decimals) * 10n ** BigInt(rateDecimals.length + 2);
+  const cents = (scaled + divisor / 2n) / divisor;
+  return (sign && cents !== 0n ? '-' : '') + (cents / 100n) + '.' +
+    (cents % 100n).toString().padStart(2, '0');
+}
+
 function renderFinancialSummary(entity) {
   const panel = makeNode('details');
   const form = makeNode('form', '', 'filters');
@@ -2440,18 +2454,33 @@ function renderFinancialSummary(entity) {
   const date = { type:'date', min:'1900-01-01', max:'2199-12-31' };
   const from = field('Desde','input',{...date,value:[todayParts.year,todayParts.month,'01'].join('-')});
   const to = field('Hasta','input',{...date,value:[todayParts.year,todayParts.month,todayParts.day].join('-')});
-  const currency = field('Moneda','select');
+  const currency = field('Moneda de los asientos','select');
   currency.append(new Option('Selecciona una moneda',''));
-  for (const row of entity.accounting_entity_currencies) currency.append(new Option(row.currency,row.currency));
+  const isCostaRica = entity.entity_key === 'itbmo-cr';
+  for (const row of entity.accounting_entity_currencies) {
+    const label = row.currency === 'USD' && isCostaRica ? 'USD · Solo asientos en USD' : row.currency;
+    currency.append(new Option(label, row.currency));
+  }
+  const equivalentLabel = makeNode('label', 'Incluir equivalente de gestión en USD');
+  const equivalent = Object.assign(document.createElement('input'), { type: 'checkbox' });
+  equivalentLabel.prepend(equivalent);
+  if (isCostaRica) {
+    if ([...currency.options].some(option => option.value === 'CRC')) currency.value = 'CRC';
+    form.append(equivalentLabel);
+  }
+  equivalentLabel.hidden = currency.value !== 'CRC';
   const submit = makeNode('button','Consultar estados','g-button g-button--primary');
   submit.type = 'submit';
   form.append(submit);
 
-  function render(report, fields) {
+  function render(report, fields, quote, fxNotice) {
     const names = { asset:'Activos', liability:'Pasivos', equity:'Patrimonio',
       income:'Ingresos netos', cost:'Costos directos', expense:'Gastos' };
     const { position,results,funds } = report;
     const money = value => value+' '+fields.currency;
+    const equivalentAmount = value => convertCrcForDisplay(value, quote.rate);
+    const amountHeaders = quote ? ['Importe CRC', 'Equivalente USD'] : ['Importe'];
+    const amounts = value => quote ? [money(value), equivalentAmount(value) + ' USD'] : [money(value)];
     const groups = [
       ['Situación financiera',[
         ['Activos',position.assets],['Pasivos',position.liabilities],['Patrimonio registrado',position.equity],
@@ -2470,17 +2499,21 @@ function renderFinancialSummary(entity) {
 
     output.replaceChildren(makeNode('h3','Estados internos · '+fields.currency),
       makeNode('p','Período del '+fields.from+' al '+fields.to+'. La situación financiera se presenta al '+fields.to+'.'));
+    if (fxNotice) output.append(makeNode('p', fxNotice, 'hint'));
+    if (quote) output.append(makeNode('p', 'Referencia de gestión al ' + fields.to + ' · ' + quote.rate +
+      ' CRC por USD · BCCR, revisión ' + quote.revision + ' · ' + quote.evidence +
+      '. La misma tasa se aplica a cada saldo y resultado. El redondeo por renglón puede generar diferencias de centavos.', 'hint'));
     if (!report.opening_posted) output.append(makeNode('p','La apertura aún está pendiente para esta moneda y corte.','hint'));
     if (!/^0(?:\.0+)?$/.test(position.other_net)) {
       output.append(makeNode('p','Hay saldo fuera de las clases del estado financiero · '+money(position.other_net),'hint'));
     }
     for (const [name,totals,rows] of groups) {
       const section = makeNode('section');
-      section.append(makeNode('h4',name),reportTable(['Concepto','Importe'],totals.map(([label,value])=>[label,money(value)]),name));
+      section.append(makeNode('h4',name),reportTable(['Concepto',...amountHeaders],totals.map(([label,value])=>[label,...amounts(value)]),name));
       if (rows.length) {
         const details = makeNode('details');
-        details.append(makeNode('summary','Ver detalle por cuenta'),reportTable(['Cuenta','Grupo','Importe'],
-          rows.map(row=>[row.code+' · '+row.name,names[row.type],money(row.amount)]),name+' por cuenta'));
+        details.append(makeNode('summary','Ver detalle por cuenta'),reportTable(['Cuenta','Grupo',...amountHeaders],
+          rows.map(row=>[row.code+' · '+row.name,names[row.type],...amounts(row.amount)]),name+' por cuenta'));
         section.append(details);
       }
       if (name==='Movimiento de fondos') section.append(makeNode('p',
@@ -2490,20 +2523,24 @@ function renderFinancialSummary(entity) {
     const download = makeNode('button','Descargar CSV','g-button');
     download.type = 'button';
     download.addEventListener('click',()=>{
-      const lines = [['Estado','Grupo','Código','Concepto','Moneda','Desde','Hasta','Importe'].map(csv).join(',')];
+      const columns = ['Estado','Grupo','Código','Concepto','Moneda','Desde','Hasta','Importe'];
+      if (quote) columns.push('Equivalente USD','Fecha tipo de cambio','CRC por USD','Revisión BCCR','Referencia BCCR');
+      const lines = [columns.map(csv).join(',')];
       for (const [name,totals,rows] of groups) {
         const values = [...totals.map(([label,amount])=>['Total','',label,amount]),
           ...rows.map(row=>[names[row.type],row.code,row.name,row.amount])];
         for (const [group,code,label,amount] of values) {
           const dateFrom = name==='Situación financiera' ? '' : fields.from;
           const amountCell = /^-?\d+(?:\.\d+)?$/.test(amount) ? amount : csv(amount);
-          lines.push([...[name,group,code,label,fields.currency,dateFrom,fields.to].map(csv),amountCell].join(','));
+          const cells = [...[name,group,code,label,fields.currency,dateFrom,fields.to].map(csv),amountCell];
+          if (quote) cells.push(equivalentAmount(amount), ...[fields.to, quote.rate, quote.revision, quote.evidence].map(csv));
+          lines.push(cells.join(','));
         }
       }
       const url = URL.createObjectURL(new Blob(['\uFEFF',lines.join('\r\n')],{type:'text/csv;charset=utf-8'}));
       const link = makeNode('a');
       link.href = url;
-      link.download = 'ITBMO-estados-'+fields.currency+'-'+fields.to+'.csv';
+      link.download = 'ITBMO-estados-'+fields.currency+(quote ? '-equivalente-USD' : '')+'-'+fields.to+'.csv';
       document.body.append(link);
       link.click();
       link.remove();
@@ -2514,6 +2551,7 @@ function renderFinancialSummary(entity) {
 
   let version = 0;
   form.addEventListener('input',()=>{
+    equivalentLabel.hidden = currency.value !== 'CRC';
     version++;
     submit.disabled = false;
     status.textContent = '';
@@ -2527,9 +2565,17 @@ function renderFinancialSummary(entity) {
     submit.disabled = true;
     output.replaceChildren();
     try {
-      const { report } = await request('financial_summary',fields);
+      const includeUsd = isCostaRica && fields.currency === 'CRC' && equivalent.checked;
+      const rates = includeUsd ? request('bccr_sale_rate', { date: fields.to }).catch(() => null) : null;
+      const [{ report }, quoteResult] = await Promise.all([request('financial_summary', fields), rates]);
       if (current !== version) return;
-      render(report,fields);
+      const quote = quoteResult?.rate?.rate ? quoteResult.rate : null;
+      let fxNotice;
+      if (includeUsd && !quote) {
+        fxNotice = quoteResult ? 'Para ver el equivalente en USD, registra la tasa BCCR del ' + fields.to + ' en IVA y renta.'
+          : 'No se pudo consultar la tasa BCCR. El estado en colones está disponible.';
+      }
+      render(report, fields, quote, fxNotice);
       status.textContent = 'Consulta actualizada.';
     } catch(error) { if (current===version) status.textContent=error.message; }
     finally { if (current===version) submit.disabled=false; }

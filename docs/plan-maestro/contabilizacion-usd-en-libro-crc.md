@@ -25,3 +25,11 @@ Migración `20261202203604_itbmo_post_sales_fees_and_paid_expenses_with_fx.sql` 
 - Multimoneda. Cuentas por pagar en USD, devoluciones con nota de crédito y diferencias cambiarias, conciliación cuando el débito real difiere del asiento propuesto, y reexpresión al cierre.
 - Fuentes externas. Confirmar el acceso de pruebas a Hacienda y el respaldo de la aceptación del comprobante. La carga de tasas BCCR es manual hasta conectar su servicio. La declaración y el pago oficiales se distinguen de su registro interno.
 - Validación fiscal. Cotejo de créditos, retenciones, anticipos y saldos a favor antes de ampliar los casos automáticos. [Tasas y fuentes normativas](monedas-usd-crc-y-tipo-de-cambio-fiscal.md).
+
+## Estados internos en CRC con equivalente USD
+
+En **Configuración contable → Estados financieros y movimiento de fondos**, seleccionar CRC y activar **Incluir equivalente de gestión en USD**. Se incluyen los importes de situación financiera, resultados, movimiento de fondos y detalle por cuenta. La moneda de los libros sigue siendo CRC. USD como moneda de los asientos solo consulta registros contabilizados directamente en USD.
+
+El equivalente divide cada importe del estado por el tipo de cambio de venta BCCR registrado a la fecha **Hasta**. La tasa uniforme permite una lectura de gestión a una fecha, sin representar conversión histórica de ingresos y gastos ni revaluación contable. Se conserva el saldo en colones si la tasa falta o falla la consulta. El CSV conserva los importes en colones e incluye equivalente, tasa, fecha, revisión y fuente cuando está disponible.
+
+Pruebas con datos de ejemplo en memoria: importes positivos, negativos, cero, redondeo, precisión, uso del tipo de cambio de la fecha final, CSV con columnas numéricas, ausencia de tasa y consulta nativa USD. Sin migración en este incremento.
