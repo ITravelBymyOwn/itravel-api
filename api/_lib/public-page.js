@@ -1,10 +1,20 @@
 import locale from '../../public/assets/js/itbmo-locale.js';
-import { localizeAbout, localizePricing, localizeTravelPage, previewPricingLanguage } from './pricing-locales.mjs';
+import { localizeAbout, localizePricing, localizeSupportPolicy, localizeTravelPage, previewPricingLanguage } from './pricing-locales.mjs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { commercePricing } from './promo-engine.js';
 
+const policyPages = {
+  'support-es': ['support', 'support-contact'],
+  'support-en': ['support', 'support-contact-en'],
+  'refund-es': ['refund', 'refund-policy-es'],
+  'refund-en': ['refund', 'refund-policy'],
+  'compliance-es': ['compliance', 'compliance-es'],
+  'compliance-en': ['compliance', 'compliance']
+};
 const pages = {
+  ...Object.fromEntries(Object.entries(policyPages).map(([key, [,file]]) =>
+    [key, () => readFile(join(process.cwd(), 'public', file+'.html'), 'utf8')])),
   "resources": () => readFile(join(process.cwd(), 'public/resources.html'), 'utf8'),
   "collaborate": () => readFile(join(process.cwd(), 'public/partner-with-itbmo.html'), 'utf8'),
   "about": () => readFile(join(process.cwd(), 'public/about-itbmo.html'), 'utf8'),
@@ -35,6 +45,17 @@ export default async function publicPage(req, res) {
     return res.status(405).end();
   }
   let template = await pages[page]();
+  if (Object.hasOwn(policyPages, page)) {
+    const lang = page.endsWith('-es') ? 'es' : 'en';
+    if (process.env.VERCEL_ENV === 'preview') {
+      const draft = lang === 'en' ? previewPricingLanguage(req.query?.lang) : null;
+      template = localizeSupportPolicy(template, draft || lang, policyPages[page][0]);
+      if (draft) res.setHeader('X-Robots-Tag', 'noindex, follow');
+    }
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-store');
+    return req.method === 'HEAD' ? res.status(200).end() : res.status(200).send(template);
+  }
   if (['about','resources','collaborate'].includes(page)) {
     const draft = process.env.VERCEL_ENV === 'preview' ? previewPricingLanguage(req.query?.lang) : null;
     res.setHeader('Content-Type', 'text/html; charset=utf-8');

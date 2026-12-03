@@ -14,7 +14,13 @@
           "public/terms-en.html",
           "public/resources.html",
           "public/partner-with-itbmo.html",
-          "public/about-itbmo.html"
+          "public/about-itbmo.html",
+          "public/support-contact.html",
+          "public/support-contact-en.html",
+          "public/refund-policy.html",
+          "public/refund-policy-es.html",
+          "public/compliance.html",
+          "public/compliance-es.html"
         ]
       }
     },
@@ -243,11 +249,11 @@
     },
     {
       "src": "^/soporte-contacto/?$",
-      "dest": "/public/support-contact.html"
+      "dest": "/api/platform.js?endpoint=public-page&page=support-es"
     },
     {
       "src": "^/support-contact/?$",
-      "dest": "/public/support-contact-en.html"
+      "dest": "/api/platform.js?endpoint=public-page&page=support-en"
     },
     {
       "src": "^/privacidad-cookies/?$",
@@ -267,19 +273,19 @@
     },
     {
       "src": "^/cumplimiento/?$",
-      "dest": "/public/compliance-es.html"
+      "dest": "/api/platform.js?endpoint=public-page&page=compliance-es"
     },
     {
       "src": "^/compliance/?$",
-      "dest": "/public/compliance.html"
+      "dest": "/api/platform.js?endpoint=public-page&page=compliance-en"
     },
     {
       "src": "^/reembolsos/?$",
-      "dest": "/public/refund-policy-es.html"
+      "dest": "/api/platform.js?endpoint=public-page&page=refund-es"
     },
     {
       "src": "^/refund-policy/?$",
-      "dest": "/public/refund-policy.html"
+      "dest": "/api/platform.js?endpoint=public-page&page=refund-en"
     },
     {
       "src": "^/preview-home\\.html$",

@@ -1,3 +1,4 @@
+import supportPolicyRows from './support-policy-translations.mjs';
 import sectionTranslations from './travel-page-translations.mjs';
 import locale from '../../public/assets/js/itbmo-locale.js';
 
@@ -951,6 +952,20 @@ const travelCopy = Object.fromEntries(Object.entries(sectionTranslations).map(([
   [key, catalogFor([...translations,...aboutTranslations,...sharedTravelRows,...rows])]));
 
 
+const supportPolicies = {
+  support: { es: '/soporte-contacto', en: '/support-contact' },
+  refund: { es: '/reembolsos', en: '/refund-policy' },
+  compliance: { es: '/cumplimiento', en: '/compliance' }
+};
+const supportPolicyCopy = Object.fromEntries(Object.keys(supportPolicies).map(section => [
+  section, catalogFor([
+    ...translations, ...aboutTranslations, ...sharedTravelRows, ...supportPolicyRows.shared,
+    ...supportPolicyRows.support.filter(([key]) => ['Compliance','Refund Policy','Terms of Service'].includes(key)),
+    ...supportPolicyRows.refund.filter(([key]) => ['Contact and support','On this page'].includes(key)),
+    ...supportPolicyRows[section]
+  ])
+]));
+
 function escapeHtml(value) {
   return value.replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[char]);
 }
@@ -977,16 +992,66 @@ export function localizePricing(template, lang) {
     '$1'+`<details class="g-pricing-languages"><summary class="g-button g-button--ghost g-button--compact">${label} · ${locale.catalog[lang].name}</summary><nav aria-label="${label}">${nav}</nav></details>${notice}`);
 }
 
+function normalizedCopy(text) {
+  return text.replace(/&(amp|quot|lt|gt|nbsp|#39);/g, (_, entity) =>
+    ({ amp: '&', quot: '"', lt: '<', gt: '>', nbsp: ' ', '#39': "'" })[entity])
+    .trim().replace(/\s+/g, ' ');
+}
+
 function localizePublicCopy(html, lang, messages, section) {
-  return html.replace(/(<[^>]*>)|([^<]+)/g, (chunk,tag,text) => {
-      if (tag) return tag.replace(/(aria-label|content|placeholder)="([^"]*)"/g, (attr,key,value) =>
-        messages.has(value) ? key+'="'+escapeHtml(messages.get(value))+'"' : attr);
-      const original = text.trim();
-      return messages.has(original) ? chunk.replace(original, () => escapeHtml(messages.get(original))) : chunk;
+  return html.replace(/(<(?:script|style)\b[^>]*>[\s\S]*?<\/(?:script|style)>)|(<[^>]*>)|([^<]+)/gi,
+    (chunk, raw, tag, text) => {
+      if (raw) return raw;
+      if (tag) return tag.replace(/(aria-label|content|placeholder|alt)="([^"]*)"/g, (attr,key,value) => {
+        const translation = messages.get(normalizedCopy(value));
+        return translation ? key+'="'+escapeHtml(translation)+'"' : attr;
+      });
+      const translation = messages.get(normalizedCopy(text));
+      return translation ? chunk.replace(text.trim(), () => escapeHtml(translation)) : chunk;
     }).replace('<html lang="en">',`<html lang="${lang}" data-preview-${section}-language>`)
       .replace('content="index,follow"', 'content="noindex,follow"')
       .replace('class="is-active" type="button" data-site-lang="en"', 'type="button" data-site-lang="en"')
-      .replace(/(href="\/(?:pricing|about-itbmo|resources|partner-with-itbmo))(")/g, '$1?lang='+lang+'$2');
+      .replace(/(href="\/(?:pricing|about-itbmo|resources|partner-with-itbmo|support-contact|refund-policy|compliance))(?=["#])/g, '$1?lang='+lang);
+}
+
+function policySelector(section, lang) {
+  const routes = supportPolicies[section];
+  const shortCodes = { es:'ES', en:'EN', de:'DE', fr:'FR', 'pt-BR':'PT', it:'IT' };
+  const labels = { es:'Idioma', en:'Language', de:'Sprache', fr:'Langue', 'pt-BR':'Idioma', it:'Lingua' };
+  const items = Object.entries(shortCodes).map(([code,short]) => {
+    const href = routes[code] || routes.en+'?lang='+code;
+    const active = code===lang;
+    return `<a href="${href}" lang="${code}" hreflang="${code}"${active?' aria-current="true"':''}><span class="g-language-code">${short}</span><span>${locale.catalog[code].name}</span>${active?'<span aria-hidden="true" class="g-language-check">✓</span>':''}</a>`;
+  }).join('');
+  const globe = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3.5 3.3 3.5 14.7 0 18-3.5-3.3-3.5-14.7 0-18Z"/></svg>';
+  return `<details class="g-language-menu policy-language"><summary aria-label="${labels[lang]} · ${locale.catalog[lang].name}">${globe}<span>${shortCodes[lang]}</span></summary><div class="g-language-panel" role="group" aria-label="${labels[lang]}">${items}</div></details>`;
+}
+
+export function localizeSupportPolicy(template, lang, section) {
+  const messages = supportPolicyCopy[section]?.[lang];
+  let html = template;
+  if (messages) {
+    html = localizePublicCopy(html, lang, messages, section)
+      .replace(/class="is-active" type="button" data-site-lang="en"/g, 'type="button" data-site-lang="en"');
+    if (section === 'support') {
+      html = html.replace(/(<a\b[^>]*href=")(mailto:[^"?]+)\?subject=[^"]+("[^>]*>)([^<]+)<\/a>/g,
+        (_, prefix, address, suffix, label) =>
+          `${prefix}${address}?subject=${encodeURIComponent('ITBMO · '+normalizedCopy(label))}${suffix}${label}</a>`);
+      html = html.replace(/(<a\b[^>]*href=")\.\/preview-home-en\.html\?open=example#what-you-get/g, '$1/sample-itinerary')
+        .replace(/(<a\b[^>]*href=")\.\/preview-home-en\.html\?open=planner#planner/g, '$1/planner.html?lang=en&amp;mode=new')
+        .replace(/(<a\b[^>]*href=")\.\/preview-home-en\.html#how-it-works/g, '$1/how-it-works')
+        .replace(/(<a\b[^>]*href=")\.\/support-contact-en\.html/g, '$1/support-contact?lang='+lang);
+    }
+  }
+  const selector = policySelector(section, lang);
+  if (section === 'compliance') {
+    html = html.replace(/<a(?=[^>]*hreflang="(?:es|en)")[^>]*>[^<]*<\/a>(?=<\/nav>)/, selector);
+  } else {
+    html = html.replace(/<div class="(?:language-switch|g-lang)"[^>]*>[\s\S]*?<\/div>/, selector);
+  }
+  return html.replace('</head>', '<link rel="stylesheet" href="/assets/css/itbmo-language-menu.css?v=1"></head>')
+    .replace(/<html(?=\s)/, '<html data-preview-policy-chrome')
+    .replace(/(itbmo-growth\.js\?v=)[\d.]+/, (_, prefix) => prefix+'308');
 }
 
 export function localizeAbout(html, lang) {

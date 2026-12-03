@@ -79,3 +79,7 @@ El selector del portal externo ofrece ES, EN, DE, FR, PT-BR e IT. Se localizaron
 En los cuatro idiomas adicionales, Inicio y el Planner de compra abren en inglés mientras se completa su localización. El enlace de compra conserva el código de atribución. Los enlaces de consentimiento apuntan a la versión legal en inglés, identificada junto al enlace, hasta que se publiquen las traducciones correspondientes.
 
 QA local: recorrido en los seis idiomas con API y DOM simulados para registro y reenvío, confirmación, resumen, atribución y acceso administrativo. Pendientes en QA autenticado: comprobar entrega y contenido de los correos de confirmación de Supabase, entrega de la activación de convenio desde Brevo y sesión real del colaborador.
+
+## Soporte, reembolsos y cumplimiento
+
+Las rutas de soporte, reembolsos y cumplimiento ofrecen los seis idiomas en Preview, conservan la estructura visual y muestran el selector de idioma en la misma página. Las versiones nuevas se sirven con noindex. También se completó en inglés el aviso de soporte al usuario antes de reiniciar un viaje y se tradujeron los asuntos de contacto de las cuatro variantes nuevas.
