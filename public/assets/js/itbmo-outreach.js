@@ -284,9 +284,116 @@
   const campaignStates={draft:'Borrador',active:'Activa',paused:'Pausada',closed:'Cerrada'};
   const campaignStatus=el('campaign-status');
   let campaignOffset=0;
+  Object.assign(errors,{already_attributed:'El código ya está atribuido a otra campaña.',inactive_campaign:'Activa la campaña antes de atribuir ventas.'});
   field(campaignForm,'Nombre de la campaña','name',{required:true,minLength:2,maxLength:100});
   field(campaignForm,'Objetivo','goal',{maxLength:300});
   campaignForm.append(button('Crear campaña','submit'));
+  function campaignFinance(campaign) {
+    const panel=node('details');
+    const status=node('p');
+    status.setAttribute('role','status');
+    const report=node('div');
+    const history=node('div');
+    const assign=node('form');
+    assign.className='admin-deal-fields';
+    const code=field(assign,'Código vinculado a un prospecto de esta campaña','code',{required:true,minLength:2,maxLength:60});
+    const assignReview=node('div');
+    const record=node('form');
+    record.className='admin-deal-fields';
+    field(record,'Referencia del costo','reference',{required:true,minLength:3,maxLength:100});
+    field(record,'Costo directo en USD','amount',{required:true,inputMode:'decimal',maxLength:10});
+    field(record,'Respaldo del costo','evidence',{required:true,minLength:5,maxLength:500});
+    const caption=button('Comprobar código','submit');
+    const saveCost=button('Registrar costo','submit');
+    assign.append(caption);
+    record.append(saveCost);
+    const base={id:campaign.id};
+    const money=new Intl.NumberFormat('es-CR',{style:'currency',currency:'USD'});
+    let busy=false;
+    async function run(task) {
+      if(busy) return;
+      busy=true;
+      try {await task();}
+      catch(error) {status.textContent=error.message;}
+      finally {busy=false;}
+    }
+    async function refresh() {
+      const data=await request('finance_report',base);
+      const v=data.summary;
+      const summary=node('dl');
+      const pending=Number(v.tax_pending)+Number(v.fee_pending)>0;
+      const rows=[
+        ['Ventas atribuidas',v.sales],['Bruto cobrado',money.format(v.gross)],['Devoluciones',money.format(v.refunds)],
+        ['Comisiones netas',money.format(v.commission)],['IVA verificado',money.format(v.known_tax)],['Tarifas PayPal verificadas',money.format(v.known_fees)],
+        ['Costos directos registrados',money.format(v.campaign_costs)],
+        ['Margen con los costos registrados',v.margin==null?'Por conciliar':money.format(v.margin)]
+      ];
+      for(const [label,value] of rows) summary.append(node('dt',label),node('dd',String(value)));
+      report.replaceChildren(summary);
+      if(pending) report.append(node('p',v.tax_pending+' pagos por validar en IVA · '+v.fee_pending+' pagos por conciliar en PayPal.'));
+      status.textContent='';
+      const assignments=node('ul'), costs=node('ul');
+      for(const item of data.assignments) {
+        const line=node('li',[item.creator_code,item.display_name].filter(Boolean).join(' · ')+' · Desde '+new Date(item.starts_at).toLocaleString('es-CR',{timeZone:'America/Costa_Rica'}));
+        if(item.ends_at) line.append(node('p','Hasta '+new Date(item.ends_at).toLocaleString('es-CR',{timeZone:'America/Costa_Rica'})));
+        else {
+          const end=button('Finalizar atribución');
+          end.addEventListener('click',()=>void run(async()=>{
+            if(!window.confirm('¿Finalizar la atribución desde este momento?'))return;
+            await request('finance_end',{...base,assignment_id:item.id});
+            await refresh();
+          }));
+          line.append(end);
+        }
+        assignments.append(line);
+      }
+      for(const item of data.costs) {
+        const line=node('li',item.reference+' · '+money.format(item.amount_cents/100)+(item.canceled_at?' · Anulado':''));
+        line.append(node('p',item.evidence));
+        if(item.canceled_at) line.append(node('p',item.cancel_reason));
+        else {
+          const undo=node('details');
+          const form=node('form');
+          field(form,'Motivo de anulación','evidence',{required:true,minLength:5,maxLength:500});
+          form.append(button('Confirmar anulación','submit'));
+          form.addEventListener('submit',event=>{event.preventDefault();void run(async()=>{
+            await request('finance_cost_cancel',{...base,...values(form),cost_id:item.id});
+            await refresh();
+          });});
+          undo.append(node('summary','Anular costo'),form);
+          line.append(undo);
+        }
+        costs.append(line);
+      }
+      history.replaceChildren(node('h4','Códigos atribuidos'),assignments,node('h4','Costos directos'),costs);
+    }
+    code.addEventListener('input',()=>assignReview.replaceChildren());
+    assign.addEventListener('submit',event=>{
+      event.preventDefault();
+      void run(async()=>{
+        const selected=code.value.trim().toUpperCase();
+        assignReview.replaceChildren();
+        const p=await request('finance_match',{...base,code:selected});
+        if(code.value.trim().toUpperCase()!==selected)return;
+        const confirm=button('Atribuir ventas futuras');
+        confirm.addEventListener('click',()=>void run(async()=>{
+          await request('finance_assign',{...base,code:p.code});
+          assignReview.replaceChildren();
+          assign.reset();
+          await refresh();
+        }));
+        assignReview.append(node('p',p.name+' · '+p.code),confirm);
+      });
+    });
+    record.addEventListener('submit',event=>{
+      event.preventDefault();
+      void run(async()=>{await request('finance_cost_add',{...base,...values(record)});record.reset();await refresh();});
+    });
+    panel.addEventListener('toggle',()=>{if(panel.open)void run(refresh);});
+    panel.append(node('summary','Ventas y margen'),node('p','Importes de pruebas en USD. Incluye ventas posteriores a la asignación del código. Registra aquí solo los costos directos de la campaña.'),status,report,assign,assignReview,record,history);
+    return panel;
+  }
+
   async function loadCampaigns() {
     try {
       const {rows}=await request('campaign_list',{offset:campaignOffset});
@@ -324,7 +431,7 @@
         ]) stats.append(node('dt',label),node('dd',String(value)));
         article.append(node('h3',campaign.name));
         if(campaign.goal) article.append(node('p',campaign.goal));
-        article.append(stats,form,view);
+        article.append(stats,form,view,campaignFinance(campaign));
         return article;
       }));
       const pages=el('campaign-pages');

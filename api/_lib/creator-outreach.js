@@ -62,6 +62,33 @@ function payload(body, action) {
     case 'add': return { name:field(body.name,100,2), channel:choice(body.channel,channels,true), source_url:source(body.source_url),
       country:country(body.country), language:choice(body.language,languages), topic:field(body.topic,120),
       audience:count(body.audience,1e10), note:field(body.note,600) };
+    case 'finance_report':
+    case 'finance_match':
+    case 'finance_assign':
+    case 'finance_end':
+    case 'finance_cost_add':
+    case 'finance_cost_cancel': {
+      if (typeof body.id!=='string'||!uuid.test(body.id)) throw new Error('invalid');
+      const result={id:body.id};
+      if (action==='finance_match'||action==='finance_assign') {
+        const code=field(body.code,60,2).toUpperCase();
+        if(!/^[A-Z0-9_-]+$/.test(code)) throw new Error('invalid');
+        result.code=code;
+      }
+      if (action==='finance_end'||action==='finance_cost_cancel') {
+        const key=action==='finance_end'?'assignment_id':'cost_id';
+        if(typeof body[key]!=='string'||!uuid.test(body[key])) throw new Error('invalid');
+        result[key]=body[key];
+      }
+      if (action==='finance_cost_add'||action==='finance_cost_cancel') result.evidence=field(body.evidence,500,5);
+      if (action==='finance_cost_add') {
+        const amount=field(body.amount,10,1).replace(',','.');
+        if(!/^\d{1,7}(?:\.\d{1,2})?$/.test(amount)||Number(amount)<=0) throw new Error('invalid');
+        result.amount_cents=Math.round(Number(amount)*100);
+        result.reference=field(body.reference,100,3);
+      }
+      return result;
+    }
     case 'campaign_list': return {offset:count(body.offset,100000)};
     case 'campaign_add': return {name:field(body.name,100,2),goal:field(body.goal,300)};
     case 'campaign_update':
@@ -183,6 +210,15 @@ export default async function creatorOutreach(req,res) {
       const key = process.env.YOUTUBE_OUTREACH_API_KEY?.trim();
       if (!key) return res.status(200).json({status:'not_configured'});
       return res.status(200).json(await discoverYouTube(data,key));
+    }
+    if (body.action.startsWith('finance_')) {
+      const result=await supabaseFetch('/rpc/itbmo_outreach_campaign_finance',{method:'POST',
+        body:JSON.stringify({p_actor:session.user_id,p_action:body.action.slice(8),p_data:data})});
+      if(result?.status==='forbidden') return res.status(403).json({code:'FORBIDDEN'});
+      if(['partner_missing','already_attributed','inactive_campaign','conflict','duplicate','missing'].includes(result?.status))
+        return res.status(409).json({code:result.status});
+      if(!['ok','preview','saved'].includes(result?.status)) return res.status(502).json({code:'STORAGE'});
+      return res.status(200).json(result);
     }
     const result = await supabaseFetch('/rpc/itbmo_creator_outreach',{method:'POST',
       body:JSON.stringify({p_profile:session.user_id,p_action:body.action,p_data:data})});
