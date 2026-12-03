@@ -184,6 +184,50 @@
     return panel;
   }
 
+  const aiMessages={not_configured:'La asistencia de IA requiere una clave y un límite mensual propios.',
+    limit:'Se alcanzó el límite mensual de IA de Outreach.',provider_error:'La IA no devolvió una sugerencia utilizable.'};
+  function aiControl(form,caption,build,apply) {
+    const area=node('div');
+    const generate=button(caption);
+    const result=node('div');
+    const status=node('p');
+    status.setAttribute('role','status');
+    area.append(generate,status,result);
+    form.addEventListener('input',()=>result.replaceChildren());
+    generate.addEventListener('click',async ()=>{
+      const fields=build();
+      if (!fields) return;
+      generate.disabled=true;
+      result.replaceChildren();
+      status.textContent='Preparando sugerencia…';
+      try {
+        const data=await request('ai_suggest',fields);
+        if (data.status!=='ok') {status.textContent=aiMessages[data.status]||'No se pudo preparar la sugerencia.';return;}
+        if (JSON.stringify(build(true))!==JSON.stringify(fields)) {
+          status.textContent='Los datos cambiaron. Vuelve a revisar la ficha.';
+          return;
+        }
+        status.textContent='Revisa la sugerencia antes de aplicarla.';
+        apply(data.suggestion,result,status);
+      } catch(error) {status.textContent=error.message;}
+      finally {generate.disabled=false;}
+    });
+    return area;
+  }
+  const budgetPanel=el('outreach-budget');
+  budgetPanel.addEventListener('toggle',async ()=>{
+    if(!budgetPanel.open)return;
+    const status=el('outreach-budget-status');
+    status.textContent='Consultando consumo…';
+    try {
+      const data=await request('ai_status');
+      const amount=new Intl.NumberFormat('es-CR');
+      status.textContent=data.enabled
+        ? amount.format(data.used)+' de '+amount.format(data.limit)+' tokens contabilizados o reservados en '+data.period.slice(0,7)+'.'
+        : 'IA desactivada. Falta configurar una clave o un límite mensual de Outreach.';
+    } catch(error) {status.textContent=error.message;}
+  });
+
   function affinityPanel(row) {
     const panel=node('details');
     const existing=row.affinity;
@@ -194,16 +238,35 @@
     const criteria={topic_fit:'Afinidad con viajes autogestionados',audience_fit:'Afinidad de audiencia con ITBMO',
       content_quality:'Calidad y claridad del contenido',integration_fit:'Posibilidad de integrar un itinerario'};
     const scale={'0':'0 · Sin encaje','1':'1 · Bajo','2':'2 · Medio','3':'3 · Alto'};
+    const selectors={};
     for(const [key,label] of Object.entries(criteria)) {
       const select=field(form,label,key,{required:true},scale);
       if(existing) select.value=String(existing[key]);
+      selectors[key]=select;
     }
-    field(form,'Evidencia o justificación','evidence',{multiline:true,required:true,minLength:10,maxLength:600,value:existing?.evidence||''});
+    const evidence=field(form,'Evidencia o justificación','evidence',{multiline:true,required:true,minLength:10,maxLength:600,value:existing?.evidence||''});
     const save=button('Guardar evaluación','submit');
     form.append(save);
+    const suggestion=aiControl(form,'Sugerir evaluación con IA',quiet=>{
+      const value=evidence.value.trim();
+      if(value.length>=10) return {purpose:'affinity',evidence:value};
+      if(!quiet) status.textContent='Describe primero la evidencia pública que revisaste.';
+      return null;
+    },(data,result,message)=>{
+      const valuesList=node('ul');
+      for(const key of Object.keys(criteria)) valuesList.append(node('li',
+        criteria[key]+' · '+(data[key]===null?'Sin evidencia suficiente':data[key]+'/3')));
+      const apply=button('Usar puntuaciones sugeridas');
+      apply.addEventListener('click',()=>{
+        for(const key of Object.keys(criteria)) selectors[key].value=data[key]===null?'':String(data[key]);
+        result.replaceChildren();
+        message.textContent='Puntuaciones copiadas al formulario. Revisa la evaluación antes de guardarla.';
+      });
+      result.append(valuesList,node('p',data.rationale),apply);
+    });
     panel.append(node('summary',existing?'Afinidad · '+existing.score+'/12':'Evaluar afinidad'),
       node('p','Revisa el perfil y califica cada criterio de 0 a 3. Si falta evidencia, deja la ficha sin evaluar.'),
-      form,status);
+      form,suggestion,status);
     form.addEventListener('submit',async event=>{
       event.preventDefault();
       if(save.disabled) return;
@@ -427,10 +490,10 @@
     field(form,'Campaña (opcional)','campaign',{maxLength:100});
     const kind=field(form,'Tipo de registro','kind',{required:true},kinds);
     kind.value='draft';
-    field(form,'Canal de contacto','medium',{required:true},media);
+    const medium=field(form,'Canal de contacto','medium',{required:true},media);
     const locale=field(form,'Idioma del mensaje','locale',{required:true},languages);
     locale.value=row.language||'';
-    field(form,'Mensaje o nota','body',{multiline:true,required:true,minLength:3,maxLength:4000});
+    const draftBody=field(form,'Mensaje o nota','body',{multiline:true,required:true,minLength:3,maxLength:4000});
     const save=button('Guardar actividad','submit');
     form.append(save);
     form.addEventListener('submit',async event=>{
@@ -474,7 +537,24 @@
       } catch(error) {status.textContent=error.message;}
       finally {loading=false;}
     });
-    panel.append(node('summary','Contacto y campañas'),form,status,log);
+    const suggestion=aiControl(form,'Preparar borrador con IA',quiet=>{
+      const value=draftBody.value.trim();
+      if(kind.value==='draft'&&medium.value&&locale.value&&locale.value!=='other'&&value.length>=10&&value.length<=1200) {
+        return {purpose:'draft',medium:medium.value,locale:locale.value,evidence:value};
+      }
+      if(!quiet) status.textContent='Selecciona Borrador, canal e idioma, y escribe entre 10 y 1200 caracteres de contexto público en Mensaje o nota.';
+      return null;
+    },(data,result,message)=>{
+      const copy=button('Usar texto en el borrador');
+      copy.addEventListener('click',()=>{
+        draftBody.value=data.draft;
+        result.replaceChildren();
+        message.textContent='Borrador cargado. Revisa y guarda cuando esté listo.';
+        draftBody.focus();
+      });
+      result.append(Object.assign(node('p',data.draft),{style:'white-space: pre-wrap; overflow-wrap: anywhere'}),copy);
+    });
+    panel.append(node('summary','Contacto y campañas'),form,suggestion,status,log);
     return panel;
   }
 

@@ -1,3 +1,4 @@
+import { outreachAi } from './creator-outreach-ai.js';
 import { isCreatorQaDatabase } from './creator-portal.js';
 import { resolveSession, supabaseFetch } from './itbmo-foundation.js';
 
@@ -46,6 +47,14 @@ function source(value) {
 }
 function payload(body, action) {
   switch (action) {
+    case 'ai_status': return {};
+    case 'ai_suggest': {
+      const purpose=choice(body.purpose,['affinity','draft'],true);
+      const evidence=field(body.evidence,1200,10);
+      return purpose==='affinity'?{purpose,evidence}:{purpose,evidence,
+        medium:choice(body.medium,['email','instagram','tiktok','youtube','other'],true),
+        locale:choice(body.locale,languages.filter(lang=>lang!=='other'),true)};
+    }
     case 'discover': return { query:field(body.query,100,2), language:choice(body.language,languages) };
     case 'list': return { search:field(body.search,120), stage:choice(body.stage,stages), channel:choice(body.channel,channels),
       country:country(body.country), language:choice(body.language,languages), minimum:count(body.minimum,1e10), offset:count(body.offset,100000),
@@ -161,6 +170,12 @@ export default async function creatorOutreach(req,res) {
   try {
     const session = await resolveSession(body.session_token);
     if (session?.auth_level !== 'supabase_auth') return res.status(401).json({code:'SIGN_IN'});
+    if (body.action === 'ai_status' || body.action === 'ai_suggest') {
+      const result=await outreachAi(session.user_id,body.action,data);
+      if (result?.status==='forbidden') return res.status(403).json({code:'FORBIDDEN'});
+      if (!['ok','not_configured','limit','provider_error'].includes(result?.status)) return res.status(502).json({code:'STORAGE'});
+      return res.status(200).json(result);
+    }
     if (body.action === 'discover') {
       const admin = await supabaseFetch('/rpc/itbmo_accounting_admin',{method:'POST',
         body:JSON.stringify({p_profile:session.user_id})});

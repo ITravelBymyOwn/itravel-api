@@ -60,3 +60,11 @@ En **Contacto y campañas**, puedes aprobar el texto guardado de un borrador par
 Migración `20261203015841_itbmo_outreach_campaigns_conversions_and_approvals.sql` aplicada en QA. Pruebas revertidas de alta y estado de campaña, nombre duplicado, rechazo de campaña desconocida, aprobación, comprobación del código existente, vinculación, métricas, revocación y acceso no autorizado. Pendiente aceptación con sesiones administrativas.
 
 Siguen pendientes IA con presupuesto independiente, entrega e ingreso de respuestas desde proveedores, atribución de ventas y rentabilidad por campaña, y validación de la búsqueda directa de YouTube con clave del proyecto. La aprobación de un borrador no ejecuta un envío.
+
+## Etapa 9 · Afinidad y borradores asistidos por IA
+
+En **Evaluar afinidad**, describe la evidencia pública y selecciona **Sugerir evaluación con IA**. Puedes copiar las puntuaciones al formulario. Los criterios sin respaldo quedan en blanco. En **Contacto y campañas**, elige Borrador, canal e idioma, añade el contexto y selecciona **Preparar borrador con IA**. Ambos flujos dejan el contenido para revisión y guardado manual. El borrador sigue el proceso de aprobación ya existente.
+
+**Consumo de IA de Outreach** consulta el límite y los tokens contabilizados o reservados en el mes de Costa Rica. Se requiere `OUTREACH_OPENAI_API_KEY` del proyecto autorizado y `OUTREACH_AI_MONTHLY_TOKENS` como entero positivo, configurados exclusivamente para Preview. La reserva se registra antes de llamar al proveedor y se sustituye por el uso devuelto. Si no se confirma dicho uso, la reserva se conserva para evitar exceder lo asignado. Es un control de tokens del módulo; el coste monetario depende de la tarifa del proveedor. La llamada usa `gpt-4.1-mini`, salida acotada, y `store:false`. La bitácora contable de tokens no incluye textos.
+
+Pruebas QA revertidas: reserva, cupo, liquidación, reintento y permisos. Pruebas con transporte simulado: clave ausente, cupo agotado, liquidación con uso devuelto y sugerencia parcial. Migración `20261203020411_itbmo_outreach_ai_token_budget.sql`. La llamada real queda pendiente de clave y límite aprobados. Persisten la entrega y recepción automatizadas, atribución de ventas por campaña y validación de YouTube directo.
