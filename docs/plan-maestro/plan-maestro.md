@@ -89,6 +89,8 @@ Diseñar el aviso de alta de colaborador sobre la transacción existente de insc
 
 [Revisión de dominio Paddle y punto de reanudación contable](paddle-revision-de-dominio.md).
 
+Antes de retomar la integración, consultar la ampliación privada del Plan Maestro **Estrategia global de comercialización, pagos y tributación internacional**, entregada por el titular. Complementa las etapas vigentes. Validar primero Colaboradores en ES/EN con PayPal Sandbox. Tras confirmar la aprobación y el alcance de Paddle, aplicar el [orden de reanudación de la integración](paddle-revision-de-dominio.md#orden-de-reanudación) en Preview.
+
 [Gastos desde comprobantes, conciliación agrupada y controles previos al cierre](etapa-2a-gastos-conciliacion-y-pre-cierre.md).
 
 [Pagos a proveedores y reversión de gastos](etapa-2a-pagos-proveedores-y-reversiones.md).
