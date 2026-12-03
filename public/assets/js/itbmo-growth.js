@@ -6,6 +6,8 @@
   document.documentElement.classList.add('js');
 
   const draftPricing = document.documentElement.hasAttribute('data-preview-pricing-language');
+  const draftAbout = document.documentElement.hasAttribute('data-preview-about-language');
+  const draftPublic = draftPricing || draftAbout;
   const lang=draftPricing ? 'en' : (window.ITBMOLocale?.publicLanguage(document.documentElement.lang,'es') ||
     ((document.documentElement.lang||'es').toLowerCase().startsWith('en')?'en':'es'));
   const page=String(document.body?.dataset?.page||'home');
@@ -74,11 +76,11 @@
     const activePage=page==='destination-detail'?'destinations':page;
     document.querySelectorAll('[data-route]').forEach(link=>{const key=String(link.dataset.route||'home');link.href=marketingTarget(key,lang);if(key===activePage)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current');});
   }
-  if(!draftPricing)normalizeChrome();
+  if(!draftPublic)normalizeChrome();
 
   document.querySelectorAll('[data-route]').forEach(link=>{
     const key=String(link.dataset.route||'home');
-    if(key!=='pricing'||!draftPricing)link.href=marketingTarget(key,lang);
+    if(!draftPublic || (key!=='pricing' && key!=='about'))link.href=marketingTarget(key,lang);
   });
 
   document.addEventListener('click',event=>{
@@ -115,11 +117,11 @@
       const fullSite = code === 'es' || code === 'en';
       const attrs = 'lang="'+code+'"'+(selected?' aria-current="true"':'');
       const content = '<span class="g-language-code">'+short+'</span><span>'+name+
-        (!fullSite && page !== 'pricing' ? '<small>'+active[4]+'</small>' : '')+'</span>'+
+        (!fullSite && page !== 'pricing' && page !== 'about' ? '<small>'+active[4]+'</small>' : '')+'</span>'+
         (selected?'<span aria-hidden="true" class="g-language-check">✓</span>':'');
       return fullSite
         ? '<button type="button" data-site-lang="'+code+'" '+attrs+'>'+content+'</button>'
-        : '<a hreflang="'+code+'" href="/pricing?lang='+code+'" '+attrs+'>'+content+'</a>';
+        : '<a hreflang="'+code+'" href="'+(page==='about'?'/about-itbmo':'/pricing')+'?lang='+code+'" '+attrs+'>'+content+'</a>';
     }).join('');
     picker.innerHTML = '<summary aria-label="'+active[3]+' · '+active[1]+'">'+globe+
       '<span>'+active[2]+'</span><svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></summary>'+

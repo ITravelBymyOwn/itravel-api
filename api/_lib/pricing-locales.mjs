@@ -563,9 +563,387 @@ const translations = [
     "Il pianificatore, l’assistenza e le pagine legali qui collegate sono attualmente in inglese."
   ]
 ];
-const copy = Object.fromEntries(draftLanguages.map((lang,index) => [
-  lang, new Map(translations.map(row => [row[0], row[index+1]]))
-]));
+const aboutTranslations = [
+  [
+    "About ITBMO | Better thought-out trips",
+    "Über ITBMO | Besser geplante Reisen",
+    "À propos d’ITBMO | Des voyages mieux pensés",
+    "Sobre o ITBMO | Viagens mais bem planejadas",
+    "Chi siamo | Viaggi pianificati meglio"
+  ],
+  [
+    "Discover I Travel By My Own (ITBMO), a travel planning tool that helps independent travelers build personal, coherent itineraries around their own dates, interests and pace.",
+    "Entdecke ITBMO, den Reiseplaner für individuelle Routen nach deinen Reisedaten, Interessen und deinem Tempo.",
+    "Découvrez ITBMO, l’outil qui aide les voyageurs indépendants à créer un itinéraire selon leurs dates, leurs envies et leur rythme.",
+    "Conheça o ITBMO, a ferramenta para planejar roteiros independentes que respeitam suas datas, seus interesses e seu ritmo.",
+    "Scopri ITBMO, lo strumento che aiuta chi viaggia in autonomia a creare itinerari in base alle proprie date, ai propri interessi e al proprio ritmo."
+  ],
+  [
+    "About ITBMO",
+    "Über ITBMO",
+    "À propos d’ITBMO",
+    "Sobre o ITBMO",
+    "Chi è ITBMO"
+  ],
+  [
+    "The freedom to travel your way.",
+    "Die Freiheit, auf deine Art zu reisen.",
+    "La liberté de voyager à votre façon.",
+    "A liberdade de viajar do seu jeito.",
+    "La libertà di viaggiare a modo tuo."
+  ],
+  [
+    "Technology with a purpose",
+    "Technik mit einem Ziel",
+    "Une technologie utile",
+    "Tecnologia com propósito",
+    "Tecnologia con uno scopo"
+  ],
+  [
+    "AI is part of the engine.",
+    "KI ist Teil des Systems.",
+    "L’IA fait partie du moteur.",
+    "A IA faz parte do sistema.",
+    "L’IA è parte del sistema."
+  ],
+  [
+    "It is not the whole answer.",
+    "Dazu kommen weitere Werkzeuge.",
+    "D’autres outils la complètent.",
+    "Outras ferramentas completam o trabalho.",
+    "Altri strumenti la completano."
+  ],
+  [
+    "On top of it, we build rules, audits and tools designed to produce a more consistent and useful result.",
+    "Zusätzlich entwickeln wir Regeln, Prüfungen und Werkzeuge für verlässlichere und nützlichere Ergebnisse.",
+    "Nous y ajoutons des règles, des vérifications et des outils pour rendre le résultat plus cohérent et plus utile.",
+    "Também criamos regras, verificações e ferramentas para gerar resultados mais coerentes e úteis.",
+    "Aggiungiamo regole, verifiche e strumenti per ottenere un risultato più coerente e utile."
+  ],
+  [
+    "Context first",
+    "Dein Reisekontext zuerst",
+    "Votre contexte d’abord",
+    "Contexto em primeiro lugar",
+    "Il contesto prima di tutto"
+  ],
+  [
+    "The system starts from what you tell it, not one itinerary copied for everyone.",
+    "Deine Angaben sind die Grundlage für deinen persönlichen Reiseplan.",
+    "Le système s’appuie sur vos indications pour créer votre itinéraire.",
+    "O sistema usa as informações que você fornece para criar seu roteiro.",
+    "Il sistema usa le tue indicazioni per creare il tuo itinerario."
+  ],
+  [
+    "Continuity",
+    "Stimmige Abfolge",
+    "Continuité",
+    "Continuidade",
+    "Continuità"
+  ],
+  [
+    "This is actually doable",
+    "Das lässt sich wirklich machen",
+    "C’est réalisable",
+    "Dá mesmo para fazer",
+    "È davvero fattibile"
+  ],
+  [
+    "The structure protects continuity, time and geography to reduce impossible days.",
+    "Die Planung berücksichtigt Reihenfolge, Zeit und Entfernungen, damit die Tage machbar bleiben.",
+    "L’organisation tient compte de l’enchaînement, des horaires et des distances pour que les journées restent réalisables.",
+    "A estrutura considera a sequência, o tempo e as distâncias para manter os dias viáveis.",
+    "La struttura tiene conto della sequenza, dei tempi e delle distanze per organizzare giornate fattibili."
+  ],
+  [
+    "I am still in control",
+    "Ich behalte die Kontrolle",
+    "Je garde la main",
+    "Continuo no controle",
+    "Resto io a decidere"
+  ],
+  [
+    "ITBMO helps you decide. You confirm availability, purchases and bookings with each provider.",
+    "ITBMO hilft dir bei der Entscheidung. Verfügbarkeit, Käufe und Buchungen bestätigst du beim jeweiligen Anbieter.",
+    "ITBMO vous aide à décider. Vous vérifiez les disponibilités et confirmez vos achats et réservations auprès de chaque prestataire.",
+    "O ITBMO ajuda você a decidir. Você confirma a disponibilidade, as compras e as reservas com cada fornecedor.",
+    "ITBMO ti aiuta a decidere. Verifichi disponibilità, acquisti e prenotazioni con ciascun fornitore."
+  ],
+  [
+    "Affiliates",
+    "Partner",
+    "Partenaires affiliés",
+    "Afiliados",
+    "Affiliati"
+  ],
+  [
+    "Create itinerary →",
+    "Reiseplan erstellen →",
+    "Créer un itinéraire →",
+    "Criar roteiro →",
+    "Crea itinerario →"
+  ],
+  [
+    "Without planning everything alone.",
+    "Ohne alles allein planen zu müssen.",
+    "Sans avoir à tout organiser seul.",
+    "Sem ter que planejar tudo por conta própria.",
+    "Senza dover pianificare tutto da solo."
+  ],
+  [
+    "ITBMO began with a simple idea: technology should help you organize a trip that feels genuinely yours, without taking away control or turning planning into another job.",
+    "ITBMO entstand aus einer einfachen Idee: Technik soll dir helfen, deine eigene Reise zu organisieren. Du behältst die Kontrolle und sparst dir unnötigen Planungsaufwand.",
+    "ITBMO est né d’une idée simple : la technologie doit vous aider à organiser un voyage qui vous ressemble tout en vous laissant la main et en allégeant la préparation.",
+    "O ITBMO nasceu de uma ideia simples: a tecnologia deve ajudar você a organizar uma viagem com a sua cara, mantendo o controle e facilitando o planejamento.",
+    "ITBMO nasce da un’idea semplice: la tecnologia dovrebbe aiutarti a organizzare un viaggio che ti rispecchi, lasciandoti il controllo e semplificando la pianificazione."
+  ],
+  [
+    "Our mission",
+    "Unsere Mission",
+    "Notre mission",
+    "Nossa missão",
+    "La nostra missione"
+  ],
+  [
+    "Reduce complexity. Protect what makes a trip personal.",
+    "Die Planung vereinfachen. Bewahren, was deine Reise persönlich macht.",
+    "Simplifier la préparation. Préserver ce qui rend un voyage personnel.",
+    "Simplificar o planejamento. Preservar o que torna a viagem pessoal.",
+    "Semplificare la pianificazione. Preservare ciò che rende il viaggio personale."
+  ],
+  [
+    "Dates, cities, bookings, distance, interests and pace all compete for space. ITBMO organizes them into a clear route so you spend more energy experiencing the trip and less time reconciling dozens of tabs.",
+    "Reisedaten, Städte, Buchungen, Entfernungen, Interessen und Reisetempo müssen zusammenpassen. ITBMO bündelt alles in einer klaren Route, damit du mehr Zeit für die Reise hast.",
+    "Dates, villes, réservations, distances, intérêts et rythme doivent s’accorder. ITBMO les organise dans un parcours clair pour que vous passiez plus de temps à profiter du voyage.",
+    "Datas, cidades, reservas, distâncias, interesses e ritmo precisam se encaixar. O ITBMO organiza tudo em um percurso claro para você aproveitar mais a viagem.",
+    "Date, città, prenotazioni, distanze, interessi e ritmo devono combaciare. ITBMO li riunisce in un percorso chiaro per lasciarti più tempo per vivere il viaggio."
+  ],
+  [
+    "Product principles",
+    "Produktprinzipien",
+    "Principes du produit",
+    "Princípios do produto",
+    "Principi del prodotto"
+  ],
+  [
+    "What we want you to feel",
+    "Was du erleben sollst",
+    "Ce que nous voulons que vous ressentiez",
+    "O que queremos que você sinta",
+    "Cosa vogliamo che tu provi"
+  ],
+  [
+    "every time you use it.",
+    "bei jeder Nutzung.",
+    "à chaque utilisation.",
+    "sempre que usar a plataforma.",
+    "ogni volta che usi la piattaforma."
+  ],
+  [
+    "This feels like me",
+    "Das passt zu mir",
+    "Ce voyage me ressemble",
+    "Esta viagem é a minha cara",
+    "Questo viaggio mi rispecchia"
+  ],
+  [
+    "The route responds to your dates, interests, pace and constraints—not a generic template.",
+    "Die Route richtet sich nach deinen Reisedaten, Interessen, deinem Tempo und deinen Vorgaben.",
+    "Le parcours s’adapte à vos dates, vos intérêts, votre rythme et vos contraintes.",
+    "O percurso se adapta às suas datas, aos seus interesses, ao seu ritmo e às suas restrições.",
+    "Il percorso si adatta alle tue date, ai tuoi interessi, al tuo ritmo e ai tuoi vincoli."
+  ],
+  [
+    "Each day should connect its points and respect actual movement.",
+    "Die Stationen jedes Tages passen zusammen und berücksichtigen die tatsächlichen Wege.",
+    "Les étapes de chaque journée s’enchaînent en tenant compte des déplacements réels.",
+    "As etapas de cada dia se conectam e consideram os deslocamentos reais.",
+    "Le tappe di ogni giorno si susseguono tenendo conto degli spostamenti reali."
+  ],
+  [
+    "Observable quality",
+    "Nachvollziehbare Qualität",
+    "Qualité vérifiable",
+    "Qualidade verificável",
+    "Qualità verificabile"
+  ],
+  [
+    "Internal controls review coverage, structure and consistency before publishing.",
+    "Interne Kontrollen prüfen vor der Veröffentlichung Vollständigkeit, Struktur und Konsistenz.",
+    "Des contrôles internes vérifient la couverture, la structure et la cohérence avant publication.",
+    "Controles internos verificam a cobertura, a estrutura e a consistência antes da publicação.",
+    "Controlli interni verificano copertura, struttura e coerenza prima della pubblicazione."
+  ],
+  [
+    "Continuous evolution",
+    "Ständige Weiterentwicklung",
+    "Amélioration continue",
+    "Evolução contínua",
+    "Evoluzione continua"
+  ],
+  [
+    "Traveler feedback helps detect where the experience needs to improve.",
+    "Rückmeldungen helfen uns zu erkennen, wo wir das Reiseerlebnis verbessern können.",
+    "Les retours des voyageurs nous aident à identifier les améliorations utiles.",
+    "O feedback dos viajantes ajuda a identificar onde melhorar a experiência.",
+    "Le opinioni dei viaggiatori ci aiutano a capire dove migliorare l’esperienza."
+  ],
+  [
+    "A connected platform",
+    "Eine vernetzte Plattform",
+    "Une plateforme intégrée",
+    "Uma plataforma integrada",
+    "Una piattaforma integrata"
+  ],
+  [
+    "From the first idea",
+    "Von der ersten Idee",
+    "De la première idée",
+    "Da primeira ideia",
+    "Dalla prima idea"
+  ],
+  [
+    "to the day you travel.",
+    "bis zur Abreise.",
+    "jusqu’au départ.",
+    "até o dia da viagem.",
+    "fino al giorno della partenza."
+  ],
+  [
+    "ITBMO's vision reaches beyond generating a document. The workspace, routes, My Trips and For your trip create a foundation designed to support you before and during the journey.",
+    "ITBMO begleitet dich über das Dokument hinaus. Reisebereich, Routen, Meine Reisen und Für deine Reise helfen dir vor und während der Reise.",
+    "ITBMO vous accompagne au-delà du document. L’espace de voyage, les parcours, Mes voyages et Pour votre voyage vous aident avant et pendant le séjour.",
+    "O ITBMO vai além do documento. O espaço de viagem, os percursos, Minhas viagens e Para sua viagem ajudam antes e durante a jornada.",
+    "ITBMO va oltre il documento. L’area di viaggio, i percorsi, I miei viaggi e Per il tuo viaggio ti aiutano prima e durante il viaggio."
+  ],
+  [
+    "GLOBAL AND BILINGUAL",
+    "WELTWEIT",
+    "DESTINATIONS DANS LE MONDE ENTIER",
+    "ALCANCE GLOBAL",
+    "DESTINAZIONI IN TUTTO IL MONDO"
+  ],
+  [
+    "Trips without a single border",
+    "Reisen ohne Grenzen",
+    "Voyages sans frontières",
+    "Viagens sem fronteiras",
+    "Viaggi senza confini"
+  ],
+  [
+    "The experience works in English and Spanish for itineraries around the world.",
+    "Plane Reisen weltweit. Der Reiseplaner ist derzeit auf Englisch und Spanisch verfügbar.",
+    "Planifiez des voyages dans le monde entier. Le planificateur est actuellement disponible en anglais et en espagnol.",
+    "Planeje roteiros pelo mundo. O planejador está disponível em inglês e espanhol.",
+    "Pianifica viaggi in tutto il mondo. Il pianificatore è attualmente disponibile in inglese e spagnolo."
+  ],
+  [
+    "TRANSPARENT MODEL",
+    "TRANSPARENTES MODELL",
+    "MODÈLE TRANSPARENT",
+    "MODELO TRANSPARENTE",
+    "MODELLO TRASPARENTE"
+  ],
+  [
+    "One payment for each itinerary generated",
+    "Eine Zahlung pro erstelltem Reiseplan",
+    "Un paiement par itinéraire généré",
+    "Um pagamento por roteiro gerado",
+    "Un pagamento per ogni itinerario generato"
+  ],
+  [
+    "No required membership. Some recommendations may use affiliate links, identified in the relevant legal information.",
+    "Kein Abo erforderlich. Einige Empfehlungen können Partnerlinks enthalten, die in den rechtlichen Informationen erläutert werden.",
+    "Aucun abonnement requis. Certaines recommandations peuvent inclure des liens affiliés, indiqués dans les mentions légales.",
+    "Sem assinatura obrigatória. Algumas recomendações podem incluir links de afiliados, identificados nas informações legais.",
+    "Nessun abbonamento obbligatorio. Alcuni suggerimenti possono includere link di affiliazione indicati nelle informazioni legali."
+  ],
+  [
+    "RESPONSIBILITY",
+    "VERANTWORTUNG",
+    "RESPONSABILITÉ",
+    "RESPONSABILIDADE",
+    "RESPONSABILITÀ"
+  ],
+  [
+    "Confirmation still matters",
+    "Bitte prüfe die Angaben",
+    "La confirmation reste essentielle",
+    "A confirmação continua importante",
+    "La conferma resta importante"
+  ],
+  [
+    "Schedules, prices, entry rules and availability change. ITBMO organizes; each provider confirms.",
+    "Zeiten, Preise, Eintrittsregeln und Verfügbarkeit können sich ändern. ITBMO plant, die Anbieter bestätigen.",
+    "Horaires, prix, conditions d’entrée et disponibilités évoluent. ITBMO organise, chaque prestataire confirme.",
+    "Horários, preços, regras de entrada e disponibilidade podem mudar. O ITBMO organiza e cada fornecedor confirma.",
+    "Orari, prezzi, regole di ingresso e disponibilità possono cambiare. ITBMO organizza e ogni fornitore conferma."
+  ],
+  [
+    "PRIVACY",
+    "DATENSCHUTZ",
+    "CONFIDENTIALITÉ",
+    "PRIVACIDADE",
+    "PRIVACY"
+  ],
+  [
+    "Information in service of the trip",
+    "Informationen für deine Reise",
+    "Des informations au service du voyage",
+    "Informações a serviço da viagem",
+    "Informazioni al servizio del viaggio"
+  ],
+  [
+    "The platform uses the data needed to deliver and improve the service according to its terms and privacy policy.",
+    "Die Plattform verwendet die zur Bereitstellung und Verbesserung des Dienstes erforderlichen Daten gemäß den Nutzungsbedingungen und der Datenschutzerklärung.",
+    "La plateforme utilise les données nécessaires à la fourniture et à l’amélioration du service, conformément à ses conditions et à sa politique de confidentialité.",
+    "A plataforma usa os dados necessários para prestar e melhorar o serviço, de acordo com seus termos e sua política de privacidade.",
+    "La piattaforma usa i dati necessari per erogare e migliorare il servizio in base alle condizioni e all’informativa sulla privacy."
+  ],
+  [
+    "Travel your way",
+    "Reise auf deine Art",
+    "Voyagez à votre façon",
+    "Viaje do seu jeito",
+    "Viaggia a modo tuo"
+  ],
+  [
+    "The world is vast.",
+    "Die Welt ist groß.",
+    "Le monde est vaste.",
+    "O mundo é imenso.",
+    "Il mondo è vasto."
+  ],
+  [
+    "Your trip should not be generic.",
+    "Gestalte deine Reise so, wie sie zu dir passt.",
+    "Créez un voyage qui vous ressemble.",
+    "Faça uma viagem com a sua cara.",
+    "Crea un viaggio che ti rispecchi."
+  ],
+  [
+    "Start my trip and build a route that reflects how you want to experience it.",
+    "Plane deine Reise und stelle eine Route zusammen, die zu dir passt.",
+    "Commencez à préparer votre voyage et créez un parcours à votre image.",
+    "Comece a planejar sua viagem e crie um percurso que combine com você.",
+    "Inizia a pianificare il tuo viaggio e costruisci un percorso a tua misura."
+  ],
+  [
+    "See an example",
+    "Ein Beispiel ansehen",
+    "Voir un exemple",
+    "Veja um exemplo",
+    "Vedi un esempio"
+  ]
+];
+
+function catalogFor(rows) {
+  return Object.fromEntries(draftLanguages.map((lang,index) => [
+    lang, new Map(rows.map(row => [row[0], row[index+1]]))
+  ]));
+}
+const copy = catalogFor(translations);
+const aboutCopy = catalogFor([...translations, ...aboutTranslations]);
 
 function escapeHtml(value) {
   return value.replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[char]);
@@ -585,19 +963,28 @@ export function localizePricing(template, lang) {
   }).join('');
   let html = template.replace('</head>', '<style>.g-pricing-languages{margin:.6rem 0 1rem}.g-pricing-languages nav{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.65rem}.g-pricing-languages summary{width:fit-content;cursor:pointer}</style></head>');
   if (messages) {
-    // Only copy changes. Links, ids and components come from the regular pricing template.
-    html = html.replace(/(<[^>]*>)|([^<]+)/g, (chunk,tag,text) => {
-      if (tag) return tag.replace(/(aria-label|content)="([^"]*)"/g, (attr,key,value) =>
-        messages.has(value) ? key+'="'+escapeHtml(translate(value))+'"' : attr);
-      const original = text.trim();
-      return messages.has(original) ? chunk.replace(original, () => escapeHtml(translate(original))) : chunk;
-    }).replace('<html lang="en">',`<html lang="${lang}" data-preview-pricing-language>`)
-      .replace('content="index,follow"', 'content="noindex,follow"')
-      .replace('class="is-active" type="button" data-site-lang="en"', 'type="button" data-site-lang="en"')
-      .replace(/(href="\/pricing)(")/g, '$1?lang='+lang+'$2');
+    html = localizePublicCopy(html,lang,messages,'pricing');
   }
   const label = lang==='es'?'Idioma':translate('Language');
   const notice = messages ? `<p>${escapeHtml(translate('The Planner, help and legal pages linked here are currently available in English.'))}</p>` : '';
   return html.replace(/(<main\b[^>]*>[\s\S]*?class="g-breadcrumb">[\s\S]*?<\/div>)/,
     '$1'+`<details class="g-pricing-languages"><summary class="g-button g-button--ghost g-button--compact">${label} · ${locale.catalog[lang].name}</summary><nav aria-label="${label}">${nav}</nav></details>${notice}`);
+}
+
+function localizePublicCopy(html, lang, messages, section) {
+  return html.replace(/(<[^>]*>)|([^<]+)/g, (chunk,tag,text) => {
+      if (tag) return tag.replace(/(aria-label|content)="([^"]*)"/g, (attr,key,value) =>
+        messages.has(value) ? key+'="'+escapeHtml(messages.get(value))+'"' : attr);
+      const original = text.trim();
+      return messages.has(original) ? chunk.replace(original, () => escapeHtml(messages.get(original))) : chunk;
+    }).replace('<html lang="en">',`<html lang="${lang}" data-preview-${section}-language>`)
+      .replace('content="index,follow"', 'content="noindex,follow"')
+      .replace('class="is-active" type="button" data-site-lang="en"', 'type="button" data-site-lang="en"')
+      .replace(/(href="\/(?:pricing|about-itbmo))(")/g, '$1?lang='+lang+'$2');
+}
+
+export function localizeAbout(html, lang) {
+  const messages = aboutCopy[lang];
+  if (!messages) return html;
+  return localizePublicCopy(html,lang,messages,'about');
 }

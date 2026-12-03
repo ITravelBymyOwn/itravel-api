@@ -1,10 +1,11 @@
 import locale from '../../public/assets/js/itbmo-locale.js';
-import { localizePricing, previewPricingLanguage } from './pricing-locales.mjs';
+import { localizeAbout, localizePricing, previewPricingLanguage } from './pricing-locales.mjs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { commercePricing } from './promo-engine.js';
 
 const pages = {
+  "about": () => readFile(join(process.cwd(), 'public/about-itbmo.html'), 'utf8'),
   "home": () => readFile(join(process.cwd(), 'public/preview-home.html'), 'utf8'),
   "home-en": () => readFile(join(process.cwd(), 'public/preview-home-en.html'), 'utf8'),
   "prices": () => readFile(join(process.cwd(), 'public/precios.html'), 'utf8'),
@@ -32,6 +33,13 @@ export default async function publicPage(req, res) {
     return res.status(405).end();
   }
   let template = await pages[page]();
+  if (page === 'about') {
+    const draft = process.env.VERCEL_ENV === 'preview' ? previewPricingLanguage(req.query?.lang) : null;
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-store');
+    if (req.method === 'HEAD') return res.status(200).end();
+    return res.status(200).send(draft ? localizeAbout(template, draft) : template);
+  }
   const isPreviewPricing = process.env.VERCEL_ENV === 'preview' && ['prices','pricing'].includes(page);
   const draft = isPreviewPricing && page === 'pricing' ? previewPricingLanguage(req.query?.lang) : null;
   if (isPreviewPricing) template = localizePricing(template, draft || (page==='prices'?'es':'en'));

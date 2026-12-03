@@ -57,3 +57,5 @@ El selector del encabezado ofrece nombres nativos y estado activo, con soporte p
 | Airalo, Holafly, Discover Cars y Rise & Shield | Conservar los enlaces aprobados hasta validar las variantes exactas y sus redirecciones. Pendiente garantizar EN cuando no exista variante. [Airalo](https://www.airalo.com/m/resources/airalo-affiliate-program) · [Discover Cars](https://www.discovercars.com/affiliate). |
 
 Pruebas locales: 15 casos de resolución de idioma, parámetros y fallback. Las pruebas comprueban la URL de salida, no conversiones registradas por el proveedor. Sitio, Planner y workspaces siguen requiriendo traducción completa en DE, FR, PT-BR e IT. Grabación y adaptación de los videos tutoriales pospuestas.
+
+Acerca de ITBMO se añade a las páginas con seis idiomas en Preview. Conserva la plantilla, permite cambiar idioma en la misma página y enlaza con Precios en el idioma elegido. Se comprobó la cobertura de los nodos de texto y la regresión de las cuatro variantes de Precios.

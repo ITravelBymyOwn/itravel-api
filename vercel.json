@@ -11,7 +11,8 @@
           "public/precios.html",
           "public/pricing.html",
           "public/terms.html",
-          "public/terms-en.html"
+          "public/terms-en.html",
+          "public/about-itbmo.html"
         ]
       }
     },
@@ -212,7 +213,7 @@
     },
     {
       "src": "^/about-itbmo/?$",
-      "dest": "/public/about-itbmo.html"
+      "dest": "/api/platform.js?endpoint=public-page&page=about"
     },
     {
       "src": "^/destinos/?$",
