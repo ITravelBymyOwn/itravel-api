@@ -83,6 +83,7 @@
     }
   ],
   "routes": [
+    { "src": "^/api/outreach/inbound$", "dest": "/api/platform.js?endpoint=creator-outreach&inbound=1" },
     { "src": "^/api/outreach$", "dest": "/api/platform.js?endpoint=creator-outreach" },
     { "src": "^/outreach/?$", "dest": "/public/creator-outreach.html" },
     {

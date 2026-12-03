@@ -6,6 +6,8 @@
   const errors = {SIGN_IN:'Inicia sesión con tu cuenta administrativa.',FORBIDDEN:'Esta cuenta no tiene acceso administrativo.',
     UNAVAILABLE:'Creator Outreach está disponible en Preview.', STORAGE:'No se pudo consultar Creator Outreach.',
     INVALID:'Revisa los datos ingresados.',duplicate:'Ese enlace ya pertenece a una ficha del directorio.',conflict:'Alguien actualizó este prospecto. Vuelve a aplicar los filtros.',profiles_limit:'Esta ficha ya tiene doce perfiles adicionales.',merge_group:'La ficha elegida ya está agrupada. Separa sus fichas antes de incorporarla.'};
+  Object.assign(errors,{not_approved:'El correo requiere un borrador aprobado.',recipient_blocked:'El destinatario no está autorizado para pruebas.',
+    campaign_blocked:'La campaña debe estar activa y el borrador debe pertenecer a la ficha principal.',already_dispatched:'Este borrador ya tiene un intento de envío.'});
   const size = 30;
   Object.assign(errors,{partner_missing:'No se encontró una cuenta de colaborador registrada con ese código.',
     conversion_exists:'La ficha o la cuenta de Colaboradores ya tiene un vínculo activo.',campaign_missing:'Crea primero la campaña en Gestionar campañas.'});
@@ -585,6 +587,43 @@
     return panel;
   }
 
+  function mailPanel(item) {
+    const panel=node('details');
+    const status=node('p');
+    status.setAttribute('role','status');
+    const form=node('form');
+    form.className='admin-deal-fields';
+    form.hidden=true;
+    field(form,'Correo autorizado de QA','recipient',{type:'email',required:true,maxLength:254});
+    field(form,'Asunto','subject',{required:true,minLength:3,maxLength:160});
+    const send=button('Enviar correo de prueba','submit');
+    form.append(send);
+    function show(data) {
+      form.hidden=!data.enabled||!!data.state;
+      status.textContent=({accepted:'Brevo aceptó el envío.',uncertain:'Sin confirmación de Brevo. Revisa el proveedor antes de volver a contactar.',
+        pending:'Envío pendiente de confirmación.'})[data.state]|| (data.enabled?'':'Envío de prueba sin configurar.');
+    }
+    panel.addEventListener('toggle',async ()=>{
+      if(!panel.open)return;
+      try {show(await request('mail_status',{id:item.id}));}
+      catch(error) {status.textContent=error.message;}
+    });
+    form.addEventListener('submit',async event=>{
+      event.preventDefault();
+      if(send.disabled)return;
+      const fields=values(form);
+      if(!window.confirm('¿Enviar el borrador aprobado a '+fields.recipient+'?'))return;
+      send.disabled=true;
+      try {
+        const data=await request('mail_send',{...fields,id:item.id,confirmed:true});
+        show(data);
+      } catch(error) {status.textContent=error.message;}
+      finally {send.disabled=false;}
+    });
+    panel.append(node('summary','Correo aprobado en QA'),status,form);
+    return panel;
+  }
+
   function activityPanel(row) {
     const kinds={draft:'Borrador',sent:'Contacto realizado',reply:'Respuesta',negotiation:'Negociación',demo:'Demostración',invitation:'Invitación'};
     const media={email:'Correo',instagram:'Instagram',tiktok:'TikTok',youtube:'YouTube',other:'Otro'};
@@ -624,7 +663,10 @@
           detail.append(node('summary',[kinds[item.kind],item.campaign,item.prospect_name].filter(Boolean).join(' · ')),
             node('p',[new Date(item.logged_at).toLocaleString('es-CR',{timeZone:'America/Costa_Rica'}),media[item.medium],languages[item.locale]].join(' · ')),
             Object.assign(node('p',item.body),{style:'white-space: pre-wrap; overflow-wrap: anywhere'}));
-          if(item.kind==='draft' && item.approved_at) detail.append(node('p','Aprobado para envío manual.'));
+          if(item.kind==='draft' && item.approved_at) {
+            detail.append(node('p','Borrador aprobado.'));
+            if(item.medium==='email') detail.append(mailPanel(item));
+          }
           if(item.kind==='draft' && !item.approved_at && item.editable) {
             const approve=button('Aprobar borrador');
             approve.addEventListener('click',async ()=>{

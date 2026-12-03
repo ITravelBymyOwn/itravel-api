@@ -1,3 +1,4 @@
+import { outreachAddress, outreachInbound, outreachMail } from './creator-outreach-mail.js';
 import { outreachAi } from './creator-outreach-ai.js';
 import { isCreatorQaDatabase } from './creator-portal.js';
 import { resolveSession, supabaseFetch } from './itbmo-foundation.js';
@@ -47,6 +48,14 @@ function source(value) {
 }
 function payload(body, action) {
   switch (action) {
+    case 'mail_status':
+    case 'mail_send': {
+      if(typeof body.id!=='string'||!uuid.test(body.id))throw new Error('invalid');
+      if(action==='mail_status')return {id:body.id};
+      const recipient=outreachAddress(body.recipient),subject=field(body.subject,160,3);
+      if(!recipient||/[\r\n]/.test(subject)||body.confirmed!==true)throw new Error('invalid');
+      return {id:body.id,recipient,subject};
+    }
     case 'ai_status': return {};
     case 'ai_suggest': {
       const purpose=choice(body.purpose,['affinity','draft'],true);
@@ -184,6 +193,10 @@ export default async function creatorOutreach(req,res) {
   res.setHeader('Cache-Control','private, no-store');
   if (!isCreatorQaDatabase(process.env)) return res.status(404).json({code:'UNAVAILABLE'});
   if (req.method !== 'POST') return res.status(405).json({code:'METHOD'});
+  if(req.query?.inbound==='1') {
+    try {return await outreachInbound(req,res);}
+    catch {return res.status(502).json({code:'STORAGE'});}
+  }
   let body, data;
   try {
     body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body;
@@ -197,6 +210,14 @@ export default async function creatorOutreach(req,res) {
   try {
     const session = await resolveSession(body.session_token);
     if (session?.auth_level !== 'supabase_auth') return res.status(401).json({code:'SIGN_IN'});
+    if(body.action==='mail_status'||body.action==='mail_send') {
+      const result=await outreachMail(session.user_id,body.action,data);
+      if(result?.status==='forbidden')return res.status(403).json({code:'FORBIDDEN'});
+      if(['not_approved','campaign_blocked','recipient_blocked','already_dispatched'].includes(result?.status))
+        return res.status(409).json({code:result.status});
+      if(!['ok','not_configured','uncertain'].includes(result?.status))return res.status(502).json({code:'STORAGE'});
+      return res.status(200).json(result);
+    }
     if (body.action === 'ai_status' || body.action === 'ai_suggest') {
       const result=await outreachAi(session.user_id,body.action,data);
       if (result?.status==='forbidden') return res.status(403).json({code:'FORBIDDEN'});
