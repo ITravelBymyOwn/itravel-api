@@ -5,15 +5,16 @@
   const requestedLanguage = returnToAccounting ? 'es' : query.get('lang');
   let savedLanguage;
   try { savedLanguage = localStorage.getItem(languageKey); } catch {}
-  const lang = ['es', 'en'].includes(requestedLanguage)
-    ? requestedLanguage
-    : savedLanguage === 'en' ? 'en' : 'es';
-  const en = lang === 'en';
-  const t = (es, english) => en ? english : es;
+  const locale = window.ITBMOLocale;
+  const lang = locale.language(requestedLanguage) || locale.language(savedLanguage) || 'es';
+  const translate = english => window.ITBMOCreatorLocales.text(english, lang);
+  const t = (es, english) => lang === 'es' ? es : translate(english);
   const el = id => document.getElementById(id);
-  const money = new Intl.NumberFormat(lang, { style: 'currency', currency: 'USD' });
+  const money = new Intl.NumberFormat(locale.catalog[lang].locale, { style: 'currency', currency: 'USD' });
+  const count = value => locale.formatNumber(Number(value || 0), lang);
+  const percentage = value => locale.formatNumber(Number(value) / 100, lang, { style: 'percent', maximumFractionDigits: 2 });
   const usd = cents => money.format(Number(cents || 0) / 100);
-  const date = value => new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(value));
+  const date = value => new Intl.DateTimeFormat(locale.catalog[lang].locale, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(value));
   const storageKey = 'itbmo_session_token';
   const linkedCode = query.get('colaborador');
   let token = localStorage.getItem(storageKey);
@@ -26,52 +27,74 @@
 
   document.documentElement.lang = lang;
   document.title = t('I Travel By My Own · Colaboradores', 'I Travel By My Own · Creator portal');
-  el('language').setAttribute('aria-label', t('Idioma', 'Language'));
-  for (const button of el('language').querySelectorAll('[data-site-lang]')) {
+  const picker = el('language');
+  const pickerSummary = picker.querySelector('summary');
+  pickerSummary.setAttribute('aria-label', t('Idioma', 'Language') + ' · ' + locale.catalog[lang].name);
+  picker.querySelector('.g-language-panel').setAttribute('aria-label', t('Idioma', 'Language'));
+  for (const button of picker.querySelectorAll('[data-site-lang]')) {
     const targetLanguage = button.dataset.siteLang;
     const active = targetLanguage === lang;
-    button.classList.toggle('is-active', active);
-    button.setAttribute('aria-pressed', String(active));
+    if (active) {
+      button.setAttribute('aria-current', 'true');
+      el('language-code').textContent = button.querySelector('.g-language-code').textContent;
+    }
     button.addEventListener('click', () => {
       try { localStorage.setItem(languageKey, targetLanguage); } catch {}
-      if (active) return;
+      if (active) {
+        picker.open = false;
+        pickerSummary.focus();
+        return;
+      }
       const url = new URL(location.href);
       url.searchParams.set('lang', targetLanguage);
       location.assign(url.href);
     });
   }
-  if (en) {
-    el('title').firstChild.textContent = 'Inspire their ';
-    el('title').querySelector('span').textContent = 'next trip.';
+  document.addEventListener('pointerdown', event => {
+    if (picker.open && !picker.contains(event.target)) picker.open = false;
+  });
+  picker.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && picker.open) {
+      picker.open = false;
+      pickerSummary.focus();
+    }
+  });
+  const policyLanguage = locale.publicLanguage(lang);
+  for (const [id, policy] of [['registration-terms', 'terms'], ['registration-privacy', 'privacy']]) {
+    const link = el(id);
+    link.href = 'https://itravelbymyown.com' + locale.policyLink(policy, policyLanguage).href;
+    link.hreflang = policyLanguage;
+  }
+  if (lang !== 'es') {
+    el('title').firstChild.textContent = translate('Inspire their ');
+    el('title').querySelector('span').textContent = translate('next trip.');
     el('home').href = '/english';
     el('home-button').href = '/english';
-    el('home-button').textContent = 'Home';
-    el('intro').textContent = 'Your audience gets a discount on their itinerary. You earn a commission when someone buys with your code.';
-    el('register').textContent = 'Create my ITBMO account';
-    el('enroll-title').textContent = 'Generate your creator code';
-    el('enroll-offer').textContent = 'Fill in these two details. We will email your ITBMO account once the team sets your discount and commission.';
-    el('payout-help').textContent = 'Use the PayPal email where you will receive commissions in the test environment.';
-    el('enroll-name').textContent = 'Display name';
-    el('enroll-email').textContent = 'PayPal Sandbox email';
-    el('enroll').textContent = 'Generate my code';
-    el('access-title').textContent = 'Creator portal';
-    el('access-description').textContent = 'Sign in with your Preview account to get your code and track your commissions.';
-    el('access-preview').textContent = 'Test access is waiting for the Preview user database to be connected.';
-    el('destination').textContent = 'Torres del Paine, Patagonia';
-    el('steps').setAttribute('aria-label', 'How it works');
-    el('step-code').textContent = 'Get your code';
-    el('step-code-description').textContent = 'ITBMO generates it and lets you know when it is active.';
-    el('step-share').textContent = 'Share your link';
-    el('step-share-description').textContent = 'Share your link once the discount is active.';
-    el('step-results').textContent = 'Track your earnings';
-    el('step-results-description').textContent = 'See purchases, generated itineraries, and payouts in your dashboard.';
-    el('dashboard').setAttribute('aria-label', 'Account statement');
-    el('email-label').textContent = 'Email';
-    el('password-label').textContent = 'Password';
-    el('signin').textContent = 'Sign in';
-    el('resend-confirmation').textContent = 'Resend confirmation email';
-    el('registration-terms').href = 'https://itravelbymyown.com/terms';
-    el('registration-privacy').href = 'https://itravelbymyown.com/privacy-cookies';
+    el('home-button').textContent = translate('Home');
+    el('intro').textContent = translate('Your audience gets a discount on their itinerary. You earn a commission when someone buys with your code.');
+    el('register').textContent = translate('Create my ITBMO account');
+    el('enroll-title').textContent = translate('Generate your creator code');
+    el('enroll-offer').textContent = translate('Fill in these two details. We will email your ITBMO account once the team sets your discount and commission.');
+    el('payout-help').textContent = translate('Use the PayPal email where you will receive commissions in the test environment.');
+    el('enroll-name').textContent = translate('Display name');
+    el('enroll-email').textContent = translate('PayPal Sandbox email');
+    el('enroll').textContent = translate('Generate my code');
+    el('access-title').textContent = translate('Creator portal');
+    el('access-description').textContent = translate('Sign in with your Preview account to get your code and track your commissions.');
+    el('access-preview').textContent = translate('Test access is waiting for the Preview user database to be connected.');
+    el('skip-link').textContent = translate('Skip to content');
+    el('steps').setAttribute('aria-label', translate('How it works'));
+    el('step-code').textContent = translate('Get your code');
+    el('step-code-description').textContent = translate('ITBMO generates it and lets you know when it is active.');
+    el('step-share').textContent = translate('Share your link');
+    el('step-share-description').textContent = translate('Share your link once the discount is active.');
+    el('step-results').textContent = translate('Track your earnings');
+    el('step-results-description').textContent = translate('See purchases, generated itineraries, and payouts in your dashboard.');
+    el('dashboard').setAttribute('aria-label', translate('Account statement'));
+    el('email-label').textContent = translate('Email');
+    el('password-label').textContent = translate('Password');
+    el('signin').textContent = translate('Sign in');
+    el('resend-confirmation').textContent = translate('Resend confirmation email');
     for (const [id, label] of Object.entries({
       'registration-title': 'Create your ITBMO account',
       'registration-description': 'You can also use this Preview account to sign in to the Planner in this environment.',
@@ -85,7 +108,12 @@
       'registration-privacy': 'Privacy Policy',
       'create-account': 'Create account',
       'back-to-login': 'Back to sign in'
-    })) el(id).textContent = label;
+    })) el(id).textContent = translate(label);
+    if (policyLanguage !== lang) {
+      for (const id of ['registration-terms', 'registration-privacy']) {
+        el(id).append(' (EN)');
+      }
+    }
   }
 
   el('admin-planner-link').addEventListener('click', () => {
@@ -171,7 +199,7 @@
 
   function creatorLink(code) {
     const url = new URL('/planner.html', location.origin);
-    url.search = new URLSearchParams({ lang, promo: code });
+    url.search = new URLSearchParams({ lang: locale.publicLanguage(lang), promo: code });
     const link = document.createElement('a');
     link.href = url;
     link.textContent = t('Abrir enlace', 'Open link');
@@ -262,9 +290,9 @@
       t('Código', 'Code'), t('Descuento', 'Discount'), t('Estado', 'Status'),
       t('Visitas registradas', 'Tracked visits'), t('Compras', 'Purchases'), t('Itinerarios generados', 'Generated itineraries'), t('Enlace', 'Link')
     ], summary.codes.map(code => [
-      code.code, Number(code.discount) > 0 ? (code.type === 'percentage' ? code.discount + '%' : usd(Number(code.discount) * 100)) : '—',
+      code.code, Number(code.discount) > 0 ? (code.type === 'percentage' ? percentage(code.discount) : usd(Number(code.discount) * 100)) : '—',
       code.active ? t('Activo', 'Active') : t('Inactivo', 'Inactive'),
-      code.visits, code.sales, code.generated, code.active ? creatorLink(code.code) : '—'
+      count(code.visits), count(code.sales), count(code.generated), code.active ? creatorLink(code.code) : '—'
     ]));
 
     table(section(t('Últimas 100 ventas con comisión', 'Latest 100 commissionable sales')), [
@@ -341,11 +369,6 @@
   async function init() {
     try {
       const data = await request('creator_summary');
-      const preview = data.code === 'CREATOR_PORTAL_UNAVAILABLE';
-      el('access-preview').hidden = !preview;
-      el('notice').textContent = preview || data.code === 'REGISTERED_SESSION_REQUIRED' ? '' : data.ok
-        ? t('Entorno de pruebas PayPal Sandbox', 'PayPal Sandbox test environment')
-        : errors[data.code] || unavailable;
       if (returnToAccounting && data.is_admin) {
         const destination = /^[A-Z0-9][A-Z0-9_-]{2,39}$/.test(linkedCode || '')
           ? '/contabilidad?' + new URLSearchParams({ colaborador: linkedCode }) + '#pago-colaborador'
@@ -359,6 +382,11 @@
         location.replace(url.href);
         return;
       }
+      const preview = data.code === 'CREATOR_PORTAL_UNAVAILABLE';
+      el('access-preview').hidden = !preview;
+      el('notice').textContent = preview || data.code === 'REGISTERED_SESSION_REQUIRED' ? '' : data.ok
+        ? t('Entorno de pruebas PayPal Sandbox', 'PayPal Sandbox test environment')
+        : errors[data.code] || unavailable;
       el('language').hidden = returnToAccounting || Boolean(data.is_admin);
       el('admin-nav').hidden = !data.is_admin;
       const needsAccount = returnToAccounting && data.ok;

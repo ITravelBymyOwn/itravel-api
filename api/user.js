@@ -1,3 +1,4 @@
+import locale from '../public/assets/js/itbmo-locale.js';
 import { isCreatorPreview, isCreatorQaDatabase } from './_lib/creator-portal.js';
 import emailHandler from './email.js';
 import crypto from "crypto";
@@ -1349,7 +1350,7 @@ export default async function handler(req, res) {
     }
 
     if (action === "creator_resend_confirmation") {
-      const language = body.preferred_language === "en" ? "en" : "es";
+      const language = locale.language(body.preferred_language) || "es";
       return await handleResendConfirmation(req, res, {
         email: body.email,
         redirect_to: creatorAuthRedirect(language)
@@ -1357,7 +1358,7 @@ export default async function handler(req, res) {
     }
 
     if (action === "creator_sign_up") {
-      const language = body.preferred_language === "en" ? "en" : "es";
+      const language = locale.language(body.preferred_language) || "es";
       if (typeof body.name !== "string" || typeof body.email !== "string" ||
           typeof body.password !== "string" || typeof body.password_confirmation !== "string" ||
           normalizeName(body.name).length > 100 || normalizeEmail(body.email).length > 254 ||
@@ -1372,8 +1373,8 @@ export default async function handler(req, res) {
           password_confirmation: body.password_confirmation,
           terms_accepted: body.terms_accepted,
           privacy_accepted: body.privacy_accepted,
-          terms_url: `https://itravelbymyown.com/${language === "en" ? "terms" : "terminos"}`,
-          privacy_url: `https://itravelbymyown.com/${language === "en" ? "privacy-cookies" : "privacidad-cookies"}`,
+          terms_url: `https://itravelbymyown.com/${language === "es" ? "terminos" : "terms"}`,
+          privacy_url: `https://itravelbymyown.com/${language === "es" ? "privacidad-cookies" : "privacy-cookies"}`,
           registration_source: "creator_portal",
           preferred_language: language,
           redirect_to: creatorAuthRedirect(language)

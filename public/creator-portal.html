@@ -13,7 +13,10 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&amp;display=swap">
 
 <link rel="stylesheet" href="/assets/css/itbmo-admin.css?v=3">
-<script src="/assets/js/itbmo-creator-portal.js?v=19" defer></script>
+<link rel="stylesheet" href="/assets/css/itbmo-language-menu.css?v=1">
+<script src="/assets/js/itbmo-locale.js?v=2" defer></script>
+<script src="/assets/js/itbmo-creator-locales.js?v=1" defer></script>
+<script src="/assets/js/itbmo-creator-portal.js?v=20" defer></script>
 <style>#language[hidden]{display:none!important}</style>
 </head>
 <body>
@@ -21,13 +24,20 @@
 <a class="g-brand" id="home" href="/"><img src="/assets/img/itbmo-logo-premium.webp" alt="I Travel By My Own" width="154" height="59"></a>
 <div class="creator-header__controls">
 <a class="g-button g-button--ghost g-button--compact" id="home-button" href="/">Inicio</a>
-<div class="g-lang" id="language" role="group" aria-label="Idioma">
-<button class="is-active" type="button" data-site-lang="es" lang="es" aria-pressed="true">ES</button>
-<button type="button" data-site-lang="en" lang="en" aria-pressed="false">EN</button>
+<details class="g-language-menu" id="language">
+<summary aria-label="Idioma · Español"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3.5 3.3 3.5 14.7 0 18-3.5-3.3-3.5-14.7 0-18Z"/></svg><span id="language-code">ES</span><svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></summary>
+<div class="g-language-panel" role="group" aria-label="Idioma">
+<button type="button" data-site-lang="es" lang="es"><span class="g-language-code">ES</span><span>Español</span></button>
+<button type="button" data-site-lang="en" lang="en"><span class="g-language-code">EN</span><span>English</span></button>
+<button type="button" data-site-lang="de" lang="de"><span class="g-language-code">DE</span><span>Deutsch</span></button>
+<button type="button" data-site-lang="fr" lang="fr"><span class="g-language-code">FR</span><span>Français</span></button>
+<button type="button" data-site-lang="pt-BR" lang="pt-BR"><span class="g-language-code">PT</span><span>Português (Brasil)</span></button>
+<button type="button" data-site-lang="it" lang="it"><span class="g-language-code">IT</span><span>Italiano</span></button>
 </div>
+</details>
 </div>
 </div></header>
-<a class="g-skip" href="#contenido">Ir al contenido</a>
+<a id="skip-link" class="g-skip" href="#contenido">Ir al contenido</a>
 <main class="g-shell creator-main" id="contenido">
 <nav class="admin-nav" id="admin-nav" aria-label="Administración de ITBMO" hidden>
   <a id="admin-accounting-link" href="/contabilidad">Contabilidad</a>

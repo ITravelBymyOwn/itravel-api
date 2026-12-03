@@ -29,11 +29,15 @@
     <div class="status" id="status"></div>
   </main>
 
+  <script src="/assets/js/itbmo-locale.js?v=2"></script>
+  <script src="/assets/js/itbmo-creator-locales.js?v=1"></script>
   <script>
     (async function(){
       const params=new URLSearchParams(location.search);
-      const lang=(params.get('lang') || 'en').toLowerCase().startsWith('es') ? 'es' : 'en';
+      const requestedLanguage=params.get('lang') || 'en';
       const creatorReturn=params.get('return')==='creators';
+      const lang=creatorReturn ? (window.ITBMOLocale.language(requestedLanguage) || 'en')
+        : requestedLanguage.toLowerCase().startsWith('es') ? 'es' : 'en';
       document.documentElement.lang=lang;
       const copy={
         es:{
@@ -48,12 +52,16 @@
           button:'Continue to Planner', error:'We could not confirm your account', errorCopy:'The link may have expired, already been used, or belong to an earlier email. Always use the most recent confirmation email. If your account is already verified, return to the Planner and sign in.',
           back:'Back to Planner'
         }
-      }[lang];
+      }[lang === 'es' ? 'es' : 'en'];
       if(creatorReturn){
         const es=lang==='es';
         copy.successCopy=es?'Tu cuenta está activa. Vuelve al portal para iniciar sesión.':'Your account is active. Return to the portal to sign in.';
         copy.button=copy.back=es?'Volver a Colaboradores':'Back to the creator portal';
         copy.errorCopy=es?'Abre el enlace más reciente de confirmación. Si el correo ya está verificado, vuelve al portal e inicia sesión.':'Open the latest confirmation link. If your email is already verified, return to the portal and sign in.';
+        for (const key of Object.keys(copy)) {
+          copy[key]=window.ITBMOCreatorLocales.text(copy[key], lang);
+        }
+        document.title='ITBMO · '+copy.confirming;
       }
       const title=document.getElementById('title'), body=document.getElementById('copy'), btn=document.getElementById('continue-btn'), status=document.getElementById('status'), icon=document.getElementById('status-icon');
       title.textContent=copy.confirming; body.textContent=copy.confirmingCopy; btn.href=`/${creatorReturn?'creator-portal':'planner'}.html?lang=${lang}`;
@@ -61,7 +69,7 @@
       const accessToken=hash.get('access_token') || '';
       const callbackError=hash.get('error_description') || hash.get('error') || '';
       if(callbackError || !accessToken){
-        title.textContent=copy.error; body.textContent=copy.errorCopy; icon.textContent='!'; status.textContent=callbackError; status.className='status error'; btn.textContent=copy.back; btn.style.display='inline-flex'; return;
+        title.textContent=copy.error; body.textContent=copy.errorCopy; icon.textContent='!'; status.textContent=creatorReturn ? '' : callbackError; status.className='status error'; btn.textContent=copy.back; btn.style.display='inline-flex'; return;
       }
       try{
         const response=await fetch('/api/user',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'complete_auth',access_token:accessToken,verification_only:true})});
@@ -70,7 +78,7 @@
         try{history.replaceState(null,'',location.pathname + location.search);}catch(_){ }
         title.textContent=copy.success; body.textContent=copy.successCopy; icon.textContent='✓'; status.textContent=''; status.className='status success'; btn.textContent=copy.button; btn.style.display='inline-flex';
       }catch(err){
-        title.textContent=copy.error; body.textContent=copy.errorCopy; icon.textContent='!'; status.textContent=err?.message || ''; status.className='status error'; btn.textContent=copy.back; btn.style.display='inline-flex';
+        title.textContent=copy.error; body.textContent=copy.errorCopy; icon.textContent='!'; status.textContent=creatorReturn ? '' : err?.message || ''; status.className='status error'; btn.textContent=copy.back; btn.style.display='inline-flex';
       }
     })();
   </script>

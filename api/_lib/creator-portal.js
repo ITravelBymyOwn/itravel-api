@@ -1,3 +1,5 @@
+import locale from '../../public/assets/js/itbmo-locale.js';
+import creatorLocales from '../../public/assets/js/itbmo-creator-locales.js';
 import { sendBrevo } from '../email.js';
 import { resolveSession, supabaseFetch } from './itbmo-foundation.js';
 
@@ -21,23 +23,28 @@ export function isCreatorSandbox(env) {
 async function notifyCreator(result, agreement) {
   if (result.notified) return 'sent';
   const sender = process.env.BREVO_SUPPORT_SENDER_EMAIL || process.env.BREVO_DOCUMENTS_SENDER_EMAIL;
-  const en = result.language?.startsWith('en');
-  const money = value => new Intl.NumberFormat(en ? 'en-US' : 'es-CR', { style: 'currency', currency: 'USD' }).format(value);
-  const valueLabel = (mode, value) => mode === 'fixed' ? money(value) : value + '%';
+  const lang = locale.language(result.language) || 'es';
+  const t = (es, english) => lang === 'es' ? es : creatorLocales.text(english, lang);
+  const money = value => locale.formatCurrency(Number(value), 'USD', lang);
+  const valueLabel = (mode, value) => mode === 'fixed' ? money(value) :
+    locale.formatNumber(Number(value) / 100, lang, { style: 'percent', maximumFractionDigits: 2 });
   const discount = valueLabel(agreement.p_mode, agreement.p_discount);
   const commission = valueLabel(agreement.p_commission_mode, agreement.p_commission);
-  const link = 'https://itravelbymyown-api-git-preview-cfe8e9-itravelbymyowns-projects.vercel.app/creator-portal.html?lang=' + (en ? 'en' : 'es');
-  const lines = en
-    ? ['Your ITBMO code is ready in Preview.', 'Code: ' + result.code, 'Customer discount: ' + discount,
-      'Commission per eligible purchase: ' + commission, 'Percentage commissions are based on the price after the code discount.', 'Open your portal: ' + link]
-    : ['Tu código ITBMO ya está activo en Preview.', 'Código: ' + result.code, 'Descuento para tu audiencia: ' + discount,
-      'Comisión por compra elegible: ' + commission, 'La comisión porcentual se calcula sobre el importe después del descuento.', 'Abre tu portal: ' + link];
+  const link = 'https://itravelbymyown-api-git-preview-cfe8e9-itravelbymyowns-projects.vercel.app/creator-portal.html?lang=' + lang;
+  const lines = [
+    t('Tu código ITBMO ya está activo en Preview.', 'Your ITBMO code is ready in Preview.'),
+    t('Código', 'Code') + ': ' + result.code,
+    t('Descuento para tu audiencia', 'Customer discount') + ': ' + discount,
+    t('Comisión por compra elegible', 'Commission per eligible purchase') + ': ' + commission,
+    t('La comisión porcentual se calcula sobre el importe después del descuento.', 'Percentage commissions are based on the price after the code discount.'),
+    t('Abre tu portal', 'Open your portal') + ': ' + link
+  ];
   try {
     await sendBrevo({
       to: [{ email: result.recipient }],
-      subject: en ? 'Your ITBMO agreement is active' : 'Tu convenio ITBMO está activo',
+      subject: t('Tu convenio ITBMO está activo', 'Your ITBMO agreement is active'),
       textContent: lines.join('\n'),
-      htmlContent: `<div style="font:16px/1.55 Arial,sans-serif;color:#123b61;margin:24px auto;max-width:540px;padding:24px;background:#f0faff;border:1px solid #d9e8f2;border-radius:18px"><p style="color:#a5451d;font-weight:bold">I Travel By My Own</p><h1 style="font-size:24px">${lines[0]}</h1><p><strong>${lines[1]}</strong></p><p>${lines[2]}<br>${lines[3]}</p><p>${lines[4]}</p><p><a href="${link}" style="display:inline-block;padding:12px 18px;border-radius:12px;background:#155d91;color:#fff;font-weight:bold">${en ? 'Open my portal' : 'Abrir mi portal'}</a></p></div>`,
+      htmlContent: `<div style="font:16px/1.55 Arial,sans-serif;color:#123b61;margin:24px auto;max-width:540px;padding:24px;background:#f0faff;border:1px solid #d9e8f2;border-radius:18px"><p style="color:#a5451d;font-weight:bold">I Travel By My Own</p><h1 style="font-size:24px">${lines[0]}</h1><p><strong>${lines[1]}</strong></p><p>${lines[2]}<br>${lines[3]}</p><p>${lines[4]}</p><p><a href="${link}" style="display:inline-block;padding:12px 18px;border-radius:12px;background:#155d91;color:#fff;font-weight:bold">${t('Abrir mi portal', 'Open my portal')}</a></p></div>`,
       headers: { idempotencyKey: result.revision }
     }, sender, AbortSignal.timeout(6500));
   } catch (error) {

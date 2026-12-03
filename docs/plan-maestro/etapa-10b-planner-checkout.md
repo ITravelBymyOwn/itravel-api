@@ -71,3 +71,11 @@ Pruebas locales: ocho variantes, cobertura de textos, JSON estructurado, nueve e
 Contabilidad y Outreach declaran ES. El portal de colaboradores comparte una vista externa e interna. Al detectar el rol administrador, abre la vista en español antes de mostrar datos o controles, incluso desde una sesión con preferencia EN. Se oculta el selector en administración y en el acceso a Contabilidad, sin alterar la preferencia externa almacenada ni los permisos. Las vistas públicas mantienen su selección de idioma.
 
 El portal **externo** para influencers debe ofrecer ES, EN, DE, FR, PT-BR e IT, incluidos acceso, registro, panel de resultados y avisos. A la fecha conserva ES/EN; se tradujeron por separado las páginas públicas Recursos y Colabora con ITBMO. Las pantallas de gestión interna quedan exclusivamente en español. Pruebas locales del portal: el administrador con EN conserva su enlace y pasa a ES; administrador en ES y colaborador externo muestran sus controles distintos. Pendiente repetir con cuentas autenticadas en QA.
+
+## Portal externo de colaboradores en seis idiomas
+
+El selector del portal externo ofrece ES, EN, DE, FR, PT-BR e IT. Se localizaron el acceso, el registro, los mensajes de validación y reenvío, la generación y el estado del código, los saldos y el historial de comisiones. El registro conserva el idioma en el perfil de ITBMO y la confirmación web vuelve al portal en ese idioma. El aviso de activación de convenio en Brevo usa el idioma del perfil; los avisos a administración siguen en español. El selector conserva los parámetros de navegación y se oculta en administración. La vista interna fuerza ES antes de abrir sus controles.
+
+En los cuatro idiomas adicionales, Inicio y el Planner de compra abren en inglés mientras se completa su localización. El enlace de compra conserva el código de atribución. Los enlaces de consentimiento apuntan a la versión legal en inglés, identificada junto al enlace, hasta que se publiquen las traducciones correspondientes.
+
+QA local: recorrido en los seis idiomas con API y DOM simulados para registro y reenvío, confirmación, resumen, atribución y acceso administrativo. Pendientes en QA autenticado: comprobar entrega y contenido de los correos de confirmación de Supabase, entrega de la activación de convenio desde Brevo y sesión real del colaborador.
