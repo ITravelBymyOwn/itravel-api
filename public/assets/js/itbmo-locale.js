@@ -360,6 +360,10 @@
     support: Object.freeze({ es: '/soporte-contacto', en: '/support-contact' })
   });
   const policyLabels = Object.freeze({
+    "de": Object.freeze({"refund":"Erstattungen","privacy":"Datenschutz","terms":"Nutzungsbedingungen","compliance":"Compliance","support":"Support"}),
+    "fr": Object.freeze({"refund":"Remboursements","privacy":"Confidentialité","terms":"Conditions","compliance":"Conformité","support":"Assistance"}),
+    "pt-BR": Object.freeze({"refund":"Reembolsos","privacy":"Privacidade","terms":"Termos","compliance":"Conformidade","support":"Suporte"}),
+    "it": Object.freeze({"refund":"Rimborsi","privacy":"Privacy","terms":"Condizioni","compliance":"Conformità","support":"Assistenza"}),
     es: Object.freeze({ refund: 'Reembolsos', privacy: 'Privacidad', terms: 'Términos', compliance: 'Cumplimiento', support: 'Soporte' }),
     en: Object.freeze({ refund: 'Refund Policy', privacy: 'Privacy', terms: 'Terms', compliance: 'Compliance', support: 'Support' })
   });
@@ -369,10 +373,11 @@
     return Object.hasOwn(labels, key) ? labels[key] : '';
   }
 
-  function policyLink(key, lang) {
+  function policyLink(key, lang, {includeDraft=false}={}) {
     if (!Object.hasOwn(policies, key)) return null;
-    const active = publicLanguage(lang);
-    return { href: policies[key][active], label: policyLabels[active][key] };
+    const active = includeDraft ? (language(lang) || 'en') : publicLanguage(lang);
+    const routeLanguage = Object.hasOwn(policies[key], active) ? active : 'en';
+    return { href: policies[key][routeLanguage], label: policyLabels[active][key] };
   }
 
   const api=Object.freeze({catalog,language,publicLanguage,formatNumber,formatCurrency,formatDate,checkoutOffer,plannerText,policyLink});
