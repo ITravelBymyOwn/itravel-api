@@ -8,7 +8,7 @@
   const draftPricing = document.documentElement.hasAttribute('data-preview-pricing-language');
   const draftAbout = document.documentElement.hasAttribute('data-preview-about-language');
   const draftPublic = draftPricing || draftAbout;
-  const lang=draftPricing ? 'en' : (window.ITBMOLocale?.publicLanguage(document.documentElement.lang,'es') ||
+  const lang=draftPublic ? 'en' : (window.ITBMOLocale?.publicLanguage(document.documentElement.lang,'es') ||
     ((document.documentElement.lang||'es').toLowerCase().startsWith('en')?'en':'es'));
   const page=String(document.body?.dataset?.page||'home');
   const marketingRoutes={
