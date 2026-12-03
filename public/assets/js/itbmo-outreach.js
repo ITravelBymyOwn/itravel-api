@@ -7,6 +7,8 @@
     UNAVAILABLE:'Creator Outreach está disponible en Preview.', STORAGE:'No se pudo consultar Creator Outreach.',
     INVALID:'Revisa los datos ingresados.',duplicate:'Ese enlace ya pertenece a una ficha del directorio.',conflict:'Alguien actualizó este prospecto. Vuelve a aplicar los filtros.',profiles_limit:'Esta ficha ya tiene doce perfiles adicionales.',merge_group:'La ficha elegida ya está agrupada. Separa sus fichas antes de incorporarla.'};
   const size = 30;
+  Object.assign(errors,{partner_missing:'No se encontró una cuenta de colaborador registrada con ese código.',
+    conversion_exists:'La ficha o la cuenta de Colaboradores ya tiene un vínculo activo.',campaign_missing:'Crea primero la campaña en Gestionar campañas.'});
   let offset = 0, requestVersion = 0;
   function node(tag,text) {
     const item = document.createElement(tag);
@@ -215,6 +217,138 @@
     return panel;
   }
 
+  const campaignForm=el('campaign-new');
+  const campaignStates={draft:'Borrador',active:'Activa',paused:'Pausada',closed:'Cerrada'};
+  const campaignStatus=el('campaign-status');
+  let campaignOffset=0;
+  field(campaignForm,'Nombre de la campaña','name',{required:true,minLength:2,maxLength:100});
+  field(campaignForm,'Objetivo','goal',{maxLength:300});
+  campaignForm.append(button('Crear campaña','submit'));
+  async function loadCampaigns() {
+    try {
+      const {rows}=await request('campaign_list',{offset:campaignOffset});
+      campaignStatus.textContent=rows.length?'':'Aún no hay campañas.';
+      el('campaign-rows').replaceChildren(...rows.slice(0,50).map(campaign=>{
+        const article=node('article');
+        const form=node('form');
+        form.className='admin-deal-fields';
+        const state=field(form,'Estado','state',{required:true},campaignStates);
+        state.value=campaign.state;
+        const save=button('Guardar estado','submit');
+        form.append(save);
+        form.addEventListener('submit',async event=>{
+          event.preventDefault();
+          if(save.disabled) return;
+          save.disabled=true;
+          try {
+            await request('campaign_update',{id:campaign.id,version:campaign.version,state:state.value});
+            await loadCampaigns();
+          } catch(error) {campaignStatus.textContent=error.message;}
+          finally {save.disabled=false;}
+        });
+        const view=button('Ver prospectos');
+        view.addEventListener('click',()=>{
+          filter.reset();
+          filter.elements.namedItem('campaign').value=campaign.name;
+          offset=0;
+          void load();
+          filter.elements.namedItem('campaign').focus();
+        });
+        const stats=node('dl');
+        for(const [label,value] of [
+          ['Prospectos con actividad',campaign.prospects],['Contactados',campaign.contacted],['Respondieron',campaign.replied],
+          ['Demostraciones',campaign.demos],['Invitados',campaign.invited],['Vinculados a Colaboradores',campaign.converted]
+        ]) stats.append(node('dt',label),node('dd',String(value)));
+        article.append(node('h3',campaign.name));
+        if(campaign.goal) article.append(node('p',campaign.goal));
+        article.append(stats,form,view);
+        return article;
+      }));
+      const pages=el('campaign-pages');
+      pages.replaceChildren();
+      for(const [enabled,label,step] of [[campaignOffset>0,'Anterior',-50],[rows.length>50,'Siguiente',50]]) {
+        if(!enabled) continue;
+        const page=button(label);
+        page.addEventListener('click',()=>{campaignOffset+=step;void loadCampaigns();});
+        pages.append(page);
+      }
+    } catch(error) {campaignStatus.textContent=error.message;}
+  }
+  campaignForm.addEventListener('submit',async event=>{
+    event.preventDefault();
+    const save=campaignForm.querySelector('button[type=submit]');
+    if(save.disabled) return;
+    save.disabled=true;
+    try {
+      await request('campaign_add',values(campaignForm));
+      campaignForm.reset();
+      campaignOffset=0;
+      await loadCampaigns();
+    } catch(error) {campaignStatus.textContent=error.message;}
+    finally {save.disabled=false;}
+  });
+  el('campaign-manager').addEventListener('toggle',()=>{if(el('campaign-manager').open) void loadCampaigns();});
+
+  function conversionPanel(row) {
+    const panel=node('details');
+    const status=node('p');
+    status.setAttribute('role','status');
+    const records=node('ul');
+    const form=node('form');
+    form.className='admin-deal-fields';
+    const code=field(form,'Código existente de Colaboradores','code',{required:true,minLength:2,maxLength:60});
+    const preview=button('Comprobar código','submit');
+    const review=node('div');
+    const base={id:row.id,version:row.version};
+    form.append(preview);
+    code.addEventListener('input',()=>review.replaceChildren());
+    async function update(action,fields) {
+      try {await request(action,{...base,...fields});await load('Vínculo actualizado.');}
+      catch(error) {status.textContent=error.message;}
+    }
+    form.addEventListener('submit',async event=>{
+      event.preventDefault();
+      if(preview.disabled) return;
+      const selected=code.value.trim().toUpperCase();
+      review.replaceChildren();
+      preview.disabled=true;
+      try {
+        const result=await request('conversion_match',{id:row.id,code:selected});
+        if(code.value.trim().toUpperCase()!==selected) return;
+        const confirm=button('Confirmar vínculo');
+        confirm.addEventListener('click',async ()=>{
+          confirm.disabled=true;
+          try {await update('conversion_link',{code:result.code});}
+          finally {confirm.disabled=false;}
+        });
+        review.append(node('p',result.partner_name+' · '+result.code),confirm);
+      } catch(error) {status.textContent=error.message;}
+      finally {preview.disabled=false;}
+    });
+    panel.addEventListener('toggle',async ()=>{
+      if(!panel.open) return;
+      try {
+        const {rows}=await request('conversion_read',{id:row.id});
+        records.replaceChildren(...rows.map(item=>{
+          const record=node('li',item.display_name+' · '+item.creator_code+(item.revoked_at?' · Vínculo retirado':''));
+          if(!item.revoked_at) {
+            const remove=button('Retirar vínculo');
+            remove.addEventListener('click',async ()=>{
+              if(remove.disabled||!window.confirm('¿Retirar el vínculo de Outreach?')) return;
+              remove.disabled=true;
+              try {await update('conversion_revoke',{conversion_id:item.id});}
+              finally {remove.disabled=false;}
+            });
+            record.append(remove);
+          }
+          return record;
+        }));
+      } catch(error) {status.textContent=error.message;}
+    });
+    panel.append(node('summary','Vincular con Colaboradores'),form,review,status,records);
+    return panel;
+  }
+
   function mergePanel(row) {
     const panel=node('details');
     const message=node('p');
@@ -320,6 +454,20 @@
           detail.append(node('summary',[kinds[item.kind],item.campaign,item.prospect_name].filter(Boolean).join(' · ')),
             node('p',[new Date(item.logged_at).toLocaleString('es-CR',{timeZone:'America/Costa_Rica'}),media[item.medium],languages[item.locale]].join(' · ')),
             Object.assign(node('p',item.body),{style:'white-space: pre-wrap; overflow-wrap: anywhere'}));
+          if(item.kind==='draft' && item.approved_at) detail.append(node('p','Aprobado para envío manual.'));
+          if(item.kind==='draft' && !item.approved_at && item.editable) {
+            const approve=button('Aprobar borrador');
+            approve.addEventListener('click',async ()=>{
+              if(approve.disabled||!window.confirm('¿Aprobar el texto para un eventual envío manual?')) return;
+              approve.disabled=true;
+              try {
+                await request('approval',{id:row.id,version:row.version,draft_id:item.id});
+                await load('Borrador aprobado.');
+              } catch(error) {status.textContent=error.message;}
+              finally {approve.disabled=false;}
+            });
+            detail.append(approve);
+          }
           return detail;
         }));
         status.textContent=rows.length?'':'Aún no hay actividad registrada.';
@@ -367,14 +515,14 @@
         history.replaceChildren(...data.rows.map(item=>node('li',[new Date(item.created_at).toLocaleString('es-CR',{timeZone:'America/Costa_Rica'}),
           item.author,item.prospect_name, ...(['link','unlink','merge','separate'].includes(item.action)
             ? [({link:'Perfil vinculado',unlink:'Vínculo retirado',merge:'Ficha incorporada',separate:'Ficha separada'})[item.action],item.source_url]
-            : item.action==='activity_add' ? ['Actividad de contacto registrada']
+            : ['activity_add','conversion_link','conversion_revoke','approval'].includes(item.action) ? [({activity_add:'Actividad de contacto registrada',conversion_link:'Cuenta de Colaboradores vinculada',conversion_revoke:'Vínculo con Colaboradores retirado',approval:'Borrador aprobado'})[item.action]]
             : item.action==='assess' ? ['Afinidad '+item.affinity_score+'/12',item.assessment_evidence]
             : [item.action==='add'?'Alta':null,stages[item.stage],item.next_on,item.note])].filter(Boolean).join(' · '))));
         message.textContent=data.rows.length===30?'Mostrando los 30 eventos más recientes.':'Historial actualizado.';
       } catch(error) {message.textContent=error.message;}
       finally {historyButton.disabled=false;}
     });
-    article.append(affinityPanel(row),profilesPanel(row),mergePanel(row),activityPanel(row),details);
+    article.append(affinityPanel(row),profilesPanel(row),mergePanel(row),activityPanel(row),conversionPanel(row),details);
     return article;
   }
   async function load(message='') {

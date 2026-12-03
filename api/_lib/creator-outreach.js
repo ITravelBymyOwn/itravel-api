@@ -53,6 +53,14 @@ function payload(body, action) {
     case 'add': return { name:field(body.name,100,2), channel:choice(body.channel,channels,true), source_url:source(body.source_url),
       country:country(body.country), language:choice(body.language,languages), topic:field(body.topic,120),
       audience:count(body.audience,1e10), note:field(body.note,600) };
+    case 'campaign_list': return {offset:count(body.offset,100000)};
+    case 'campaign_add': return {name:field(body.name,100,2),goal:field(body.goal,300)};
+    case 'campaign_update':
+    case 'conversion_read':
+    case 'conversion_match':
+    case 'conversion_link':
+    case 'conversion_revoke':
+    case 'approval':
     case 'history':
     case 'merge_preview':
     case 'merge':
@@ -64,9 +72,25 @@ function payload(body, action) {
     case 'assess':
     case 'follow': {
       if (typeof body.id !== 'string' || !uuid.test(body.id)) throw new Error('invalid');
-      if (action === 'history' || action === 'activity_list') return { id:body.id };
+      if (['history','activity_list','conversion_read'].includes(action)) return { id:body.id };
+      if (action === 'conversion_match') {
+        const code=field(body.code,60,2).toUpperCase();
+        if (!/^[A-Z0-9_-]+$/.test(code)) throw new Error('invalid');
+        return {id:body.id,code};
+      }
       const version = count(body.version,2147483646);
       if (!version) throw new Error('invalid');
+      if (action === 'campaign_update') return {id:body.id,version,state:choice(body.state,['draft','active','paused','closed'],true)};
+      if (action === 'approval' || action === 'conversion_revoke') {
+        const key=action === 'approval' ? 'draft_id' : 'conversion_id';
+        if (typeof body[key]!=='string' || !uuid.test(body[key])) throw new Error('invalid');
+        return {id:body.id,version,[key]:body[key]};
+      }
+      if (action === 'conversion_link') {
+        const code=field(body.code,60,2).toUpperCase();
+        if (!/^[A-Z0-9_-]+$/.test(code)) throw new Error('invalid');
+        return {id:body.id,version,code};
+      }
       if (['merge_preview','merge','separate'].includes(action)) {
         if (typeof body.source_id !== 'string' || !uuid.test(body.source_id) || body.source_id === body.id) throw new Error('invalid');
         const sourceVersion = count(body.source_version,2147483646);
@@ -148,7 +172,7 @@ export default async function creatorOutreach(req,res) {
     const result = await supabaseFetch('/rpc/itbmo_creator_outreach',{method:'POST',
       body:JSON.stringify({p_profile:session.user_id,p_action:body.action,p_data:data})});
     if (result?.status === 'forbidden') return res.status(403).json({code:'FORBIDDEN'});
-    if (['duplicate','conflict','profiles_limit','merge_group'].includes(result?.status)) return res.status(409).json({code:result.status});
+    if (['duplicate','conflict','profiles_limit','merge_group','partner_missing','conversion_exists','campaign_missing'].includes(result?.status)) return res.status(409).json({code:result.status});
     if (!['ok','saved','preview'].includes(result?.status)) return res.status(502).json({code:'STORAGE'});
     return res.status(200).json(result);
   } catch {

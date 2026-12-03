@@ -50,3 +50,13 @@ En **Contacto y campañas** registra borradores, contacto realizado, respuestas,
 Pruebas transaccionales en QA con reversión: borrador de una ficha secundaria, vista previa, conflicto de versión, fusión, conservación del borrador e historial, filtros por nombre secundario, canal y campaña, separación y permisos. Migración `20261203015309_itbmo_outreach_merge_and_activity.sql`.
 
 Pendientes: sugerencias de afinidad y asistencia de redacción o traducción con presupuesto propio, gestión formal de campañas y métricas, aprobación de envíos, sincronización de respuestas y conversión trazable a Colaboradores. La API directa de YouTube requiere la clave autorizada. La aceptación funcional queda pendiente de una sesión administrativa.
+
+## Etapa 9C y 9D · Campañas, aprobación y conversión
+
+En **Gestionar campañas**, crea un nombre único y un objetivo, y cambia el estado entre borrador, activa, pausada y cerrada. Las etiquetas históricas válidas se incorporaron como campañas. Registra actividad con el nombre de una campaña ya creada. El tablero cuenta prospectos únicos con actividad, contactados, respuestas, demostraciones, invitaciones y vínculos vigentes con Colaboradores. Los perfiles reunidos se cuentan una vez. El conteo de conversiones refleja el vínculo existente en el directorio; no es atribución de compras ni exclusividad entre campañas. Cambiar el estado organiza la campaña.
+
+En **Contacto y campañas**, puedes aprobar el texto guardado de un borrador para eventual envío manual. Quedan registrados el responsable y la fecha. El envío real se registra por separado cuando se realiza. En **Vincular con Colaboradores**, verifica el código de una cuenta existente antes de confirmarlo. Se conserva el historial de altas y revocaciones, sin alterar comisiones, convenios ni códigos.
+
+Migración `20261203015841_itbmo_outreach_campaigns_conversions_and_approvals.sql` aplicada en QA. Pruebas revertidas de alta y estado de campaña, nombre duplicado, rechazo de campaña desconocida, aprobación, comprobación del código existente, vinculación, métricas, revocación y acceso no autorizado. Pendiente aceptación con sesiones administrativas.
+
+Siguen pendientes IA con presupuesto independiente, entrega e ingreso de respuestas desde proveedores, atribución de ventas y rentabilidad por campaña, y validación de la búsqueda directa de YouTube con clave del proyecto. La aprobación de un borrador no ejecuta un envío.
