@@ -971,11 +971,12 @@
     <span></span><span></span><span></span>
   </div>
 
+<script src="/assets/js/itbmo-locale.js?v=1"></script>
   <script>
     (function () {
-      // ✅ Idioma: por ahora EN primero, luego ES con &lang=es en el iframe src.
       const params = new URLSearchParams(window.location.search);
-      const lang = (params.get("lang") || "en").toLowerCase().slice(0, 2);
+      const lang = window.ITBMOLocale?.publicLanguage(params.get("lang"), "en") ||
+        ((params.get("lang") || "").toLowerCase().split("-")[0] === "es" ? "es" : "en");
       document.documentElement.setAttribute("lang", lang);
       window.ITBMO_LANG = lang;
 
@@ -1322,7 +1323,7 @@
 
 <!-- Core Planner. Export libraries are loaded on demand by planner.js. -->
 <script src="./travel-model-v2.js?v=285"></script>
-<script src="/assets/js/itbmo-public-price.js?v=3"></script>
+<script src="/assets/js/itbmo-public-price.js?v=4"></script>
 <script src="./assets/js/itbmo-creator-code.js?v=2"></script>
 <script src="./planner.js?v=333"></script>
 <script src="./planner-v298.js?v=299"></script>

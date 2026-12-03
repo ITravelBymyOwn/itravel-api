@@ -116,3 +116,5 @@ Diseñar el aviso de alta de colaborador sobre la transacción existente de insc
 [Cuentas por cobrar y cambios en el patrimonio](cuentas-por-cobrar-y-cambios-en-patrimonio.md).
 
 [Creator Outreach · Etapa 9A](etapa-9a-creator-outreach.md).
+
+[Etapa 10A · Catálogo de idiomas y formatos](etapa-10a-catalogo-de-idiomas.md).

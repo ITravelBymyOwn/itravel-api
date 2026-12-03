@@ -1,3 +1,4 @@
+import locale from '../../public/assets/js/itbmo-locale.js';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { commercePricing } from './promo-engine.js';
@@ -11,22 +12,15 @@ const pages = {
   "terms-en": () => readFile(join(process.cwd(), 'public/terms-en.html'), 'utf8')
 };
 const spanish = new Set(['home', 'prices', 'terms']);
-const decimal = /^\d+\.\d{2}$/;
 const placeholder = /(<(?:strong|span) data-itbmo-price>)—(?=<\/)/g;
 
 export function renderPublicPrice(template, offer, isSpanish) {
-  const { currency, base_price: base, regular_price: regular } = offer ?? {};
-  const valid = currency === 'USD' && typeof base === 'string' && decimal.test(base) && Number(base) > 0;
-  let price = isSpanish ? 'Consulta el precio en el Planner' : 'Check the price in the Planner';
-  if (valid) {
-    price = 'US$' + base;
-    if (typeof regular === 'string' && decimal.test(regular) && Number(regular) > Number(base)) {
-      const discount = Math.round((1 - Number(base) / Number(regular)) * 100);
-      price += ' <small class="itbmo-price-promotion">' + (isSpanish ? 'Promoción · Regular ' : 'Offer · Regular ') +
-        '<del>US$' + regular + '</del> · ' + discount + (isSpanish ? '% de descuento' : '% off') + '</small>';
-    }
-  }
-  return template.replace(placeholder, (_, tag) => tag + price);
+  const lang=isSpanish?'es':'en';
+  const price=locale.checkoutOffer(offer,lang);
+  const rendered=!price?locale.catalog[lang].priceMissing:
+    price.regular?price.current+' <small class="itbmo-price-promotion">'+price.before+
+      '<del>'+price.regular+'</del>'+price.after+'</small>':price.current;
+  return template.replace(placeholder,(_,tag)=>tag+rendered);
 }
 
 export default async function publicPage(req, res) {

@@ -5,7 +5,8 @@
 
   document.documentElement.classList.add('js');
 
-  const lang=(document.documentElement.lang||'es').toLowerCase().startsWith('en')?'en':'es';
+  const lang=window.ITBMOLocale?.publicLanguage(document.documentElement.lang,'es') ||
+    ((document.documentElement.lang||'es').toLowerCase().startsWith('en')?'en':'es');
   const page=String(document.body?.dataset?.page||'home');
   const rawRoutes={
     home:{es:'/',en:'/english'},
