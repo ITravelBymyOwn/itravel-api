@@ -56,6 +56,9 @@
   field(filter,'Canal','channel',{},channels);
   field(filter,'Estado','stage',{},stages);
   field(filter,'Audiencia mínima','minimum',{type:'number',min:0,max:10000000000,step:1});
+  const order=field(filter,'Orden','order',{}, {recent:'Actividad reciente',affinity:'Mayor afinidad'});
+  order.value='recent';
+  field(filter,'Afinidad mínima sobre 12','min_affinity',{type:'number',min:0,max:12,step:1});
   filter.append(button('Aplicar filtros','submit'));
 
   const discovery=el('discover');
@@ -178,6 +181,39 @@
     return panel;
   }
 
+  function affinityPanel(row) {
+    const panel=node('details');
+    const existing=row.affinity;
+    const form=node('form');
+    form.className='admin-deal-fields';
+    const status=node('p');
+    status.setAttribute('role','status');
+    const criteria={topic_fit:'Afinidad con viajes autogestionados',audience_fit:'Afinidad de audiencia con ITBMO',
+      content_quality:'Calidad y claridad del contenido',integration_fit:'Posibilidad de integrar un itinerario'};
+    const scale={'0':'0 · Sin encaje','1':'1 · Bajo','2':'2 · Medio','3':'3 · Alto'};
+    for(const [key,label] of Object.entries(criteria)) {
+      const select=field(form,label,key,{required:true},scale);
+      if(existing) select.value=String(existing[key]);
+    }
+    field(form,'Evidencia o justificación','evidence',{multiline:true,required:true,minLength:10,maxLength:600,value:existing?.evidence||''});
+    const save=button('Guardar evaluación','submit');
+    form.append(save);
+    panel.append(node('summary',existing?'Afinidad · '+existing.score+'/12':'Evaluar afinidad'),
+      node('p','Revisa el perfil y califica cada criterio de 0 a 3. Si falta evidencia, deja la ficha sin evaluar.'),
+      form,status);
+    form.addEventListener('submit',async event=>{
+      event.preventDefault();
+      if(save.disabled) return;
+      save.disabled=true;
+      try {
+        await request('assess',{...values(form),id:row.id,version:row.version});
+        await load('Evaluación guardada.');
+      } catch(error) {status.textContent=error.message;}
+      finally {save.disabled=false;}
+    });
+    return panel;
+  }
+
   function card(row) {
     const article=node('article');
     const link=node('a','Abrir perfil público');
@@ -215,12 +251,13 @@
         history.replaceChildren(...data.rows.map(item=>node('li',[new Date(item.created_at).toLocaleString('es-CR',{timeZone:'America/Costa_Rica'}),
           item.author, ...(['link','unlink'].includes(item.action)
             ? [item.action==='link'?'Perfil vinculado':'Vínculo retirado',item.source_url]
+            : item.action==='assess' ? ['Afinidad '+item.affinity_score+'/12',item.assessment_evidence]
             : [item.action==='add'?'Alta':null,stages[item.stage],item.next_on,item.note])].filter(Boolean).join(' · '))));
         message.textContent=data.rows.length===30?'Mostrando los 30 eventos más recientes.':'Historial actualizado.';
       } catch(error) {message.textContent=error.message;}
       finally {historyButton.disabled=false;}
     });
-    article.append(profilesPanel(row),details);
+    article.append(affinityPanel(row),profilesPanel(row),details);
     return article;
   }
   async function load(message='') {

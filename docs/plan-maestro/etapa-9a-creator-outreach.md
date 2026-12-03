@@ -34,3 +34,9 @@ En cada ficha, **Perfiles vinculados** permite agregar hasta doce enlaces públi
 El flujo requiere revisión humana para confirmar identidades. Detecta el mismo enlace normalizado. La detección automática de equivalencias entre una URL de canal y un identificador alternativo, y la fusión de fichas preexistentes, quedan pendientes. En QA se probaron la asignación, el bloqueo de duplicados, la búsqueda y el filtro de perfiles secundarios, el rechazo de versiones anteriores, la protección del enlace principal, el retiro, la trazabilidad y los permisos. Los datos de prueba se revirtieron. La revisión con ambas sesiones administrativas y la calificación de afinidad quedan pendientes.
 
 Migración `20261203013757_itbmo_link_outreach_prospect_profiles.sql`.
+
+## Etapa 9B · Evaluación de afinidad
+
+En cada ficha, abre **Evaluar afinidad**. Califica de 0 a 3 el encaje con viajes autogestionados, la relevancia de la audiencia, la calidad del contenido y la posibilidad de integrar un itinerario. Los cuatro criterios pesan igual y se suman sobre 12. Registra el respaldo consultado para guardar. Una ficha sin evaluación no recibe cero y queda al final en el orden por afinidad. Se puede filtrar por puntuación mínima. La nueva evaluación conserva las anteriores en el historial con autor, fecha y justificación. El puntaje no cambia el estado ni inicia contactos.
+
+Pruebas revertidas en Supabase QA. Guardado, validación de puntajes, permisos, conflicto de versión, orden, filtro y evidencia en el historial. Migración `20261203014423_itbmo_outreach_prospect_affinity.sql`. Pendiente aceptación con las sesiones administrativas, sugerencias por IA con revisión humana y presupuesto independiente y la fusión de fichas preexistentes.

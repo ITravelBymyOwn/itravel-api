@@ -48,18 +48,26 @@ function payload(body, action) {
   switch (action) {
     case 'discover': return { query:field(body.query,100,2), language:choice(body.language,languages) };
     case 'list': return { search:field(body.search,120), stage:choice(body.stage,stages), channel:choice(body.channel,channels),
-      country:country(body.country), language:choice(body.language,languages), minimum:count(body.minimum,1e10), offset:count(body.offset,100000) };
+      country:country(body.country), language:choice(body.language,languages), minimum:count(body.minimum,1e10), offset:count(body.offset,100000),
+      min_affinity:count(body.min_affinity,12), order:choice(body.order,['recent','affinity']) };
     case 'add': return { name:field(body.name,100,2), channel:choice(body.channel,channels,true), source_url:source(body.source_url),
       country:country(body.country), language:choice(body.language,languages), topic:field(body.topic,120),
       audience:count(body.audience,1e10), note:field(body.note,600) };
     case 'history':
     case 'link':
     case 'unlink':
+    case 'assess':
     case 'follow': {
       if (typeof body.id !== 'string' || !uuid.test(body.id)) throw new Error('invalid');
       if (action === 'history') return { id:body.id };
       const version = count(body.version,2147483646);
       if (!version) throw new Error('invalid');
+      if (action === 'assess') {
+        const scores = Object.fromEntries(['topic_fit','audience_fit','content_quality','integration_fit']
+          .map(key=>[key,count(body[key],3)]));
+        if (Object.values(scores).some(value=>value===null)) throw new Error('invalid');
+        return {id:body.id,version,...scores,evidence:field(body.evidence,600,10)};
+      }
       if (action === 'link' || action === 'unlink') {
         const profile = { id:body.id,version,source_url:source(body.source_url) };
         return action === 'link' ? {...profile,channel:choice(body.channel,channels,true)} : profile;
