@@ -69,3 +69,5 @@ Pruebas locales: ocho variantes, cobertura de textos, JSON estructurado, nueve e
 ## Administración en español
 
 Contabilidad y Outreach declaran ES. El portal de colaboradores comparte una vista externa e interna. Al detectar el rol administrador, abre la vista en español antes de mostrar datos o controles, incluso desde una sesión con preferencia EN. Se oculta el selector en administración y en el acceso a Contabilidad, sin alterar la preferencia externa almacenada ni los permisos. Las vistas públicas mantienen su selección de idioma.
+
+El portal **externo** para influencers debe ofrecer ES, EN, DE, FR, PT-BR e IT, incluidos acceso, registro, panel de resultados y avisos. A la fecha conserva ES/EN; se tradujeron por separado las páginas públicas Recursos y Colabora con ITBMO. Las pantallas de gestión interna quedan exclusivamente en español. Pruebas locales del portal: el administrador con EN conserva su enlace y pasa a ES; administrador en ES y colaborador externo muestran sus controles distintos. Pendiente repetir con cuentas autenticadas en QA.
