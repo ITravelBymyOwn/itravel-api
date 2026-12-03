@@ -5,8 +5,9 @@
 
   document.documentElement.classList.add('js');
 
-  const lang=window.ITBMOLocale?.publicLanguage(document.documentElement.lang,'es') ||
-    ((document.documentElement.lang||'es').toLowerCase().startsWith('en')?'en':'es');
+  const draftPricing = document.documentElement.hasAttribute('data-preview-pricing-language');
+  const lang=draftPricing ? 'en' : (window.ITBMOLocale?.publicLanguage(document.documentElement.lang,'es') ||
+    ((document.documentElement.lang||'es').toLowerCase().startsWith('en')?'en':'es'));
   const page=String(document.body?.dataset?.page||'home');
   const marketingRoutes={
     home:{es:'/',en:'/english'},
@@ -73,11 +74,11 @@
     const activePage=page==='destination-detail'?'destinations':page;
     document.querySelectorAll('[data-route]').forEach(link=>{const key=String(link.dataset.route||'home');link.href=marketingTarget(key,lang);if(key===activePage)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current');});
   }
-  if(!document.documentElement.hasAttribute('data-preview-pricing-language'))normalizeChrome();
+  if(!draftPricing)normalizeChrome();
 
   document.querySelectorAll('[data-route]').forEach(link=>{
     const key=String(link.dataset.route||'home');
-    if(key!=='pricing'||!document.documentElement.hasAttribute('data-preview-pricing-language'))link.href=marketingTarget(key,lang);
+    if(key!=='pricing'||!draftPricing)link.href=marketingTarget(key,lang);
   });
 
   document.addEventListener('click',event=>{
@@ -90,10 +91,56 @@
     window.top.location.href=marketingTarget(String(link.dataset.route||'home'),lang);
   });
 
+  const languageMenu = document.querySelector('.g-header .g-lang');
+  if (languageMenu) {
+    const current = document.documentElement.lang || lang;
+    const choices = [
+      ['es', 'Español', 'ES', 'Idioma', 'Precios'],
+      ['en', 'English', 'EN', 'Language', 'Pricing'],
+      ['de', 'Deutsch', 'DE', 'Sprache', 'Preise'],
+      ['fr', 'Français', 'FR', 'Langue', 'Tarifs'],
+      ['pt-BR', 'Português (Brasil)', 'PT', 'Idioma', 'Preços'],
+      ['it', 'Italiano', 'IT', 'Lingua', 'Prezzi']
+    ];
+    const active = choices.find(([code]) => code === current) || choices[1];
+    const stylesheet = document.createElement('link');
+    stylesheet.rel = 'stylesheet';
+    stylesheet.href = '/assets/css/itbmo-language-menu.css?v=1';
+    document.head.append(stylesheet);
+    const picker = document.createElement('details');
+    picker.className = 'g-language-menu';
+    const globe = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3.5 3.3 3.5 14.7 0 18-3.5-3.3-3.5-14.7 0-18Z"/></svg>';
+    const options = choices.map(([code,name,short]) => {
+      const selected = code === active[0];
+      const fullSite = code === 'es' || code === 'en';
+      const attrs = 'lang="'+code+'"'+(selected?' aria-current="true"':'');
+      const content = '<span class="g-language-code">'+short+'</span><span>'+name+
+        (!fullSite && page !== 'pricing' ? '<small>'+active[4]+'</small>' : '')+'</span>'+
+        (selected?'<span aria-hidden="true" class="g-language-check">✓</span>':'');
+      return fullSite
+        ? '<button type="button" data-site-lang="'+code+'" '+attrs+'>'+content+'</button>'
+        : '<a hreflang="'+code+'" href="/pricing?lang='+code+'" '+attrs+'>'+content+'</a>';
+    }).join('');
+    picker.innerHTML = '<summary aria-label="'+active[3]+' · '+active[1]+'">'+globe+
+      '<span>'+active[2]+'</span><svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></summary>'+
+      '<div class="g-language-panel" aria-label="'+active[3]+'">'+options+'</div>';
+    languageMenu.replaceWith(picker);
+    document.querySelector('.g-pricing-languages')?.setAttribute('hidden','');
+    document.addEventListener('pointerdown', event => {
+      if (picker.open && !picker.contains(event.target)) picker.open = false;
+    });
+    picker.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && picker.open) {
+        picker.open = false;
+        picker.querySelector('summary').focus();
+      }
+    });
+  }
+
   document.querySelectorAll('[data-site-lang]').forEach(button=>{
     button.addEventListener('click',()=>{
       const targetLang=String(button.dataset.siteLang||'').toLowerCase()==='en'?'en':'es';
-      if(targetLang===lang)return;
+      if(targetLang===(document.documentElement.lang||lang))return;
       try{localStorage.setItem('itbmo_site_language',targetLang);}catch(_){ }
       const explicit=String(button.dataset.langRoute||'').trim();
       if(explicit){

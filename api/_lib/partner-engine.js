@@ -157,15 +157,24 @@ function omioCatalogRoute(origin,destination,locale='en'){
 // are declared here. They are deliberately separated from URL mutation: if the
 // partner does not document a safe locale mechanism for the exact link format
 // ITBMO uses, the adapter leaves the provider URL untouched.
+const VIATOR_STOREFRONTS = Object.freeze({ en:'', es:'/es-ES', de:'/de-DE', fr:'/fr-FR', it:'/it-IT', pt:'/pt-BR' });
+const GYG_STOREFRONTS = Object.freeze({ en:'en-gb', es:'es-es', de:'de-de', fr:'fr-fr', it:'it-it' });
+
+function viatorStorefront(language) {
+  const lang = normalizeLanguage(language);
+  const path = Object.hasOwn(VIATOR_STOREFRONTS, lang) ? VIATOR_STOREFRONTS[lang] : '';
+  return 'https://www.viator.com' + path;
+}
+
 const PARTNER_LANGUAGE_CAPABILITIES = Object.freeze({
   viator: {
-    supported: new Set(['en','es']),
-    applicable: new Set(['en','es']),
+    supported: new Set(Object.keys(VIATOR_STOREFRONTS)),
+    applicable: new Set(Object.keys(VIATOR_STOREFRONTS)),
     strategy: 'localized_path'
   },
   getyourguide: {
-    supported: new Set(['en','es']),
-    applicable: new Set(['en','es']),
+    supported: new Set(Object.keys(GYG_STOREFRONTS)),
+    applicable: new Set(Object.keys(GYG_STOREFRONTS)),
     strategy: 'localized_path'
   },
   omio: {
@@ -200,16 +209,13 @@ function normalizeLanguage(value) {
 
 function resolvePartnerLocale(slug, uiLanguage) {
   const capability = PARTNER_LANGUAGE_CAPABILITIES[slug];
-  // Commercial/affiliate language follows ITBMO UI only (ES/EN). The itinerary
-  // language is intentionally excluded so a DE/FR/JA/etc. itinerary can never
-  // mutate an affiliate link into an unverified locale.
-  const ui = normalizeLanguage(uiLanguage) === 'es' ? 'es' : 'en';
+  const ui = normalizeLanguage(uiLanguage) || 'en';
 
   if (!capability) {
     return { locale: ui, applied: false, strategy: 'provider_default' };
   }
 
-  const locale = capability.supported.has(ui) ? ui : 'en';
+  const locale = capability.applicable.has(ui) ? ui : 'en';
   return {
     locale,
     applied: capability.applicable.has(locale),
@@ -356,7 +362,7 @@ export async function getOffer(slug, placement = '') {
 }
 
 function getYourGuideSearchUrl(locale, query, campaign) {
-  const storefront = locale === 'es' ? 'es-es' : 'en-gb';
+  const storefront = Object.hasOwn(GYG_STOREFRONTS, normalizeLanguage(locale)) ? GYG_STOREFRONTS[normalizeLanguage(locale)] : GYG_STOREFRONTS.en;
   return appendParams(`https://www.getyourguide.com/${storefront}/s/`, {
     q: query,
     locale_autoredirect_optout: 'true',
@@ -380,8 +386,8 @@ export async function resolvePublicResourceLink(slug='',language='es'){
   const lang=normalizeLanguage(language)==='es'?'es':'en';
   const campaign=`itbmo-resources-${lang}`;
   let target='';
-  if(safeSlug==='viator')target=appendParams(lang==='es'?'https://www.viator.com/es-ES/':'https://www.viator.com/',{pid:VIATOR_PID,mcid:VIATOR_MCID,medium:'link',campaign});
-  else if(safeSlug==='getyourguide')target=getYourGuideSearchUrl(lang,lang==='es'?'tours y actividades':'tours and activities',campaign);
+  if(safeSlug==='viator')target=appendParams(viatorStorefront(language)+'/',{pid:VIATOR_PID,mcid:VIATOR_MCID,medium:'link',campaign});
+  else if(safeSlug==='getyourguide')target=getYourGuideSearchUrl(language,lang==='es'?'tours y actividades':'tours and activities',campaign);
   else if(safeSlug==='omio')target=appendParams('https://omio.sjv.io/c/7727455/861892/7385',{u:lang==='es'?'https://www.omio.es/':'https://www.omio.com/'});
   else if(safeSlug==='airalo')target='https://airalo.pxf.io/c/7727455/2071037/15608';
   else if(safeSlug==='riseandshield')target=appendParams('https://riseandshield.com/',{ref:RISE_SHIELD_REF,tm_source:'itbmo'});
@@ -492,9 +498,7 @@ function contextualSearchUrl(slug, uiLanguage, partnerLocale, need, city) {
   if (slug === 'viator') {
     // Viator documents localized language/PoS URLs. Keep PID/MCID/medium/campaign
     // untouched so changing the traveler-facing language never breaks attribution.
-    const base = partnerLocale === 'es'
-      ? 'https://www.viator.com/es-ES/searchResults/all'
-      : 'https://www.viator.com/searchResults/all';
+    const base = viatorStorefront(partnerLocale) + '/searchResults/all';
     return appendParams(base, {
       text: query,
       pid: VIATOR_PID,
@@ -1545,8 +1549,8 @@ export async function resolveCityOffers({
   // offers from another provider; especially, experience-partner errors cannot
   // suppress deterministic Omio transport cards.
   const resolved = await Promise.allSettled([
-    resolveExperiencePartner('viator', safeNeeds, safeCity, safeUiLanguage, safeTripLanguage),
-    resolveExperiencePartner('getyourguide', safeNeeds, safeCity, safeUiLanguage, safeTripLanguage),
+    resolveExperiencePartner('viator', safeNeeds, safeCity, ui_language || language, safeTripLanguage),
+    resolveExperiencePartner('getyourguide', safeNeeds, safeCity, ui_language || language, safeTripLanguage),
     resolveOmioTransportOffers(trip_id, session.user_id, safeCity, safeUiLanguage, safeNeeds, Array.isArray(transport_routes)?transport_routes:[]),
     Promise.resolve(resolve12GoTransportOffers(safeCity,safeUiLanguage,partnerWorkspaceRouteNeeds(safeNeeds,transport_routes,safeCity),bookawayDestinations)),
     Promise.resolve(resolveBookawayTransportOffers(safeCity,safeUiLanguage,partnerWorkspaceRouteNeeds(safeNeeds,transport_routes,safeCity),bookawayDestinations)),

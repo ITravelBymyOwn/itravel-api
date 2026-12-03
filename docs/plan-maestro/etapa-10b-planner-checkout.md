@@ -43,3 +43,17 @@ Pruebas en Node: nueve cruces de rutas, incluido el episodio en ambas direccione
 Precios en Preview ofrece las seis lenguas, con traducción del contenido comercial, metadatos, navegación, preguntas de pago y comparativo. Las nuevas versiones reutilizan la plantilla inglesa y el precio real del entorno. El catálogo distingue estas versiones de la disponibilidad general del idioma para que el resto del producto siga en ES/EN hasta completar su traducción. Los enlaces al Planner y páginas de soporte y legales van a inglés desde las nuevas versiones. Las variantes de Precios se ofrecen solamente en Preview y llevan noindex.
 
 Pruebas locales de las cuatro versiones: textos, paridad de acciones y preguntas, navegación de seis idiomas y preservación del marcador de precio. Pendientes de localización: Inicio y demás páginas, Planner, correos, itinerarios y workspaces, checkout y documentos. Grabación y adaptación de videos tutoriales pospuestas por instrucción del titular.
+
+## Selector y afiliados
+
+El selector del encabezado ofrece nombres nativos y estado activo, con soporte para teclado. Los cuatro idiomas nuevos enlazan a Precios cuando la superficie de partida aún no tiene traducción. Se mantiene el menú móvil y se usa el mismo encabezado base. En Precios, los enlaces a páginas pendientes conservan el destino en inglés.
+
+| Proveedor | Aplicación y evidencia |
+| --- | --- |
+| Viator | EN, ES, DE, FR, IT y PT-BR en recursos y búsqueda de experiencias. Conservar PID, MCID, medium y campaña. [Documentación de afiliación](https://partnerresources.viator.com/blog/attribution/). [Tienda brasileña](https://www.viator.com/pt-BR/). El código portugués de la API de catálogo que lista Viator es distinto del segmento de la tienda brasileña. |
+| GetYourGuide | EN, ES, DE, FR e IT en recursos y búsqueda de experiencias. PT-BR y otros idiomas usan URL inglesa hasta que se valide el mercado. Mantener partner_id, medio y campaña. El proveedor puede seleccionar tienda según geografía. [Documentación de enlaces](https://partner.getyourguide.support/hc/en-us/articles/13981115676061-Deep-links-101). |
+| Omio | Las rutas se resuelven con los catálogos EN/ES de ITBMO. Los nuevos idiomas requieren verificar que el enlace afiliado exacto admite la tienda solicitada. [Programa de afiliados](https://www.omio.com/affiliate). |
+| 12Go y Bookaway | Integración ES/EN existente. Falta validar cada ruta regional y preservación de parámetros para los cuatro idiomas nuevos. [12Go](https://agent.12go.com/) · [Bookaway](https://www.bookaway.com/affiliates/onboarding). |
+| Airalo, Holafly, Discover Cars y Rise & Shield | Conservar los enlaces aprobados hasta validar las variantes exactas y sus redirecciones. Pendiente garantizar EN cuando no exista variante. [Airalo](https://www.airalo.com/m/resources/airalo-affiliate-program) · [Discover Cars](https://www.discovercars.com/affiliate). |
+
+Pruebas locales: 15 casos de resolución de idioma, parámetros y fallback. Las pruebas comprueban la URL de salida, no conversiones registradas por el proveedor. Sitio, Planner y workspaces siguen requiriendo traducción completa en DE, FR, PT-BR e IT. Grabación y adaptación de los videos tutoriales pospuestas.
