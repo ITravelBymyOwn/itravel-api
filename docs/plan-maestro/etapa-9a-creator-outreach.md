@@ -40,3 +40,13 @@ Migración `20261203013757_itbmo_link_outreach_prospect_profiles.sql`.
 En cada ficha, abre **Evaluar afinidad**. Califica de 0 a 3 el encaje con viajes autogestionados, la relevancia de la audiencia, la calidad del contenido y la posibilidad de integrar un itinerario. Los cuatro criterios pesan igual y se suman sobre 12. Registra el respaldo consultado para guardar. Una ficha sin evaluación no recibe cero y queda al final en el orden por afinidad. Se puede filtrar por puntuación mínima. La nueva evaluación conserva las anteriores en el historial con autor, fecha y justificación. El puntaje no cambia el estado ni inicia contactos.
 
 Pruebas revertidas en Supabase QA. Guardado, validación de puntajes, permisos, conflicto de versión, orden, filtro y evidencia en el historial. Migración `20261203014423_itbmo_outreach_prospect_affinity.sql`. Pendiente aceptación con las sesiones administrativas, sugerencias por IA con revisión humana y presupuesto independiente y la fusión de fichas preexistentes.
+
+## Etapas 9B y 9C · Fusión y actividad de contacto
+
+En **Fusión de fichas**, abre la ficha que quieres conservar, busca la duplicada, revisa enlace y nota, y confirma. El directorio muestra la ficha principal y también la encuentra con el nombre, canal o enlace de la secundaria. La ficha agrupada consulta el historial y la actividad de ambas. Se preservan los datos originales de la secundaria y se puede **Separar ficha**. Las notas, calificaciones y estados actuales de la ficha principal se conservan. Una ficha que ya agrupa otras debe separarlas antes de incorporarse como secundaria.
+
+En **Contacto y campañas** registra borradores, contacto realizado, respuestas, negociaciones, demostraciones e invitaciones. Elige canal e idioma. El nombre de campaña es una etiqueta opcional que admite coincidencia exacta desde el directorio. Las entradas registran fecha y autor. No se envían comunicaciones desde este panel.
+
+Pruebas transaccionales en QA con reversión: borrador de una ficha secundaria, vista previa, conflicto de versión, fusión, conservación del borrador e historial, filtros por nombre secundario, canal y campaña, separación y permisos. Migración `20261203015309_itbmo_outreach_merge_and_activity.sql`.
+
+Pendientes: sugerencias de afinidad y asistencia de redacción o traducción con presupuesto propio, gestión formal de campañas y métricas, aprobación de envíos, sincronización de respuestas y conversión trazable a Colaboradores. La API directa de YouTube requiere la clave autorizada. La aceptación funcional queda pendiente de una sesión administrativa.

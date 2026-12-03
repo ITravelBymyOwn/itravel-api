@@ -49,19 +49,34 @@ function payload(body, action) {
     case 'discover': return { query:field(body.query,100,2), language:choice(body.language,languages) };
     case 'list': return { search:field(body.search,120), stage:choice(body.stage,stages), channel:choice(body.channel,channels),
       country:country(body.country), language:choice(body.language,languages), minimum:count(body.minimum,1e10), offset:count(body.offset,100000),
-      min_affinity:count(body.min_affinity,12), order:choice(body.order,['recent','affinity']) };
+      campaign:field(body.campaign,100), min_affinity:count(body.min_affinity,12), order:choice(body.order,['recent','affinity']) };
     case 'add': return { name:field(body.name,100,2), channel:choice(body.channel,channels,true), source_url:source(body.source_url),
       country:country(body.country), language:choice(body.language,languages), topic:field(body.topic,120),
       audience:count(body.audience,1e10), note:field(body.note,600) };
     case 'history':
+    case 'merge_preview':
+    case 'merge':
+    case 'separate':
+    case 'activity_list':
+    case 'activity_add':
     case 'link':
     case 'unlink':
     case 'assess':
     case 'follow': {
       if (typeof body.id !== 'string' || !uuid.test(body.id)) throw new Error('invalid');
-      if (action === 'history') return { id:body.id };
+      if (action === 'history' || action === 'activity_list') return { id:body.id };
       const version = count(body.version,2147483646);
       if (!version) throw new Error('invalid');
+      if (['merge_preview','merge','separate'].includes(action)) {
+        if (typeof body.source_id !== 'string' || !uuid.test(body.source_id) || body.source_id === body.id) throw new Error('invalid');
+        const sourceVersion = count(body.source_version,2147483646);
+        if (action === 'merge' && !sourceVersion) throw new Error('invalid');
+        return {id:body.id,version,source_id:body.source_id,source_version:sourceVersion};
+      }
+      if (action === 'activity_add') return {id:body.id,version,campaign:field(body.campaign,100),
+        kind:choice(body.kind,['draft','sent','reply','negotiation','demo','invitation'],true),
+        medium:choice(body.medium,['email','instagram','tiktok','youtube','other'],true),
+        locale:choice(body.locale,languages,true),body:field(body.body,4000,3)};
       if (action === 'assess') {
         const scores = Object.fromEntries(['topic_fit','audience_fit','content_quality','integration_fit']
           .map(key=>[key,count(body[key],3)]));
@@ -133,8 +148,8 @@ export default async function creatorOutreach(req,res) {
     const result = await supabaseFetch('/rpc/itbmo_creator_outreach',{method:'POST',
       body:JSON.stringify({p_profile:session.user_id,p_action:body.action,p_data:data})});
     if (result?.status === 'forbidden') return res.status(403).json({code:'FORBIDDEN'});
-    if (['duplicate','conflict','profiles_limit'].includes(result?.status)) return res.status(409).json({code:result.status});
-    if (!['ok','saved'].includes(result?.status)) return res.status(502).json({code:'STORAGE'});
+    if (['duplicate','conflict','profiles_limit','merge_group'].includes(result?.status)) return res.status(409).json({code:result.status});
+    if (!['ok','saved','preview'].includes(result?.status)) return res.status(502).json({code:'STORAGE'});
     return res.status(200).json(result);
   } catch {
     return res.status(502).json({code:'STORAGE'});

@@ -5,7 +5,7 @@
   const stages = {new:'Nuevo',reviewing:'En revisión',shortlisted:'Preseleccionado',archived:'Archivado'};
   const errors = {SIGN_IN:'Inicia sesión con tu cuenta administrativa.',FORBIDDEN:'Esta cuenta no tiene acceso administrativo.',
     UNAVAILABLE:'Creator Outreach está disponible en Preview.', STORAGE:'No se pudo consultar Creator Outreach.',
-    INVALID:'Revisa los datos ingresados.',duplicate:'Ese enlace ya pertenece a una ficha del directorio.',conflict:'Alguien actualizó este prospecto. Vuelve a aplicar los filtros.',profiles_limit:'Esta ficha ya tiene doce perfiles adicionales.'};
+    INVALID:'Revisa los datos ingresados.',duplicate:'Ese enlace ya pertenece a una ficha del directorio.',conflict:'Alguien actualizó este prospecto. Vuelve a aplicar los filtros.',profiles_limit:'Esta ficha ya tiene doce perfiles adicionales.',merge_group:'La ficha elegida ya está agrupada. Separa sus fichas antes de incorporarla.'};
   const size = 30;
   let offset = 0, requestVersion = 0;
   function node(tag,text) {
@@ -59,6 +59,7 @@
   const order=field(filter,'Orden','order',{}, {recent:'Actividad reciente',affinity:'Mayor afinidad'});
   order.value='recent';
   field(filter,'Afinidad mínima sobre 12','min_affinity',{type:'number',min:0,max:12,step:1});
+  field(filter,'Campaña (nombre exacto)','campaign',{maxLength:100});
   filter.append(button('Aplicar filtros','submit'));
 
   const discovery=el('discover');
@@ -214,6 +215,121 @@
     return panel;
   }
 
+  function mergePanel(row) {
+    const panel=node('details');
+    const message=node('p');
+    message.setAttribute('role','status');
+    const results=node('div');
+    const review=node('div');
+    const form=node('form');
+    form.className='admin-deal-fields';
+    const query=field(form,'Nombre o enlace de la ficha duplicada','search',{required:true,minLength:2,maxLength:120});
+    const search=button('Buscar ficha','submit');
+    const base={id:row.id,version:row.version};
+    let busy=false;
+    async function act(task) {
+      if(busy) return;
+      busy=true;
+      try {await task();}
+      catch(error) {message.textContent=error.message;}
+      finally {busy=false;}
+    }
+    const grouped=node('ul');
+    for(const item of row.merged_profiles||[]) {
+      const entry=node('li');
+      const split=button('Separar ficha');
+      split.addEventListener('click',()=>void act(async()=>{
+        if(!window.confirm('¿Restaurar esta ficha en el directorio?')) return;
+        await request('separate',{...base,source_id:item.id});
+        await load('Ficha restaurada.');
+      }));
+      entry.append(openLink(item.name,new URL(item.source_url)),document.createTextNode(' '),split);
+      if(item.note) entry.append(node('p',item.note));
+      grouped.append(entry);
+    }
+    form.append(search);
+    query.addEventListener('input',()=>{results.replaceChildren();review.replaceChildren();});
+    form.addEventListener('submit',event=>{
+      event.preventDefault();
+      void act(async()=>{
+        const term=query.value.trim();
+        review.replaceChildren();
+        results.replaceChildren();
+        const {rows}=await request('list',{search:term});
+        if(term!==query.value.trim()) return;
+        const candidates=rows.filter(item=>item.id!==row.id);
+        message.textContent=candidates.length?'Selecciona la ficha que quieres incorporar.':'Sin coincidencias.';
+        for(const hit of candidates) {
+          const select=button(hit.name+' · '+new URL(hit.source_url).hostname);
+          select.addEventListener('click',()=>void act(async()=>{
+            const draft=await request('merge_preview',{...base,source_id:hit.id});
+            const confirm=button('Confirmar fusión');
+            confirm.addEventListener('click',()=>void act(async()=>{
+              await request('merge',{...base,source_id:draft.source_id,source_version:draft.source_version});
+              await load('Fichas reunidas.');
+            }));
+            const cancel=button('Cancelar');
+            cancel.addEventListener('click',()=>review.replaceChildren());
+            review.replaceChildren(node('p','Conservar '+draft.target_name+' e incorporar '+draft.source_name+'.'),
+              openLink('Revisar enlace de la ficha a incorporar',new URL(draft.source_url)),node('p',draft.source_note),confirm,cancel);
+          }));
+          results.append(select);
+        }
+      });
+    });
+    panel.append(node('summary','Fusión de fichas'),grouped,form,message,results,review);
+    return panel;
+  }
+
+  function activityPanel(row) {
+    const kinds={draft:'Borrador',sent:'Contacto realizado',reply:'Respuesta',negotiation:'Negociación',demo:'Demostración',invitation:'Invitación'};
+    const media={email:'Correo',instagram:'Instagram',tiktok:'TikTok',youtube:'YouTube',other:'Otro'};
+    const panel=node('details');
+    const status=node('p');
+    status.setAttribute('role','status');
+    const log=node('div');
+    const form=node('form');
+    form.className='admin-deal-fields';
+    field(form,'Campaña (opcional)','campaign',{maxLength:100});
+    const kind=field(form,'Tipo de registro','kind',{required:true},kinds);
+    kind.value='draft';
+    field(form,'Canal de contacto','medium',{required:true},media);
+    const locale=field(form,'Idioma del mensaje','locale',{required:true},languages);
+    locale.value=row.language||'';
+    field(form,'Mensaje o nota','body',{multiline:true,required:true,minLength:3,maxLength:4000});
+    const save=button('Guardar actividad','submit');
+    form.append(save);
+    form.addEventListener('submit',async event=>{
+      event.preventDefault();
+      if(save.disabled) return;
+      save.disabled=true;
+      try {
+        await request('activity_add',{...values(form),id:row.id,version:row.version});
+        await load('Actividad guardada.');
+      } catch(error) {status.textContent=error.message;}
+      finally {save.disabled=false;}
+    });
+    let loading=false;
+    panel.addEventListener('toggle',async ()=>{
+      if(!panel.open||loading) return;
+      loading=true;
+      try {
+        const {rows}=await request('activity_list',{id:row.id});
+        log.replaceChildren(...rows.map(item=>{
+          const detail=node('details');
+          detail.append(node('summary',[kinds[item.kind],item.campaign,item.prospect_name].filter(Boolean).join(' · ')),
+            node('p',[new Date(item.logged_at).toLocaleString('es-CR',{timeZone:'America/Costa_Rica'}),media[item.medium],languages[item.locale]].join(' · ')),
+            Object.assign(node('p',item.body),{style:'white-space: pre-wrap; overflow-wrap: anywhere'}));
+          return detail;
+        }));
+        status.textContent=rows.length?'':'Aún no hay actividad registrada.';
+      } catch(error) {status.textContent=error.message;}
+      finally {loading=false;}
+    });
+    panel.append(node('summary','Contacto y campañas'),form,status,log);
+    return panel;
+  }
+
   function card(row) {
     const article=node('article');
     const link=node('a','Abrir perfil público');
@@ -249,15 +365,16 @@
       try {
         const data=await request('history',{id:row.id});
         history.replaceChildren(...data.rows.map(item=>node('li',[new Date(item.created_at).toLocaleString('es-CR',{timeZone:'America/Costa_Rica'}),
-          item.author, ...(['link','unlink'].includes(item.action)
-            ? [item.action==='link'?'Perfil vinculado':'Vínculo retirado',item.source_url]
+          item.author,item.prospect_name, ...(['link','unlink','merge','separate'].includes(item.action)
+            ? [({link:'Perfil vinculado',unlink:'Vínculo retirado',merge:'Ficha incorporada',separate:'Ficha separada'})[item.action],item.source_url]
+            : item.action==='activity_add' ? ['Actividad de contacto registrada']
             : item.action==='assess' ? ['Afinidad '+item.affinity_score+'/12',item.assessment_evidence]
             : [item.action==='add'?'Alta':null,stages[item.stage],item.next_on,item.note])].filter(Boolean).join(' · '))));
         message.textContent=data.rows.length===30?'Mostrando los 30 eventos más recientes.':'Historial actualizado.';
       } catch(error) {message.textContent=error.message;}
       finally {historyButton.disabled=false;}
     });
-    article.append(affinityPanel(row),profilesPanel(row),details);
+    article.append(affinityPanel(row),profilesPanel(row),mergePanel(row),activityPanel(row),details);
     return article;
   }
   async function load(message='') {
