@@ -8,10 +8,13 @@ La comparación de los tres commits de Main divergentes detectó 37 archivos mod
 
 ## Pruebas
 
-- Comparación exacta de las cadenas anteriores del Planner en ES y EN.
-- Resolución de idiomas regionales, rutas legales, etiquetas de cierre y fallback de idiomas inactivos.
-- Verificar en Preview Vercel Inicio, precios y política de reembolsos en ES y EN, el Planner, el catálogo servido y el precio vigente del entorno.
+- Conservadas 94 cadenas del Planner. Pruebas en Node con DOM simulado para `es-CR`, `en-US` y `pt-BR` inactivo. Verificados idioma activo, titular, cierre accesible, etiquetas y rutas legales.
+- Vercel READY para `a9c57b1`. HTTP 200 en Inicio, precios, reembolsos y cumplimiento en ES y EN, Planner para ambas variantes regionales y el catálogo. El HTML de Inicio y precios ya entrega US$11.99 desde el servidor. La API de precio de Main y Preview devolvió US$11.99.
 - Prueba manual pendiente con una sesión de QA: abrir el checkout, revisar los enlaces legales y validar un cupón con PayPal Sandbox. La administración conserva sus textos en español.
+
+## Configuración de oferta de prueba
+
+El registro `environment = 'preview'` de `itbmo_offer_settings` se ajustó en Supabase QA. Precio regular de 799 a 1199 centavos de USD. Precio promocional de respaldo de 299 centavos a nulo. Se conservó la asociación con la campaña de QA. El ajuste comparte alcance con los despliegues que consultan esa misma oferta de QA. El precio de producción ya era de 1199 centavos. No se realizó ninguna escritura en Supabase de producción.
 
 Sin migración de esquema. Los cuatro idiomas adicionales permanecen inactivos.
 
