@@ -59,3 +59,9 @@ El selector del encabezado ofrece nombres nativos y estado activo, con soporte p
 Pruebas locales: 15 casos de resolución de idioma, parámetros y fallback. Las pruebas comprueban la URL de salida, no conversiones registradas por el proveedor. Sitio, Planner y workspaces siguen requiriendo traducción completa en DE, FR, PT-BR e IT. Grabación y adaptación de los videos tutoriales pospuestas.
 
 Acerca de ITBMO se añade a las páginas con seis idiomas en Preview. Conserva la plantilla, permite cambiar idioma en la misma página y enlaza con Precios en el idioma elegido. Se comprobó la cobertura de los nodos de texto y la regresión de las cuatro variantes de Precios.
+
+## Recursos y Colabora en seis idiomas
+
+Recursos y Colabora se renderizan en DE, FR, PT-BR e IT en Preview con sus plantillas compartidas. El selector mantiene la página al cambiar de idioma y preserva el idioma al navegar entre las páginas ya traducidas. Los nueve enlaces de Recursos pasan el locale al motor afiliado existente. Cada adaptador sigue siendo responsable de aplicar una variante compatible y preservar la atribución. Colabora conserva el formulario, sus validaciones y entrega; sus estados visibles y campos se tradujeron. Los textos de correo no cambian en este bloque.
+
+Pruebas locales: ocho variantes, cobertura de textos, JSON estructurado, nueve enlaces de afiliación por variante de Recursos y estados del formulario sin enviar propuestas. Pendientes: Inicio, páginas de destinos y guías, soporte y legal, Planner, checkout, workspaces, correos y entregables. Videos tutoriales pospuestos.

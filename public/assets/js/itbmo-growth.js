@@ -7,7 +7,8 @@
 
   const draftPricing = document.documentElement.hasAttribute('data-preview-pricing-language');
   const draftAbout = document.documentElement.hasAttribute('data-preview-about-language');
-  const draftPublic = draftPricing || draftAbout;
+  const translationPaths={pricing:'/pricing',about:'/about-itbmo',resources:'/resources',collaborate:'/partner-with-itbmo'};
+  const draftPublic = draftPricing || draftAbout || ['resources','collaborate'].some(section=>document.documentElement.hasAttribute('data-preview-'+section+'-language'));
   const lang=draftPublic ? 'en' : (window.ITBMOLocale?.publicLanguage(document.documentElement.lang,'es') ||
     ((document.documentElement.lang||'es').toLowerCase().startsWith('en')?'en':'es'));
   const page=String(document.body?.dataset?.page||'home');
@@ -80,7 +81,7 @@
 
   document.querySelectorAll('[data-route]').forEach(link=>{
     const key=String(link.dataset.route||'home');
-    if(!draftPublic || (key!=='pricing' && key!=='about'))link.href=marketingTarget(key,lang);
+    if(!draftPublic || !Object.hasOwn(translationPaths,key))link.href=marketingTarget(key,lang);
   });
 
   document.addEventListener('click',event=>{
@@ -117,11 +118,11 @@
       const fullSite = code === 'es' || code === 'en';
       const attrs = 'lang="'+code+'"'+(selected?' aria-current="true"':'');
       const content = '<span class="g-language-code">'+short+'</span><span>'+name+
-        (!fullSite && page !== 'pricing' && page !== 'about' ? '<small>'+active[4]+'</small>' : '')+'</span>'+
+        (!fullSite && !Object.hasOwn(translationPaths,page) ? '<small>'+active[4]+'</small>' : '')+'</span>'+
         (selected?'<span aria-hidden="true" class="g-language-check">✓</span>':'');
       return fullSite
         ? '<button type="button" data-site-lang="'+code+'" '+attrs+'>'+content+'</button>'
-        : '<a hreflang="'+code+'" href="'+(page==='about'?'/about-itbmo':'/pricing')+'?lang='+code+'" '+attrs+'>'+content+'</a>';
+        : '<a hreflang="'+code+'" href="'+(Object.hasOwn(translationPaths,page)?translationPaths[page]:'/pricing')+'?lang='+code+'" '+attrs+'>'+content+'</a>';
     }).join('');
     picker.innerHTML = '<summary aria-label="'+active[3]+' · '+active[1]+'">'+globe+
       '<span>'+active[2]+'</span><svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></summary>'+
@@ -253,16 +254,16 @@
       const data=Object.fromEntries(new FormData(partnerForm).entries());
       if(data.website_field)return;
       button.disabled=true;
-      if(status){status.className='g-form-status';status.textContent=lang==='es'?'Enviando…':'Sending…';}
+      if(status){status.className='g-form-status';status.textContent=partnerForm.dataset.feedbackPending || (lang==='es'?'Enviando…':'Sending…');}
       try{
         const response=await fetch('/api/email',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({action:'partner_interest',lang,...data})});
         const result=await response.json().catch(()=>({}));
         if(!response.ok||!result.ok)throw new Error(result.code||'SEND_FAILED');
         partnerForm.reset();
-        if(status){status.className='g-form-status is-success';status.textContent=lang==='es'?'Gracias. Recibimos tu propuesta y la revisaremos personalmente.':'Thank you. We received your proposal and will review it personally.';}
+        if(status){status.className='g-form-status is-success';status.textContent=partnerForm.dataset.feedbackSent || (lang==='es'?'Gracias. Recibimos tu propuesta y la revisaremos personalmente.':'Thank you. We received your proposal and will review it personally.');}
         window.ITBMOFoundation?.track('partner_interest_submit',{placement:'collaboration_page',language:lang});
       }catch(_){
-        if(status){status.className='g-form-status is-error';status.innerHTML=lang==='es'?'No pudimos enviarlo. Escríbenos a <a href="mailto:affiliates@itravelbymyown.com">affiliates@itravelbymyown.com</a>.':'We could not send it. Email us at <a href="mailto:affiliates@itravelbymyown.com">affiliates@itravelbymyown.com</a>.';}
+        if(status){status.className='g-form-status is-error';if(partnerForm.dataset.feedbackError){const contact=document.createElement('a');contact.href='mailto:affiliates@itravelbymyown.com';contact.textContent='affiliates@itravelbymyown.com';status.replaceChildren(partnerForm.dataset.feedbackError+' ',contact);}else status.innerHTML=lang==='es'?'No pudimos enviarlo. Escríbenos a <a href="mailto:affiliates@itravelbymyown.com">affiliates@itravelbymyown.com</a>.':'We could not send it. Email us at <a href="mailto:affiliates@itravelbymyown.com">affiliates@itravelbymyown.com</a>.';}
       }finally{button.disabled=false;}
     });
   }

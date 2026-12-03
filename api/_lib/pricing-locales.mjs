@@ -1,3 +1,4 @@
+import sectionTranslations from './travel-page-translations.mjs';
 import locale from '../../public/assets/js/itbmo-locale.js';
 
 const draftLanguages = ['de', 'fr', 'pt-BR', 'it'];
@@ -944,6 +945,11 @@ function catalogFor(rows) {
 }
 const copy = catalogFor(translations);
 const aboutCopy = catalogFor([...translations, ...aboutTranslations]);
+const sharedTravelRows = sectionTranslations.resources.filter(([label]) =>
+  ['Partner with ITBMO','HELP','Create a trip','Designed for travelers around the world.','Main navigation','Legal information'].includes(label));
+const travelCopy = Object.fromEntries(Object.entries(sectionTranslations).map(([key,rows])=>
+  [key, catalogFor([...translations,...aboutTranslations,...sharedTravelRows,...rows])]));
+
 
 function escapeHtml(value) {
   return value.replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[char]);
@@ -973,18 +979,42 @@ export function localizePricing(template, lang) {
 
 function localizePublicCopy(html, lang, messages, section) {
   return html.replace(/(<[^>]*>)|([^<]+)/g, (chunk,tag,text) => {
-      if (tag) return tag.replace(/(aria-label|content)="([^"]*)"/g, (attr,key,value) =>
+      if (tag) return tag.replace(/(aria-label|content|placeholder)="([^"]*)"/g, (attr,key,value) =>
         messages.has(value) ? key+'="'+escapeHtml(messages.get(value))+'"' : attr);
       const original = text.trim();
       return messages.has(original) ? chunk.replace(original, () => escapeHtml(messages.get(original))) : chunk;
     }).replace('<html lang="en">',`<html lang="${lang}" data-preview-${section}-language>`)
       .replace('content="index,follow"', 'content="noindex,follow"')
       .replace('class="is-active" type="button" data-site-lang="en"', 'type="button" data-site-lang="en"')
-      .replace(/(href="\/(?:pricing|about-itbmo))(")/g, '$1?lang='+lang+'$2');
+      .replace(/(href="\/(?:pricing|about-itbmo|resources|partner-with-itbmo))(")/g, '$1?lang='+lang+'$2');
 }
 
 export function localizeAbout(html, lang) {
   const messages = aboutCopy[lang];
   if (!messages) return html;
   return localizePublicCopy(html,lang,messages,'about');
+}
+
+export function localizeTravelPage(html, lang, section) {
+  const messages = travelCopy[section]?.[lang];
+  if (!messages) return html;
+  let result = localizePublicCopy(html,lang,messages,section)
+    .replace(/(itbmo-growth\.js\?v=)[\d.]+/, (_, prefix) => prefix+'307')
+    .replace(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g, (_, raw) => {
+      const data = JSON.parse(raw);
+      for (const node of data['@graph'] || []) {
+        if (node.inLanguage === 'en') node.inLanguage = lang;
+        for (const key of ['name','description']) if (messages.has(node[key])) node[key] = messages.get(node[key]);
+      }
+      return '<script type="application/ld+json">'+JSON.stringify(data).replace(/</g,'\\u003c')+'</script>';
+    });
+  if (section === 'resources') {
+    result = result.replace(/(href="\/api\/partners\?resource=[a-z0-9]+&amp;lang=)en"/g, (_, prefix) => prefix+lang+'"');
+  }
+  if (section === 'collaborate') {
+    const attributes = ['Sending…','Thanks. We received your proposal and will review it carefully.','We could not send it. Contact']
+      .map((key,index)=>'data-feedback-'+['pending','sent','error'][index]+'="'+escapeHtml(messages.get(key))+'"').join(' ');
+    result = result.replace(/\bdata-partner-form\b/, 'data-partner-form '+attributes);
+  }
+  return result;
 }

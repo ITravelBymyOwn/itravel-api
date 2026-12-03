@@ -12,6 +12,8 @@
           "public/pricing.html",
           "public/terms.html",
           "public/terms-en.html",
+          "public/resources.html",
+          "public/partner-with-itbmo.html",
           "public/about-itbmo.html"
         ]
       }
@@ -229,7 +231,7 @@
     },
     {
       "src": "^/resources/?$",
-      "dest": "/public/resources.html"
+      "dest": "/api/platform.js?endpoint=public-page&page=resources"
     },
     {
       "src": "^/colabora/?$",
@@ -237,7 +239,7 @@
     },
     {
       "src": "^/partner-with-itbmo/?$",
-      "dest": "/public/partner-with-itbmo.html"
+      "dest": "/api/platform.js?endpoint=public-page&page=collaborate"
     },
     {
       "src": "^/soporte-contacto/?$",
