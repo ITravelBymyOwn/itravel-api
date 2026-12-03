@@ -1,6 +1,8 @@
 (() => {
   const languageKey = 'itbmo_site_language';
-  const requestedLanguage = new URLSearchParams(location.search).get('lang');
+  const query = new URLSearchParams(location.search);
+  const returnToAccounting = query.get('return') === 'accounting';
+  const requestedLanguage = returnToAccounting ? 'es' : query.get('lang');
   let savedLanguage;
   try { savedLanguage = localStorage.getItem(languageKey); } catch {}
   const lang = ['es', 'en'].includes(requestedLanguage)
@@ -13,8 +15,6 @@
   const usd = cents => money.format(Number(cents || 0) / 100);
   const date = value => new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(value));
   const storageKey = 'itbmo_session_token';
-  const query = new URLSearchParams(location.search);
-  const returnToAccounting = query.get('return') === 'accounting';
   const linkedCode = query.get('colaborador');
   let token = localStorage.getItem(storageKey);
   window.addEventListener('storage', event => {
@@ -56,29 +56,6 @@
     el('enroll').textContent = 'Generate my code';
     el('access-title').textContent = 'Creator portal';
     el('access-description').textContent = 'Sign in with your Preview account to get your code and track your commissions.';
-    for (const [id, label] of Object.entries({
-      'admin-creators-link': 'Creators',
-      'admin-planner-link': 'Back to Planner',
-      'admin-heading': 'Manage creators',
-      'directory-jump': 'Directory and balances',
-      'agreement-jump': 'Agreements',
-      'offer-jump': 'Website offer',
-      'directory-title': 'Directory and balances',
-      'directory-help': 'Configure pending codes and check each creator’s balance.',
-      'directory-search-label': 'Search by name or code',
-      'directory-refresh': 'Refresh balances',
-      'directory-more': 'Show more creators',
-      'code-help': 'Choose “Configure agreement” or “Edit agreement” in the directory.',
-      'discount-legend': 'Customer discount',
-      'commission-legend': 'Commission per purchase',
-      'commission-help': 'A percentage commission is based on the price after the discount.',
-      'preview-base-label': 'Current base price',
-      'preview-final-label': 'Customer pays',
-      'preview-commission-label': 'Estimated commission'
-    })) el(id).textContent = label;
-    el('admin-nav').setAttribute('aria-label', 'ITBMO administration');
-    el('admin-shortcuts').setAttribute('aria-label', 'Creator administration tasks');
-    el('admin-planner-link').href = '/planner.html?lang=en';
     el('access-preview').textContent = 'Test access is waiting for the Preview user database to be connected.';
     el('destination').textContent = 'Torres del Paine, Patagonia';
     el('steps').setAttribute('aria-label', 'How it works');
@@ -116,6 +93,7 @@
     try { sessionStorage.setItem('itbmo_planner_tab_established_v2', '1'); } catch {}
   });
   if (returnToAccounting) {
+    el('language').hidden = true;
     el('entry').classList.add('creator-entry--accounting');
     el('entry').querySelector('.creator-intro').hidden = true;
     el('access-title').textContent = t('Acceso a Contabilidad', 'Accounting sign-in');
@@ -375,6 +353,13 @@
         location.replace(destination);
         return;
       }
+      if (data.is_admin && lang !== 'es') {
+        const url = new URL(location.href);
+        url.searchParams.set('lang', 'es');
+        location.replace(url.href);
+        return;
+      }
+      el('language').hidden = returnToAccounting || Boolean(data.is_admin);
       el('admin-nav').hidden = !data.is_admin;
       const needsAccount = returnToAccounting && data.ok;
       el('access').hidden = !needsAccount && (data.ok || data.code === 'CREATOR_ACCESS_REQUIRED');
@@ -517,22 +502,6 @@
     }
   });
 
-  if (en) {
-    for (const [key, label] of Object.entries({
-      code: 'Code', discount_mode: 'Discount unit', discount: 'Discount value',
-      commission_mode: 'Commission unit', commission: 'Commission value'
-    })) document.querySelector('[data-field="' + key + '"]').textContent = label;
-    el('admin-title').textContent = 'Creator agreement';
-    el('save').textContent = 'Publish agreement';
-  }
-
-  if (en) {
-    el('web-offer-title').textContent = 'Website offer';
-    el('regular-label').textContent = 'Regular price (USD)';
-    el('promotion-label').textContent = 'Promotional price (USD)';
-    el('promotion-help').textContent = 'Leave the promotional price blank to remove the website offer.';
-    el('save-web-offer').textContent = 'Save Preview prices';
-  }
   const webOfferForm = el('web-offer-form');
   const webOfferStatus = el('web-offer-status');
 

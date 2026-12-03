@@ -65,3 +65,7 @@ Acerca de ITBMO se añade a las páginas con seis idiomas en Preview. Conserva l
 Recursos y Colabora se renderizan en DE, FR, PT-BR e IT en Preview con sus plantillas compartidas. El selector mantiene la página al cambiar de idioma y preserva el idioma al navegar entre las páginas ya traducidas. Los nueve enlaces de Recursos pasan el locale al motor afiliado existente. Cada adaptador sigue siendo responsable de aplicar una variante compatible y preservar la atribución. Colabora conserva el formulario, sus validaciones y entrega; sus estados visibles y campos se tradujeron. Los textos de correo no cambian en este bloque.
 
 Pruebas locales: ocho variantes, cobertura de textos, JSON estructurado, nueve enlaces de afiliación por variante de Recursos y estados del formulario sin enviar propuestas. Pendientes: Inicio, páginas de destinos y guías, soporte y legal, Planner, checkout, workspaces, correos y entregables. Videos tutoriales pospuestos.
+
+## Administración en español
+
+Contabilidad y Outreach declaran ES. El portal de colaboradores comparte una vista externa e interna. Al detectar el rol administrador, abre la vista en español antes de mostrar datos o controles, incluso desde una sesión con preferencia EN. Se oculta el selector en administración y en el acceso a Contabilidad, sin alterar la preferencia externa almacenada ni los permisos. Las vistas públicas mantienen su selección de idioma.
