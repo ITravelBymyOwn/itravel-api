@@ -41,9 +41,9 @@
     return data;
   }
   const intake=el('new'), filter=el('filters');
-  field(intake,'Creador o marca','name',{required:true,minLength:2,maxLength:100});
-  field(intake,'Canal','channel',{required:true},channels);
-  field(intake,'Enlace público del perfil','source_url',{required:true,type:'url',maxLength:500});
+  const intakeName=field(intake,'Creador o marca','name',{required:true,minLength:2,maxLength:100});
+  const intakeChannel=field(intake,'Canal','channel',{required:true},channels);
+  const intakeSource=field(intake,'Enlace público del perfil','source_url',{required:true,type:'url',maxLength:500});
   for (const form of [intake,filter]) {
     field(form,'País · código de dos letras','country',{maxLength:2,placeholder:'CR',pattern:'[A-Za-z]{2}'});
     field(form,'Idioma','language',{},languages);
@@ -57,6 +57,81 @@
   field(filter,'Estado','stage',{},stages);
   field(filter,'Audiencia mínima','minimum',{type:'number',min:0,max:10000000000,step:1});
   filter.append(button('Aplicar filtros','submit'));
+
+  const discovery=el('discover');
+  const keyword=field(discovery,'Tema o nombre','query',{type:'search',required:true,minLength:2,maxLength:80});
+  const market=field(discovery,'Mercado o lugar (opcional)','market',{maxLength:19});
+  const language=field(discovery,'Idioma de interés','language',{},languages);
+  const discoverButton=button('Buscar creadores','submit');
+  discovery.append(discoverButton);
+  const discoveryStatus=el('discover-status');
+  const externalLinks=el('discover-links');
+  const discoveryResults=el('discover-results');
+
+  function openLink(title,url) {
+    return Object.assign(node('a',title),{href:url.href,target:'_blank',rel:'noopener noreferrer'});
+  }
+  function publicSearchLinks(query,languageCode) {
+    const youtube=new URL('https://www.youtube.com/results');
+    youtube.searchParams.set('search_query',query);
+    const links=[openLink('Buscar en YouTube',youtube)];
+    for (const [title,prefix] of [['Buscar perfiles de Instagram','site:instagram.com'],['Buscar perfiles de TikTok','site:tiktok.com'],
+      ['Buscar blogs de viajes','blog de viajes']]) {
+      const web=new URL('https://www.google.com/search');
+      web.searchParams.set('q',prefix+' '+query);
+      if (languageCode && languageCode!=='other') web.searchParams.set('lr','lang_'+languageCode.split('-')[0]);
+      links.push(openLink(title,web));
+    }
+    return links;
+  }
+  discovery.addEventListener('submit',async event=>{
+    event.preventDefault();
+    if (discoverButton.disabled) return;
+    const query=[keyword.value.trim(),market.value.trim()].filter(Boolean).join(' ');
+    if (keyword.value.trim().length<2) {
+      discoveryStatus.textContent='Escribe al menos dos caracteres del tema o nombre.';
+      return;
+    }
+    const searchLanguage=language.value;
+    discoverButton.disabled=true;
+    discoveryStatus.textContent='Consultando canales de YouTube…';
+    externalLinks.replaceChildren(...publicSearchLinks(query,searchLanguage));
+    discoveryResults.replaceChildren();
+    try {
+      const data=await request('discover',{query,language:searchLanguage});
+      if (data.status!=='ok') {
+        discoveryStatus.textContent=data.status==='not_configured'
+          ? 'Puedes usar las búsquedas públicas. La conexión directa de YouTube requiere configuración.'
+          : 'YouTube no está disponible en este momento. Puedes usar las búsquedas públicas.';
+        return;
+      }
+      discoveryStatus.textContent=data.rows.length
+        ? 'Resultados de YouTube. Confirma el perfil, su país y su audiencia antes de registrarlo.'
+        : 'YouTube no devolvió canales para esta búsqueda.';
+      for (const result of data.rows) {
+        const url=new URL(result.url);
+        const card=node('article');
+        const link=openLink('Abrir canal en YouTube',url);
+        link.className='admin-inline-link';
+        const use=button('Preparar ficha');
+        use.addEventListener('click',()=>{
+          if (intakeSource.value && intakeSource.value!==url.href &&
+              !window.confirm('¿Reemplazar el canal y enlace de la ficha que estás editando?')) return;
+          intakeChannel.value='youtube';
+          intakeSource.value=url.href;
+          el('intake').open=true;
+          el('save-status').textContent='Verifica el perfil y completa los datos antes de guardar.';
+          intakeName.focus();
+        });
+        const actions=node('div');
+        actions.className='admin-section-links';
+        actions.append(link,use);
+        card.append(node('h3',result.title),actions);
+        discoveryResults.append(card);
+      }
+    } catch(error) {discoveryStatus.textContent=error.message;}
+    finally {discoverButton.disabled=false;}
+  });
 
   function card(row) {
     const article=node('article');

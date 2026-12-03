@@ -46,6 +46,7 @@ function source(value) {
 }
 function payload(body, action) {
   switch (action) {
+    case 'discover': return { query:field(body.query,100,2), language:choice(body.language,languages) };
     case 'list': return { search:field(body.search,120), stage:choice(body.stage,stages), channel:choice(body.channel,channels),
       country:country(body.country), language:choice(body.language,languages), minimum:count(body.minimum,1e10), offset:count(body.offset,100000) };
     case 'add': return { name:field(body.name,100,2), channel:choice(body.channel,channels,true), source_url:source(body.source_url),
@@ -62,6 +63,34 @@ function payload(body, action) {
     default: throw new Error('invalid');
   }
 }
+async function discoverYouTube({query,language},key) {
+  const url = new URL('https://www.googleapis.com/youtube/v3/search');
+  url.search = new URLSearchParams({
+    part:'snippet',type:'channel',q:query,maxResults:'10',safeSearch:'strict',
+    fields:'items(id/channelId,snippet/title)'
+  });
+  if (language && language !== 'other') url.searchParams.set('relevanceLanguage',language.split('-')[0]);
+  try {
+    const response = await fetch(url,{headers:{'X-Goog-Api-Key':key},signal:AbortSignal.timeout(6500),redirect:'error'});
+    if (!response.ok) return {status:response.status===429 ? 'quota' : 'unavailable'};
+    const data = await response.json();
+    if (!Array.isArray(data.items)) return {status:'unavailable'};
+    const rows = [];
+    const seen = new Set();
+    for (const item of data.items) {
+      const id = item?.id?.channelId;
+      const title = item?.snippet?.title;
+      if (typeof id !== 'string' || !/^UC[A-Za-z0-9_-]{22}$/.test(id) ||
+          typeof title !== 'string' || !title.trim() || seen.has(id)) continue;
+      seen.add(id);
+      rows.push({title:title.slice(0,150),url:'https://www.youtube.com/channel/'+id});
+    }
+    return {status:'ok',rows};
+  } catch {
+    return {status:'unavailable'};
+  }
+}
+
 export default async function creatorOutreach(req,res) {
   res.setHeader('Cache-Control','private, no-store');
   if (!isCreatorQaDatabase(process.env)) return res.status(404).json({code:'UNAVAILABLE'});
@@ -79,6 +108,14 @@ export default async function creatorOutreach(req,res) {
   try {
     const session = await resolveSession(body.session_token);
     if (session?.auth_level !== 'supabase_auth') return res.status(401).json({code:'SIGN_IN'});
+    if (body.action === 'discover') {
+      const admin = await supabaseFetch('/rpc/itbmo_accounting_admin',{method:'POST',
+        body:JSON.stringify({p_profile:session.user_id})});
+      if (admin !== true) return res.status(403).json({code:'FORBIDDEN'});
+      const key = process.env.YOUTUBE_OUTREACH_API_KEY?.trim();
+      if (!key) return res.status(200).json({status:'not_configured'});
+      return res.status(200).json(await discoverYouTube(data,key));
+    }
     const result = await supabaseFetch('/rpc/itbmo_creator_outreach',{method:'POST',
       body:JSON.stringify({p_profile:session.user_id,p_action:body.action,p_data:data})});
     if (result?.status === 'forbidden') return res.status(403).json({code:'FORBIDDEN'});

@@ -13,7 +13,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&amp;display=swap">
 
 <link rel="stylesheet" href="/assets/css/itbmo-admin.css?v=3">
-<script src="/assets/js/itbmo-outreach.js?v=1" defer></script>
+<script src="/assets/js/itbmo-outreach.js?v=2" defer></script>
 </head>
 <body>
 <main class="g-shell creator-main" id="contenido">
@@ -29,6 +29,13 @@
 <p id="session-status" role="status">Comprobando acceso…</p>
 <a id="login" class="g-button" href="/creator-portal.html?lang=es" hidden>Iniciar sesión en Colaboradores</a>
 <div class="admin-workspace" id="workspace" hidden>
+  <section class="card" aria-labelledby="discover-title">
+    <h2 id="discover-title">Buscar creadores</h2>
+    <form id="discover" class="admin-deal-fields"></form>
+    <p id="discover-status" role="status"></p>
+    <div class="admin-section-links" id="discover-links"></div>
+    <div class="admin-directory" id="discover-results"></div>
+  </section>
   <details class="card" id="intake">
     <summary>Registrar prospecto</summary>
     <form id="new" class="admin-deal-fields"></form>
