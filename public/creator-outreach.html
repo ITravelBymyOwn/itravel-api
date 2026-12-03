@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>I Travel By My Own · Creator Outreach</title>
+<link rel="icon" href="/assets/img/favicon-32.png">
+<link rel="stylesheet" href="/assets/css/itbmo-growth.css?v=297.7">
+<link rel="stylesheet" href="/assets/css/itbmo-creator-portal.css?v=10">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&amp;display=swap">
+
+<link rel="stylesheet" href="/assets/css/itbmo-admin.css?v=3">
+<script src="/assets/js/itbmo-outreach.js?v=1" defer></script>
+</head>
+<body>
+<main class="g-shell creator-main" id="contenido">
+<nav class="admin-nav" aria-label="Administración de ITBMO">
+  <a href="/creator-portal.html?lang=es">Colaboradores</a>
+  <a href="/outreach" aria-current="page">Creator Outreach</a>
+  <a href="/planner.html?lang=es">Volver al Planner</a>
+</nav>
+<header class="card admin-hero">
+  <h1>Creator Outreach</h1>
+  <p>Registra prospectos y da seguimiento a posibles colaboraciones.</p>
+</header>
+<p id="session-status" role="status">Comprobando acceso…</p>
+<a id="login" class="g-button" href="/creator-portal.html?lang=es" hidden>Iniciar sesión en Colaboradores</a>
+<div class="admin-workspace" id="workspace" hidden>
+  <details class="card" id="intake">
+    <summary>Registrar prospecto</summary>
+    <form id="new" class="admin-deal-fields"></form>
+    <p id="save-status" role="status"></p>
+  </details>
+  <section class="card">
+    <h2>Prospectos</h2>
+    <form id="filters" class="admin-deal-fields"></form>
+    <p id="list-status" role="status"></p>
+    <div class="admin-directory" id="rows"></div>
+    <div class="admin-section-links" id="pages"></div>
+  </section>
+</div>
+</main>
+</body>
+</html>

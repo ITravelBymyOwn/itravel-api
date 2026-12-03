@@ -1,0 +1,91 @@
+import { isCreatorQaDatabase } from './creator-portal.js';
+import { resolveSession, supabaseFetch } from './itbmo-foundation.js';
+
+const channels = ['youtube','instagram','tiktok','blog','other'];
+const languages = ['es','en','de','fr','pt-BR','it','other'];
+const stages = ['new','reviewing','shortlisted','archived'];
+const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+
+function field(value, max, min = 0) {
+  const clean = typeof value === 'string' ? value.trim() : '';
+  if (clean.length < min || clean.length > max) throw new Error('invalid');
+  return clean || null;
+}
+function choice(value, options, required = false) {
+  if (!value && !required) return null;
+  if (!options.includes(value)) throw new Error('invalid');
+  return value;
+}
+function count(value, max) {
+  if (value == null || value === '') return null;
+  if (!/^\d{1,11}$/.test(String(value)) || Number(value) > max) throw new Error('invalid');
+  return Number(value);
+}
+function date(value) {
+  const clean = field(value, 10);
+  if (clean && (!/^\d{4}-\d{2}-\d{2}$/.test(clean) ||
+    !Number.isFinite(Date.parse(clean)) || new Date(clean).toISOString().slice(0,10) !== clean)) throw new Error('invalid');
+  return clean;
+}
+function country(value) {
+  const code = field(value,2)?.toUpperCase() || null;
+  if (code && !/^[A-Z]{2}$/.test(code)) throw new Error('invalid');
+  return code;
+}
+function source(value) {
+  const url = new URL(field(value,500,8));
+  if (url.protocol !== 'https:' || url.username || url.password || url.port || !url.hostname.includes('.')) throw new Error('invalid');
+  url.hostname = url.hostname.replace(/^www\./,'');
+  url.hash = '';
+  for (const key of [...url.searchParams.keys()]) {
+    if (/^(utm_|fbclid$|gclid$|igsh$)/i.test(key)) url.searchParams.delete(key);
+  }
+  url.searchParams.sort();
+  url.pathname = url.pathname.replace(/\/+$/,'');
+  return field(url.href,500,8);
+}
+function payload(body, action) {
+  switch (action) {
+    case 'list': return { search:field(body.search,120), stage:choice(body.stage,stages), channel:choice(body.channel,channels),
+      country:country(body.country), language:choice(body.language,languages), minimum:count(body.minimum,1e10), offset:count(body.offset,100000) };
+    case 'add': return { name:field(body.name,100,2), channel:choice(body.channel,channels,true), source_url:source(body.source_url),
+      country:country(body.country), language:choice(body.language,languages), topic:field(body.topic,120),
+      audience:count(body.audience,1e10), note:field(body.note,600) };
+    case 'history':
+    case 'follow': {
+      if (typeof body.id !== 'string' || !uuid.test(body.id)) throw new Error('invalid');
+      if (action === 'history') return { id:body.id };
+      const version = count(body.version,2147483646);
+      if (!version) throw new Error('invalid');
+      return { id:body.id,version,stage:choice(body.stage,stages,true),note:field(body.note,600),next_on:date(body.next_on) };
+    }
+    default: throw new Error('invalid');
+  }
+}
+export default async function creatorOutreach(req,res) {
+  res.setHeader('Cache-Control','private, no-store');
+  if (!isCreatorQaDatabase(process.env)) return res.status(404).json({code:'UNAVAILABLE'});
+  if (req.method !== 'POST') return res.status(405).json({code:'METHOD'});
+  let body, data;
+  try {
+    body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body;
+    if (!body || typeof body !== 'object' || typeof body.session_token !== 'string' || body.session_token.length > 1024) {
+      return res.status(401).json({code:'SIGN_IN'});
+    }
+    data = payload(body,body.action);
+  } catch {
+    return res.status(400).json({code:'INVALID'});
+  }
+  try {
+    const session = await resolveSession(body.session_token);
+    if (session?.auth_level !== 'supabase_auth') return res.status(401).json({code:'SIGN_IN'});
+    const result = await supabaseFetch('/rpc/itbmo_creator_outreach',{method:'POST',
+      body:JSON.stringify({p_profile:session.user_id,p_action:body.action,p_data:data})});
+    if (result?.status === 'forbidden') return res.status(403).json({code:'FORBIDDEN'});
+    if (['duplicate','conflict'].includes(result?.status)) return res.status(409).json({code:result.status});
+    if (!['ok','saved'].includes(result?.status)) return res.status(502).json({code:'STORAGE'});
+    return res.status(200).json(result);
+  } catch {
+    return res.status(502).json({code:'STORAGE'});
+  }
+}

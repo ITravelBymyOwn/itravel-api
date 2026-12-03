@@ -3,6 +3,7 @@ import feedback from './feedback.js';
 import travelIntelligence from './travel-intelligence.js';
 import itineraryChanges from './itinerary-changes.js';
 import supabaseTest from './supabase-test.js';
+import creatorOutreach from './_lib/creator-outreach.js';
 import accounting from './_lib/accounting.js';
 
 import publicPage from './_lib/public-page.js';
@@ -14,6 +15,7 @@ const handlers=Object.freeze({
   'travel-intelligence':travelIntelligence,
   'itinerary-changes':itineraryChanges,
   accounting,
+  'creator-outreach':creatorOutreach,
   'accounting-impact': (req, res) => accounting(req, res, true),
   'supabase-test':supabaseTest
 });

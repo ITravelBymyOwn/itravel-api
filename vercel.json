@@ -83,6 +83,8 @@
     }
   ],
   "routes": [
+    { "src": "^/api/outreach$", "dest": "/api/platform.js?endpoint=creator-outreach" },
+    { "src": "^/outreach/?$", "dest": "/public/creator-outreach.html" },
     {
       "src": "^/api/accounting/impact$",
       "dest": "/api/platform.js?endpoint=accounting-impact"

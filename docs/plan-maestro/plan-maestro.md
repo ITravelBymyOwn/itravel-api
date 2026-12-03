@@ -114,3 +114,5 @@ Diseñar el aviso de alta de colaborador sobre la transacción existente de insc
 [Aportes y retiros bancarios del propietario](aportes-y-retiros-del-propietario.md).
 
 [Cuentas por cobrar y cambios en el patrimonio](cuentas-por-cobrar-y-cambios-en-patrimonio.md).
+
+[Creator Outreach · Etapa 9A](etapa-9a-creator-outreach.md).
