@@ -15,7 +15,7 @@ Migración `20261203005337_itbmo_creator_outreach_prospects.sql`.
 
 ## Pendientes
 
-Validación de uso con las sesiones administrativas de Esteban y Laura. Probar el conector de YouTube con una clave autorizada del proyecto y revisar identidades con varios perfiles como parte de la deduplicación de la Etapa 9B. Después siguen afinidad, campañas, borradores, seguimiento de comunicaciones y conversión al programa existente. La página no envía mensajes ni recolecta contactos de forma automática.
+Validación de uso con las sesiones administrativas de Esteban y Laura. Probar el conector de YouTube con una clave autorizada del proyecto La deduplicación por perfiles vinculados está en el seguimiento de la Etapa 9B. Después siguen afinidad, campañas, borradores, seguimiento de comunicaciones y conversión al programa existente. La página no envía mensajes ni recolecta contactos de forma automática.
 
 ## Búsqueda asistida
 
@@ -26,3 +26,11 @@ La consulta integrada usa el endpoint de búsqueda de canales de YouTube Data AP
 Pruebas con respuestas simuladas: sesión ausente, acceso denegado, clave ausente, validación del término, selección de idioma, duplicados en resultados, cuota y fallo de red. Pendiente prueba con clave y sesión administrativa reales. Sin migración en este bloque.
 
 [Referencia de búsqueda de YouTube](https://developers.google.com/youtube/v3/docs/search/list) · [Políticas de uso de la API](https://developers.google.com/youtube/terms/developer-policies).
+
+## Etapa 9B · Perfiles vinculados
+
+En cada ficha, **Perfiles vinculados** permite agregar hasta doce enlaces públicos secundarios. Selecciona el canal y verifica que el perfil pertenezca a la misma persona o marca. La búsqueda por URL y el filtro por canal incluyen los perfiles vinculados. El historial consigna cada alta o retiro junto con la persona que lo realizó. Retirar un vínculo conserva la ficha, el perfil principal y los seguimientos. La URL normalizada se reserva en todo el directorio y no puede coexistir como perfil principal o secundario de otra ficha.
+
+El flujo requiere revisión humana para confirmar identidades. Detecta el mismo enlace normalizado. La detección automática de equivalencias entre una URL de canal y un identificador alternativo, y la fusión de fichas preexistentes, quedan pendientes. En QA se probaron la asignación, el bloqueo de duplicados, la búsqueda y el filtro de perfiles secundarios, el rechazo de versiones anteriores, la protección del enlace principal, el retiro, la trazabilidad y los permisos. Los datos de prueba se revirtieron. La revisión con ambas sesiones administrativas y la calificación de afinidad quedan pendientes.
+
+Migración `20261203013757_itbmo_link_outreach_prospect_profiles.sql`.

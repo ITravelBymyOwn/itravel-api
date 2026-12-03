@@ -5,7 +5,7 @@
   const stages = {new:'Nuevo',reviewing:'En revisión',shortlisted:'Preseleccionado',archived:'Archivado'};
   const errors = {SIGN_IN:'Inicia sesión con tu cuenta administrativa.',FORBIDDEN:'Esta cuenta no tiene acceso administrativo.',
     UNAVAILABLE:'Creator Outreach está disponible en Preview.', STORAGE:'No se pudo consultar Creator Outreach.',
-    INVALID:'Revisa los datos ingresados.',duplicate:'Ese enlace ya está registrado.',conflict:'Alguien actualizó este prospecto. Recarga la ficha.'};
+    INVALID:'Revisa los datos ingresados.',duplicate:'Ese enlace ya pertenece a una ficha del directorio.',conflict:'Alguien actualizó este prospecto. Vuelve a aplicar los filtros.',profiles_limit:'Esta ficha ya tiene doce perfiles adicionales.'};
   const size = 30;
   let offset = 0, requestVersion = 0;
   function node(tag,text) {
@@ -133,6 +133,51 @@
     finally {discoverButton.disabled=false;}
   });
 
+  function profilesPanel(row) {
+    const panel=node('details');
+    const profiles=row.profiles||[];
+    const summary=node('summary','Perfiles vinculados · '+profiles.length);
+    const items=node('ul');
+    const form=node('form');
+    form.className='admin-deal-fields';
+    const status=node('p');
+    status.setAttribute('role','status');
+    const actionFields={id:row.id,version:row.version};
+    field(form,'Canal del perfil adicional','channel',{required:true},channels);
+    field(form,'Enlace público del mismo creador','source_url',{required:true,type:'url',maxLength:500});
+    const submit=button('Vincular perfil','submit');
+    form.append(submit);
+    let busy=false;
+    async function change(action,fields) {
+      if(busy)return;
+      busy=true;
+      submit.disabled=true;
+      status.textContent='Guardando…';
+      try {
+        await request(action,{...fields,...actionFields});
+        await load(action==='link'?'Perfil vinculado.':'Vínculo retirado.');
+      } catch(error) {status.textContent=error.message;}
+      finally {busy=false;submit.disabled=false;}
+    }
+    for (const profile of profiles) {
+      const item=node('li');
+      const link=openLink(channels[profile.channel],new URL(profile.source_url));
+      link.className='admin-inline-link';
+      const remove=button('Retirar vínculo');
+      remove.setAttribute('aria-label','Retirar vínculo de '+channels[profile.channel]+' · '+profile.source_url);
+      remove.addEventListener('click',()=>{
+        if(!busy && window.confirm('¿Retirar este enlace de la ficha? El cambio quedará en el historial.')) {
+          void change('unlink',{source_url:profile.source_url});
+        }
+      });
+      item.append(link,document.createTextNode(' '),remove);
+      items.append(item);
+    }
+    form.addEventListener('submit',event=>{event.preventDefault();void change('link',values(form));});
+    panel.append(summary,items,form,status);
+    return panel;
+  }
+
   function card(row) {
     const article=node('article');
     const link=node('a','Abrir perfil público');
@@ -168,12 +213,14 @@
       try {
         const data=await request('history',{id:row.id});
         history.replaceChildren(...data.rows.map(item=>node('li',[new Date(item.created_at).toLocaleString('es-CR',{timeZone:'America/Costa_Rica'}),
-          item.author,stages[item.stage],item.next_on,item.note].filter(Boolean).join(' · '))));
+          item.author, ...(['link','unlink'].includes(item.action)
+            ? [item.action==='link'?'Perfil vinculado':'Vínculo retirado',item.source_url]
+            : [item.action==='add'?'Alta':null,stages[item.stage],item.next_on,item.note])].filter(Boolean).join(' · '))));
         message.textContent=data.rows.length===30?'Mostrando los 30 eventos más recientes.':'Historial actualizado.';
       } catch(error) {message.textContent=error.message;}
       finally {historyButton.disabled=false;}
     });
-    article.append(details);
+    article.append(profilesPanel(row),details);
     return article;
   }
   async function load(message='') {

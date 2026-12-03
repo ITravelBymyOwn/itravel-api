@@ -53,11 +53,17 @@ function payload(body, action) {
       country:country(body.country), language:choice(body.language,languages), topic:field(body.topic,120),
       audience:count(body.audience,1e10), note:field(body.note,600) };
     case 'history':
+    case 'link':
+    case 'unlink':
     case 'follow': {
       if (typeof body.id !== 'string' || !uuid.test(body.id)) throw new Error('invalid');
       if (action === 'history') return { id:body.id };
       const version = count(body.version,2147483646);
       if (!version) throw new Error('invalid');
+      if (action === 'link' || action === 'unlink') {
+        const profile = { id:body.id,version,source_url:source(body.source_url) };
+        return action === 'link' ? {...profile,channel:choice(body.channel,channels,true)} : profile;
+      }
       return { id:body.id,version,stage:choice(body.stage,stages,true),note:field(body.note,600),next_on:date(body.next_on) };
     }
     default: throw new Error('invalid');
@@ -119,7 +125,7 @@ export default async function creatorOutreach(req,res) {
     const result = await supabaseFetch('/rpc/itbmo_creator_outreach',{method:'POST',
       body:JSON.stringify({p_profile:session.user_id,p_action:body.action,p_data:data})});
     if (result?.status === 'forbidden') return res.status(403).json({code:'FORBIDDEN'});
-    if (['duplicate','conflict'].includes(result?.status)) return res.status(409).json({code:result.status});
+    if (['duplicate','conflict','profiles_limit'].includes(result?.status)) return res.status(409).json({code:result.status});
     if (!['ok','saved'].includes(result?.status)) return res.status(502).json({code:'STORAGE'});
     return res.status(200).json(result);
   } catch {
