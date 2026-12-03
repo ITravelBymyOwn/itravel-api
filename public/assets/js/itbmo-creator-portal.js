@@ -68,8 +68,9 @@
   if (lang !== 'es') {
     el('title').firstChild.textContent = translate('Inspire their ');
     el('title').querySelector('span').textContent = translate('next trip.');
-    el('home').href = '/english';
-    el('home-button').href = '/english';
+    const home = lang === 'en' ? '/english' : '/english?lang='+lang;
+    el('home').href = home;
+    el('home-button').href = home;
     el('home-button').textContent = translate('Home');
     el('intro').textContent = translate('Your audience gets a discount on their itinerary. You earn a commission when someone buys with your code.');
     el('register').textContent = translate('Create my ITBMO account');

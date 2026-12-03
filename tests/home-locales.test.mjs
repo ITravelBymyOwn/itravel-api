@@ -1,0 +1,42 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import test from 'node:test';
+import { runInNewContext } from 'node:vm';
+import { localizeHome } from '../api/_lib/pricing-locales.mjs';
+import { renderPublicPrice } from '../api/_lib/public-page.js';
+
+const previewHome = await readFile(new URL('../public/preview-home-en.html', import.meta.url), 'utf8');
+const showcase = await readFile(new URL('../public/assets/js/itbmo-showcase.js', import.meta.url), 'utf8');
+const samples = {
+  de: ['Deine Reise. Dein Stil.', 'Meine Reisen', 'Ticket erforderlich'],
+  fr: ['Votre voyage. Votre style.', 'Mes voyages', 'Billet nécessaire'],
+  'pt-BR': ['Sua viagem. Seu estilo.', 'Minhas viagens', 'Ingresso necessário'],
+  it: ['Il tuo viaggio. Il tuo stile.', 'I miei viaggi', 'Biglietto necessario']
+};
+
+test('localized home and its interactive trip example use the same locale', () => {
+  for (const [lang, [title, trips, ticket]] of Object.entries(samples)) {
+    const html = localizeHome(previewHome, lang);
+    assert.ok(html.includes(title));
+    assert.ok(html.includes('/support-contact?lang='+lang));
+    assert.ok(html.includes('/pricing?lang='+lang));
+    assert.ok(html.includes('/planner.html?lang=en'));
+    assert.deepEqual([...html.matchAll(/<meta name="robots" content="([^"]+)"/g)].map(m=>m[1]), ['noindex,follow']);
+    assert.equal((html.match(/data-slide/g) || []).length, (previewHome.match(/data-slide/g) || []).length);
+    const price = renderPublicPrice(html, { currency:'USD', base_price:'2.99', regular_price:'7.99' }, false, lang);
+    assert.match(price, /US\$2\.99/);
+
+    const copy = html.match(/<script type="application\/json" id="home-demo-copy">([\s\S]*?)<\/script>/)?.[1];
+    assert.ok(copy);
+    const demo = { addEventListener() {}, querySelectorAll() { return []; } };
+    const document = {
+      documentElement: { lang },
+      getElementById: () => ({ textContent: copy }),
+      querySelector: () => demo
+    };
+    runInNewContext(showcase, { document, window: { ITBMOLocale: { language: value => value } } });
+    assert.ok(demo.innerHTML.includes(trips));
+    assert.ok(demo.innerHTML.includes(ticket));
+    assert.equal((demo.innerHTML.match(/data-workspace-tab="/g) || []).length, 5);
+  }
+});

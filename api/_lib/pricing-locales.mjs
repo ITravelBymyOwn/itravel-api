@@ -1,3 +1,4 @@
+import homeRows from './home-translations.mjs';
 import supportPolicyRows from './support-policy-translations.mjs';
 import sectionTranslations from './travel-page-translations.mjs';
 import locale from '../../public/assets/js/itbmo-locale.js';
@@ -558,11 +559,11 @@ const translations = [
     "Lingua"
   ],
   [
-    "The Planner, help and legal pages linked here are currently available in English.",
-    "Der verlinkte Reiseplaner sowie die Hilfe- und Rechtstexte sind derzeit auf Englisch verfügbar.",
-    "Le planificateur, l’assistance et les pages légales accessibles ici sont actuellement en anglais.",
-    "O planejador, a ajuda e as páginas legais vinculadas aqui estão disponíveis em inglês.",
-    "Il pianificatore, l’assistenza e le pagine legali qui collegate sono attualmente in inglese."
+    "The Planner, terms and privacy policy currently open in English.",
+    "Der Reiseplaner, die Nutzungsbedingungen und die Datenschutzerklärung öffnen sich derzeit auf Englisch.",
+    "Le planificateur, les conditions d’utilisation et la politique de confidentialité s’ouvrent actuellement en anglais.",
+    "O planejador, os termos de uso e a política de privacidade abrem em inglês por enquanto.",
+    "Il pianificatore, le condizioni d’uso e l’informativa sulla privacy si aprono attualmente in inglese."
   ]
 ];
 const aboutTranslations = [
@@ -966,6 +967,12 @@ const supportPolicyCopy = Object.fromEntries(Object.keys(supportPolicies).map(se
   ])
 ]));
 
+const homeCopy = catalogFor([
+  ...translations, ...aboutTranslations, ...sharedTravelRows, ...supportPolicyRows.shared,
+  ...supportPolicyRows.refund, ...supportPolicyRows.support.filter(([key]) => key==='Compliance'),
+  ...homeRows
+]);
+
 function escapeHtml(value) {
   return value.replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[char]);
 }
@@ -987,7 +994,7 @@ export function localizePricing(template, lang) {
     html = localizePublicCopy(html,lang,messages,'pricing');
   }
   const label = lang==='es'?'Idioma':translate('Language');
-  const notice = messages ? `<p>${escapeHtml(translate('The Planner, help and legal pages linked here are currently available in English.'))}</p>` : '';
+  const notice = messages ? `<p>${escapeHtml(translate('The Planner, terms and privacy policy currently open in English.'))}</p>` : '';
   return html.replace(/(<main\b[^>]*>[\s\S]*?class="g-breadcrumb">[\s\S]*?<\/div>)/,
     '$1'+`<details class="g-pricing-languages"><summary class="g-button g-button--ghost g-button--compact">${label} · ${locale.catalog[lang].name}</summary><nav aria-label="${label}">${nav}</nav></details>${notice}`);
 }
@@ -1009,9 +1016,10 @@ function localizePublicCopy(html, lang, messages, section) {
       const translation = messages.get(normalizedCopy(text));
       return translation ? chunk.replace(text.trim(), () => escapeHtml(translation)) : chunk;
     }).replace('<html lang="en">',`<html lang="${lang}" data-preview-${section}-language>`)
-      .replace('content="index,follow"', 'content="noindex,follow"')
+      .replace(/(<meta name="robots" content=")[^"]+/, '$1noindex,follow')
+      .replace(/(itbmo-growth\.js\?v=)[\d.]+/, (_, prefix) => prefix+'309')
       .replace('class="is-active" type="button" data-site-lang="en"', 'type="button" data-site-lang="en"')
-      .replace(/(href="\/(?:pricing|about-itbmo|resources|partner-with-itbmo|support-contact|refund-policy|compliance))(?=["#])/g, '$1?lang='+lang);
+      .replace(/(href="\/(?:english|pricing|about-itbmo|resources|partner-with-itbmo|support-contact|refund-policy|compliance))(?=["#])/g, '$1?lang='+lang);
 }
 
 function policySelector(section, lang) {
@@ -1040,6 +1048,7 @@ export function localizeSupportPolicy(template, lang, section) {
       html = html.replace(/(<a\b[^>]*href=")\.\/preview-home-en\.html\?open=example#what-you-get/g, '$1/sample-itinerary')
         .replace(/(<a\b[^>]*href=")\.\/preview-home-en\.html\?open=planner#planner/g, '$1/planner.html?lang=en&amp;mode=new')
         .replace(/(<a\b[^>]*href=")\.\/preview-home-en\.html#how-it-works/g, '$1/how-it-works')
+        .replace(/(<a\b[^>]*href=")\.\/preview-home-en\.html#top/g, '$1/english?lang='+lang+'#top')
         .replace(/(<a\b[^>]*href=")\.\/support-contact-en\.html/g, '$1/support-contact?lang='+lang);
     }
   }
@@ -1054,6 +1063,17 @@ export function localizeSupportPolicy(template, lang, section) {
     .replace(/(itbmo-growth\.js\?v=)[\d.]+/, (_, prefix) => prefix+'308');
 }
 
+export function localizeHome(template, lang) {
+  const messages = homeCopy[lang];
+  if (!messages) return template;
+  const demoCopy = Object.fromEntries(homeRows.map(([key]) => [key, messages.get(key)]));
+  return localizePublicCopy(template, lang, messages, 'home')
+    .replace(/(itbmo-showcase\.js\?v=)[\d.]+/, (_, prefix) => prefix+'309')
+    .replace(/(itbmo-public-price\.js\?v=)[\d.]+/, (_, prefix) => prefix+'5')
+    .replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/,
+      '<script type="application/json" id="home-demo-copy">'+JSON.stringify(demoCopy).replace(/</g,'\\u003c')+'</script>');
+}
+
 export function localizeAbout(html, lang) {
   const messages = aboutCopy[lang];
   if (!messages) return html;
@@ -1064,7 +1084,6 @@ export function localizeTravelPage(html, lang, section) {
   const messages = travelCopy[section]?.[lang];
   if (!messages) return html;
   let result = localizePublicCopy(html,lang,messages,section)
-    .replace(/(itbmo-growth\.js\?v=)[\d.]+/, (_, prefix) => prefix+'307')
     .replace(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g, (_, raw) => {
       const data = JSON.parse(raw);
       for (const node of data['@graph'] || []) {

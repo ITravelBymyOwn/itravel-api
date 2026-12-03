@@ -83,3 +83,9 @@ QA local: recorrido en los seis idiomas con API y DOM simulados para registro y 
 ## Soporte, reembolsos y cumplimiento
 
 Las rutas de soporte, reembolsos y cumplimiento ofrecen los seis idiomas en Preview, conservan la estructura visual y muestran el selector de idioma en la misma página. Las versiones nuevas se sirven con noindex. También se completó en inglés el aviso de soporte al usuario antes de reiniciar un viaje y se tradujeron los asuntos de contacto de las cuatro variantes nuevas.
+
+## Inicio en seis idiomas
+
+Inicio usa la misma plantilla, fotos acreditadas y demostración interactiva de cinco pantallas para ES, EN, DE, FR, PT-BR e IT. El precio procede del checkout vigente y la promoción aparece en el idioma de la página. Los enlaces entre Inicio, Precios, Acerca de, Recursos, Colabora, Soporte, Reembolsos y Cumplimiento conservan el locale en las variantes de Preview. El botón Inicio del portal de colaboradores vuelve al Inicio traducido.
+
+Los enlaces a Planner, Destinos, Cómo funciona, Ejemplo real, Términos, Privacidad y Publicidad siguen usando su destino en inglés desde los idiomas adicionales hasta entregar la traducción correspondiente. El ejemplo interactivo de Inicio es una demostración. La aplicación de viajes y la generación requieren su propia localización y revisión. Los videos tutoriales permanecen pendientes.

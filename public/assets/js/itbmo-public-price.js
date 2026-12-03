@@ -2,9 +2,12 @@
   const locale=window.ITBMOLocale;
   if(!locale)return;
 
+  const localizedPage = ['pricing','home'].some(section =>
+    document.documentElement.hasAttribute('data-preview-'+section+'-language'));
+
   function render(element,offer,lang) {
     if(!element)return;
-    const price=locale.checkoutOffer({currency:'USD',...offer},lang,{allowFree:true,includeDraft:document.documentElement.hasAttribute('data-preview-pricing-language')});
+    const price=locale.checkoutOffer({currency:'USD',...offer},lang,{allowFree:true,includeDraft:localizedPage});
     element.textContent=price?.current||'—';
     if(!price?.regular)return;
     const detail=document.createElement('small');
@@ -18,7 +21,7 @@
 
   const prices = document.querySelectorAll('[data-itbmo-price]');
   if (!prices.length) return;
-  const lang = document.documentElement.hasAttribute('data-preview-pricing-language')
+  const lang = localizedPage
     ? locale.language(document.documentElement.lang) || 'en'
     : locale.publicLanguage(document.documentElement.lang,'es');
   let pending = false;

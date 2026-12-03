@@ -1,5 +1,5 @@
 import locale from '../../public/assets/js/itbmo-locale.js';
-import { localizeAbout, localizePricing, localizeSupportPolicy, localizeTravelPage, previewPricingLanguage } from './pricing-locales.mjs';
+import { localizeAbout, localizeHome, localizePricing, localizeSupportPolicy, localizeTravelPage, previewPricingLanguage } from './pricing-locales.mjs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { commercePricing } from './promo-engine.js';
@@ -64,7 +64,14 @@ export default async function publicPage(req, res) {
     return res.status(200).send(!draft ? template : page === 'about' ? localizeAbout(template,draft) : localizeTravelPage(template,draft,page));
   }
   const isPreviewPricing = process.env.VERCEL_ENV === 'preview' && ['prices','pricing'].includes(page);
-  const draft = isPreviewPricing && page === 'pricing' ? previewPricingLanguage(req.query?.lang) : null;
+  const isPreviewHome = process.env.VERCEL_ENV === 'preview' && ['home','home-en'].includes(page);
+  const draft = (isPreviewPricing && page === 'pricing') || (isPreviewHome && page === 'home-en')
+    ? previewPricingLanguage(req.query?.lang) : null;
+  if (isPreviewHome) template = template.replace(/(itbmo-growth\.js\?v=)[\d.]+/, (_, prefix) => prefix+'309');
+  if (isPreviewHome && draft) {
+    template = localizeHome(template, draft);
+    res.setHeader('X-Robots-Tag', 'noindex, follow');
+  }
   if (isPreviewPricing) template = localizePricing(template, draft || (page==='prices'?'es':'en'));
   let offer;
   try {

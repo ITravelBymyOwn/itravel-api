@@ -8,8 +8,8 @@
   const draftPricing = document.documentElement.hasAttribute('data-preview-pricing-language');
   const draftAbout = document.documentElement.hasAttribute('data-preview-about-language');
   const policyChrome = document.documentElement.hasAttribute('data-preview-policy-chrome');
-  const translationPaths={pricing:'/pricing',about:'/about-itbmo',resources:'/resources',collaborate:'/partner-with-itbmo',support:'/support-contact',refund:'/refund-policy',compliance:'/compliance'};
-  const draftPublic = draftPricing || draftAbout || ['resources','collaborate'].some(section=>document.documentElement.hasAttribute('data-preview-'+section+'-language'));
+  const translationPaths={home:'/english',pricing:'/pricing',about:'/about-itbmo',resources:'/resources',collaborate:'/partner-with-itbmo',support:'/support-contact',refund:'/refund-policy',compliance:'/compliance'};
+  const draftPublic = draftPricing || draftAbout || ['home','resources','collaborate'].some(section=>document.documentElement.hasAttribute('data-preview-'+section+'-language'));
   const lang=draftPublic ? 'en' : (window.ITBMOLocale?.publicLanguage(document.documentElement.lang,'es') ||
     ((document.documentElement.lang||'es').toLowerCase().startsWith('en')?'en':'es'));
   const page=String(document.body?.dataset?.page||'home');
