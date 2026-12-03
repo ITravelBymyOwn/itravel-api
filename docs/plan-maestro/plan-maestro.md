@@ -118,3 +118,5 @@ Diseñar el aviso de alta de colaborador sobre la transacción existente de insc
 [Creator Outreach · Etapa 9A](etapa-9a-creator-outreach.md).
 
 [Etapa 10A · Catálogo de idiomas y formatos](etapa-10a-catalogo-de-idiomas.md).
+
+[Etapa 10B · Planner y checkout bilingües](etapa-10b-planner-checkout.md).
