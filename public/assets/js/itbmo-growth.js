@@ -8,7 +8,7 @@
   const lang=window.ITBMOLocale?.publicLanguage(document.documentElement.lang,'es') ||
     ((document.documentElement.lang||'es').toLowerCase().startsWith('en')?'en':'es');
   const page=String(document.body?.dataset?.page||'home');
-  const rawRoutes={
+  const marketingRoutes={
     home:{es:'/',en:'/english'},
     how:{es:'/como-funciona',en:'/how-it-works'},
     sample:{es:'/ejemplo-itinerario',en:'/sample-itinerary'},
@@ -20,26 +20,12 @@
     support:{es:'/soporte-contacto',en:'/support-contact'},
     privacy:{es:'/privacidad-cookies',en:'/privacy-cookies'},
     terms:{es:'/terminos',en:'/terms'},
+    compliance:{es:'/cumplimiento',en:'/compliance'},
     refund:{es:'/reembolsos',en:'/refund-policy'},
     affiliates:{es:'/publicidad-afiliados',en:'/advertising-affiliates'}
   };
-  const webflowRoutes={
-    home:{es:'/',en:'/english'},
-    how:{es:'/como-funciona',en:'/how-it-works'},
-    sample:{es:'/ejemplo-itinerario',en:'/sample-itinerary'},
-    pricing:{es:'/precios',en:'/pricing'},
-    about:{es:'/acerca-de-itbmo',en:'/about-itbmo'},
-    destinations:{es:'/destinos',en:'/destinations'},
-    resources:{es:'/recursos',en:'/resources'},
-    collaborate:{es:'/colabora',en:'/partner-with-itbmo'},
-    support:{es:'/soporte-contacto',en:'/support-contact'},
-    privacy:{es:'/privacidad-cookies',en:'/privacy-cookies'},
-    terms:{es:'/terminos',en:'/terms'},
-    refund:{es:'/reembolsos',en:'/refund-policy'},
-    affiliates:{es:'/publicidad-afiliados',en:'/advertising-affiliates'}
-  };
-
   const webflowOrigin=()=>{
+    if(window.top===window)return '';
     try{
       const u=new URL(document.referrer);
       const host=u.hostname.toLowerCase();
@@ -47,25 +33,24 @@
     }catch(_){ }
     return '';
   };
-  const rawKey=(pathname)=>{
-    const name=String(pathname||'').split('/').pop()||'';
-    if(/como-funciona|how-it-works/.test(name))return'how';
-    if(/ejemplo-itinerario|sample-itinerary/.test(name))return'sample';
-    if(/precios|pricing/.test(name))return'pricing';
-    if(/acerca-de-itbmo|about-itbmo/.test(name))return'about';
-    if(/^(?:destinos|destinations)(?:\.html)?$/.test(name))return'destinations';
-    if(/recursos|resources/.test(name))return'resources';
-    if(/colabora|partner-with-itbmo/.test(name))return'collaborate';
-    if(/support-contact/.test(name))return'support';
-    if(/privacy-cookies/.test(name))return'privacy';
-    if(/terms/.test(name))return'terms';
-    if(/ads-affiliates/.test(name))return'affiliates';
-    return'home';
-  };
+  function marketingKey(pathname){
+    const path=pathname.replace(/\/$/,'')||'/';
+    const canonical=Object.entries(marketingRoutes).find(([,routes])=>Object.values(routes).includes(path));
+    if(canonical)return canonical[0];
+    return Object.hasOwn(marketingRoutes,page)?page:'home';
+  }
 
   function marketingTarget(key,targetLang=lang){
-    const parent=webflowOrigin();
-    return parent?`${parent}${webflowRoutes[key]?.[targetLang]||webflowRoutes.home[targetLang]}`:(rawRoutes[key]?.[targetLang]||rawRoutes.home[targetLang]);
+    const routes=Object.hasOwn(marketingRoutes,key)?marketingRoutes[key]:marketingRoutes.home;
+    return webflowOrigin()+routes[targetLang];
+  }
+
+  function languageTarget(targetLang){
+    const key=marketingKey(location.pathname);
+    const target=marketingTarget(key,targetLang);
+    if(key!=='how')return target;
+    const step=new URLSearchParams(location.search).get('tutorial');
+    return /^[1-5]$/.test(step||'')?target+'?tutorial='+step+'#tutoriales':target+location.hash;
   }
 
   /* One calm, predictable navigation system on every V297 surface.  Static
@@ -84,7 +69,7 @@
     if(!mobile&&header){mobile=document.createElement('nav');mobile.className='g-mobile-nav';mobile.id='g-mobile-nav';mobile.dataset.mobileNav='';mobile.hidden=true;header.insertAdjacentElement('afterend',mobile);}
     if(mobile)mobile.innerHTML=`<a href="${marketingTarget('home')}" data-route="home">${labels.home}<span>→</span></a><a href="${marketingTarget('how')}" data-route="how">${labels.how}<span>→</span></a><a href="${marketingTarget('sample')}" data-route="sample">${labels.sample}<span>→</span></a><a href="${marketingTarget('destinations')}" data-route="destinations">${labels.destinations}<span>→</span></a><a href="${marketingTarget('resources')}" data-route="resources">${labels.resources}<span>→</span></a><a href="${marketingTarget('pricing')}" data-route="pricing">${labels.pricing}<span>→</span></a><a href="/planner.html?lang=${lang}&mode=access" target="_blank" rel="noopener" data-login-open data-placement="mobile_login">${labels.login}<span>→</span></a><a class="g-button g-button--primary" href="/planner.html?lang=${lang}&mode=new" target="_blank" rel="noopener" data-planner-open data-placement="mobile_menu">${labels.plan}</a>`;
     const footer=document.querySelector('.g-footer');
-    if(footer)footer.innerHTML=`<div class="g-shell"><div class="g-footer__grid"><div class="g-footer__brand"><a href="${marketingTarget('home')}" data-route="home"><strong>I Travel By My Own (ITBMO)</strong></a><p><a href="https://www.itravelbymyown.com/">itravelbymyown.com</a></p><p>${labels.tagline}</p><div class="g-footer__social" data-itbmo-social-links></div></div><div class="g-footer__column"><strong>${labels.discover}</strong><a href="${marketingTarget('how')}" data-route="how">${labels.how}</a><a href="${marketingTarget('sample')}" data-route="sample">${labels.sample}</a><a href="${marketingTarget('destinations')}" data-route="destinations">${labels.destinations}</a><a href="${marketingTarget('resources')}" data-route="resources">${labels.resources}</a></div><div class="g-footer__column"><strong>${labels.company}</strong><a href="${marketingTarget('about')}" data-route="about">${labels.about}</a><a href="${marketingTarget('collaborate')}" data-route="collaborate">${labels.collaborate}</a><a href="${marketingTarget('pricing')}" data-route="pricing">${labels.pricing}</a></div><div class="g-footer__column"><strong>${labels.help}</strong><a href="${marketingTarget('support')}" data-route="support">${labels.support}</a><a href="${marketingTarget('privacy')}" data-route="privacy">${labels.privacy}</a><a href="${marketingTarget('terms')}" data-route="terms">${labels.terms}</a><a href="${lang==='es'?'/cumplimiento':'/compliance'}">${lang==='es'?'Cumplimiento':'Compliance'}</a><a href="${lang==='es'?'/reembolsos':'/refund-policy'}">${lang==='es'?'Reembolsos':'Refund Policy'}</a><a href="${marketingTarget('affiliates')}" data-route="affiliates">${labels.affiliates}</a></div><div class="g-footer__column"><strong>${labels.start}</strong><a href="/planner.html?lang=${lang}&mode=access" target="_blank" rel="noopener" data-login-open data-placement="footer_login">${labels.login}</a><a href="/planner.html?lang=${lang}&mode=new" target="_blank" rel="noopener" data-planner-open data-placement="footer">${labels.plan}</a></div></div><div class="g-footer__bottom"><span>© 2026 I Travel By My Own. ${labels.rights}</span><span>${labels.world}</span></div></div>`;
+    if(footer)footer.innerHTML=`<div class="g-shell"><div class="g-footer__grid"><div class="g-footer__brand"><a href="${marketingTarget('home')}" data-route="home"><strong>I Travel By My Own (ITBMO)</strong></a><p><a href="https://www.itravelbymyown.com/">itravelbymyown.com</a></p><p>${labels.tagline}</p><div class="g-footer__social" data-itbmo-social-links></div></div><div class="g-footer__column"><strong>${labels.discover}</strong><a href="${marketingTarget('how')}" data-route="how">${labels.how}</a><a href="${marketingTarget('sample')}" data-route="sample">${labels.sample}</a><a href="${marketingTarget('destinations')}" data-route="destinations">${labels.destinations}</a><a href="${marketingTarget('resources')}" data-route="resources">${labels.resources}</a></div><div class="g-footer__column"><strong>${labels.company}</strong><a href="${marketingTarget('about')}" data-route="about">${labels.about}</a><a href="${marketingTarget('collaborate')}" data-route="collaborate">${labels.collaborate}</a><a href="${marketingTarget('pricing')}" data-route="pricing">${labels.pricing}</a></div><div class="g-footer__column"><strong>${labels.help}</strong><a href="${marketingTarget('support')}" data-route="support">${labels.support}</a><a href="${marketingTarget('privacy')}" data-route="privacy">${labels.privacy}</a><a href="${marketingTarget('terms')}" data-route="terms">${labels.terms}</a><a href="${marketingTarget('compliance')}">${lang==='es'?'Cumplimiento':'Compliance'}</a><a href="${marketingTarget('refund')}">${lang==='es'?'Reembolsos':'Refund Policy'}</a><a href="${marketingTarget('affiliates')}" data-route="affiliates">${labels.affiliates}</a></div><div class="g-footer__column"><strong>${labels.start}</strong><a href="/planner.html?lang=${lang}&mode=access" target="_blank" rel="noopener" data-login-open data-placement="footer_login">${labels.login}</a><a href="/planner.html?lang=${lang}&mode=new" target="_blank" rel="noopener" data-planner-open data-placement="footer">${labels.plan}</a></div></div><div class="g-footer__bottom"><span>© 2026 I Travel By My Own. ${labels.rights}</span><span>${labels.world}</span></div></div>`;
     const activePage=page==='destination-detail'?'destinations':page;
     document.querySelectorAll('[data-route]').forEach(link=>{const key=String(link.dataset.route||'home');link.href=marketingTarget(key,lang);if(key===activePage)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current');});
   }
@@ -127,8 +112,7 @@
         try{window.top.location.href=parent?`${parent}${path}`:path;}catch(_){location.href=path;}
         return;
       }
-      const key=page==='refund'?'refund':rawKey(location.pathname);
-      const target=marketingTarget(key,targetLang);
+      const target=languageTarget(targetLang);
       try{window.top.location.href=target;}catch(_){location.href=target;}
     });
   });

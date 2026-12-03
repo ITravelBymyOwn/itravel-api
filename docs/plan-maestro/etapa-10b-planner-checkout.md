@@ -21,3 +21,19 @@ Sin migración de esquema. Los cuatro idiomas adicionales permanecen inactivos.
 ## Próximo bloque
 
 Navegación de marketing, mensajes dinámicos de Planner y checkout, espacios de trabajo, Info Chat y enlaces de afiliados. Las traducciones nuevas se validan por recorrido antes de activar cada idioma.
+
+## Navegación y tutoriales con el mismo diseño
+
+El selector usa una tabla de rutas compartida. En Cómo funciona, conserva el episodio al pasar de ES a EN o de EN a ES. La navegación de una pestaña independiente se queda en su despliegue incluso si el visitante llegó desde otro dominio de ITBMO. Se conservan la estructura de la galería, la línea gráfica, los controles y los videos actuales.
+
+| Paso | Contenido en ES y EN | Capturas requeridas para un idioma nuevo |
+| --- | --- | --- |
+| 1 | Registro y activación | Alta y acceso con una cuenta de QA. Capturar la confirmación cuando su correo esté localizado. |
+| 2 | Configuración de ruta | Capturar el Planner con el mismo caso de prueba, campos, viajeros y fechas. |
+| 3 | Preferencias y generación | Capturar el flujo real en Preview, incluidos los estados de espera y recuperación cuando correspondan. |
+| 4 | Resultado y entregables | Reusar el itinerario generado en el paso 3. Capturar resultado, PDF y Excel localizados. |
+| 5 | Espacios de trabajo | Reusar el mismo itinerario. Capturar Mis viajes, Todas las ciudades, Itinerario y Para tu viaje. |
+
+Las dos galerías declaran cinco videos independientes por idioma, con diez pistas WEBVTT verificadas por cabecera en el repositorio. Falta revisar cada grabación frente a la interfaz vigente. Reutilizar las secuencias sin texto visible cuando baste con localizar la narración y los subtítulos. Capturar pantallas, fechas, correos, documentos y resultados en el idioma publicado. Usar un solo itinerario de QA por idioma para los pasos 3–5. Replicar el encuadre, la identidad visual y el orden de los pasos. Antes de publicar cada idioma, revisar paridad de controles, texto visible, sincronización de subtítulos y legibilidad en móvil y escritorio.
+
+Pruebas en Node: nueve cruces de rutas, incluido el episodio en ambas direcciones, y un caso con marco embebido. Se mantiene ES/EN como única oferta pública hasta que el flujo y su material estén validados en otros idiomas.
