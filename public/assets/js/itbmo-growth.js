@@ -73,11 +73,11 @@
     const activePage=page==='destination-detail'?'destinations':page;
     document.querySelectorAll('[data-route]').forEach(link=>{const key=String(link.dataset.route||'home');link.href=marketingTarget(key,lang);if(key===activePage)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current');});
   }
-  normalizeChrome();
+  if(!document.documentElement.hasAttribute('data-preview-pricing-language'))normalizeChrome();
 
   document.querySelectorAll('[data-route]').forEach(link=>{
     const key=String(link.dataset.route||'home');
-    link.href=marketingTarget(key,lang);
+    if(key!=='pricing'||!document.documentElement.hasAttribute('data-preview-pricing-language'))link.href=marketingTarget(key,lang);
   });
 
   document.addEventListener('click',event=>{

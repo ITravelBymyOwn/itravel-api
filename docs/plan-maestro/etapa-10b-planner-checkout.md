@@ -37,3 +37,9 @@ El selector usa una tabla de rutas compartida. En Cómo funciona, conserva el ep
 Las dos galerías declaran cinco videos independientes por idioma, con diez pistas WEBVTT verificadas por cabecera en el repositorio. Falta revisar cada grabación frente a la interfaz vigente. Reutilizar las secuencias sin texto visible cuando baste con localizar la narración y los subtítulos. Capturar pantallas, fechas, correos, documentos y resultados en el idioma publicado. Usar un solo itinerario de QA por idioma para los pasos 3–5. Replicar el encuadre, la identidad visual y el orden de los pasos. Antes de publicar cada idioma, revisar paridad de controles, texto visible, sincronización de subtítulos y legibilidad en móvil y escritorio.
 
 Pruebas en Node: nueve cruces de rutas, incluido el episodio en ambas direcciones, y un caso con marco embebido. Se mantiene ES/EN como única oferta pública hasta que el flujo y su material estén validados en otros idiomas.
+
+## Versiones en alemán, francés, portugués de Brasil e italiano
+
+Precios en Preview ofrece las seis lenguas, con traducción del contenido comercial, metadatos, navegación, preguntas de pago y comparativo. Las nuevas versiones reutilizan la plantilla inglesa y el precio real del entorno. El catálogo distingue estas versiones de la disponibilidad general del idioma para que el resto del producto siga en ES/EN hasta completar su traducción. Los enlaces al Planner y páginas de soporte y legales van a inglés desde las nuevas versiones. Las variantes de Precios se ofrecen solamente en Preview y llevan noindex.
+
+Pruebas locales de las cuatro versiones: textos, paridad de acciones y preguntas, navegación de seis idiomas y preservación del marcador de precio. Pendientes de localización: Inicio y demás páginas, Planner, correos, itinerarios y workspaces, checkout y documentos. Grabación y adaptación de videos tutoriales pospuestas por instrucción del titular.

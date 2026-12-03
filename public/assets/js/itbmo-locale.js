@@ -40,9 +40,9 @@
     return new Intl.DateTimeFormat(catalog[language(lang)||'en'].locale,{dateStyle:'medium',timeZone:'UTC'}).format(date);
   }
 
-  function checkoutOffer(input,lang,{allowFree=false}={}) {
+  function checkoutOffer(input,lang,{allowFree=false,includeDraft=false}={}) {
     const {currency,base_price:base,regular_price:regular}=input||{};
-    const text=catalog[publicLanguage(lang)];
+    const text=catalog[includeDraft ? (language(lang) || 'en') : publicLanguage(lang)];
     if(currency!=='USD'||typeof base!=='string'||!usdPrice.test(base)||!Number.isFinite(Number(base))||(!allowFree&&Number(base)<=0))return null;
     const current='US$'+base;
     if(typeof regular!=='string'||!usdPrice.test(regular)||!Number.isFinite(Number(regular))||Number(regular)<=Number(base)||Number(base)===0)return {current};

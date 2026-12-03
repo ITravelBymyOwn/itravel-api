@@ -1,4 +1,5 @@
 import locale from '../../public/assets/js/itbmo-locale.js';
+import { localizePricing, previewPricingLanguage } from './pricing-locales.mjs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { commercePricing } from './promo-engine.js';
@@ -14,9 +15,9 @@ const pages = {
 const spanish = new Set(['home', 'prices', 'terms']);
 const placeholder = /(<(?:strong|span) data-itbmo-price>)—(?=<\/)/g;
 
-export function renderPublicPrice(template, offer, isSpanish) {
-  const lang=isSpanish?'es':'en';
-  const price=locale.checkoutOffer(offer,lang);
+export function renderPublicPrice(template, offer, isSpanish, draftLanguage) {
+  const lang=draftLanguage || (isSpanish?'es':'en');
+  const price=locale.checkoutOffer(offer,lang,{includeDraft: Boolean(draftLanguage)});
   const rendered=!price?locale.catalog[lang].priceMissing:
     price.regular?price.current+' <small class="itbmo-price-promotion">'+price.before+
       '<del>'+price.regular+'</del>'+price.after+'</small>':price.current;
@@ -30,7 +31,10 @@ export default async function publicPage(req, res) {
     res.setHeader('Allow', 'GET, HEAD');
     return res.status(405).end();
   }
-  const template = await pages[page]();
+  let template = await pages[page]();
+  const isPreviewPricing = process.env.VERCEL_ENV === 'preview' && ['prices','pricing'].includes(page);
+  const draft = isPreviewPricing && page === 'pricing' ? previewPricingLanguage(req.query?.lang) : null;
+  if (isPreviewPricing) template = localizePricing(template, draft || (page==='prices'?'es':'en'));
   let offer;
   try {
     offer = await commercePricing();
@@ -40,5 +44,5 @@ export default async function publicPage(req, res) {
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   res.setHeader('Cache-Control', 'no-store');
   if (req.method === 'HEAD') return res.status(200).end();
-  return res.status(200).send(renderPublicPrice(template, offer, spanish.has(page)));
+  return res.status(200).send(renderPublicPrice(template, offer, spanish.has(page), draft));
 }
