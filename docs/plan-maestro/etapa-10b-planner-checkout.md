@@ -115,3 +115,7 @@ Se generó un viaje de un día en Reikiavik con una cuenta de QA. El comprobante
 Quedaron pendientes los rótulos en inglés del asistente guiado de creación, el resumen de ruta, los avisos que enmarcan el paso de prueba, la bienvenida y los botones al terminar la generación, y la interfaz en inglés del espacio de trabajo (fecha, día, botones, rutas, secciones de preparación y avisos). Mis viajes combina español e inglés. Excel conserva el nombre de hojas y los encabezados en inglés. El Asistente muestra correctamente el saldo de consultas en la aplicación; la tarjeta dentro del asistente guiado conserva el texto en inglés.
 
 La apertura de preferencias antes de presentar el asistente guiado imponía English como valor inicial. Se corrigió la selección por defecto en el modelo de viaje para mantener el idioma del Planner, respetando una selección previa o restaurada.
+
+## Criterio de aceptación por idioma
+
+El idioma seleccionado debe conservarse en textos visibles, accesibilidad, avisos y archivos generados a lo largo del recorrido del viajero. La exportación XLSX ya usa el idioma del itinerario en las hojas, encabezados, instrucciones, categorías, estados, lista desplegable y avisos del exportador. Se probó el flujo del código de exportación en seis idiomas con un libro de prueba. Queda pendiente comprobar la descarga real en Preview y cerrar los textos residuales del asistente guiado, Mis viajes y Workspace antes de dar el recorrido por completo.

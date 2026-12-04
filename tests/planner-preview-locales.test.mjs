@@ -103,3 +103,56 @@ test('preferences use the Planner language for a new trip and preserve restored 
   travel.renderPreferences(host,[]);
   assert.match(host.innerHTML,/<option selected>Português \(Brasil\)<\/option>/);
 });
+
+test('Excel export writes localized sheets, headers, status cells and matching dropdowns', async () => {
+  const source=await readFile(new URL('../public/planner.js',import.meta.url),'utf8');
+  const start=source.indexOf('async function exportItineraryToXLSX(');
+  const code=source.slice(start,source.indexOf('async function _itbmoPdfLogoDataUrl_',start));
+  class Row {
+    constructor(values=[]){this.values=values;this.cells=new Map();}
+    getCell(col){if(!this.cells.has(col)) this.cells.set(col,{});return this.cells.get(col);}
+    eachCell(callback){this.values.forEach((_,index)=>callback(this.getCell(index+1),index+1));}
+  }
+  class Sheet {
+    constructor(name){this.name=name;this.cells=new Map();this.rows=new Map();this.headerFooter={};this.properties={};}
+    mergeCells(){}
+    getCell(ref){if(!this.cells.has(ref)) this.cells.set(ref,{});return this.cells.get(ref);}
+    getRow(i){if(!this.rows.has(i)) this.rows.set(i,new Row());return this.rows.get(i);}
+    getColumn(){return {};}
+    addRow(values){const row=new Row(values);this.rows.set(8,row);return row;}
+  }
+  const expected={
+    es:['Resumen','Itinerario','Etapa','Estimado','Traslado'],
+    en:['Summary','Itinerary','Stage','Estimated','Transfer'],
+    de:['Übersicht','Reiseplan','Etappe','Geschätzt','Transfer'],
+    fr:['Résumé','Itinéraire','Étape','Estimé','Trajet'],
+    pt:['Resumo','Itinerário','Etapa','Estimado','Deslocamento'],
+    it:['Riepilogo','Itinerario','Tappa','Stimato','Trasferimento']
+  };
+  for(const [language,want] of Object.entries(expected)){
+    const sheets=[];
+    class Workbook {
+      xlsx={writeBuffer:async()=>[]};
+      addWorksheet(name){const sheet=new Sheet(name);sheets.push(sheet);return sheet;}
+    }
+    const invoke=runInNewContext(code+';exportItineraryToXLSX',{
+      window:{ExcelJS:{Workbook},ITBMODocumentCopy:documentCopy},
+      document:{createElement:()=>({getContext:()=>null})},Blob,alert(){},
+      _exportPhysicalDestinationBlocks_:()=>[{destination:'Reykjavík',days:[{globalDay:1,date:'06/09/2027',rows:[{start:'09:00',end:'09:20',activity:'Test'}]}]}],
+      _plannerOutputLang_:()=>language,_itbmoEnsureExcelExport_:async()=>{},_appendReturnJourneyToExportBlocks_:()=>{},
+      _exportBlockType_:(_,base)=>base==='es'?'Traslado':'Transfer',
+      _exportScheduleStatus_:(_,date,base)=>base==='es'?'Estimado':'Estimated',
+      _excelColorForType_:()=>'',_excelItineraryRowHeight_:()=>24,parseDMY:()=>null,
+      normalizeCellText:String,_v40VisibleTransportForRow_:()=>'',_v39VisibleDuration_:()=>'',trackITBMOEvent(){},
+      _itbmoTripIdentityFilename_:(name,ext)=>name+'.'+ext
+    });
+    await invoke({download:false});
+    assert.deepEqual(sheets.map(sheet=>sheet.name),want.slice(0,2));
+    const [header,row]=[sheets[1].getRow(7),sheets[1].getRow(8)];
+    assert.equal(header.values.length,15);
+    assert.equal(header.values[0],want[2]);
+    assert.equal(row.values[8],want[3]);
+    assert.equal(row.values[10],want[4]);
+    assert.ok(row.getCell(9).dataValidation.formulae[0].includes(want[3]));
+  }
+});

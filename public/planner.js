@@ -13587,7 +13587,7 @@ function exportItineraryToCSV(){
 function _exportBlockType_(row={},outLang='es'){
   const activity=_normalizeSearch_(row.activity||''),text=_normalizeSearch_(`${row.activity||''} ${row.notes||''}`);
   const es=outLang==='es';
-  if(/^(traslado|transfer|vuelo|flight|tren |train |ferry|barco|bus interurbano|viaje |travel )/.test(activity))return es?'Traslado':'Transfer';
+  if(row._itbmoJourneyBoundary==='return'||/^(traslado|transfer|vuelo|flight|tren |train |ferry|barco|bus interurbano|viaje |travel )/.test(activity))return es?'Traslado':'Transfer';
   if(/desayuno|almuerzo|comida|cena|tapas|tapeo|restaurant|restaurante|caf[eé]|bistr[oó]|brasserie/.test(text))return es?'Comida':'Meal';
   if(/check-in|check in|acomodaci[oó]n|equipaje|preparaci[oó]n|embarque|estaci[oó]n|aeropuerto/.test(text))return es?'Logística':'Logistics';
   if(/opcional|optional|tiempo libre|free time/.test(text))return es?'Opcional':'Optional';
@@ -13645,11 +13645,12 @@ function _appendReturnJourneyToExportBlocks_(blocks=[],outLang='es'){
   }
   const modeNames={plane:outLang==='es'?'Avión':'Plane',train:outLang==='es'?'Tren':'Train',bus:outLang==='es'?'Autobús':'Bus',car:outLang==='es'?'Automóvil':'Car',ferry:'Ferry',transfer:outLang==='es'?'Traslado':'Transfer'};
   const mode=_v126TransportText_(ret.transportMode||'');
+  const text=key=>window.ITBMODocumentCopy?.text(outLang,key);
   day.rows.push({
-    activity:outLang==='es'?'Regreso internacional':'International return journey',
+    activity:text('returnTrip') || (outLang==='es'?'Regreso internacional':'International return journey'),
     from:origin,to:destination,start:String(ret.departureTime||''),end:String(ret.arrivalTime||''),
-    transport:modeNames[String(mode).toLowerCase()]||mode,
-    notes:outLang==='es'?'Tramo final del recorrido indicado por el viajero. Confirma horarios, terminales y requisitos con el proveedor.':'Final journey leg supplied by the traveler. Confirm times, terminals and requirements with the provider.',
+    transport:text(String(mode).toLowerCase())||modeNames[String(mode).toLowerCase()]||mode,
+    notes:text('xlsxReturnNote') || (outLang==='es'?'Tramo final del recorrido indicado por el viajero. Confirma horarios, terminales y requisitos con el proveedor.':'Final journey leg supplied by the traveler. Confirm times, terminals and requirements with the provider.'),
     _pdfLogistic:true,_itbmoJourneyBoundary:'return'
   });
   day.rows.sort((a,b)=>String(a?.start||'').localeCompare(String(b?.start||'')));
@@ -13686,23 +13687,27 @@ function _excelItineraryRowHeight_(values,widths,context){
 
 async function exportItineraryToXLSX(options={}){
   const blocks=_exportPhysicalDestinationBlocks_();
-  const es=_plannerOutputLang_()==='es';
-  if(!blocks.length){alert(es?'No hay itinerarios generados todavía para exportar.':'There are no generated itineraries to export yet.');throw new Error('NO_ITINERARY_FOR_XLSX');}
+  const language=_plannerOutputLang_(),es=language==='es';
+  const localized=key=>window.ITBMODocumentCopy?.text(language,key);
+  const label=(key,spanish,english)=>localized(key) ?? (es?spanish:english);
+  if(!blocks.length){alert(label('xlsxNoItinerary','No hay itinerarios generados todavía para exportar.','There are no generated itineraries to export yet.'));throw new Error('NO_ITINERARY_FOR_XLSX');}
   try{await _itbmoEnsureExcelExport_();}catch(_){
-    alert(es?'No se pudo cargar el generador de Excel. Revisa tu conexión e inténtalo nuevamente.':'The Excel generator could not be loaded. Check your connection and try again.');
+    alert(label('xlsxUnavailable','No se pudo cargar el generador de Excel. Revisa tu conexión e inténtalo nuevamente.','The Excel generator could not be loaded. Check your connection and try again.'));
     throw new Error('EXCELJS_UNAVAILABLE');
   }
   if(!window.ExcelJS?.Workbook){
-    alert(es?'No se pudo cargar el generador de Excel. Revisa tu conexión e inténtalo nuevamente.':'The Excel generator could not be loaded. Check your connection and try again.');
+    alert(label('xlsxUnavailable','No se pudo cargar el generador de Excel. Revisa tu conexión e inténtalo nuevamente.','The Excel generator could not be loaded. Check your connection and try again.'));
     throw new Error('EXCELJS_UNAVAILABLE');
   }
 
   const outLang=es?'es':'en',workbook=new window.ExcelJS.Workbook();
-  _appendReturnJourneyToExportBlocks_(blocks,outLang);
+  _appendReturnJourneyToExportBlocks_(blocks,language);
+  const categories={Activity:'xlsxActivity',Transfer:'xlsxTransfer',Meal:'xlsxMeal',Logistics:'xlsxLogistics',Optional:'xlsxOptional'};
+  const statuses={Confirmed:'xlsxConfirmed',Estimated:'xlsxEstimated',Planned:'xlsxPlanned'};
   workbook.creator='I Travel By My Own';
   workbook.company='ITBMO';
-  workbook.subject=es?'Itinerario de viaje editable':'Editable travel itinerary';
-  workbook.title=es?'Mi itinerario ITBMO':'My ITBMO itinerary';
+  workbook.subject=label('xlsxSubject','Itinerario de viaje editable','Editable travel itinerary');
+  workbook.title=label('xlsxTitle','Mi itinerario ITBMO','My ITBMO itinerary');
   workbook.created=new Date();
 
   const allSlices=blocks.flatMap(block=>block.days.flatMap(day=>day.rows.map(row=>({block,day,row}))));
@@ -13711,10 +13716,10 @@ async function exportItineraryToXLSX(options={}){
   const firstDate=uniqueDates[0]||'',lastDate=uniqueDates.at(-1)||'';
   const navy='092C4C',blue='0877F9',teal='0AA6B7',coral='F17C4A',pale='EDF7FF',white='FFFFFF',muted='5F7488',line='C9DCEB';
 
-  const summary=workbook.addWorksheet(es?'Resumen':'Summary',{views:[{showGridLines:false}]});
+  const summary=workbook.addWorksheet(label('xlsxSummary','Resumen','Summary'),{views:[{showGridLines:false}]});
   summary.columns=[{width:4},{width:18},{width:18},{width:18},{width:18},{width:18},{width:18},{width:4}];
   summary.mergeCells('B2:G3');
-  summary.getCell('B2').value=es?'I TRAVEL BY MY OWN  |  MI ITINERARIO':'I TRAVEL BY MY OWN  |  MY ITINERARY';
+  summary.getCell('B2').value='I TRAVEL BY MY OWN  |  '+label('xlsxCover','MI ITINERARIO','MY ITINERARY');
   summary.getCell('B2').font={name:'Aptos Display',size:22,bold:true,color:{argb:white}};
   summary.getCell('B2').alignment={vertical:'middle',horizontal:'left'};
   summary.getCell('B2').fill={type:'gradient',gradient:'angle',degree:0,stops:[{position:0,color:{argb:blue}},{position:1,color:{argb:teal}}]};
@@ -13725,31 +13730,31 @@ async function exportItineraryToXLSX(options={}){
   summary.getCell('B5').fill={type:'pattern',pattern:'solid',fgColor:{argb:pale}};
   summary.getCell('B5').border={bottom:{style:'medium',color:{argb:teal}}};
   const cards=[
-    ['B8','C10',es?'FECHAS':'DATES',firstDate&&lastDate?`${firstDate} – ${lastDate}`:'—'],
-    ['D8','E10',es?'DÍAS DEL VIAJE':'TRIP DAYS',uniqueDates.length],
-    ['F8','G10',es?'DESTINOS FÍSICOS':'PHYSICAL DESTINATIONS',blocks.length]
+    ['B8','C10',label('xlsxDates','FECHAS','DATES'),firstDate&&lastDate?`${firstDate} – ${lastDate}`:'—'],
+    ['D8','E10',label('xlsxDays','DÍAS DEL VIAJE','TRIP DAYS'),uniqueDates.length],
+    ['F8','G10',label('xlsxDestinations','DESTINOS FÍSICOS','PHYSICAL DESTINATIONS'),blocks.length]
   ];
   cards.forEach(([from,to,label,value],idx)=>{summary.mergeCells(`${from}:${to}`);const c=summary.getCell(from);c.value={richText:[{text:`${label}\n`,font:{size:9,bold:true,color:{argb:idx===2?coral:teal}}},{text:String(value),font:{size:16,bold:true,color:{argb:navy}}}]};c.alignment={vertical:'middle',horizontal:'center',wrapText:true};c.fill={type:'pattern',pattern:'solid',fgColor:{argb:idx===2?'FFF4EE':'F5FAFF'}};c.border={top:{style:'thin',color:{argb:line}},left:{style:'thin',color:{argb:line}},bottom:{style:'thin',color:{argb:line}},right:{style:'thin',color:{argb:line}}};});
-  summary.mergeCells('B12:G12');summary.getCell('B12').value=es?'CÓMO USAR ESTE ARCHIVO':'HOW TO USE THIS FILE';
+  summary.mergeCells('B12:G12');summary.getCell('B12').value=label('xlsxInstructionsTitle','CÓMO USAR ESTE ARCHIVO','HOW TO USE THIS FILE');
   summary.getCell('B12').font={bold:true,size:12,color:{argb:navy}};
-  summary.mergeCells('B13:G16');summary.getCell('B13').value=es?'Edita las horas directamente en la hoja Itinerario. Los campos en amarillo son los más importantes para ajustar. Mantén como Confirmado el horario de una reserva y usa Estimado cuando todavía no tengas el dato definitivo. Revisa siempre los tiempos de preparación, acceso y embarque antes de viajar.':'Edit times directly in the Itinerary sheet. Yellow fields are the most important to adjust. Keep a booked time as Confirmed and use Estimated until you have the final information. Always review preparation, access and boarding time before travelling.';
+  summary.mergeCells('B13:G16');summary.getCell('B13').value=localized('xlsxInstructions') ?? (es?'Edita las horas directamente en la hoja Itinerario. Los campos en amarillo son los más importantes para ajustar. Mantén como Confirmado el horario de una reserva y usa Estimado cuando todavía no tengas el dato definitivo. Revisa siempre los tiempos de preparación, acceso y embarque antes de viajar.':'Edit times directly in the Itinerary sheet. Yellow fields are the most important to adjust. Keep a booked time as Confirmed and use Estimated until you have the final information. Always review preparation, access and boarding time before travelling.');
   summary.getCell('B13').alignment={vertical:'top',wrapText:true};summary.getCell('B13').font={size:11,color:{argb:muted}};
-  summary.mergeCells('B18:G18');summary.getCell('B18').value=es?'Leyenda:  Actividad     Traslado     Comida     Logística     Opcional':'Legend:  Activity     Transfer     Meal     Logistics     Optional';
+  summary.mergeCells('B18:G18');summary.getCell('B18').value=localized('xlsxLegend') ? localized('xlsxLegend')+':  '+Object.values(categories).map(localized).join('     ') : (es?'Leyenda:  Actividad     Traslado     Comida     Logística     Opcional':'Legend:  Activity     Transfer     Meal     Logistics     Optional');
   summary.getCell('B18').font={bold:true,color:{argb:navy}};summary.getCell('B18').alignment={horizontal:'center'};
   summary.pageSetup={orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:1,paperSize:9,margins:{left:.25,right:.25,top:.35,bottom:.35,header:.1,footer:.1}};
 
-  const sheet=workbook.addWorksheet(es?'Itinerario':'Itinerary',{views:[{state:'frozen',xSplit:4,ySplit:7,showGridLines:false}]});
+  const sheet=workbook.addWorksheet(label('itinerary','Itinerario','Itinerary'),{views:[{state:'frozen',xSplit:4,ySplit:7,showGridLines:false}]});
   sheet.mergeCells('A1:O2');
-  sheet.getCell('A1').value=es?'MI ITINERARIO ITBMO':'MY ITBMO ITINERARY';
+  sheet.getCell('A1').value=localized('xlsxTitle')?.toLocaleUpperCase(language==='pt'?'pt-BR':language) ?? (es?'MI ITINERARIO ITBMO':'MY ITBMO ITINERARY');
   sheet.getCell('A1').font={name:'Aptos Display',size:22,bold:true,color:{argb:white}};
   sheet.getCell('A1').alignment={vertical:'middle',horizontal:'left'};
   sheet.getCell('A1').fill={type:'gradient',gradient:'angle',degree:0,stops:[{position:0,color:{argb:blue}},{position:1,color:{argb:teal}}]};
   sheet.mergeCells('A3:O3');sheet.getCell('A3').value=route;sheet.getCell('A3').font={size:12,bold:true,color:{argb:navy}};sheet.getCell('A3').alignment={horizontal:'center'};
-  sheet.mergeCells('A4:O4');sheet.getCell('A4').value=es?`Fechas: ${firstDate||'—'} – ${lastDate||'—'}   |   ${uniqueDates.length} días   |   Horas y estados editables`:`Dates: ${firstDate||'—'} – ${lastDate||'—'}   |   ${uniqueDates.length} days   |   Editable times and statuses`;
+  sheet.mergeCells('A4:O4');sheet.getCell('A4').value=localized('xlsxEditable') ? `${localized('xlsxDates')}: ${firstDate||'—'} – ${lastDate||'—'}   |   ${localized('xlsxDays')}: ${uniqueDates.length}   |   ${localized('xlsxEditable')}` : (es?`Fechas: ${firstDate||'—'} – ${lastDate||'—'}   |   ${uniqueDates.length} días   |   Horas y estados editables`:`Dates: ${firstDate||'—'} – ${lastDate||'—'}   |   ${uniqueDates.length} days   |   Editable times and statuses`);
   sheet.getCell('A4').font={size:10,color:{argb:muted}};sheet.getCell('A4').alignment={horizontal:'center'};
-  sheet.mergeCells('A5:O5');sheet.getCell('A5').value=es?'⚠ Los horarios estimados deben confirmarse cuando tengas la reserva. Los cambios en este archivo no reoptimizan automáticamente el itinerario.':'⚠ Estimated times should be confirmed once booked. Changes in this file do not automatically re-optimise the itinerary.';
+  sheet.mergeCells('A5:O5');sheet.getCell('A5').value=label('xlsxWarning','⚠ Los horarios estimados deben confirmarse cuando tengas la reserva. Los cambios en este archivo no reoptimizan automáticamente el itinerario.','⚠ Estimated times should be confirmed once booked. Changes in this file do not automatically re-optimise the itinerary.');
   sheet.getCell('A5').font={size:10,bold:true,color:{argb:'8A5A00'}};sheet.getCell('A5').fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFF6DA'}};sheet.getCell('A5').alignment={horizontal:'center'};
-  const headers=es?['Etapa','Día','Fecha','Destino','Hora inicio','Hora final','Actividad','Transporte','Estado horario','Notas','Tipo','Duración bloque','Desde','Hacia','Detalle de duración']:['Stage','Day','Date','Destination','Start time','End time','Activity','Transport','Time status','Notes','Type','Block duration','From','To','Duration detail'];
+  const headers=localized('xlsxHeaders') ?? (es?['Etapa','Día','Fecha','Destino','Hora inicio','Hora final','Actividad','Transporte','Estado horario','Notas','Tipo','Duración bloque','Desde','Hacia','Detalle de duración']:['Stage','Day','Date','Destination','Start time','End time','Activity','Transport','Time status','Notes','Type','Block duration','From','To','Duration detail']);
   const headerRow=sheet.getRow(7);headerRow.values=headers;headerRow.height=34;
   headerRow.eachCell(cell=>{cell.font={bold:true,color:{argb:white},size:10};cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:navy}};cell.alignment={vertical:'middle',horizontal:'center',wrapText:true};cell.border={bottom:{style:'medium',color:{argb:teal}}};});
   const widths=[9,8,13,20,12,12,42,24,17,58,14,16,24,24,22];widths.forEach((width,i)=>sheet.getColumn(i+1).width=width);
@@ -13760,27 +13765,27 @@ async function exportItineraryToXLSX(options={}){
   blocks.forEach((block,index)=>block.days.forEach(day=>day.rows.forEach(r=>{
     const type=_exportBlockType_(r,outLang),status=_exportScheduleStatus_(r,day.date,outLang),dayKey=`${day.globalDay}|${day.date}`;
     const dateValue=day.date?parseDMY(day.date):null;
-    const values=[String(index+1).padStart(2,'0'),day.globalDay,dateValue||day.date||'',block.destination,r.start||'',r.end||'',normalizeCellText(r.activity),normalizeCellText(_v40VisibleTransportForRow_(r)),status,normalizeCellText(r.notes),type,null,normalizeCellText(r.from),normalizeCellText(r.to),normalizeCellText(_v39VisibleDuration_(r))];
+    const values=[String(index+1).padStart(2,'0'),day.globalDay,dateValue||day.date||'',block.destination,r.start||'',r.end||'',normalizeCellText(r.activity),normalizeCellText(_v40VisibleTransportForRow_(r)),localized(statuses[status]) ?? status,normalizeCellText(r.notes),localized(categories[type]) ?? type,null,normalizeCellText(r.from),normalizeCellText(r.to),normalizeCellText(_v39VisibleDuration_(r))];
     const row=sheet.addRow(values);row.height=_excelItineraryRowHeight_(values,widths,textMeasure);
     row.getCell(12).value={formula:`IF(OR(E${excelRow}="",F${excelRow}=""),"",MOD(TIMEVALUE(F${excelRow})-TIMEVALUE(E${excelRow}),1))`};
     row.getCell(12).numFmt='[h]" h "mm" min"';
     if(dateValue)row.getCell(3).numFmt='dd/mm/yyyy';
     row.eachCell((cell,col)=>{cell.font={size:10,color:{argb:navy}};cell.alignment={vertical:'top',wrapText:col>=7};cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:_excelColorForType_(type,outLang)}};cell.border={bottom:{style:'hair',color:{argb:line}}};});
     [5,6,9].forEach(col=>{row.getCell(col).fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFF6DA'}};row.getCell(col).font={bold:true,color:{argb:navy}};row.getCell(col).alignment={vertical:'middle',horizontal:'center',wrapText:true};});
-    row.getCell(9).dataValidation={type:'list',allowBlank:false,formulae:[es?'"Confirmado,Estimado,Planificado"':'"Confirmed,Estimated,Planned"'],showErrorMessage:true,errorTitle:es?'Selecciona un estado':'Select a status',error:es?'Usa Confirmado, Estimado o Planificado.':'Use Confirmed, Estimated or Planned.'};
+    row.getCell(9).dataValidation={type:'list',allowBlank:false,formulae:[localized('xlsxConfirmed') ? '"'+Object.values(statuses).map(localized).join(',')+'"' : (es?'"Confirmado,Estimado,Planificado"':'"Confirmed,Estimated,Planned"')],showErrorMessage:true,errorTitle:label('xlsxStatusTitle','Selecciona un estado','Select a status'),error:label('xlsxStatusError','Usa Confirmado, Estimado o Planificado.','Use Confirmed, Estimated or Planned.')};
     if(dayKey!==lastDayKey){for(let col=1;col<=15;col++)row.getCell(col).border={top:{style:'medium',color:{argb:teal}},bottom:{style:'hair',color:{argb:line}}};lastDayKey=dayKey;}
     excelRow++;
   })));
   sheet.autoFilter={from:{row:7,column:1},to:{row:Math.max(7,excelRow-1),column:15}};
   sheet.pageSetup={orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0,paperSize:9,printTitlesRow:'1:7',margins:{left:.2,right:.2,top:.35,bottom:.35,header:.1,footer:.2}};
-  sheet.headerFooter.oddFooter=es?'&LITBMO&C&P de &N&RItinerario editable':'&LITBMO&CPage &P of &N&REditable itinerary';
+  sheet.headerFooter.oddFooter=localized('xlsxPage') ? '&LITBMO&C'+localized('xlsxPage')+'&R'+localized('xlsxSubject') : es?'&LITBMO&C&P de &N&RItinerario editable':'&LITBMO&CPage &P of &N&REditable itinerary';
   sheet.properties.defaultRowHeight=20;
 
   const buffer=await workbook.xlsx.writeBuffer();
   const blob=new Blob([buffer],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
   const d=new Date(),yyyy=d.getFullYear(),mm=String(d.getMonth()+1).padStart(2,'0'),dd=String(d.getDate()).padStart(2,'0');
   trackITBMOEvent('export_csv',{file_type:'xlsx',layout:'premium_editable_workbook_v2',destinations:blocks.length,days:uniqueDates.length});
-  const filename=_itbmoTripIdentityFilename_('Plan','xlsx');
+  const filename=_itbmoTripIdentityFilename_(label('itinerary','Plan','Plan'),'xlsx');
   if(options.download!==false) await deliverGeneratedFile(blob,filename);
   return {blob,filename,kind:'itinerary_xlsx'};
 }
