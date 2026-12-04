@@ -52,6 +52,7 @@ test('three public surfaces use localized tutorials and preserve destination and
     assert.notEqual(copy['English guide'],'English guide');
     assert.ok(copy['Tutorial navigation']);
     assert.match(how, /data-duration="0:33"/);
+    if (lang === 'pt-BR') assert.match(how, /data-tutorial="4"[^>]+data-duration="1:06"/);
 
     for (const rendered of [dest,sample,how]) {
       assert.ok(rendered.includes('<html lang="'+lang+'"'));

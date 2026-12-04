@@ -1116,7 +1116,7 @@ export function localizeTravelPage(html, lang, section) {
     const durations = {
       de: [33,24,35,18,25],
       fr: [33,24,40,18,42],
-      'pt-BR': [33,24,40,24,31],
+      'pt-BR': [33,24,40,66,31],
       it: [33,24,40,24,25]
     }[lang];
     const playerLabels = [
@@ -1133,7 +1133,8 @@ export function localizeTravelPage(html, lang, section) {
         '/videos/'+name+'-'+lang+'.'+ext)
       .replace(/(data-tutorial="([1-5])"[^>]*?data-duration=")[^"]+(".*?<span class="tg-lesson-duration">)[^<]+/g,
         (_,prefix,step,middle) => {
-          const duration = '0:'+durations[Number(step)-1];
+          const seconds = durations[Number(step)-1];
+          const duration = Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
           return prefix+duration+middle+duration;
         })
       .replace(/(id="tg-watch"[^>]*>.*?<small>)[^<]+/, (_, prefix) => prefix+'0:33')

@@ -59,6 +59,51 @@ test('localized account text and document translations are available to their co
   assert.equal(documentCopy.text('pt','day'),documentCopy.text('pt-BR','day'));
 });
 
+test('fixed routes use the itinerary language for resolver requests and deterministic notes', async () => {
+  const source = await readFile(new URL('../public/planner.js', import.meta.url), 'utf8');
+  const formatter = source.slice(source.indexOf('function _v3TransportLabel_'), source.indexOf('function _v3EnforceHardRouteFacts_'));
+  const requester = source.slice(source.indexOf('async function _v71FetchRouteResolver_'), source.indexOf('// V282: Compare day-trip clocks'));
+  const server = await readFile(new URL('../api/chat.js', import.meta.url), 'utf8');
+  const resolver = server.slice(server.indexOf('if (mode === "route_resolver")'), server.indexOf('/* CITY NORMALIZATION'));
+  const languageMap = server.slice(server.indexOf('const travelerLanguages'), server.indexOf('const client ='));
+  let request, prompt;
+  const transportLabels = {de:'Zug',fr:'Train',pt:'Trem',it:'Treno'};
+  const proseLanguages = {de:'German',fr:'French',pt:'Brazilian Portuguese',it:'Italian'};
+  for (const [lang, expectedMode] of Object.entries(transportLabels)) {
+    const [modeLabel, notes, fetchRoutes] = runInNewContext(
+      formatter+requester+'; [_v3TransportLabel_, _localizedFixedTransferNotes_, _v71FetchRouteResolver_]', {
+        window:{ITBMODocumentCopy:documentCopy},
+        _plannerOutputLang_:()=>lang,
+        getLang:()=>'en',
+        fetch:async (_, options)=>{
+          request=JSON.parse(options.body);
+          return {ok:true,json:async()=>({routes:[]})};
+        }
+      });
+    assert.equal(modeLabel('train'), expectedMode);
+    const arrival = {arrival:'11:45',destination:'Sintra'};
+    assert.match(notes(arrival,'Expected arrival'), /11:45/);
+    assert.match(notes(arrival,'Expected arrival'), /Sintra/);
+    assert.equal(notes({route_resolution:{summary:'123'}},'Planning estimate'), '123 · '+documentCopy.text(lang,'routeEstimate'));
+    assert.ok(notes({transit_connection_boundary:true,arrival:'10:00'},'Transit').includes(documentCopy.text(lang,'routeUnconfirmed')));
+    await fetchRoutes([{movement_id:'sample'}]);
+    assert.equal(request.lang,lang);
+    const runResolver = runInNewContext(languageMap+'; async (body, res) => { const {mode,lang}=body; '+resolver+'}',{
+      locale:locales,
+      PLANNER_MODEL:'test',
+      _newUsageCollector_:()=>({}),
+      _usagePayload_:()=>({}),
+      callStructured:async messages=>{
+        prompt=messages[0].content;
+        return JSON.stringify({routes:[{movement_id:'sample'}]});
+      }
+    });
+    const result=await runResolver(request,{status:()=>({json:value=>value})});
+    assert.equal(result.ok,true);
+    assert.match(prompt,new RegExp('alternative summary\\) in '+proseLanguages[lang]+'\\.'));
+  }
+});
+
 test('checkout promotion errors and assistant entitlement are localized in the live Planner functions', async () => {
   const source=await readFile(new URL('../public/planner.js',import.meta.url),'utf8');
   const copy=source.slice(source.indexOf('function _commerceCopy_()'),source.indexOf('function applyCommerceI18n()'));

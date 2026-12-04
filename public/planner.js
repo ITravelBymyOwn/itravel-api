@@ -8609,7 +8609,26 @@ function _minutesToHuman_(minutes){
 function _v3TransportLabel_(mode){
   const es=getLang()==='es';
   const labels={recommend:es?'Recomiéndame':'Recommend',train:es?'Tren':'Train',plane:es?'Avión':'Plane',bus:'Bus',car:es?'Automóvil':'Car',ferry:'Ferry',transfer:'Transfer',other:es?'Otro':'Other'};
-  return labels[String(mode||'').toLowerCase()] || (es?'Por definir':'To be defined');
+  const key=String(mode||'').toLowerCase();
+  const documentCopy=window.ITBMODocumentCopy;
+  const lang=_plannerOutputLang_();
+  return Object.hasOwn(labels,key) ? documentCopy?.text(lang,key) || labels[key] :
+    documentCopy?.text(lang,'undefinedMode') || (es?'Por definir':'To be defined');
+}
+
+function _localizedFixedTransferNotes_(transfer, fallback){
+  const copy=window.ITBMODocumentCopy;
+  const lang=_plannerOutputLang_();
+  const {arrival,destination}=transfer;
+  const values={arrival,destination,estimated:transfer.resolver_estimated_arrival||copy?.text(lang,'routeUnconfirmed')};
+  const key=transfer.transport_arrival_is_tourism_ready?'routeReady':
+    transfer.transit_connection_boundary?'routeTransit':
+    transfer.route_resolution?.summary?'routeEstimate':
+    transfer.terminal_arrival?'routeTerminal':'routeArrival';
+  const template=copy?.text(lang,key);
+  if(!template)return fallback;
+  const note=template.replace(/\{(arrival|destination|estimated)\}/g,(_,token)=>String(values[token]||''));
+  return key==='routeEstimate'?`${transfer.route_resolution.summary} · ${note}`:note;
 }
 
 function _v3EnforceHardRouteFacts_(rows=[],contract={}){
@@ -8651,7 +8670,7 @@ function _v3EnforceHardRouteFacts_(rows=[],contract={}){
         from:t.origin,to:t.destination,
         transport:[_v3TransportLabel_(t.mode),...(ambiguousTransitDuration?[]:[`~${_minutesToHuman_(duration)}`])].filter(Boolean).join(' · '),
         duration:'',
-        notes:t.transport_arrival_is_tourism_ready
+        notes:_localizedFixedTransferNotes_(t,t.transport_arrival_is_tourism_ready
           ? (es?`La hora ${t.arrival} corresponde al inicio de disponibilidad para recorridos turísticos, no necesariamente a la llegada del transporte. El intervalo mostrado es una ventana de planificación; NO representa la duración real del viaje. Confirma la hora efectiva de llegada y el transporte antes de reservar.`:`The ${t.arrival} time is the start of sightseeing availability, not necessarily transport arrival. The displayed interval is a planning window, NOT the actual travel duration. Confirm transport arrival before booking.`)
           : t.transit_connection_boundary
           ? (es?`Conexión en tránsito: salida siguiente fijada a las ${t.arrival}. La llegada estimada por ITBMO (${t.resolver_estimated_arrival||'sin confirmar'}) supera esa salida; este bloque es un límite de planificación, NO una llegada confirmada. Verifica la viabilidad real antes de reservar.`:`Transit connection: next departure fixed at ${t.arrival}. ITBMO's estimated arrival (${t.resolver_estimated_arrival||'unconfirmed'}) exceeds that departure; this block is a planning boundary, NOT a confirmed arrival. Verify actual feasibility before booking.`)
@@ -8659,7 +8678,7 @@ function _v3EnforceHardRouteFacts_(rows=[],contract={}){
           ? `${t.route_resolution.summary}${es?' · Horario estimado para planificación; confirma las opciones reales antes de reservar.':' · Planning estimate; confirm real options before booking.'}`
           : (t.terminal_arrival
             ? (es?`Llegada prevista a ${t.destination} a las ${t.arrival}. Este traslado cierra esta etapa del viaje; para planificar ${t.destination}, agrégalo como un destino principal.`:`Expected arrival in ${t.destination} at ${t.arrival}. This transfer closes this trip stage; add ${t.destination} as a main destination to plan it.`)
-            : (es?`Llegada prevista a ${t.destination} a las ${t.arrival}. La planificación continúa desde ${t.destination} según el tiempo disponible.`:`Expected arrival in ${t.destination} at ${t.arrival}. Planning continues from ${t.destination} according to the available time.`)),
+            : (es?`Llegada prevista a ${t.destination} a las ${t.arrival}. La planificación continúa desde ${t.destination} según el tiempo disponible.`:`Expected arrival in ${t.destination} at ${t.arrival}. Planning continues from ${t.destination} according to the available time.`))),
         kind:'transport',
         commerce_context:{semantic_type:'TRANSPORT',origin:t.origin,destination:t.destination,mode:t.mode||null,departure:t.departure,arrival:t.arrival,transfer_id:t.transfer_id||null,user_fixed:Boolean(t.user_fixed ?? (String(t.source||'USER_FIXED').toUpperCase()==='USER_FIXED')),route_estimated:Boolean(t.route_estimated ?? (String(t.source||'').toUpperCase()==='ROUTE_ESTIMATED')),route_resolution:t.route_resolution||null,tourism_ready_time:t.tourism_ready_time||null,tourism_ready_source:t.tourism_ready_source||null,mode_user_fixed:Boolean(t.mode_user_fixed),duration_is_planning_window:ambiguousTransitDuration,source:String(t.source||'USER_FIXED').toUpperCase(),booking_need:'compare_options'}
       };
@@ -17540,7 +17559,7 @@ async function _v71FetchRouteResolver_(movements=[]){
   for(let attempt=0;attempt<delays.length;attempt++){
     if(delays[attempt])await new Promise(resolve=>setTimeout(resolve,delays[attempt]));
     try{
-      const response=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:'route_resolver',lang:getLang(),movements})});
+      const response=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:'route_resolver',lang:_plannerOutputLang_(),movements})});
       const data=await response.json().catch(()=>({}));
       if(data?.usage)_captureExactUsage_(data);
       if(response.ok&&Array.isArray(data?.routes))return data;
