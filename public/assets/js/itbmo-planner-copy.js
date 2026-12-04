@@ -170,6 +170,10 @@
     return value?.replace(/\{(\d+)\}/g, (token, index) => args[index] ?? token);
   }
   const routeRows = {
+    "✦ INCLUDED WITH YOUR TRIP": ["✦ IN DEINER REISE ENTHALTEN", "✦ INCLUS DANS VOTRE VOYAGE", "✦ INCLUÍDO NA SUA VIAGEM", "✦ INCLUSO NEL TUO VIAGGIO"],
+    "Info Chat is ready": ["Dein Reiseassistent ist bereit", "Votre assistant de voyage est prêt", "Seu assistente de viagem está pronto", "Il tuo assistente di viaggio è pronto"],
+    "Ask about areas, transport, weather, food or any useful information before personalizing your journey.": ["Frage nach Stadtvierteln, Verkehrsmitteln, Wetter und Essen, bevor du deine Reise personalisierst.", "Posez vos questions sur les quartiers, les transports, la météo ou la gastronomie avant de personnaliser votre voyage.", "Pergunte sobre bairros, transporte, clima ou gastronomia antes de personalizar sua viagem.", "Chiedi informazioni su quartieri, trasporti, meteo o cucina prima di personalizzare il viaggio."],
+    "Ask now →": ["Jetzt fragen →", "Poser une question →", "Faça uma pergunta →", "Fai una domanda →"],
     "Generate my itinerary ✨": ["Meinen Reiseplan erstellen ✨", "Créer mon itinéraire ✨", "Criar meu itinerário ✨", "Crea il mio itinerario ✨"],
     "Review preferences": ["Vorlieben prüfen", "Vérifier mes préférences", "Revisar preferências", "Rivedi le preferenze"],
     "We saved how you want to experience this trip. ITBMO can now organize the complete route around your timing, movements and preferences.": ["ITBMO kann deine Route jetzt anhand deiner Zeiten, Verbindungen und Vorlieben erstellen.", "ITBMO peut maintenant organiser le parcours selon vos horaires, vos déplacements et vos préférences.", "A ITBMO já pode organizar o roteiro com base nos seus horários, deslocamentos e preferências.", "ITBMO può organizzare il percorso in base ai tuoi orari, agli spostamenti e alle preferenze."],

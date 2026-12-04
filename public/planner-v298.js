@@ -3,9 +3,9 @@
   'use strict';
   const es=()=>String(document.documentElement.lang||'').toLowerCase().startsWith('es');
   const copy=()=>es()?{
-    resend:'Reenviar correo de confirmación',resending:'Reenviando…',resent:'Listo. Enviamos un nuevo enlace; revisa también Spam o Promociones.',fail:'No pudimos reenviarlo todavía. Espera un momento e intenta nuevamente.',cooldown:n=>`Puedes reenviar otro enlace en ${n} s`,change:'Escribí mal mi correo',wrong:'Por seguridad, la confirmación sólo puede llegar al correo con el que se creó la cuenta. Abriremos el registro para que corrijas la dirección.',protected:'Este correo está vinculado a una planificación de invitado. Para no perderla, contáctanos desde Soporte y corregiremos la dirección de forma segura.',unconfirmed:'Tu correo aún no está confirmado. Reenvía el enlace para activar tu cuenta.',chatKicker:'✦ INCLUIDO EN TU VIAJE',chatTitle:'Info Chat está listo',chatCopy:'Pregunta por zonas, transporte, clima, gastronomía o cualquier información útil para personalizar tu recorrido.',chatAction:'Preguntar ahora →'
+    resend:'Reenviar correo de confirmación',resending:'Reenviando…',resent:'Listo. Enviamos un nuevo enlace; revisa también Spam o Promociones.',fail:'No pudimos reenviarlo todavía. Espera un momento e intenta nuevamente.',cooldown:n=>`Puedes reenviar otro enlace en ${n} s`,change:'Escribí mal mi correo',wrong:'Por seguridad, la confirmación sólo puede llegar al correo con el que se creó la cuenta. Abriremos el registro para que corrijas la dirección.',protected:'Este correo está vinculado a una planificación de invitado. Para no perderla, contáctanos desde Soporte y corregiremos la dirección de forma segura.',unconfirmed:'Tu correo aún no está confirmado. Reenvía el enlace para activar tu cuenta.'
   }:{
-    resend:'Resend confirmation email',resending:'Resending…',resent:'Done. We sent a new link; check Spam or Promotions too.',fail:'We could not resend it yet. Wait a moment and try again.',cooldown:n=>`You can resend another link in ${n}s`,change:'I entered the wrong email',wrong:'For security, confirmation can only be sent to the address used to create the account. We will reopen registration so you can correct it.',protected:'This email is linked to guest planning. To avoid losing it, contact Support and we will correct the address securely.',unconfirmed:'Your email has not been confirmed yet. Resend the link to activate your account.',chatKicker:'✦ INCLUDED WITH YOUR TRIP',chatTitle:'Info Chat is ready',chatCopy:'Ask about areas, transport, weather, food or any useful information before personalizing your journey.',chatAction:'Ask now →'
+    resend:'Resend confirmation email',resending:'Resending…',resent:'Done. We sent a new link; check Spam or Promotions too.',fail:'We could not resend it yet. Wait a moment and try again.',cooldown:n=>`You can resend another link in ${n}s`,change:'I entered the wrong email',wrong:'For security, confirmation can only be sent to the address used to create the account. We will reopen registration so you can correct it.',protected:'This email is linked to guest planning. To avoid losing it, contact Support and we will correct the address securely.',unconfirmed:'Your email has not been confirmed yet. Resend the link to activate your account.'
   };
   const q=s=>document.querySelector(s);
   const pendingKey='itbmo_pending_signup_v1';
@@ -46,8 +46,13 @@
     const button=root.querySelector?.('#guided-info-chat-open');if(!button||button.dataset.v298==='1')return;
     button.dataset.v298='1';
     const title=button.querySelector('.v277-chat-title'),subtitle=button.querySelector('.v277-chat-subtitle'),action=button.querySelector('.v277-chat-action');
-    const kicker=document.createElement('span');kicker.className='v277-chat-kicker';kicker.textContent=copy().chatKicker;button.prepend(kicker);
-    if(title)title.textContent=copy().chatTitle;if(subtitle)subtitle.textContent=copy().chatCopy;if(action)action.textContent=copy().chatAction;
+    const kicker=document.createElement('span');
+    kicker.className='v277-chat-kicker';
+    kicker.textContent=routeCopy('✦ INCLUIDO EN TU VIAJE','✦ INCLUDED WITH YOUR TRIP');
+    button.prepend(kicker);
+    if(title) title.textContent=routeCopy('Info Chat está listo','Info Chat is ready');
+    if(subtitle) subtitle.textContent=routeCopy('Pregunta por zonas, transporte, clima, gastronomía o cualquier información útil para personalizar tu recorrido.','Ask about areas, transport, weather, food or any useful information before personalizing your journey.');
+    if(action) action.textContent=routeCopy('Preguntar ahora →','Ask now →');
   }
   const nativeFetch=window.fetch.bind(window);
   window.fetch=async function(input,init){

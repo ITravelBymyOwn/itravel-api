@@ -342,3 +342,27 @@ test('completion and download screens have complete locale copy, including async
   assert.equal(title('de'),'Transfer von Nara nach Kyoto');
   assert.equal(title('pt'),'Traslado de Nara a Kyoto');
 });
+
+test('personalization keeps the Info Chat invitation in the selected language', async () => {
+  const source=await readFile(new URL('../public/planner-v298.js',import.meta.url),'utf8');
+  const code=source.slice(source.indexOf('function enhanceChat'),source.indexOf('const nativeFetch'));
+  const auth=window.ITBMOPlannerCopy;
+  for (const lang of languages) {
+    const labels=['kicker','title','subtitle','action'];
+    const elements=Object.fromEntries(labels.map(label=>[label,{textContent:''}]));
+    const button={
+      dataset:{},
+      querySelector:selector=>elements[selector.replace('.v277-chat-','')],
+      prepend:kicker=>{elements.kicker=kicker;}
+    };
+    runInNewContext(code+'; enhanceChat();',{
+      document:{querySelector:()=>button,createElement:()=>({})},
+      routeCopy:(_,english)=>auth.routeText(lang,english)??english
+    });
+    const english=['✦ INCLUDED WITH YOUR TRIP','Info Chat is ready','Ask about areas, transport, weather, food or any useful information before personalizing your journey.','Ask now →'];
+    for (const [i,label] of labels.entries()) {
+      assert.equal(elements[label].textContent,auth.routeText(lang,english[i]));
+      assert.notEqual(elements[label].textContent,english[i]);
+    }
+  }
+});
