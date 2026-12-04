@@ -156,3 +156,37 @@ test('Excel export writes localized sheets, headers, status cells and matching d
     assert.ok(row.getCell(9).dataValidation.formulae[0].includes(want[3]));
   }
 });
+
+test('guided route headings and route options follow the Preview language without changing submitted values', async () => {
+  const source=await readFile(new URL('../public/planner.js',import.meta.url),'utf8');
+  const routeHelper=source.slice(source.indexOf('function routeCopy('),source.indexOf('function defaultTripLanguage('));
+  const options=source.slice(source.indexOf('function _tripStoryTransportOptions_('),source.indexOf('function _tripStoryCurrent_('));
+  const build=source.slice(source.indexOf('function openTripStoryBuilder('),source.indexOf('function _routeResolvedPrincipalMode_('));
+  const englishKeys=[...build.matchAll(/routeCopy\('(?:\\.|[^'\\])*','((?:\\.|[^'\\])*)'\)/g)].map(m=>m[1]);
+  assert.ok(new Set(englishKeys).size>115);
+  const expected={
+    es:['¿Quiénes viajan?','Selecciona una hora','Tren'],
+    en:['Who is traveling?','Select a time','Train'],
+    de:['Wer reist mit?','Uhrzeit wählen','Zug'],
+    fr:['Qui voyage ?','Sélectionnez une heure','Train'],
+    'pt-BR':['Quem vai viajar?','Selecione um horário','Trem'],
+    it:['Chi viaggia?','Seleziona un orario','Treno']
+  };
+  for(const [language,[heading,prompt,train]] of Object.entries(expected)){
+    const result=runInNewContext(routeHelper+options+`
+      [routeCopy('¿Quiénes viajan?','Who is traveling?'),_tripStoryRequiredTimeOptions_('09:00'),_tripStoryTransportOptions_('train')]`,{
+      window,plannerUILanguage:()=>language,getLang:()=>language==='es'?'es':'en'
+    });
+    assert.equal(result[0],heading);
+    assert.ok(result[1].includes(prompt));
+    assert.match(result[1],/<option value="09:00" selected>09:00<\/option>/);
+    assert.ok(result[2].includes(`<option value="train" selected>${train}</option>`));
+  }
+  for(const lang of languages){
+    for(const key of englishKeys) assert.ok(window.ITBMOPlannerCopy.routeText(lang,key),`${lang}: ${key}`);
+    const name='Reykjavík';
+    const rendered=window.ITBMOPlannerCopy.routeText(lang,'Time to start exploring {0}',[name]);
+    assert.ok(rendered.includes(name));
+    assert.ok(!rendered.includes('{0}'));
+  }
+});
