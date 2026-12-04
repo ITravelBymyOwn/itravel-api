@@ -1114,9 +1114,9 @@ export function localizeTravelPage(html, lang, section) {
   }
   if (section === 'how') {
     const durations = {
-      de: [33,24,35,18,25],
+      de: [33,49,35,18,25],
       fr: [33,24,40,18,42],
-      'pt-BR': [33,24,40,66,31],
+      'pt-BR': [33,49,40,66,31],
       it: [33,24,40,24,25]
     }[lang];
     const playerLabels = [
