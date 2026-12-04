@@ -2296,7 +2296,7 @@ function _restorePostPaymentProgress_(trip){
   if($preferencesContinue){
     $preferencesContinue.disabled=true;
     $preferencesContinue.setAttribute('aria-disabled','true');
-    $preferencesContinue.textContent=getLang()==='es' ? '✓ Preferencias guardadas' : '✓ Preferences saved';
+    $preferencesContinue.textContent='✓ '+routeCopy('Preferencias guardadas','Preferences saved');
   }
   if(phase==='preferences_confirmed' && $preferencesGenerateV2){
     $preferencesGenerateV2.hidden=false;$preferencesGenerateV2.disabled=false;$preferencesGenerateV2.removeAttribute('aria-disabled');
@@ -3529,7 +3529,7 @@ async function confirmPreferencesAndContinue(){
   if($preferencesContinue){
     $preferencesContinue.disabled=true;
     $preferencesContinue.setAttribute('aria-disabled','true');
-    $preferencesContinue.textContent=getLang()==='es' ? '✓ Preferencias guardadas' : '✓ Preferences saved';
+    $preferencesContinue.textContent='✓ '+routeCopy('Preferencias guardadas','Preferences saved');
   }
 
   // Planner Chat is no longer used as a structural data-entry step in V2.
@@ -3591,11 +3591,9 @@ async function startV2PaidGeneration(){
   if($preferencesGenerateV2){
     $preferencesGenerateV2.disabled=true;
     $preferencesGenerateV2.setAttribute('aria-disabled','true');
-    $preferencesGenerateV2.textContent=getLang()==='es'?'Generando…':'Generating…';
+    $preferencesGenerateV2.textContent=routeCopy('Generando…','Generating…');
   }
-  showWOW(true,getLang()==='es'
-    ? 'Preparando y protegiendo tu generación…'
-    : 'Preparing and protecting your generation…');
+  showWOW(true,routeCopy('Preparando y protegiendo tu generación…','Preparing your itinerary…'));
   try{
     await _persistPostPaymentProgress_('generation_requested');
   }catch(err){
@@ -5934,11 +5932,19 @@ function setOverlayMessage(msg=t('overlayDefault')){
     return;
   }
 
-  const isEs = getLang() === 'es';
   p.classList.add('astra-overlay-copy');
-  p.innerHTML = isEs
-    ? `<span class="astra-overlay-hero"><strong>✨ ITBMO está investigando, organizando y optimizando tu itinerario</strong><span>Ciudad por ciudad. Día por día.</span></span><span class="astra-overlay-time"><span class="astra-overlay-time-label">⏳ <strong>Tiempo estimado de generación</strong></span><strong class="astra-overlay-time-ranges">Normalmente toma unos minutos · viajes largos o complejos pueden superar los 10 minutos</strong></span><span class="astra-overlay-value">ITBMO compara rutas, horarios, traslados, prioridades y tus preferencias para ahorrarte horas de investigación.<br><strong>Mantén esta pestaña abierta.</strong></span>`
-    : `<span class="astra-overlay-hero"><strong>✨ ITBMO is researching, organizing and optimizing your itinerary</strong><span>City by city. Day by day.</span></span><span class="astra-overlay-time"><span class="astra-overlay-time-label">⏳ <strong>Estimated generation time</strong></span><strong class="astra-overlay-time-ranges">Usually takes a few minutes · long or complex trips may take more than 10 minutes</strong></span><span class="astra-overlay-value">ITBMO compares routes, timing, transfers, priorities and your preferences to save you hours of research.<br><strong>Keep this tab open.</strong></span>`;
+  p.innerHTML = `
+    <span class="astra-overlay-hero">
+      <strong>✨ ${routeCopy('ITBMO está investigando, organizando y optimizando tu itinerario','ITBMO is researching, organizing and optimizing your itinerary')}</strong>
+      <span>${routeCopy('Ciudad por ciudad. Día por día.','City by city. Day by day.')}</span>
+    </span>
+    <span class="astra-overlay-time">
+      <span class="astra-overlay-time-label">⏳ <strong>${routeCopy('Tiempo estimado de generación','Estimated generation time')}</strong></span>
+      <strong class="astra-overlay-time-ranges">${routeCopy('Normalmente toma unos minutos · viajes largos o complejos pueden superar los 10 minutos','Usually takes a few minutes · long or complex trips may take more than 10 minutes')}</strong>
+    </span>
+    <span class="astra-overlay-value">${routeCopy('ITBMO compara rutas, horarios, traslados, prioridades y tus preferencias para ahorrarte horas de investigación.','ITBMO compares routes, timing, transfers, priorities and your preferences to save you hours of research.')}<br>
+      <strong>${routeCopy('Mantén esta pestaña abierta.','Keep this tab open.')}</strong>
+    </span>`;
 }
 
 function showWOW(on, msg){
@@ -11735,7 +11741,7 @@ async function runPaidGeneration({manualRetry=false}={}){
 
     // V72: never erase a terminal-success marker before we know the server has opened a genuinely new run.
     // A transient Route Resolver failure must not resurrect an already completed trip.
-    showWOW(true,getLang()==='es'?'✨ ITBMO está resolviendo la logística de tu recorrido…':'✨ ITBMO is resolving your trip logistics…');
+    showWOW(true,'✨ '+routeCopy('ITBMO está resolviendo la logística de tu recorrido…','ITBMO is resolving your trip logistics…'));
     // V279: preserve the paid, not-yet-generated route before any external resolver call.
     try{const pendingStory=_travelV2()?.state?.tripStory;if(pendingStory?.stays?.length)_tripStorySaveDraft_(JSON.parse(JSON.stringify(pendingStory)));}catch(e){console.warn('[ITBMO V279 RECOVERY] local route snapshot unavailable',e);}
     await _resolveTripStoryRoutesBeforeGeneration_();
@@ -14786,7 +14792,7 @@ function showPlannerDecision({title,message,confirmLabel,cancelLabel,variant='pr
     card.setAttribute('aria-modal','true');
     card.innerHTML=`
       <div class="itbmo-decision-symbol">✦</div>
-      <div class="itbmo-decision-eyebrow">ITBMO · ${getLang()==='es'?'CONFIRMACIÓN':'CONFIRMATION'}</div>
+      <div class="itbmo-decision-eyebrow">ITBMO · ${routeCopy('CONFIRMACIÓN','CONFIRMATION')}</div>
       <h3></h3><p></p>
       <div class="itbmo-decision-actions">
         <button class="btn ghost itbmo-decision-cancel" type="button"></button>
@@ -15536,18 +15542,15 @@ function _removePaymentPreparingOverlaysNow_(){
 function showPostPaymentWelcome({ instagramBenefit=false }={}){
   _removePaymentPreparingOverlaysNow_();
   document.querySelector('.itbmo-postpay-overlay')?.remove();
-  const es=getLang()==='es';
   const overlay=document.createElement('div');overlay.className='itbmo-postpay-overlay';
   // V103: this is an actual modal handoff, not planner content. Keep it above
   // route/personalization/checkout layers. The preparing layer is removed above.
   overlay.style.zIndex='62000';
   overlay.innerHTML=`<div class="itbmo-postpay-card" role="dialog" aria-modal="true">
     <div class="itbmo-postpay-icon">✓</div>
-    <h3>${instagramBenefit ? instagramCampaignCopy().success : (es?'¡Gracias por tu pago!':'Thank you for your payment!')}</h3>
-    <p>${es
-      ? 'El Asistente de viaje ya está habilitado para ayudarte a investigar y resolver dudas sobre tu viaje. Antes de generar el itinerario, te pediremos algunos datos de hospedaje, transporte, preferencias y restricciones para personalizar cada destino y estancia.'
-      : 'Travel Concierge is now enabled to help you research and answer questions about your trip. Before generating the itinerary, we will ask for a few lodging, transport, preference and restriction details to personalize each destination and stay.'}</p>
-    <button type="button">${es?'Personalizar mi viaje →':'Personalize my trip →'}</button>
+    <h3>${instagramBenefit ? instagramCampaignCopy().success : routeCopy('¡Gracias por tu pago!','Thank you for your payment!')}</h3>
+    <p>${routeCopy('Ya puedes usar el Asistente de viaje. Antes de generar el itinerario, indica tus preferencias de hospedaje, transporte y cualquier restricción para cada destino.','Your travel assistant is now available. Before creating the itinerary, add lodging and transport preferences and any restrictions for each destination.')}</p>
+    <button type="button">${routeCopy('Personalizar mi viaje','Personalize my trip')} →</button>
   </div>`;
   document.body.appendChild(overlay);
   overlay.querySelector('button')?.addEventListener('click',()=>{
@@ -15602,14 +15605,11 @@ async function confirmPlanningStart(){
     });
     if (!confirmed || currentTripId !== tripAtEntry) return;
   } else if(paymentGateSatisfiedTripId !== currentTripId && paymentWarningAcceptedTripId !== currentTripId){
-    const es=getLang()==='es';
     const confirmed=await showPlannerDecision({
-      title:es?'Última revisión antes del pago':'Final review before payment',
-      message:es
-        ? 'Después de completar el pago, ITBMO generará el itinerario con los viajeros, ciudades, fechas y horarios que acabas de guardar. Esa información no podrá modificarse para este viaje. Si después deseas cambiarla, tendrás que reiniciar y generar un nuevo viaje con un nuevo pago.'
-        : 'After payment, ITBMO will generate the itinerary using the travelers, cities, dates and schedules you saved. That information cannot be changed for this trip. To change it later, you will need to reset and generate a new trip with a new payment.',
-      cancelLabel:es?'Cancelar y revisar':'Cancel and review',
-      confirmLabel:es?'Continuar al pago':'Continue to payment',
+      title:routeCopy('Última revisión antes del pago','Final review before payment'),
+      message:routeCopy('Al pagar se confirman los viajeros, las ciudades, las fechas y los horarios guardados. Cambiarlos después requiere iniciar y pagar un viaje nuevo.','Payment confirms the saved travelers, cities, dates and times. Changing them later requires starting and paying for a new trip.'),
+      cancelLabel:routeCopy('Cancelar y revisar','Cancel and review'),
+      confirmLabel:routeCopy('Continuar al pago','Continue to payment'),
       variant:'payment'
     });
     if(!confirmed) return;
