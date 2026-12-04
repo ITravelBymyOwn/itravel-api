@@ -31,13 +31,15 @@
 
   <script src="/assets/js/itbmo-locale.js?v=2"></script>
   <script src="/assets/js/itbmo-creator-locales.js?v=1"></script>
+  <script src="/assets/js/itbmo-planner-copy.js?v=1"></script>
   <script>
     (async function(){
       const params=new URLSearchParams(location.search);
       const requestedLanguage=params.get('lang') || 'en';
       const creatorReturn=params.get('return')==='creators';
+      const previewLanguage=document.documentElement.hasAttribute('data-preview-planner-language') && window.ITBMOLocale.language(document.documentElement.lang);
       const lang=creatorReturn ? (window.ITBMOLocale.language(requestedLanguage) || 'en')
-        : requestedLanguage.toLowerCase().startsWith('es') ? 'es' : 'en';
+        : previewLanguage || (requestedLanguage.toLowerCase().startsWith('es') ? 'es' : 'en');
       document.documentElement.lang=lang;
       const copy={
         es:{
@@ -63,13 +65,19 @@
         }
         document.title='ITBMO · '+copy.confirming;
       }
+      if(!creatorReturn && previewLanguage){
+        for(const key of Object.keys(copy)){
+          copy[key]=window.ITBMOPlannerCopy.text(lang,'callback_'+key) || copy[key];
+        }
+        document.title='ITBMO · '+copy.confirming;
+      }
       const title=document.getElementById('title'), body=document.getElementById('copy'), btn=document.getElementById('continue-btn'), status=document.getElementById('status'), icon=document.getElementById('status-icon');
       title.textContent=copy.confirming; body.textContent=copy.confirmingCopy; btn.href=`/${creatorReturn?'creator-portal':'planner'}.html?lang=${lang}`;
       const hash=new URLSearchParams(String(location.hash || '').replace(/^#/,''));
       const accessToken=hash.get('access_token') || '';
       const callbackError=hash.get('error_description') || hash.get('error') || '';
       if(callbackError || !accessToken){
-        title.textContent=copy.error; body.textContent=copy.errorCopy; icon.textContent='!'; status.textContent=creatorReturn ? '' : callbackError; status.className='status error'; btn.textContent=copy.back; btn.style.display='inline-flex'; return;
+        title.textContent=copy.error; body.textContent=copy.errorCopy; icon.textContent='!'; status.textContent=(creatorReturn || previewLanguage) ? '' : callbackError; status.className='status error'; btn.textContent=copy.back; btn.style.display='inline-flex'; return;
       }
       try{
         const response=await fetch('/api/user',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'complete_auth',access_token:accessToken,verification_only:true})});
@@ -78,7 +86,7 @@
         try{history.replaceState(null,'',location.pathname + location.search);}catch(_){ }
         title.textContent=copy.success; body.textContent=copy.successCopy; icon.textContent='✓'; status.textContent=''; status.className='status success'; btn.textContent=copy.button; btn.style.display='inline-flex';
       }catch(err){
-        title.textContent=copy.error; body.textContent=copy.errorCopy; icon.textContent='!'; status.textContent=creatorReturn ? '' : err?.message || ''; status.className='status error'; btn.textContent=copy.back; btn.style.display='inline-flex';
+        title.textContent=copy.error; body.textContent=copy.errorCopy; icon.textContent='!'; status.textContent=(creatorReturn || previewLanguage) ? '' : err?.message || ''; status.className='status error'; btn.textContent=copy.back; btn.style.display='inline-flex';
       }
     })();
   </script>

@@ -1020,6 +1020,8 @@ function localizePublicCopy(html, lang, messages, section) {
     }).replace('<html lang="en">',`<html lang="${lang}" data-preview-${section}-language>`)
       .replace(/(<meta name="robots" content=")[^"]+/, '$1noindex,follow')
       .replace(/(itbmo-growth\.js\?v=)[\d.]+/, (_, prefix) => prefix+'310')
+      .replace(/(itbmo-platform\.js\?v=)[\d.]+/, (_, prefix) => prefix+'333')
+      .replace(/(href="(?:\.\/|\/)planner\.html\?lang=)en(?=&|")/g, '$1'+lang)
       .replace('class="is-active" type="button" data-site-lang="en"', 'type="button" data-site-lang="en"')
       .replace(/(href="\/(?:english|pricing|about-itbmo|resources|partner-with-itbmo|support-contact|refund-policy|compliance|destinations|sample-itinerary|how-it-works))(?=["#])/g, '$1?lang='+lang);
 }

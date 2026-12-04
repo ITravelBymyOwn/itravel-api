@@ -45,10 +45,18 @@
     return configPromise;
   };
   const track=(name,properties={})=>window.ITBMOFoundation?.track?.(name,properties);
+  const channelCopy = {
+    es: ['Redes sociales oficiales de ITBMO', 'Escribir por WhatsApp'],
+    en: ['ITBMO official social networks', 'Chat on WhatsApp'],
+    de: ['Offizielle soziale Netzwerke von ITBMO', 'Über WhatsApp schreiben'],
+    fr: ['Réseaux sociaux officiels d’ITBMO', 'Écrire sur WhatsApp'],
+    'pt-BR': ['Redes sociais oficiais da ITBMO', 'Conversar pelo WhatsApp'],
+    it: ['Social ufficiali di ITBMO', 'Scrivi su WhatsApp']
+  };
   function socialBlock(accounts,lang){
     const wrap=document.createElement('div');
     wrap.className='itbmo-social-links';
-    wrap.setAttribute('aria-label',lang==='en'?'ITBMO official social networks':'Redes sociales oficiales de ITBMO');
+    wrap.setAttribute('aria-label',channelCopy[lang][0]);
     accounts.forEach(account=>{
       const platform=String(account.platform||'').toLowerCase();
       const a=document.createElement('a');
@@ -66,7 +74,7 @@
       if(config?.flags?.whatsapp_support_enabled&&config?.support?.whatsapp_url){
         const a=document.createElement('a');a.className='button button--primary itbmo-channel-action';
         a.href=config.support.whatsapp_url;a.target='_blank';a.rel='noopener noreferrer';
-        a.textContent=lang==='en'?'Chat on WhatsApp':'Escribir por WhatsApp';
+        a.textContent=channelCopy[lang][1];
         a.onclick=()=>track('support_channel_opened',{channel:'whatsapp',placement:'support'});host.appendChild(a);
       }
       if(!host.children.length)host.hidden=true;
@@ -105,7 +113,8 @@
     }
   }
   async function boot(){
-    const lang=document.documentElement.lang?.toLowerCase().startsWith('en')?'en':'es';
+    const tag=document.documentElement.lang;
+    const lang=Object.hasOwn(channelCopy,tag)?tag:tag?.toLowerCase().startsWith('en')?'en':'es';
     const config=await load()||{ok:false,flags:{},social_accounts:OFFICIAL_SOCIALS,support:{}};
     const accounts=Array.isArray(config.social_accounts)&&config.social_accounts.length?config.social_accounts:OFFICIAL_SOCIALS;
     document.querySelectorAll('[data-itbmo-social-links]').forEach(host=>host.replaceChildren(socialBlock(accounts,lang)));

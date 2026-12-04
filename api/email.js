@@ -1,3 +1,5 @@
+import documentCopy from '../public/assets/js/itbmo-document-copy.js';
+import locale from '../public/assets/js/itbmo-locale.js';
 import { resolveSession } from './_lib/itbmo-foundation.js';
 
 const BREVO_URL = 'https://api.brevo.com/v3/smtp/email';
@@ -78,7 +80,7 @@ export default async function handler(req,res){
     const recent=(recentSends.get(rateKey)||[]).filter(ts=>ts>windowStart);
     if(recent.length>=5) return send(res,429,{ok:false,code:'EMAIL_RATE_LIMIT'});
     const tripId=text(body.trip_id,80)||'N/A';
-    const lang=body.lang==='en'?'en':'es';
+    const lang=locale.language(body.lang) || 'es';
 
     if(action==='support_request'){
       const replyTo=email(body.contact_email);
@@ -112,8 +114,11 @@ export default async function handler(req,res){
         seen.add(kind); attachments.push({content:file.content,name});
       }
       if(totalBytes>MAX_ATTACHMENT_BYTES) return send(res,413,{ok:false,code:'ATTACHMENTS_TOO_LARGE',max_bytes:MAX_ATTACHMENT_BYTES});
-      const subject=lang==='es'?`Tu itinerario ITBMO · ${tripId}`:`Your ITBMO itinerary · ${tripId}`;
-      const html=lang==='es'
+      const localizedSubject=documentCopy.text(lang,'mailSubject');
+      const subject=localizedSubject ? `${localizedSubject} · ${tripId}` : lang==='es'?`Tu itinerario ITBMO · ${tripId}`:`Your ITBMO itinerary · ${tripId}`;
+      const html=localizedSubject
+        ? `<div lang="${lang}" style="font-family:Arial,sans-serif;color:#092c4c;line-height:1.55"><h2>${documentCopy.text(lang,'mailTitle')}</h2><p>${documentCopy.text(lang,'mailAttachments')}</p><p><strong>${documentCopy.text(lang,'mailTripId')}:</strong> ${escapeHtml(tripId)}</p><p>${documentCopy.text(lang,'mailClosing')}<br>I Travel By My Own</p></div>`
+        : lang==='es'
         ? `<div style="font-family:Arial,sans-serif;color:#092c4c;line-height:1.55"><h2>Tu viaje está listo</h2><p>Adjuntamos tu itinerario PDF, el Excel editable y el comprobante de pago.</p><p><strong>Trip ID:</strong> ${escapeHtml(tripId)}</p><p>Buen viaje,<br>I Travel By My Own</p></div>`
         : `<div style="font-family:Arial,sans-serif;color:#092c4c;line-height:1.55"><h2>Your trip is ready</h2><p>Your itinerary PDF, editable Excel workbook and payment receipt are attached.</p><p><strong>Trip ID:</strong> ${escapeHtml(tripId)}</p><p>Have a great trip,<br>I Travel By My Own</p></div>`;
       const result=await sendBrevo({to:[{email:recipient}],subject,htmlContent:html,attachment:attachments,tags:['itinerary-delivery']},senderEmail);

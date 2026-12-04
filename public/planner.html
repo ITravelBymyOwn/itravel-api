@@ -978,15 +978,18 @@
   </div>
 
 <script src="/assets/js/itbmo-locale.js?v=2"></script>
+<script src="/assets/js/itbmo-planner-copy.js?v=1"></script>
+<script src="/assets/js/itbmo-document-copy.js?v=1"></script>
   <script>
     (function () {
       const params = new URLSearchParams(window.location.search);
-      const lang = window.ITBMOLocale?.publicLanguage(params.get("lang"), "en") ||
+      const draft = document.documentElement.hasAttribute("data-preview-planner-language");
+      const lang = (draft && window.ITBMOLocale?.language(document.documentElement.lang)) || window.ITBMOLocale?.publicLanguage(params.get("lang"), "en") ||
         ((params.get("lang") || "").toLowerCase().split("-")[0] === "es" ? "es" : "en");
       document.documentElement.setAttribute("lang", lang);
       window.ITBMO_LANG = lang;
 
-      const t = key => window.ITBMOLocale.plannerText(key, lang);
+      const t = key => window.ITBMOLocale.plannerText(key, lang, {includeDraft:draft});
 
       function setText(el, value) {
         if (!el) return;
@@ -1230,15 +1233,15 @@
 <script src="./travel-model-v2.js?v=285"></script>
 <script src="/assets/js/itbmo-public-price.js?v=4"></script>
 <script src="./assets/js/itbmo-creator-code.js?v=2"></script>
-<script src="./planner.js?v=334"></script>
+<script src="./planner.js?v=335"></script>
 <script src="./planner-v298.js?v=299"></script>
-<script src="./assets/js/itbmo-platform.js?v=332"></script>
+<script src="./assets/js/itbmo-platform.js?v=333"></script>
  
 <script src="/assets/js/itbmo-planner-admin.js?v=2" defer></script>
 <script>
 (() => {
   for (const link of document.querySelectorAll('[data-policy-link]')) {
-    const policy = window.ITBMOLocale?.policyLink(link.dataset.policyLink, window.ITBMO_LANG);
+    const policy = window.ITBMOLocale?.policyLink(link.dataset.policyLink, window.ITBMO_LANG, {includeDraft:document.documentElement.hasAttribute("data-preview-planner-language")});
     if (!policy) continue;
     link.href = policy.href;
     link.textContent = policy.label;

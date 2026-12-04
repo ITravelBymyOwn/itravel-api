@@ -634,19 +634,29 @@ const I18N = {
 function getLang(){
   return (plannerState && (plannerState.lang === 'es' || plannerState.lang === 'en')) ? plannerState.lang : 'en';
 }
-function plannerHomeUrl(lang=getLang()){
+function plannerUILanguage(){
+  return window.ITBMO_LANG || getLang();
+}
+function plannerDraftCopy(key, ...args){
+  return window.ITBMOPlannerCopy?.text(plannerUILanguage(), key, args);
+}
+function defaultTripLanguage(){
+  return {es:'Español',en:'English',de:'Deutsch',fr:'Français','pt-BR':'Português (Brasil)',it:'Italiano'}[plannerUILanguage()] || 'English';
+}
+function plannerHomeUrl(lang=plannerUILanguage()){
+  if(lang!=='es'&&lang!=='en') return '/english?lang='+encodeURIComponent(lang);
   return lang === 'en' ? './preview-home-en.html' : './preview-home.html';
 }
 function syncPlannerLanguageShell(){
-  const lang=getLang();
+  const lang=plannerUILanguage();
   document.documentElement.lang=lang;
   try{ localStorage.setItem('itbmo_site_language',lang); }catch(_){ }
   const homeLink=qs('.planner-home-link');
   if(homeLink){
     homeLink.href=plannerHomeUrl(lang);
-    homeLink.setAttribute('aria-label',lang==='es'?'Volver a I Travel By My Own':'Back to I Travel By My Own');
+    homeLink.setAttribute('aria-label',plannerDraftCopy('backHome') || (lang==='es'?'Volver a I Travel By My Own':'Back to I Travel By My Own'));
     const label=homeLink.querySelector('.planner-home-link__label');
-    if(label) label.textContent=lang==='es'?'Inicio':'Home';
+    if(label) label.textContent=plannerDraftCopy('home') || (lang==='es'?'Inicio':'Home');
   }
   // V110 language-shell fix: the premium Planner shell was introduced after the
   // legacy I18N mapper and therefore several static hero/builder strings were
@@ -875,7 +885,7 @@ const AUTH_COPY = {
 
 function authCopy(key, ...args){
   const pack = AUTH_COPY[getLang()] || AUTH_COPY.en;
-  const value = pack[key];
+  const value = plannerDraftCopy(key, ...args) ?? pack[key];
   return typeof value === 'function' ? value(...args) : (value || '');
 }
 
@@ -1123,7 +1133,7 @@ function authTrackingPayload(){
   const firstTouch = attribution.first_touch || {};
   const lastTouch = attribution.last_touch || firstTouch || {};
   return {
-    preferred_language:getLang(), registration_source:'planner',
+    preferred_language:plannerUILanguage(), registration_source:'planner',
     utm_source:firstTouch.source || params.get('utm_source') || null,
     utm_medium:firstTouch.medium || params.get('utm_medium') || null,
     utm_campaign:firstTouch.campaign || params.get('utm_campaign') || null,
@@ -1577,7 +1587,7 @@ async function sendForgotPassword(){
   if(!validAccountEmail(email)){ setAccountMessage(authCopy('emailInvalid'),'error'); return; }
   setAuthBusy(true); setAccountMessage(authCopy('sendingReset'));
   try{
-    const recoveryLang=getLang();
+    const recoveryLang=plannerUILanguage();
     const recoveryRedirect=`${window.location.origin}/planner.html?lang=${encodeURIComponent(recoveryLang)}`;
     const {response,data}=await postUserAction({action:'forgot_password',email,preferred_language:recoveryLang,origin:window.location.origin,redirect_to:recoveryRedirect});
     if(response.ok && data?.ok){ setAccountMessage(authCopy('resetSent'),'success'); return; }
@@ -3446,7 +3456,7 @@ async function confirmPreferencesAndContinue(){
 
   if(engine){
     plannerState.preferencesV2=engine.preferencesPayload();
-    plannerState.itineraryLang=engine.state?.itineraryLanguage || (getLang()==='es'?'Español':'English');
+    plannerState.itineraryLang=engine.state?.itineraryLanguage || defaultTripLanguage();
     plannerState.specialConditions=engine.specialConditionsText();
     if($preferencesField) $preferencesField.value=plannerState.specialConditions;
 
@@ -3563,7 +3573,7 @@ function openGuidedPersonalizationJourney(){
   // Use the same canonical preference list as the final validation.
   // Transit-only stops are excluded by placesForPreferences, not just hidden here.
   const places=engine.placesForPreferences?.(savedDestinations,model)||[];
-  if(!engine.state.itineraryLanguage) engine.state.itineraryLanguage=es?'Español':'English';
+  if(!engine.state.itineraryLanguage) engine.state.itineraryLanguage=defaultTripLanguage();
   engine.state.preferences=engine.state.preferences||{global:{notes:''},places:{}};
   engine.state.preferences.global=engine.state.preferences.global||{notes:''};
   const defaults=()=>({saved:false,lodgingChoice:'',lodgingText:'',arrivalTransport:'recommend',localTransport:'recommend',pace:'balanced',interests:[],mustDo:'',avoid:'',reservations:'',notes:''});
@@ -3601,7 +3611,7 @@ function openGuidedPersonalizationJourney(){
       active.querySelectorAll('[data-gpp]').forEach(el=>{if(el.tagName==='SELECT')el.value=(el.dataset.gpp==='lodgingChoice' ? (pref.lodgingChoice||'') : (pref[el.dataset.gpp]||'recommend'));});active.querySelector('[data-gp-next]').onclick=()=>{const lodging=active.querySelector('[data-gpp="lodgingChoice"]');if(lodging&&!lodging.value){lodging.classList.add('is-invalid');lodging.focus();return;}active.querySelectorAll('[data-gpp]').forEach(el=>pref[el.dataset.gpp]=el.value);pref.saved=true;engine.state.preferences.places[place.key]=pref;persist();index+=1;step=index>=places.length?'language':'place';render();requestAnimationFrame(()=>active.scrollTo({top:0,behavior:'smooth'}));};return;
     }
     if(step==='language'){
-      const langs=['Español','English','Français','Italiano','Deutsch','Português','Nederlands','Català','日本語','한국어','中文','Русский','العربية'];
+      const langs=['Español','English','Français','Italiano','Deutsch',plannerUILanguage()==='pt-BR'?'Português (Brasil)':'Português','Nederlands','Català','日本語','한국어','中文','Русский','العربية'];
       active.innerHTML=shell(es?'ÚLTIMO DETALLE':'ONE LAST DETAIL',es?'¿En qué idioma quieres tu itinerario?':'What language would you like your itinerary in?',es?'Puedes cambiarlo aquí sin modificar el idioma de la interfaz.':'You can change it here without changing the interface language.',`<div class="gj-form"><label class="gj-full">${es?'Idioma del itinerario':'Itinerary language'}<select data-gp-language>${langs.map(x=>`<option ${engine.state.itineraryLanguage===x?'selected':''}>${x}</option>`).join('')}</select></label></div>`,next(es?'Revisar personalización':'Review personalization'));active.querySelector('[data-gp-next]').onclick=()=>{engine.state.itineraryLanguage=active.querySelector('[data-gp-language]').value;persist();step='review';render();};return;
     }
     if(step==='review'){
@@ -13861,14 +13871,14 @@ function _v121PdfAuroraOpportunityNote_(es=true){
     ? 'Auroras boreales: el avistamiento nunca está garantizado y depende de cielos despejados, nubosidad y actividad geomagnética. Si las condiciones no son favorables, considera otra noche elegible o una búsqueda guiada que pueda adaptar la ruta.'
     : 'Northern lights: sightings are never guaranteed and depend on clear skies, cloud cover and geomagnetic activity. If conditions are unfavorable, consider another eligible night or a guided hunt that can adapt its route.';
 }
-function _v121PdfApplyAuroraNotes_(days=[],es=true){
+function _v121PdfApplyAuroraNotes_(days=[],es=true,localizedNote){
   const auroraRoots=_v121PdfAuroraRoots_(days);
   if(!auroraRoots.size)return auroraRoots;
   (days||[]).forEach(day=>{
     if(!_v106PdfAuroraContext_(day,auroraRoots))return;
     const rows=day.rows||[];
     if(!rows.length||rows.some(r=>_isAuroraActivityRow_(r)&&Boolean(r?._tie_aurora_row_authorized)))return;
-    const last=rows.length-1,note=_v121PdfAuroraOpportunityNote_(es);
+    const last=rows.length-1,note=localizedNote || _v121PdfAuroraOpportunityNote_(es);
     const current=String(rows[last]?.notes||'').trim();
     if(!_isAuroraRow_({notes:current}))rows[last]={...rows[last],notes:[current,note].filter(Boolean).join(' · ')};
   });
@@ -13879,10 +13889,12 @@ async function exportItineraryToPDF(options={}){
   if(!blocks.length){alert(getLang()==='es'?'No hay itinerarios para exportar.':'There is no itinerary to export.');return;}
   try{await _itbmoEnsurePdfExport_();}catch(_){alert(getLang()==='es'?'No se pudo cargar el generador de PDF. Revisa tu conexión e inténtalo nuevamente.':'The PDF generator could not be loaded. Check your connection and try again.');return;}
   if(!window.jspdf?.jsPDF){alert(getLang()==='es'?'No se pudo cargar el generador de PDF.':'The PDF generator could not be loaded.');return;}
-  const {jsPDF}=window.jspdf,doc=new jsPDF({orientation:'portrait',unit:'pt',format:'a4'}),es=_plannerOutputLang_()==='es';
+  const {jsPDF}=window.jspdf,doc=new jsPDF({orientation:'portrait',unit:'pt',format:'a4'});
+  const outLang=_plannerOutputLang_(),es=outLang==='es';
+  const label=(key, spanish, english)=>window.ITBMODocumentCopy?.text(outLang,key) || (es?spanish:english);
   _itbmoPdfRegisterFonts_(doc);
   const logo=await _itbmoPdfLogoDataUrl_();
-  const filename=_itbmoTripIdentityFilename_('Itinerario','pdf');
+  const filename=_itbmoTripIdentityFilename_(label('itinerary','Itinerario','Itinerario'),'pdf');
   const days=[],byDate=new Map();
   blocks.forEach(block=>(block.days||[]).forEach(day=>{
     const key=day.date||`day-${day.globalDay}`;
@@ -13901,24 +13913,24 @@ async function exportItineraryToPDF(options={}){
       events.push({date,activity,from:from||'',to:to||'',time:time||'',mode:mode||'',id});
     };
     const start=pdfStory.start||{};
-    if(start.enabled===true && start.date && start.origin?.label && start.arrival?.label)addEvent(start.date,es?'Salida internacional':'International departure',start.origin?.label,start.arrival?.label,start.departureTime,start.transportMode,'arrival-departure');
-    if(start.enabled===true && start.arrivalDate && start.arrival?.label)addEvent(start.arrivalDate,es?'Llegada internacional':'International arrival',start.arrival?.label,'',start.arrivalTime,start.transportMode,'arrival-landing');
+    if(start.enabled===true && start.date && start.origin?.label && start.arrival?.label)addEvent(start.date,label('departure','Salida internacional','International departure'),start.origin?.label,start.arrival?.label,start.departureTime,start.transportMode,'arrival-departure');
+    if(start.enabled===true && start.arrivalDate && start.arrival?.label)addEvent(start.arrivalDate,label('arrival','Llegada internacional','International arrival'),start.arrival?.label,'',start.arrivalTime,start.transportMode,'arrival-landing');
     (pdfStory.stays||[]).forEach((st,i)=>{
-      if(i>0){const prev=pdfStory.stays[i-1];addEvent(st.departureDate||st.arrivalDate||st.startDate,es?'Traslado entre destinos':'Intercity transfer',prev.place,st.place,st.departureTime,st.transportMode,`move-${st.id||i}`);}
-      if(st.transitOnly)addEvent(st.arrivalDate||st.startDate,es?'Parada exclusivamente de tránsito':'Transit-only stop',st.place,'',st.arrivalTime,'',`transit-${st.id||i}`);
+      if(i>0){const prev=pdfStory.stays[i-1];addEvent(st.departureDate||st.arrivalDate||st.startDate,label('intercity','Traslado entre destinos','Intercity transfer'),prev.place,st.place,st.departureTime,st.transportMode,`move-${st.id||i}`);}
+      if(st.transitOnly)addEvent(st.arrivalDate||st.startDate,label('transit','Parada exclusivamente de tránsito','Transit-only stop'),st.place,'',st.arrivalTime,'',`transit-${st.id||i}`);
     });
     const ret=pdfStory.returnTrip||{};
-    if(ret.enabled && (ret.origin?.label||pdfStory.stays.at(-1)?.place) && ret.arrival?.label){addEvent(ret.departureDate,es?'Regreso internacional':'International return journey',ret.origin?.label||pdfStory.stays.at(-1)?.place,ret.arrival?.label,ret.departureTime,ret.transportMode,'return-departure');if(ret.arrivalDate&&ret.arrival?.label)addEvent(ret.arrivalDate,es?'Llegada del regreso':'Return arrival',ret.arrival?.label,'',ret.arrivalTime,ret.transportMode,'return-arrival');}
+    if(ret.enabled && (ret.origin?.label||pdfStory.stays.at(-1)?.place) && ret.arrival?.label){addEvent(ret.departureDate,label('returnTrip','Regreso internacional','International return journey'),ret.origin?.label||pdfStory.stays.at(-1)?.place,ret.arrival?.label,ret.departureTime,ret.transportMode,'return-departure');if(ret.arrivalDate&&ret.arrival?.label)addEvent(ret.arrivalDate,label('returnArrival','Llegada del regreso','Return arrival'),ret.arrival?.label,'',ret.arrivalTime,ret.transportMode,'return-arrival');}
     const byISO=new Map();
     events.forEach(e=>{const key=e.date;const group=byISO.get(key)||[];if(!group.some(x=>x.id===e.id))group.push(e);byISO.set(key,group);});
     byISO.forEach((group,iso)=>{
       const key=_tripStoryDMY_(iso);let day=byDate.get(key);
       if(!day){day={globalDay:Math.max(1,Math.round((Date.parse(iso+'T12:00:00Z')-Date.parse(itineraryFirst+'T12:00:00Z'))/86400000)+1),date:key,destinations:[],rows:[]};byDate.set(key,day);days.push(day);}
       group.forEach(e=>{
-        const modeNames={plane:es?'Avión':'Plane',train:es?'Tren':'Train',bus:es?'Autobús':'Bus',car:es?'Automóvil':'Car',ferry:'Ferry',transfer:es?'Traslado':'Transfer'};
+        const modeNames={plane:label('plane','Avión','Plane'),train:label('train','Tren','Train'),bus:label('bus','Autobús','Bus'),car:label('car','Automóvil','Car'),ferry:label('ferry','Ferry','Ferry'),transfer:label('transfer','Traslado','Transfer')};
         const modeText=_v126TransportText_(e.mode);
         const visibleMode=modeNames[modeText.toLowerCase()]||modeText;
-        day.rows.push({activity:e.activity,from:e.from,to:e.to,start:e.time||'',end:'',transport:visibleMode,notes:es?'Logística de viaje basada en los datos indicados. Confirma horarios y disponibilidad con el proveedor antes de reservar.':'Journey logistics based on the supplied details. Confirm schedules and availability with the provider before booking.',_pdfLogistic:true});
+        day.rows.push({activity:e.activity,from:e.from,to:e.to,start:e.time||'',end:'',transport:visibleMode,notes:label('travelNote','Logística de viaje basada en los datos indicados. Confirma horarios y disponibilidad con el proveedor antes de reservar.','Journey logistics based on the supplied details. Confirm schedules and availability with the provider before booking.'),_pdfLogistic:true});
       });
     });
   }
@@ -13978,7 +13990,7 @@ async function exportItineraryToPDF(options={}){
   // V121 PDF-only aurora restoration. TIE remains the sole semantic authority.
   // Propagate its already-stamped aurora context across sibling physical units of
   // the same stay for presentation only; never alter planner rows or generation.
-  const pdfAuroraRoots=_v121PdfApplyAuroraNotes_(days,es);
+  const pdfAuroraRoots=_v121PdfApplyAuroraNotes_(days,es,window.ITBMODocumentCopy?.text(outLang,'auroraNote'));
   const W=doc.internal.pageSize.getWidth(),H=doc.internal.pageSize.getHeight();
   const left=34,gap=12,width=(W-68-gap)/2,footer=H-37;
   const font=(style,size)=>{doc.setFont('ITBMO',style);doc.setFontSize(size);doc.setCharSpace(0);};
@@ -14007,11 +14019,11 @@ async function exportItineraryToPDF(options={}){
     doc.setFillColor(8,123,250);doc.rect(0,101,W*.45,4,'F');doc.setFillColor(28,183,194);doc.rect(W*.45,101,W*.55,4,'F');
     if(logo){try{doc.addImage(logo,'JPEG',34,17,99,30,undefined,'FAST');}catch(_){font('bold',16);doc.text('ITBMO',34,40);}}
     else{font('bold',16);doc.text('ITBMO',34,40);}
-    font('bold',10);doc.setTextColor(8,35,65);doc.text(es?'Tu viaje. Tu estilo. Una ruta diseñada para ti.':'Your trip. Your style. A route designed for you.',34,69);
+    font('bold',10);doc.setTextColor(8,35,65);doc.text(label('tagline','Tu viaje. Tu estilo. Una ruta diseñada para ti.','Your trip. Your style. A route designed for you.'),34,69);
     font('bold',8.2);doc.setTextColor(128,69,31);
-    doc.text(es?'CONFIRMA HORARIOS DE APERTURA Y VIABILIDAD ANTES DE RESERVAR.':'CONFIRM OPENING HOURS AND FEASIBILITY BEFORE BOOKING.',34,87,{maxWidth:W-68});
+    doc.text(label('hours','CONFIRMA HORARIOS DE APERTURA Y VIABILIDAD ANTES DE RESERVAR.','CONFIRM OPENING HOURS AND FEASIBILITY BEFORE BOOKING.'),34,87,{maxWidth:W-68});
     doc.setFillColor(239,246,255);doc.roundedRect(W-114,18,80,46,10,10,'F');doc.setTextColor(8,35,65);
-    font('bold',10);doc.text(`${es?'Día':'Day'} ${day.globalDay}`,W-74,37,{align:'center'});
+    font('bold',10);doc.text(`${label('day','Día','Day')} ${day.globalDay}`,W-74,37,{align:'center'});
     font('normal',7.5);doc.text(_itbmoPdfSafeText_(day.date),W-74,52,{align:'center'});
     // Measure every heading before placing cards: route and destination names
     // can wrap to multiple lines in any supported destination/language.
@@ -14039,7 +14051,7 @@ async function exportItineraryToPDF(options={}){
       headingText(dayTrip.base,'bold',10.5,48,placesY,145);
       headingText(dayTrip.destination,'bold',10.5,W-48,placesY,145,'right');
       doc.setDrawColor(8,123,250);doc.setLineWidth(1.4);doc.line(W/2-36,placesY-2,W/2+36,placesY-2);
-      font('bold',6.6);doc.setTextColor(32,122,145);doc.text(es?'IDA Y VUELTA · EXCURSIÓN':'ROUND TRIP · DAY TRIP',W/2,labelY,{align:'center'});
+      font('bold',6.6);doc.setTextColor(32,122,145);doc.text(label('roundtrip','IDA Y VUELTA · EXCURSIÓN','ROUND TRIP · DAY TRIP'),W/2,labelY,{align:'center'});
     }else{
       const base=pdfBaseForDay(day);
       const transfer=pdfTransferForDay(day);
@@ -14056,8 +14068,8 @@ async function exportItineraryToPDF(options={}){
         headingBottom=headingText(base||semantic,'bold',15,34,135,W-68);
       }
     }
-    if(_v106PdfAuroraContext_(day,pdfAuroraRoots)){doc.setFillColor(249,252,255);doc.rect(W-225,76,191,20,'F');font('bold',7.2);doc.setTextColor(32,122,145);doc.text(es?'ZONA Y ÉPOCA DE AURORAS BOREALES':'NORTHERN LIGHTS AREA & SEASON',W-34,88,{align:'right',maxWidth:185});}
-    if(continued){font('normal',7);headingBottom+=12;doc.text(es?'Continuación':'Continued',W-34,headingBottom,{align:'right'});}
+    if(_v106PdfAuroraContext_(day,pdfAuroraRoots)){doc.setFillColor(249,252,255);doc.rect(W-225,76,191,20,'F');font('bold',7.2);doc.setTextColor(32,122,145);doc.text(label('aurora','ZONA Y ÉPOCA DE AURORAS BOREALES','NORTHERN LIGHTS AREA & SEASON'),W-34,88,{align:'right',maxWidth:185});}
+    if(continued){font('normal',7);headingBottom+=12;doc.text(label('continued','Continuación','Continued'),W-34,headingBottom,{align:'right'});}
     return headingBottom+12;
   };
   const paint=(card,x,y)=>{
@@ -14125,7 +14137,7 @@ async function exportItineraryToPDF(options={}){
     doc.setPage(page);doc.setDrawColor(225,232,240);doc.line(34,H-28,W-34,H-28);
     font('normal',7);doc.setTextColor(113,128,143);
     doc.text(`ITBMO · ${page} / ${total}`,W-34,H-14,{align:'right'});
-    doc.text(es?'I Travel By My Own · Itinerario personal':'I Travel By My Own · Personal itinerary',34,H-14);
+    doc.text(label('footer','I Travel By My Own · Itinerario personal','I Travel By My Own · Personal itinerary'),34,H-14);
   }
   const blob=doc.output('blob');if(options.download!==false)await deliverGeneratedFile(blob,filename);
   trackITBMOEvent('export_pdf',{file_type:'pdf',layout:'day_first_adaptive_calendar_v11',destinations:blocks.length,days:days.length,pages:total});
@@ -14179,7 +14191,7 @@ async function sendItineraryByEmail(event){
     if(generated.reduce((sum,item)=>sum+(item?.blob?.size||0),0)>3*1024*1024)throw Object.assign(new Error('ATTACHMENTS_TOO_LARGE'),{code:'ATTACHMENTS_TOO_LARGE'});
     setEmailDeliveryStatus(copy.sending);const attachments=[];
     for(const item of generated)attachments.push({kind:item.kind,name:item.filename,type:item.blob.type,content:await blobToBase64(item.blob)});
-    await emailApi({action:'send_itinerary',session_token:token,trip_id:currentTripId,recipient_email:recipient,lang:getLang(),attachments});
+    await emailApi({action:'send_itinerary',session_token:token,trip_id:currentTripId,recipient_email:recipient,lang:_plannerOutputLang_(),attachments});
     setEmailDeliveryStatus(copy.sent,'success');trackITBMOEvent('trip_shared',{channel:'email',file_type:'pdf_xlsx_receipt'});const continueToWorkspace=itineraryEmailOpenedFromFinalModal;setTimeout(()=>closeItineraryEmailModal({restoreDownloads:false,showWorkspaceGuide:continueToWorkspace}),900);
   }catch(error){const key=error?.code==='RECEIPT_REQUIRED'?'receipt':error?.code==='ATTACHMENTS_TOO_LARGE'?'large':error?.code==='EMAIL_NOT_CONFIGURED'?'config':'error';setEmailDeliveryStatus(copy[key],'error');}
   finally{$itineraryEmailSubmit.disabled=false;}
@@ -16630,17 +16642,18 @@ function applyPlannerExperienceShellCopy(){
   const setText=(selector,value)=>{const el=qs(selector);if(el)el.textContent=value;};
   const setHTML=(selector,value)=>{const el=qs(selector);if(el)el.innerHTML=value;};
 
-  setText('#planner-canvas-eyebrow',es?'TU VIAJE EMPIEZA AQUÍ':'YOUR JOURNEY STARTS HERE');
-  setHTML('#planner-canvas-title',es?'Menos formularios.<br><span>Más ganas de viajar.</span>':'Less form-filling.<br><span>More desire to travel.</span>');
-  setText('#planner-canvas-copy',es
+  setText('#planner-canvas-eyebrow',plannerDraftCopy('canvasEyebrow') || (es?'TU VIAJE EMPIEZA AQUÍ':'YOUR JOURNEY STARTS HERE'));
+  const localizedTitle=plannerDraftCopy('canvasTitle');
+  setHTML('#planner-canvas-title',localizedTitle ? localizedTitle+'<br><span>'+plannerDraftCopy('canvasEmphasis')+'</span>' : es?'Menos formularios.<br><span>Más ganas de viajar.</span>':'Less form-filling.<br><span>More desire to travel.</span>');
+  setText('#planner-canvas-copy',plannerDraftCopy('canvasCopy') || (es
     ?'Organiza tus estancias y excursiones en un recorrido de hasta 30 días efectivos; ITBMO conectará las piezas.'
-    :'Organize your stays and day trips into a journey of up to 30 effective travel days; ITBMO will connect the pieces.');
+    :'Organize your stays and day trips into a journey of up to 30 effective travel days; ITBMO will connect the pieces.'));
 
-  setText('#planner-builder-eyebrow',es?'DISEÑA TU VIAJE':'DESIGN YOUR TRIP');
-  setText('#planner-builder-title',es?'Construye la ruta a tu manera.':'Build the route your way.');
-  setText('#planner-builder-copy',es
+  setText('#planner-builder-eyebrow',plannerDraftCopy('builderEyebrow') || (es?'DISEÑA TU VIAJE':'DESIGN YOUR TRIP'));
+  setText('#planner-builder-title',plannerDraftCopy('builderTitle') || (es?'Construye la ruta a tu manera.':'Build the route your way.'));
+  setText('#planner-builder-copy',plannerDraftCopy('builderCopy') || (es
     ?'Avanza paso a paso. Nada técnico: solo lo que realmente necesitamos para organizar bien tu viaje.'
-    :'Move forward step by step. Nothing technical: only what we really need to organize your trip well.');
+    :'Move forward step by step. Nothing technical: only what we really need to organize your trip well.'));
 
   const stageNav=qs('.planner-stage-nav');
   if(stageNav) stageNav.setAttribute('aria-label',es?'Flujo de planificación':'Planning flow');
@@ -16651,12 +16664,12 @@ function applyPlannerExperienceShellCopy(){
     const copy=qs('.guided-journey-entry__copy p',guided);
     const kicker=qs('.guided-journey-entry__button small',guided);
     const action=qs('.guided-journey-entry__button b',guided);
-    if(heading) heading.textContent=es?'Tu viaje empieza aquí':'Your journey starts here';
-    if(copy) copy.textContent=es
+    if(heading) heading.textContent=plannerDraftCopy('guidedHeading') || (es?'Tu viaje empieza aquí':'Your journey starts here');
+    if(copy) copy.textContent=plannerDraftCopy('guidedCopy') || (es
       ?'Una decisión sencilla cada vez. Verás cómo tu recorrido toma forma mientras lo construyes.'
-      :'One simple decision at a time. Watch your journey take shape as you build it.';
+      :'One simple decision at a time. Watch your journey take shape as you build it.');
     if(kicker) kicker.textContent=es?'CREA TU VIAJE':'BUILD YOUR TRIP';
-    if(action) action.textContent=es?'Comenzar':'Start';
+    if(action) action.textContent=plannerDraftCopy('start') || (es?'Comenzar':'Start');
   }
 
   // The workspace copy owns the stage labels and the remaining premium cards.
@@ -16715,7 +16728,7 @@ function applyTravelBuilderWorkspaceCopy(){
       el.innerHTML=es
         ? '<strong>Usa tu tiempo útil, no la hora del vuelo.</strong> En el primer día indica cuándo estarás listo después de llegar al alojamiento; en el último, hasta qué hora puedes hacer actividades antes de salir.'
         : '<strong>Use your useful travel time, not your flight time.</strong> On day one, enter when you expect to be ready after reaching your lodging; on the last day, enter how late you can explore before leaving.';
-    }else el.textContent=value;
+    }else el.textContent=plannerDraftCopy(id) || value;
   });
 }
 

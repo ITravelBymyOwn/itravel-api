@@ -13,6 +13,8 @@ const policyPages = {
   'compliance-en': ['compliance', 'compliance']
 };
 const pages = {
+  "auth-confirmed": () => readFile(join(process.cwd(), "public/auth-confirmed.html"), "utf8"),
+  planner: () => readFile(join(process.cwd(), "public/planner.html"), "utf8"),
   ...Object.fromEntries(Object.entries(policyPages).map(([key, [,file]]) =>
     [key, () => readFile(join(process.cwd(), 'public', file+'.html'), 'utf8')])),
   "how": () => readFile(join(process.cwd(), "public/how-it-works.html"), "utf8"),
@@ -48,6 +50,15 @@ export default async function publicPage(req, res) {
     return res.status(405).end();
   }
   let template = await pages[page]();
+  if (page === 'planner' || page === 'auth-confirmed') {
+    const draft = process.env.VERCEL_ENV === 'preview' ? previewPricingLanguage(req.query?.lang) : null;
+    if (draft) {
+      template = template.replace(/<html lang="(?:en|es)">/, '<html lang="'+draft+'" data-preview-planner-language>');
+      res.setHeader('X-Robots-Tag', 'noindex, follow');
+    }
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    return req.method === 'HEAD' ? res.status(200).end() : res.status(200).send(template);
+  }
   if (Object.hasOwn(policyPages, page)) {
     const lang = page.endsWith('-es') ? 'es' : 'en';
     if (process.env.VERCEL_ENV === 'preview') {

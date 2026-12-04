@@ -23,7 +23,9 @@
           "public/compliance-es.html",
           "public/how-it-works.html",
           "public/destinations.html",
-          "public/sample-itinerary.html"
+          "public/sample-itinerary.html",
+          "public/planner.html",
+          "public/auth-confirmed.html"
         ]
       }
     },
@@ -324,8 +326,12 @@
       "dest": "/public/ads-affiliates-en.html"
     },
     {
-      "src": "^/planner/?$",
-      "dest": "/public/planner.html"
+      "src": "^/planner(?:\\.html)?/?$",
+      "dest": "/api/platform.js?endpoint=public-page&page=planner"
+    },
+    {
+      "src": "^/auth-confirmed\\.html$",
+      "dest": "/api/platform.js?endpoint=public-page&page=auth-confirmed"
     },
     {
       "src": "^/trip-workspace/?$",
