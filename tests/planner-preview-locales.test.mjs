@@ -324,3 +324,20 @@ test('Workspace keeps transport dates machine-readable while formatting dates fo
   assert.match(display,/6 sept/);
   assert.doesNotMatch(source,/travel_date:[^\n,]+fmt\(/);
 });
+
+test('completion and download screens have complete locale copy, including asynchronous receipt status',async ()=>{
+  const source=await readFile(new URL('../public/planner.js',import.meta.url),'utf8');
+  const screen=source.slice(source.indexOf('function showPostDownloadWorkspaceGuide('),source.indexOf('function bindExportListeners('));
+  const keys=Array.from(screen.matchAll(/routeCopy\('[^']*','([^']*)'\)/g),match=>match[1]);
+  assert.ok(keys.includes('Your itinerary is ready and saved.'));
+  assert.ok(keys.includes('Receipt unavailable'));
+  for(const locale of ['de','fr','it','pt-BR']){
+    for(const key of keys) assert.ok(window.ITBMOPlannerCopy.routeText(locale,key),locale+': '+key);
+  }
+  const transport=source.slice(source.indexOf('function _fixedTransferActivityLabel_('),source.indexOf('function _plannerOutputLang_('));
+  const title=(output)=>runInNewContext(transport+'; _fixedTransferActivityLabel_("Nara","Kyoto")',{
+    window,_plannerOutputLang_:()=>output
+  });
+  assert.equal(title('de'),'Transfer von Nara nach Kyoto');
+  assert.equal(title('pt'),'Traslado de Nara a Kyoto');
+});

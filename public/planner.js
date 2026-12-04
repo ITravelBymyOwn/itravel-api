@@ -2361,12 +2361,8 @@ function setExportToolbarVisibility(force){
     $newPlanningCta.classList.toggle('is-ready',!!show);
     $newPlanningCta.setAttribute('aria-hidden',show ? 'false' : 'true');
   }
-  if($newPlanningCopy) $newPlanningCopy.textContent=getLang()==='es'
-    ? '¿Listo para planificar otro viaje?'
-    : 'Ready to plan another trip?';
-  if($newPlanningButton) $newPlanningButton.textContent=getLang()==='es'
-    ? 'Planificar otro viaje →'
-    : 'Plan another trip →';
+  if($newPlanningCopy) $newPlanningCopy.textContent=routeCopy('¿Listo para planificar otro viaje?','Ready to plan another trip?');
+  if($newPlanningButton) $newPlanningButton.textContent=routeCopy('Planificar otro viaje →','Plan another trip →');
 }
 
 setExportToolbarVisibility(false);
@@ -4298,11 +4294,12 @@ function syncImmersiveItineraryLauncher(){
   const cities=_immersiveAvailableCities_();
   const uniqueDates=new Set();
   (workspace?.destinations||[]).forEach(d=>{const base=parseDMY(String(d?.baseDate||''));for(let i=0;i<Number(d?.days||0);i++){if(base)uniqueDates.add(formatDMY(addDays(base,i)));}});
-  const fallbackCities=_immersiveAvailableCities_(),effectiveCities=cities.length?cities:fallbackCities,totalDays=uniqueDates.size||fallbackCities.reduce((sum,c)=>sum+_immersiveDaysForCity_(c).length,0),hasRows=effectiveCities.length>0&&totalDays>0,copy=_immersiveViewerCopy_();
+  const fallbackCities=_immersiveAvailableCities_(),effectiveCities=cities.length?cities:fallbackCities,totalDays=uniqueDates.size||fallbackCities.reduce((sum,c)=>sum+_immersiveDaysForCity_(c).length,0),hasRows=effectiveCities.length>0&&totalDays>0;
   wrap.classList.toggle('is-ready',hasRows);wrap.setAttribute('aria-hidden',hasRows?'false':'true');btn.disabled=!hasRows;btn.setAttribute('aria-disabled',hasRows?'false':'true');
   qs('#planner-post-generation')?.classList.toggle('is-ready',hasRows);
-  qs('#itinerary-focus-cta-title').textContent=copy.ctaTitle;qs('#itinerary-focus-cta-subtitle').textContent=copy.ctaSub;
-  const meta=qs('#itinerary-focus-cta-meta'); if(meta)meta.textContent=hasRows?`${effectiveCities.length} ${effectiveCities.length===1?copy.citySingular:copy.cityPlural} · ${totalDays} ${totalDays===1?copy.daySingular:copy.dayPlural} · ${copy.ready}`:'';
+  qs('#itinerary-focus-cta-title').textContent=routeCopy('Explora y prepara tu viaje','Explore and prepare your trip');
+  qs('#itinerary-focus-cta-subtitle').textContent=routeCopy('Entra a tu viaje, elige una ciudad y descubre cada día con todo lo que necesitas para vivirlo.','Enter your journey, choose a city and discover every day with what you need to make it happen.');
+  const meta=qs('#itinerary-focus-cta-meta'); if(meta)meta.textContent=hasRows?`${effectiveCities.length} ${effectiveCities.length===1?routeCopy('ciudad','city'):routeCopy('ciudades','cities')} · ${totalDays} ${totalDays===1?routeCopy('día','day'):routeCopy('días','days')} · ${routeCopy('listos para explorar','ready to explore')}`:'';
 }
 function _immersiveEscapeHtml_(v){return String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#039;');}
 function _immersiveFormatDuration_(v,t=''){return v?_sanitizeDurationLines_(v,t):'';}
@@ -5034,6 +5031,13 @@ function _plannerTripLanguage_(){
   // Preserve any other language exactly as selected by the traveler. This
   // metadata is for generation/context understanding, not for ITBMO UI locale.
   return original;
+}
+
+function _fixedTransferActivityLabel_(origin,destination){
+  const output = _plannerOutputLang_();
+  const language = output==='pt'?'pt-BR':output;
+  return window.ITBMOPlannerCopy?.routeText(language,'Transfer from {0} to {1}',[origin,destination])
+    ?? (output==='es'?`Traslado de ${origin} a ${destination}`:`Transfer from ${origin} to ${destination}`);
 }
 
 function _plannerOutputLang_(){
@@ -8648,7 +8652,7 @@ function _v3EnforceHardRouteFacts_(rows=[],contract={}){
       const ambiguousTransitDuration=Boolean(t.transit_connection_boundary||t.transport_arrival_is_tourism_ready);
       const fixedRow={
         day:dayNum,start:t.departure,end:t.arrival,
-        activity:es?`Traslado de ${t.origin} a ${t.destination}`:`Transfer from ${t.origin} to ${t.destination}`,
+        activity:_fixedTransferActivityLabel_(t.origin,t.destination),
         from:t.origin,to:t.destination,
         transport:[_v3TransportLabel_(t.mode),...(ambiguousTransitDuration?[]:[`~${_minutesToHuman_(duration)}`])].filter(Boolean).join(' · '),
         duration:'',
@@ -14544,17 +14548,16 @@ async function exportPaymentReceiptToPDF(preloadedPayment=null,options={}){
 
 function showPostDownloadWorkspaceGuide(){
   document.querySelector('.itbmo-next-overlay')?.remove();
-  const es=getLang()==='es';
   const overlay=document.createElement('div');overlay.className='itbmo-next-overlay';
   overlay.innerHTML=`<div class="itbmo-next-card" role="dialog" aria-modal="true">
     <div class="itbmo-next-icon">✦</div>
-    <h3>${es?'Tu viaje ya está listo para explorarlo.':'Your trip is ready to explore.'}</h3>
-    <p>${es?'Tu itinerario es solo el comienzo. Ahora tienes un espacio para preparar todo el viaje y otro para explorar cada destino día por día.':'Your itinerary is only the beginning. You now have one space to prepare the whole trip and another to explore each destination day by day.'}</p>
+    <h3>${routeCopy('Tu viaje ya está listo para explorarlo.','Your trip is ready to explore.')}</h3>
+    <p>${routeCopy('Tu itinerario es solo el comienzo. Ahora tienes un espacio para preparar todo el viaje y otro para explorar cada destino día por día.','Your itinerary is only the beginning. You now have one space to prepare the whole trip and another to explore each destination day by day.')}</p>
     <div class="itbmo-next-grid">
-      <div><strong>${es?'Prepara todo tu viaje':'Prepare your whole trip'}</strong><span>${es?'Usa el botón “Explora y prepara tu viaje” para entrar a las ciudades y abrir “Para todo tu viaje”: conectividad, seguros y servicios útiles para toda la ruta.':'Use “Explore and prepare your trip” to enter your cities and open “For your whole trip”: connectivity, insurance and useful services for the full route.'}</span><em>${es?'Explora y prepara tu viaje →  ·  Para todo tu viaje':'Explore and prepare your trip →  ·  For your whole trip'}</em></div>
-      <div><strong>${es?'Explora cada destino':'Explore each destination'}</strong><span>${es?'Al entrar a una ciudad verás el itinerario detallado día por día. En “Para tu viaje” encontrarás entradas, tours, experiencias y transporte seleccionados según ese itinerario.':'Inside each city you will see the detailed day-by-day itinerary. “For your trip” brings together tickets, tours, experiences and transport selected from that itinerary.'}</span><em>${es?'Itinerario  |  ✦ Para tu viaje · EXPLORA':'Itinerary  |  ✦ For your trip · EXPLORE'}</em></div>
+      <div><strong>${routeCopy('Prepara todo tu viaje','Prepare your whole trip')}</strong><span>${routeCopy('Usa el botón “Explora y prepara tu viaje” para entrar a las ciudades y abrir “Para todo tu viaje”: conectividad, seguros y servicios útiles para toda la ruta.','Use “Explore and prepare your trip” to enter your cities and open “For your whole trip”: connectivity, insurance and useful services for the full route.')}</span><em>${routeCopy('Explora y prepara tu viaje →  ·  Para todo tu viaje','Explore and prepare your trip →  ·  For your whole trip')}</em></div>
+      <div><strong>${routeCopy('Explora cada destino','Explore each destination')}</strong><span>${routeCopy('Al entrar a una ciudad verás el itinerario detallado día por día. En “Para tu viaje” encontrarás entradas, tours, experiencias y transporte seleccionados según ese itinerario.','Inside each city you will see the detailed day-by-day itinerary. “For your trip” brings together tickets, tours, experiences and transport selected from that itinerary.')}</span><em>${routeCopy('Itinerario  |  ✦ Para tu viaje · EXPLORA','Itinerary  |  ✦ For your trip · EXPLORE')}</em></div>
     </div>
-    <button type="button">${es?'Explorar mi viaje →':'Explore my trip →'}</button>
+    <button type="button">${routeCopy('Explorar mi viaje →','Explore my trip →')}</button>
   </div>`;
   document.body.appendChild(overlay);
   overlay.querySelector('button')?.addEventListener('click',()=>{
@@ -14568,23 +14571,22 @@ function showPostDownloadWorkspaceGuide(){
 
 function showFinalDownloadModal(){
   if(document.querySelector('.itbmo-download-overlay')) return;
-  const es=getLang()==='es';
   const overlay=document.createElement('div'); overlay.className='itbmo-download-overlay';
   overlay.innerHTML=`<div class="itbmo-download-card" role="dialog" aria-modal="true" aria-labelledby="itbmo-download-title">
-    <div class="itbmo-download-spark">✓</div><div class="itbmo-download-eyebrow">${es?'VIAJE GUARDADO':'TRIP SAVED'}</div>
-    <h3 id="itbmo-download-title">${es?'Tu itinerario está listo y guardado.':'Your itinerary is ready and saved.'}</h3>
-    <p>${es?'Puedes descargar ahora tu PDF, Excel editable y comprobante. El PDF y el Excel también estarán disponibles después en Mis viajes.':'You can download your PDF, editable Excel, and receipt now. Your PDF and Excel will also remain available later in My trips.'}</p>
-    <p><strong>${es?'Mis viajes conserva tus 30 itinerarios generados más recientes.':'My trips keeps your 30 most recently generated itineraries.'}</strong></p>
-    <div class="itbmo-download-files"><span>PDF · ${es?'Itinerario':'Itinerary'}</span><span>XLSX · Excel</span><span>PDF · ${es?'Comprobante':'Receipt'}</span></div>
+    <div class="itbmo-download-spark">✓</div><div class="itbmo-download-eyebrow">${routeCopy('VIAJE GUARDADO','TRIP SAVED')}</div>
+    <h3 id="itbmo-download-title">${routeCopy('Tu itinerario está listo y guardado.','Your itinerary is ready and saved.')}</h3>
+    <p>${routeCopy('Puedes descargar ahora tu PDF, Excel editable y comprobante. El PDF y el Excel también estarán disponibles después en Mis viajes.','You can download your PDF, editable Excel, and receipt now. Your PDF and Excel will also remain available later in My trips.')}</p>
+    <p><strong>${routeCopy('Mis viajes conserva tus 30 itinerarios generados más recientes.','My trips keeps your 30 most recently generated itineraries.')}</strong></p>
+    <div class="itbmo-download-files"><span>PDF · ${routeCopy('Itinerario','Itinerary')}</span><span>XLSX · Excel</span><span>PDF · ${routeCopy('Comprobante','Receipt')}</span></div>
     <div class="itbmo-download-actions">
-      <button class="btn primary itbmo-open-pdf" type="button"><span>01</span>${es?'Descargar itinerario PDF':'Download itinerary PDF'}</button>
-      <button class="btn primary itbmo-open-csv" type="button"><span>02</span>${es?'Descargar Excel editable':'Download editable Excel'}</button>
-      <button class="btn primary itbmo-open-receipt" type="button" disabled><span>03</span>${es?'Preparando comprobante…':'Preparing receipt…'}</button>
-      <button class="btn itbmo-email-package" type="button"><span>✉</span>${es?'Enviar los 3 archivos por email':'Email all 3 files'}</button>
+      <button class="btn primary itbmo-open-pdf" type="button"><span>01</span>${routeCopy('Descargar itinerario PDF','Download itinerary PDF')}</button>
+      <button class="btn primary itbmo-open-csv" type="button"><span>02</span>${routeCopy('Descargar Excel editable','Download editable Excel')}</button>
+      <button class="btn primary itbmo-open-receipt" type="button" disabled><span>03</span>${routeCopy('Preparando comprobante…','Preparing receipt…')}</button>
+      <button class="btn itbmo-email-package" type="button"><span>✉</span>${routeCopy('Enviar los 3 archivos por email','Email all 3 files')}</button>
     </div>
     <div class="itbmo-download-status" aria-live="polite"></div>
-    <button class="btn itbmo-download-close" type="button">${es?'Explorar mi viaje':'Explore my trip'}</button>
-    <small>${es?'En móvil podrás abrir, compartir o guardar cada archivo mediante las opciones del dispositivo.':'On mobile, you can open, share or save each file using your device options.'}</small>
+    <button class="btn itbmo-download-close" type="button">${routeCopy('Explorar mi viaje','Explore my trip')}</button>
+    <small>${routeCopy('En móvil podrás abrir, compartir o guardar cada archivo mediante las opciones del dispositivo.','On mobile, you can open, share or save each file using your device options.')}</small>
   </div>`;
   document.body.appendChild(overlay); requestAnimationFrame(()=>overlay.classList.add('active'));
   const close=overlay.querySelector('.itbmo-download-close'); const status=overlay.querySelector('.itbmo-download-status');
@@ -14604,12 +14606,12 @@ function showFinalDownloadModal(){
     if(!receiptButton) return;
     receiptButton.disabled=!payment;
     receiptButton.innerHTML=payment
-      ? `<span>03</span>${es?'Descargar comprobante PDF':'Download payment receipt PDF'}`
-      : `<span>03</span>${es?'Comprobante no disponible':'Receipt unavailable'}`;
+      ? `<span>03</span>${routeCopy('Descargar comprobante PDF','Download payment receipt PDF')}`
+      : `<span>03</span>${routeCopy('Comprobante no disponible','Receipt unavailable')}`;
   }).catch(()=>{
     if(receiptButton){
       receiptButton.disabled=true;
-      receiptButton.innerHTML=`<span>03</span>${es?'Comprobante no disponible':'Receipt unavailable'}`;
+      receiptButton.innerHTML=`<span>03</span>${routeCopy('Comprobante no disponible','Receipt unavailable')}`;
     }
   });
 
@@ -14620,24 +14622,24 @@ function showFinalDownloadModal(){
   pdfButton?.addEventListener('click',async()=>{
     try{
       await exportItineraryToPDF();
-      completeButton(pdfButton,es?'PDF listo':'PDF ready');
-      status.textContent=es ? '✓ Itinerario PDF preparado.' : '✓ Itinerary PDF prepared.';
-    }catch(_){status.textContent=es?'No se pudo preparar el PDF. Inténtalo de nuevo.':'The PDF could not be prepared. Please try again.';}
+      completeButton(pdfButton,routeCopy('PDF listo','PDF ready'));
+      status.textContent=routeCopy('✓ Itinerario PDF preparado.','✓ Itinerary PDF prepared.');
+    }catch(_){status.textContent=routeCopy('No se pudo preparar el PDF. Inténtalo de nuevo.','The PDF could not be prepared. Please try again.');}
   });
   csvButton?.addEventListener('click',async()=>{
     try{
       await exportItineraryToXLSX();
-      completeButton(csvButton,es?'Excel listo':'Excel ready');
-      status.textContent=es ? '✓ Excel editable preparado.' : '✓ Editable Excel prepared.';
-    }catch(_){status.textContent=es?'No se pudo preparar el Excel. Inténtalo de nuevo.':'The Excel file could not be prepared. Please try again.';}
+      completeButton(csvButton,routeCopy('Excel listo','Excel ready'));
+      status.textContent=routeCopy('✓ Excel editable preparado.','✓ Editable Excel prepared.');
+    }catch(_){status.textContent=routeCopy('No se pudo preparar el Excel. Inténtalo de nuevo.','The Excel file could not be prepared. Please try again.');}
   });
   receiptButton?.addEventListener('click',async()=>{
     if(!preparedReceipt) return;
     try{
       await exportPaymentReceiptToPDF(preparedReceipt);
-      completeButton(receiptButton,es?'Comprobante listo':'Receipt ready');
-      status.textContent=es ? '✓ Comprobante PDF preparado.' : '✓ Receipt PDF prepared.';
-    }catch(_){status.textContent=es?'No se pudo preparar el comprobante. Inténtalo de nuevo.':'The receipt could not be prepared. Please try again.';}
+      completeButton(receiptButton,routeCopy('Comprobante listo','Receipt ready'));
+      status.textContent=routeCopy('✓ Comprobante PDF preparado.','✓ Receipt PDF prepared.');
+    }catch(_){status.textContent=routeCopy('No se pudo preparar el comprobante. Inténtalo de nuevo.','The receipt could not be prepared. Please try again.');}
   });
   emailButton?.addEventListener('click',()=>{overlay.classList.remove('active');overlay.remove();openItineraryEmailModal({fromFinalModal:true});});
 }
