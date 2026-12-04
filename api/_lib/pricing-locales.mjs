@@ -1,3 +1,4 @@
+import { renderSampleDocument } from './sample-examples.mjs';
 import how from './how-page-translations.mjs';
 import { destinations, sample } from './destination-sample-translations.mjs';
 import homeRows from './home-translations.mjs';
@@ -979,6 +980,10 @@ function escapeHtml(value) {
   return value.replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[char]);
 }
 
+export function localizeEnglishSample(html) {
+  return renderSampleDocument(html,'en',escapeHtml);
+}
+
 export function previewPricingLanguage(value) {
   const lang = locale.language(value);
   return draftLanguages.includes(lang) ? lang : null;
@@ -1146,8 +1151,7 @@ export function localizeTravelPage(html, lang, section) {
     const copy = Object.fromEntries(sample.map(([key]) => [key, messages.get(key)]));
     result = result.replace('</head>', '<script type="application/json" id="sample-copy">'+
       JSON.stringify(copy).replace(/</g,'\\u003c')+'</script></head>');
-    result = result.replace(/alt="Reykjavik itinerary, page (\d+)"/g, (_, number) =>
-      'alt="'+escapeHtml(messages.get('Reykjavik itinerary, page {current}').replace('{current}',number))+'"');
+    result = renderSampleDocument(result,lang,escapeHtml);
   }
   if (section === 'resources') {
     result = result.replace(/(href="\/api\/partners\?resource=[a-z0-9]+&amp;lang=)en"/g, (_, prefix) => prefix+lang+'"');

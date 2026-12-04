@@ -1,5 +1,5 @@
 import locale from '../../public/assets/js/itbmo-locale.js';
-import { localizeAbout, localizeHome, localizePricing, localizeSupportPolicy, localizeTravelPage, previewPricingLanguage } from './pricing-locales.mjs';
+import { localizeAbout, localizeEnglishSample, localizeHome, localizePricing, localizeSupportPolicy, localizeTravelPage, previewPricingLanguage } from './pricing-locales.mjs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { commercePricing } from './promo-engine.js';
@@ -99,6 +99,7 @@ export default async function publicPage(req, res) {
     template = localizeTravelPage(template, draft, 'sample');
     res.setHeader('X-Robots-Tag', 'noindex, follow');
   }
+  if (isPreviewSample && !draft) template = localizeEnglishSample(template);
   if (isPreviewPricing) template = localizePricing(template, draft || (page==='prices'?'es':'en'));
   let offer;
   try {
