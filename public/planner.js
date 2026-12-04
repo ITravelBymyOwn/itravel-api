@@ -663,7 +663,7 @@ function syncPlannerLanguageShell(){
     homeLink.href=plannerHomeUrl(lang);
     homeLink.setAttribute('aria-label',plannerDraftCopy('backHome') || (lang==='es'?'Volver a I Travel By My Own':'Back to I Travel By My Own'));
     const label=homeLink.querySelector('.planner-home-link__label');
-    if(label) label.textContent=plannerDraftCopy('home') || routeCopy('Inicio','Home');
+    if(label) label.textContent=plannerDraftCopy('home') || (lang==='es'?'Inicio':'Home');
   }
   // V110 language-shell fix: the premium Planner shell was introduced after the
   // legacy I18N mapper and therefore several static hero/builder strings were

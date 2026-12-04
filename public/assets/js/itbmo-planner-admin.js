@@ -11,7 +11,8 @@
     const label = document.getElementById('planner-admin-label');
     const accounting = document.getElementById('planner-accounting-link');
     const collaborators = document.getElementById('planner-creators-link');
-    label.textContent = es ? 'Administración' : 'Administration';
+    label.textContent = 'Administración';
+    label.lang = 'es';
     accounting.textContent = 'Contabilidad';
     accounting.lang = 'es';
     collaborators.textContent = es ? 'Colaboradores' : 'Creators';

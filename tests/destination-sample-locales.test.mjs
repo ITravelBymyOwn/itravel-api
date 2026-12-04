@@ -41,7 +41,7 @@ test('three public surfaces use localized tutorials and preserve destination and
       const file = await readFile(new URL('../public'+path, import.meta.url));
       assert.ok(file.length>0);
     }
-    assert.doesNotMatch(how, /lang="en" class="tg-|currently available in English/);
+    assert.doesNotMatch(how, /lang="en" class="tg-|currently available in English|>See pricing</);
     const copy = JSON.parse(how.match(/id="tutorial-player-copy">([^<]+)<\/script>/)[1]);
     assert.notEqual(copy['English guide'],'English guide');
     assert.ok(copy['Tutorial navigation']);

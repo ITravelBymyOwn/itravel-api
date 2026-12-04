@@ -1,5 +1,7 @@
 // Home copy in German, French, Brazilian Portuguese and Italian.
 export default [
+  ["Home", "Startseite", "Accueil", "Início", "Pagina iniziale"],
+  ["I Travel By My Own (ITBMO) · Home", "I Travel By My Own (ITBMO) · Startseite", "I Travel By My Own (ITBMO) · Accueil", "I Travel By My Own (ITBMO) · Início", "I Travel By My Own (ITBMO) · Pagina iniziale"],
   ["I Travel By My Own (ITBMO) | Personalized trip planner", "I Travel By My Own (ITBMO) · Persönlicher Reiseplaner", "I Travel By My Own (ITBMO) · Planificateur de voyage personnalisé", "I Travel By My Own (ITBMO) · Planejador de viagens personalizado", "I Travel By My Own (ITBMO) · Pianificatore di viaggi personalizzato"],
   ["I Travel By My Own (ITBMO): create your personalized day-by-day travel itinerary. Organize destinations, routes and interests at your pace. No subscription.", "Erstelle mit ITBMO deinen persönlichen Reiseplan für jeden Tag. Organisiere Ziele, Routen und Interessen in deinem Tempo. Ohne Abo.", "Créez avec ITBMO votre itinéraire de voyage personnalisé jour par jour. Organisez vos destinations, trajets et centres d’intérêt à votre rythme. Sans abonnement.", "Crie seu itinerário de viagem personalizado, dia a dia, com a ITBMO. Organize destinos, trajetos e interesses no seu ritmo. Sem assinatura.", "Crea con ITBMO il tuo itinerario di viaggio personalizzato giorno per giorno. Organizza destinazioni, percorsi e interessi al tuo ritmo. Senza abbonamento."],
   ["Travel experiences", "Reiseerlebnisse", "Expériences de voyage", "Experiências de viagem", "Esperienze di viaggio"],

@@ -76,7 +76,7 @@
     paid: ['✓ Zahlung bestätigt.', '✓ Paiement confirmé.', '✓ Pagamento confirmado.', '✓ Pagamento confermato.'],
     error: ['Die Zahlung konnte nicht bestätigt werden. Versuche es erneut oder wende dich an den Kundenservice.', 'Impossible de confirmer le paiement. Réessayez ou contactez l’assistance.', 'Não foi possível confirmar o pagamento. Tente novamente ou fale com o atendimento.', 'Impossibile confermare il pagamento. Riprova o contatta l’assistenza.'],
     checkoutLoading: ['Sichere Zahlungsoptionen werden geladen …', 'Chargement des options de paiement sécurisé…', 'Carregando as opções de pagamento seguro…', 'Caricamento delle opzioni di pagamento sicuro…'],
-    home: ['Startseite', 'Accueil', 'Início', 'Home'],
+    home: ['Startseite', 'Accueil', 'Início', 'Pagina iniziale'],
     backHome: ['Zurück zu ITBMO', 'Retour à ITBMO', 'Voltar ao ITBMO', 'Torna a ITBMO'],
     languageLabel: ['Sprache', 'Langue', 'Idioma', 'Lingua'],
     title: ['Dein ITBMO-Konto', 'Votre compte ITBMO', 'Sua conta ITBMO', 'Il tuo account ITBMO'],
@@ -170,7 +170,6 @@
     return value?.replace(/\{(\d+)\}/g, (token, index) => args[index] ?? token);
   }
   const routeRows = {
-    "Home": ["Startseite", "Accueil", "Início", "Pagina iniziale"],
     "BUILD YOUR ROUTE": ["PLANE DEINE ROUTE", "CONSTRUISEZ VOTRE PARCOURS", "MONTE SEU ROTEIRO", "COSTRUISCI IL TUO PERCORSO"],
     "Add up to 3 main destinations. The entry order does not matter: ITBMO will organize the route by date. Within each destination you can add transfers, stops or overnight stays when you already know them.": ["Füge bis zu drei Hauptziele hinzu. ITBMO sortiert die Stationen nach Datum. Bekannte Transfers, Zwischenstopps und Übernachtungen kannst du ergänzen.", "Ajoutez jusqu’à trois destinations principales. ITBMO les organise par date. Ajoutez aussi les trajets, les étapes et les nuitées que vous connaissez.", "Adicione até três destinos principais. A ITBMO organiza as etapas por data. Você pode incluir traslados, paradas ou pernoites que já conhece.", "Aggiungi fino a tre destinazioni principali. ITBMO ordina le tappe per data. Puoi aggiungere trasferimenti, soste e pernottamenti già definiti."],
     "Tell us whether you are traveling solo or with others. Group ages help adjust pace, activities, and transportation.": ["Gib an, ob du allein oder mit anderen reist. Das Alter der Mitreisenden hilft dabei, Tempo, Aktivitäten und Wege anzupassen.", "Indiquez si vous voyagez seul·e ou à plusieurs. L’âge des voyageurs aide à adapter le rythme, les activités et les déplacements.", "Informe se vai viajar só ou com outras pessoas. As idades ajudam a ajustar o ritmo, as atividades e os deslocamentos.", "Indica se viaggi da solo o con altre persone. L’età dei viaggiatori aiuta ad adattare ritmo, attività e spostamenti."],

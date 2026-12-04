@@ -29,6 +29,7 @@ Tell us where.|Sag uns, wohin es geht.|Dites-nous où vous allez.|Conte para ond
 We build the how.|Wir planen die Route.|Nous construisons votre itinéraire.|Nós montamos o roteiro.|Noi costruiamo il percorso.
 Configure the route, review the current price and confirm generation.|Lege die Route fest, prüfe den aktuellen Preis und bestätige die Erstellung.|Configurez votre parcours, vérifiez le tarif actuel et confirmez la génération.|Configure o roteiro, confira o preço atual e confirme a geração.|Configura il percorso, verifica il prezzo attuale e conferma la generazione.
 LEGAL|RECHTLICHES|INFORMATIONS LÉGALES|INFORMAÇÕES LEGAIS|INFORMAZIONI LEGALI
+See pricing|Preise ansehen|Voir les tarifs|Ver preços|Vedi i prezzi
 Plan a trip|Reise planen|Planifier un voyage|Planejar uma viagem|Pianifica un viaggio
 CHOOSE YOUR STARTING POINT|WÄHLE DEINEN EINSTIEG|CHOISISSEZ VOTRE POINT DE DÉPART|ESCOLHA POR ONDE COMEÇAR|SCEGLI DA DOVE INIZIARE
 Want to see the result first? Go to step 4 →|Zuerst das Ergebnis sehen? Zu Schritt 4 →|Vous voulez voir le résultat ? Aller à l’étape 4 →|Quer ver o resultado primeiro? Vá à etapa 4 →|Vuoi vedere il risultato? Vai al passaggio 4 →
