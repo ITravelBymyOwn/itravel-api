@@ -190,3 +190,39 @@ test('guided route headings and route options follow the Preview language withou
     assert.ok(!rendered.includes('{0}'));
   }
 });
+
+test('guided route validation preserves language-independent navigation to the affected field', async () => {
+  const code=await readFile(new URL('../public/planner.js',import.meta.url),'utf8');
+  const helper=code.slice(code.indexOf('function routeCopy('),code.indexOf('function defaultTripLanguage('));
+  const validation=code.slice(code.indexOf('function _tripStoryValidate_('),code.indexOf('function _tripStoryShowIssues_('));
+  const countries=[
+    ['es','Selecciona un país válido de la lista.','Indica a partir de qué hora puedes salir.'],
+    ['en','Select a valid country from the list.','Tell us from what time you can leave.'],
+    ['de','Wähle ein gültiges Land aus der Liste.','Gib an, ab wann du aufbrechen kannst.'],
+    ['fr','Sélectionnez un pays valide dans la liste.','Indiquez à partir de quelle heure vous pouvez partir.'],
+    ['it','Seleziona un Paese valido dall’elenco.','Indica da quale ora puoi partire.'],
+    ['pt-BR','Selecione um país válido na lista.','Informe a partir de que horário pode sair.']
+  ];
+  for(const [language,countryMessage,timePrefix] of countries){
+    const [validate,target]=runInNewContext(helper+validation+';[_tripStoryValidate_,_v277IssueTarget_]',{
+      window,plannerUILanguage:()=>language,getLang:()=>language==='es'?'es':'en',
+      _tripStoryEffectiveDates_:()=>new Set(['2027-09-06','2027-09-07']),
+      _tripStoryStayEnd_:stay=>stay.startDate,_tripStoryAddDays_:()=> '2027-09-07',
+      _tripStoryDMY_:date=>date,MAX_TRIP_STORY_DAYS:30
+    });
+    const issues=validate({ended:true,stays:[
+      {countryCode:'',place:'Reykjavík',startDate:'2027-09-06',perDay:[{start:'18:00',end:'09:00'}],dayTrips:[]},
+      {countryCode:'IS',place:'Vík',startDate:'2027-09-07',perDay:[],dayTrips:[]}
+    ]});
+    assert.equal(issues.find(issue=>issue.code==='COUNTRY').message,countryMessage);
+    assert.equal(issues.filter(issue=>issue.code==='MOVE_TIME_REQUIRED').length,1);
+    const time=issues.find(issue=>issue.code==='MOVE_TIME_REQUIRED');
+    const date=issues.find(issue=>issue.code==='MOVE_DATE_REQUIRED');
+    assert.ok(time.message.startsWith(timePrefix));
+    assert.equal(target(time).selector,'[data-move="departureTime"]');
+    assert.equal(target(date).selector,'[data-move="departureDate"]');
+    assert.equal(target(time).index,1);
+    assert.match(issues.find(issue=>issue.code==='DAY_HOURS').message,/18:00.*09:00/);
+    assert.ok(issues.every(issue=>!issue.message.includes('{0}')));
+  }
+});
