@@ -1131,6 +1131,10 @@
         setText(document.getElementById("confirm-itinerary"), t("choose_itinerary"));
 
         document.getElementById("checkout-close")?.setAttribute("aria-label", t("close"));
+        if (draft) {
+          const supportTitle = window.ITBMOPlannerCopy?.text(lang, "supportEyebrow");
+          if (supportTitle) setTitle(document.getElementById("need-help-floating"), supportTitle);
+        }
 
         // Info Chat modal texts
         setText(document.querySelector("#info-chat-modal .info-chat-header h3"), t("info_header"));
@@ -1168,6 +1172,9 @@
         window.addEventListener("resize", postHeight);
         setInterval(postHeight, 1500);
       }
+
+      // Preview labels are available before fonts and third-party scripts finish loading.
+      if (draft) applyI18n();
 
       // Primera medición rápida
       window.addEventListener("load", function () {
