@@ -48,7 +48,7 @@ test('Planner and confirmation pages accept additional language only in Preview'
 test('localized account text and document translations are available to their consumers', () => {
   const auth = window.ITBMOPlannerCopy;
   for (const lang of languages) {
-    for (const key of ['create','signIn','passwordHint','callback_success','resetSent','guidedHeading']) assert.ok(auth.text(lang,key));
+    for (const key of ['create','signIn','passwordHint','callback_success','resetSent','guidedHeading','confirmationResend','confirmationChangeEmail']) assert.ok(auth.text(lang,key));
     assert.ok(auth.text(lang,'welcome',['Alex']).includes('Alex'));
     assert.ok(auth.text(lang,'promoTotal',['2.99']).includes('US$2.99'));
     assert.equal(locales.policyLink('refund',lang,{includeDraft:true}).href,'/refund-policy?lang='+lang);

@@ -51,11 +51,13 @@ test('three public surfaces use localized tutorials and preserve destination and
     const copy = JSON.parse(how.match(/id="tutorial-player-copy">([^<]+)<\/script>/)[1]);
     assert.notEqual(copy['English guide'],'English guide');
     assert.ok(copy['Tutorial navigation']);
-    assert.match(how, /data-duration="0:33"/);
+    assert.match(how, /data-tutorial="1"[^>]+data-duration="0:51"/);
     const routeDuration = lang === 'fr' ? '1:06' : '1:26';
     assert.match(how, new RegExp('data-tutorial="2"[^>]+data-duration="'+routeDuration+'"'));
     assert.match(how, /data-tutorial="3"[^>]+data-duration="1:39"/);
     assert.match(how, /data-tutorial="4"[^>]+data-duration="1:06"/);
+    const workspaceDuration = lang === 'fr' ? '1:28' : '1:39';
+    assert.match(how, new RegExp('data-tutorial="5"[^>]+data-duration="'+workspaceDuration+'"'));
 
     for (const rendered of [dest,sample,how]) {
       assert.ok(rendered.includes('<html lang="'+lang+'"'));

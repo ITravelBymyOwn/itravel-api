@@ -850,6 +850,7 @@ const AUTH_COPY = {
     confirmationEyebrow:'UN ÚLTIMO PASO', confirmationTitle:'Revisa tu correo',
     confirmationBody:'Te enviamos un enlace de confirmación. Puede tardar unos minutos en llegar. Revisa también Spam o Promociones y no vuelvas a crear la cuenta mientras llega.',
     confirmationNext:'Cuando confirmes el correo, vuelve a ITBMO e inicia sesión.', confirmationLogin:'Ya confirmé mi correo',
+    confirmationResend:'Reenviar correo de confirmación', confirmationChangeEmail:'Escribí el correo incorrecto',
     confirmationSent:'Cuenta creada. Revisa tu email y confirma tu correo para iniciar sesión.', loginFail:'Email o contraseña incorrectos, o el correo aún no ha sido confirmado.',
     guestFail:'No pudimos iniciar la sesión de invitado. Intenta nuevamente.', guestMismatch:'El nombre y el correo no coinciden con el invitado registrado anteriormente.', guestHasAccount:'Ese correo ya tiene una cuenta. Usa “Iniciar sesión”.', connectionFail:'No se pudo conectar con ITBMO. Intenta nuevamente.',
     resetSent:'Si existe una cuenta con ese email, recibirás un enlace para restablecer tu contraseña.', resetFail:'No pudimos procesar la recuperación. Intenta nuevamente.',
@@ -881,6 +882,7 @@ const AUTH_COPY = {
     confirmationEyebrow:'ONE LAST STEP', confirmationTitle:'Check your email',
     confirmationBody:'We sent you a confirmation link. Delivery may take a few minutes. Check Spam or Promotions too, and do not create the account again while it arrives.',
     confirmationNext:'Once you confirm your email, return to ITBMO and sign in.', confirmationLogin:"I've confirmed my email",
+    confirmationResend:'Resend confirmation email', confirmationChangeEmail:'I entered the wrong email',
     confirmationSent:'Account created. Check your email and confirm your address before signing in.', loginFail:'Incorrect email or password, or the email has not been confirmed yet.',
     guestFail:'We could not start the guest session. Please try again.', guestMismatch:'The name and email do not match the guest previously registered.', guestHasAccount:'That email already has an account. Use “Sign in”.', connectionFail:'Could not connect to ITBMO. Please try again.',
     resetSent:'If an account exists for that email, you will receive a password reset link.', resetFail:'We could not process password recovery. Please try again.',
@@ -933,6 +935,8 @@ function updateSignupConfirmationCopy(){
   set('#account-confirmation-body',authCopy('confirmationBody'));
   set('#account-confirmation-next',authCopy('confirmationNext'));
   set('#account-confirmation-login',authCopy('confirmationLogin'));
+  set('#account-confirmation-resend',authCopy('confirmationResend'));
+  set('#account-confirmation-change-email',authCopy('confirmationChangeEmail'));
   if($accountConfirmationEmail)$accountConfirmationEmail.textContent=pendingSignupEmail;
 }
 

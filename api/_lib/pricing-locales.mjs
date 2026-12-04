@@ -1114,11 +1114,12 @@ export function localizeTravelPage(html, lang, section) {
   }
   if (section === 'how') {
     const durations = {
-      de: [33,86,99,66,25],
-      fr: [33,66,99,66,42],
-      'pt-BR': [33,86,99,66,31],
-      it: [33,86,99,66,25]
+      de: [51,86,99,66,99],
+      fr: [51,66,99,66,88],
+      'pt-BR': [51,86,99,66,99],
+      it: [51,86,99,66,99]
     }[lang];
+    const displayDuration = seconds => Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
     const playerLabels = [
       'STEP','English guide','Enlarged video','Close ×','Close enlarged video','Tutorial navigation',
       '← Previous','Next →','Replay','Start of walkthrough','End of walkthrough','Options after the tutorial',
@@ -1133,11 +1134,10 @@ export function localizeTravelPage(html, lang, section) {
         '/videos/'+name+'-'+lang+'.'+ext)
       .replace(/(data-tutorial="([1-5])"[^>]*?data-duration=")[^"]+(".*?<span class="tg-lesson-duration">)[^<]+/g,
         (_,prefix,step,middle) => {
-          const seconds = durations[Number(step)-1];
-          const duration = Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
+          const duration = displayDuration(durations[Number(step)-1]);
           return prefix+duration+middle+duration;
         })
-      .replace(/(id="tg-watch"[^>]*>.*?<small>)[^<]+/, (_, prefix) => prefix+'0:33')
+      .replace(/(id="tg-watch"[^>]*>.*?<small>)[^<]+/, (_, prefix) => prefix+displayDuration(durations[0]))
       .replace('STEP 01 / 05', escapeHtml(playerCopy.STEP)+' 01 / 05')
       .replace(/(itbmo-tutorials\.js\?v=)[\d.]+/, (_,prefix) => prefix+'322')
       .replace('</head>', '<script type="application/json" id="tutorial-player-copy">'+
