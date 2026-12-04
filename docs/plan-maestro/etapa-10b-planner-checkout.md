@@ -103,3 +103,7 @@ El servidor habilita el locale adicional del Planner y de su retorno de confirma
 El idioma inicial del itinerario sigue la selección de interfaz en Preview y se puede cambiar en el flujo. El PDF usa su maquetación existente y localiza cabeceras, avisos, logística añadida por el exportador y pie. El correo de entrega usa el idioma del itinerario. Pendientes: validar PDFs reales con la misma ruta, localizar las etiquetas de Excel, confirmar los correos de autenticación de Supabase y generar una edición separada del ejemplo de Islandia.
 
 El bypass conserva la comprobación de la API y una sesión válida del despliegue de pruebas. Se revisó la copia ES/EN del archivo V324 de capturas como referencia para encuadre, documentos y trabajo posterior. Los videos y el PDF público original siguen en uso.
+
+## Avisos del checkout y contador del Asistente de viaje
+
+Los mensajes de cupón, los avisos locales de pago pendiente, cancelación, revisión y cambio de precio, y los rótulos para seleccionar país y proveedor siguen el idioma del Planner en Preview. También se localizan los estados bloqueado, disponible y agotado del Asistente de viaje y su contador, con singular y plural. El pago, las condiciones de prueba y la selección del proveedor conservan su lógica. Queda por verificar la presentación dentro de las ventanas externas de pago con sus modalidades de prueba.

@@ -58,3 +58,29 @@ test('localized account text and document translations are available to their co
   assert.equal(auth.text('en','title'),undefined);
   assert.equal(documentCopy.text('pt','day'),documentCopy.text('pt-BR','day'));
 });
+
+test('checkout promotion errors and assistant entitlement are localized in the live Planner functions', async () => {
+  const source=await readFile(new URL('../public/planner.js',import.meta.url),'utf8');
+  const copy=source.slice(source.indexOf('function _commerceCopy_()'),source.indexOf('function applyCommerceI18n()'));
+  const info=source.slice(source.indexOf('function _infoChatCopy_()'),source.indexOf('function setInfoChatEntitlement('));
+  const read=(ui,legacy)=>runInNewContext(copy+info+'; [_commerceCopy_(),_infoChatCopy_()]',{
+    plannerUILanguage:()=>ui,
+    getLang:()=>legacy,
+    plannerDraftCopy:(key,...args)=>window.ITBMOPlannerCopy.text(ui,key,args)
+  });
+  const [en]=read('en','en');
+  const [es,esInfo]=read('es','es');
+  assert.equal(es.promoErrors.PROMO_EXPIRED,'Este código ya venció.');
+  assert.equal(esInfo.remaining(1),'1 consulta disponible');
+  const codes=Object.keys(en.promoErrors);
+  for(const lang of languages){
+    const [checkout,assistant]=read(lang,'en');
+    for (const code of codes) {
+      assert.equal(checkout.promoErrors[code],window.ITBMOPlannerCopy.text(lang,code));
+      assert.notEqual(checkout.promoErrors[code],en.promoErrors[code]);
+    }
+    assert.ok(assistant.remaining(1).startsWith('1 '));
+    assert.ok(assistant.remaining(3).startsWith('3 '));
+    assert.notEqual(assistant.locked,'Available after payment');
+  }
+});

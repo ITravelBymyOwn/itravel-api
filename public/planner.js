@@ -15086,7 +15086,7 @@ let infoChatQueriesUsed = 0;
 
 function _infoChatCopy_(){
   const es = getLang()==='es';
-  return es ? {
+  const copy = es ? {
     locked:'Disponible después del pago',
     unlocked:'Asistente de viaje incluido',
     exhausted:'Límite del Asistente de viaje alcanzado',
@@ -15105,6 +15105,13 @@ function _infoChatCopy_(){
     lockedPlaceholder:'Travel Concierge unlocks after payment',
     exhaustedPlaceholder:'You have used the 10 included queries'
   };
+  if(plannerUILanguage()===getLang()) return copy;
+  for(const [key,value] of Object.entries(copy)){
+    if(typeof value==='string') copy[key]=plannerDraftCopy('info_'+key) || value;
+  }
+  const remaining=copy.remaining;
+  copy.remaining=n=>plannerDraftCopy(n===1?'info_remaining_one':'info_remaining_many',n)||remaining(n);
+  return copy;
 }
 
 function setInfoChatEntitlement({authorized=false, remaining=0, used=0, tripId=null} = {}){
@@ -15131,7 +15138,8 @@ function setInfoChatEntitlement({authorized=false, remaining=0, used=0, tripId=n
     btn.setAttribute('aria-disabled', String(!authorized || exhausted));
     btn.classList.toggle('is-locked',!authorized);
     btn.classList.toggle('is-unlocked',authorized && !exhausted);
-    btn.textContent = getLang()==='es' ? (!authorized ? '🔒 Asistente de viaje' : (exhausted ? '✓ Asistente de viaje · 10/10' : `💬 Asistente de viaje · ${safeRemaining}`)) : (!authorized ? '🔒 Travel Concierge' : (exhausted ? '✓ Travel Concierge · 10/10' : `💬 Travel Concierge · ${safeRemaining}`));
+    const label=plannerDraftCopy('infoName') || (getLang()==='es'?'Asistente de viaje':'Travel Concierge');
+    btn.textContent = !authorized ? `🔒 ${label}` : exhausted ? `✓ ${label} · 10/10` : `💬 ${label} · ${safeRemaining}`;
     btn.title = !authorized ? copy.locked : (exhausted ? copy.exhausted : copy.remaining(safeRemaining));
     btn.style.pointerEvents = (!authorized || exhausted) ? 'none' : 'auto';
     btn.style.opacity = (!authorized || exhausted) ? '0.62' : '1';
@@ -15251,6 +15259,9 @@ function _commerceCopy_(){
     error:'We could not confirm the payment. Please try again or contact support.'
   };
   if(plannerUILanguage()===getLang()) return copy;
+  for(const code of Object.keys(copy.promoErrors)){
+    copy.promoErrors[code]=plannerDraftCopy(code) || copy.promoErrors[code];
+  }
   for(const [key,value] of Object.entries(copy)){
     if(typeof value==='string') copy[key]=plannerDraftCopy(key) || value;
     if(typeof value==='function') copy[key]=(...args)=>plannerDraftCopy(key,...args) || value(...args);
@@ -15718,17 +15729,19 @@ function renderCheckoutProvider() {
   }
 
   const previous = select.value;
-  const names = new Intl.DisplayNames([es ? 'es' : 'en'], { type:'region' });
-  select.replaceChildren(new Option(es?'Selecciona tu país':'Select your country',''));
+  const uiLanguage = plannerUILanguage();
+  const regionLocale = uiLanguage===getLang() ? uiLanguage : window.ITBMOLocale.catalog[uiLanguage].locale;
+  const names = new Intl.DisplayNames([regionLocale], { type:'region' });
+  select.replaceChildren(new Option(plannerDraftCopy('billingSelect') || (es?'Selecciona tu país':'Select your country'),''));
   countries.forEach(code => select.add(new Option(names.of(code), code)));
   select.value = countries.includes(previous) ? previous : '';
-  qs('#checkout-billing-label').textContent = es?'País de facturación':'Billing country';
+  qs('#checkout-billing-label').textContent = plannerDraftCopy('billingCountry') || (es?'País de facturación':'Billing country');
   const provider = select.value === 'CR' ? 'paypal' : select.value ? 'paddle' : '';
   paypal.style.display = provider === 'paypal' ? '' : 'none';
   paddle.hidden = provider !== 'paddle';
-  paddle.textContent = es?'Continuar a Paddle':'Continue to Paddle';
+  paddle.textContent = plannerDraftCopy('continuePaddle') || (es?'Continuar a Paddle':'Continue to Paddle');
   qs('#checkout-seller').textContent = provider === 'paypal' ? 'I Travel By My Own · PayPal'
-    : provider === 'paddle' ? (es?'Vendedor: Paddle':'Seller: Paddle') : '';
+    : provider === 'paddle' ? (plannerDraftCopy('paddleSeller') || (es?'Vendedor: Paddle':'Seller: Paddle')) : '';
   if (provider === 'paypal') return renderPayPalButtonsIfAvailable();
 }
 
@@ -15756,7 +15769,7 @@ async function beginPaddleCheckout() {
   const payload = { session_token:token, trip_id:tripId };
   const button = qs('#checkout-paddle');
   const es = getLang() === 'es';
-  const pending = es ? 'El pago aún está pendiente de confirmación.' : 'Payment is awaiting confirmation.';
+  const pending = plannerDraftCopy('paymentPending') || (es ? 'El pago aún está pendiente de confirmación.' : 'Payment is awaiting confirmation.');
   paddleCheckoutBusy = true;
   button.disabled = select.disabled = true;
   try {
@@ -15797,13 +15810,13 @@ async function beginPaddleCheckout() {
       }
       if (state.state === 'review') throw new Error('CHECKOUT_ATTEMPT_ACTIVE');
       if (state.state === 'canceled') {
-        setCheckoutStatus(es?'Pago cancelado. Puedes volver a intentarlo.':'Payment canceled. You can try again.');
+        setCheckoutStatus(plannerDraftCopy('paymentCanceled') || (es?'Pago cancelado. Puedes volver a intentarlo.':'Payment canceled. You can try again.'));
         return;
       }
     }
   } catch (error) {
     setCheckoutStatus(error.message === 'CHECKOUT_ATTEMPT_ACTIVE'
-      ? (es?'Hay un intento por revisar. Verifica el estado antes de volver a pagar.':'A payment attempt needs review. Check its status before trying again.')
+      ? (plannerDraftCopy('paymentReview') || (es?'Hay un intento por revisar. Verifica el estado antes de volver a pagar.':'A payment attempt needs review. Check its status before trying again.'))
       : _commerceCopy_().error, 'error');
   } finally {
     paddleCheckoutBusy = false;
@@ -15872,21 +15885,21 @@ async function renderPayPalButtonsIfAvailable(){
         if(err?.message==='PRICE_CHANGED' || promoExpired){
           if(promoExpired) {
             activePromoReservation=null;
-            setPromoMessage(getLang()==='es'
+            setPromoMessage(plannerDraftCopy('reapplyPromo') || (getLang()==='es'
               ? 'Vuelve a aplicar el código para confirmar si sigue disponible.'
-              : 'Apply the code again to check whether it is still available.', 'error');
+              : 'Apply the code again to check whether it is still available.'), 'error');
           }
           await loadCommerceServerConfig();
           applyCommerceI18n();
-          setCheckoutStatus(getLang()==='es'
+          setCheckoutStatus(plannerDraftCopy('priceChanged') || (getLang()==='es'
             ? 'El precio cambió. Revisa el total actualizado antes de pagar.'
-            : 'The price changed. Review the updated total before paying.', 'error');
+            : 'The price changed. Review the updated total before paying.'), 'error');
           return;
         }
         if(err?.message==='PAYMENT_PENDING'){
-          setCheckoutStatus(getLang()==='es'
+          setCheckoutStatus(plannerDraftCopy('paypalPending') || (getLang()==='es'
             ? 'PayPal todavía está confirmando el pago. Revisa tu actividad en PayPal antes de volver a pagar.'
-            : 'PayPal is still confirming the payment. Check your PayPal activity before paying again.');
+            : 'PayPal is still confirming the payment. Check your PayPal activity before paying again.'));
           return;
         }
         console.error('[PAYPAL]',err);
