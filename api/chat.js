@@ -2259,9 +2259,8 @@ GOAL:
 - Do not expand the conversation to unrelated destinations outside the authorized itinerary scope.
 
 LANGUAGE (CRITICAL, TRUE MULTI-LANGUAGE):
-- ALWAYS respond in the REAL language of the user's last message content (any language).
-- If the message includes template/system labels, do NOT use those labels to decide the language.
-- If the user mixes languages, prioritize the dominant language of the user's written content.
+- Follow the interface language provided in the authorized itinerary scope.
+- When no interface language is supplied, answer in the dominant language of the user's latest message. Ignore template and system labels when identifying that language.
 
 FORMAT:
 - Respond in natural text (not JSON).
@@ -2568,9 +2567,15 @@ ${JSON.stringify(destinations)}
           });
         }
 
+        const languages = new Map([
+          ['es', 'Spanish'], ['en', 'English'], ['de', 'German'],
+          ['fr', 'French'], ['pt-BR', 'Brazilian Portuguese'], ['it', 'Italian']
+        ]);
+        const responseLanguage = languages.get(body.language);
         const scopePrompt = `
 AUTHORIZED ITINERARY SCOPE (HIGHEST PRIORITY):
 - Authorized cities: ${allowedCities.join(", ")}.
+${responseLanguage ? `- Respond in ${responseLanguage}, the language selected in the interface, throughout the answer.` : ""}
 - You may also discuss attractions, neighborhoods, airports, nearby places, excursions and day trips reasonably related to those cities.
 - Do not introduce or answer about unrelated destinations outside this itinerary.
 - This user message contains ${analysis.topicCount} thematic ${analysis.topicCount === 1 ? "query" : "queries"}.
@@ -2588,7 +2593,7 @@ AUTHORIZED ITINERARY SCOPE (HIGHEST PRIORITY):
           70000
         );
 
-        const text = raw || "⚠️ No response was obtained from the assistant.";
+        const text = raw || "";
 
         return res.status(200).json({
           ok:true,

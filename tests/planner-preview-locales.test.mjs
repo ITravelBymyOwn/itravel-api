@@ -226,3 +226,68 @@ test('guided route validation preserves language-independent navigation to the a
     assert.ok(issues.every(issue=>!issue.message.includes('{0}')));
   }
 });
+
+test('signed-in trip labels and saved preferences follow the interface locale', async () => {
+  const planner = await readFile(new URL('../public/planner.js', import.meta.url), 'utf8');
+  const model = await readFile(new URL('../public/travel-model-v2.js', import.meta.url), 'utf8');
+  const journey = planner.slice(planner.indexOf('function _journeyCopy_()'), planner.indexOf('function _journeyApplyCopy_()'));
+  const expected = {
+    es:['Mis viajes','Naturaleza','Guardar preferencias'],
+    en:['My trips','Nature','Save preferences'],
+    de:['Meine Reisen','Natur','Vorlieben speichern'],
+    fr:['Mes voyages','Nature','Enregistrer les préférences'],
+    'pt-BR':['Minhas viagens','Natureza','Salvar preferências'],
+    it:['I miei viaggi','Natura','Salva le preferenze']
+  };
+  for(const [lang,[myTrips,interest,save]] of Object.entries(expected)){
+    const routeMessage=(es,en,...args)=>window.ITBMOPlannerCopy.routeText(lang,en,args)
+      ?? (lang==='es'?es:en).replace(/\{(\d+)\}/g,(_,index)=>args[index]);
+    const copy=runInNewContext(journey+'; _journeyCopy_()', {routeCopy:routeMessage,routeMessage});
+    assert.equal(copy.myTrips,myTrips);
+    assert.match(copy.tripCount(2), /2/);
+    assert.equal(routeMessage('Guardar preferencias','Save preferences'),save);
+    const modelWindow={ITBMOPlannerCopy:window.ITBMOPlannerCopy};
+    runInNewContext(model,{window:modelWindow,document:{documentElement:{lang}}});
+    const engine=modelWindow.ITBMOTravelV2;
+    const host={querySelector:()=>null,querySelectorAll:()=>[]};
+    const destinations=[{city:'Reykjavík',country:'Iceland',days:3}];
+    engine.renderPreferences(host,destinations);
+    engine.state.preferences.places.reykjavík.interests=['Naturaleza'];
+    engine.renderPreferences(host,destinations);
+    assert.ok(host.innerHTML.includes('♡ '+interest));
+    assert.equal(engine.preferencesPayload().places.reykjavík.interests[0],'Naturaleza');
+  }
+});
+
+test('Info Chat sends the interface language and localizes rejected requests without decrementing quota', async () => {
+  const planner = await readFile(new URL('../public/planner.js', import.meta.url), 'utf8');
+  const start = planner.indexOf('async function callInfoAgent(');
+  const info = planner.slice(start,planner.indexOf('\n}',start)+2);
+  const headings = {
+    es:'Esta consulta está fuera de tu viaje',
+    en:'This question is outside your trip',
+    de:'Diese Frage liegt außerhalb deiner Reise',
+    fr:'Cette question sort du cadre de votre voyage',
+    'pt-BR':'Esta pergunta foge do roteiro da viagem',
+    it:'Questa domanda esula dal tuo viaggio'
+  };
+  for(const [lang,title] of Object.entries(headings)){
+    const routeMessage=(es,en,...args)=>window.ITBMOPlannerCopy.routeText(lang,en,args)
+      ?? (lang==='es'?es:en).replace(/\{(\d+)\}/g,(_,index)=>args[index]);
+    const result=await runInNewContext(info+'; callInfoAgent("Tokyo?")',{
+      AbortController,setTimeout,clearTimeout,
+      infoSession:[],infoChatQueriesRemaining:7,infoChatRequestInFlight:false,
+      currentTripId:'test-trip',MODEL:'test-model',API_URL:'/api/chat',
+      setInfoChatBusy(){},getStoredSessionToken:()=> 'test-session',buildIntake:()=> '',
+      plannerUILanguage:()=>lang,routeCopy:routeMessage,routeMessage,_infoCityListText_:cities=>cities.join(', '),
+      fetch:async (_url,options)=>{
+        assert.equal(JSON.parse(options.body).language,lang);
+        return {json:async()=>({code:'INFO_CHAT_OUT_OF_SCOPE',allowed_cities:['Reykjavík'],out_of_scope_locations:['Tokyo'],info_chat_remaining:7})};
+      }
+    });
+    assert.equal(result.notice.title,title);
+    assert.match(result.notice.message,/Reykjavík/);
+    assert.match(result.notice.message,/Tokyo/);
+    assert.equal(result.remaining,7);
+  }
+});

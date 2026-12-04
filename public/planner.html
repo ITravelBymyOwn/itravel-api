@@ -50,6 +50,25 @@
   </style>
 <link rel="stylesheet" href="/assets/css/itbmo-price-display.css?v=1">
   <link rel="stylesheet" href="/assets/css/itbmo-admin.css?v=1">
+<style>
+  .gj-date { position: relative; display: block; min-width: 0; }
+  .gj-date input { width: 100%; }
+  .gj-date input:not(:focus)::-webkit-datetime-edit { opacity: 0; }
+  .gj-date__label {
+    position: absolute;
+    inset-inline: 14px 42px;
+    top: 50%;
+    transform: translateY(-50%);
+    pointer-events: none;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .gj-date:focus-within .gj-date__label { visibility: hidden; }
+  @supports not selector(input::-webkit-datetime-edit) {
+    .gj-date__label { display: none; }
+  }
+</style>
 </head>
 <body>
   <!-- TOPBAR -->
@@ -978,7 +997,7 @@
   </div>
 
 <script src="/assets/js/itbmo-locale.js?v=3"></script>
-<script src="/assets/js/itbmo-planner-copy.js?v=5"></script>
+<script src="/assets/js/itbmo-planner-copy.js?v=6"></script>
 <script src="/assets/js/itbmo-document-copy.js?v=2"></script>
   <script>
     (function () {
@@ -1237,10 +1256,10 @@
 </script>
 
 <!-- Core Planner. Export libraries are loaded on demand by planner.js. -->
-<script src="./travel-model-v2.js?v=286"></script>
+<script src="./travel-model-v2.js?v=287"></script>
 <script src="/assets/js/itbmo-public-price.js?v=6"></script>
 <script src="./assets/js/itbmo-creator-code.js?v=2"></script>
-<script src="./planner.js?v=340"></script>
+<script src="./planner.js?v=341"></script>
 <script src="./planner-v298.js?v=299"></script>
 <script src="./assets/js/itbmo-platform.js?v=333"></script>
  

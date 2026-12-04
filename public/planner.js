@@ -1383,13 +1383,14 @@ function renderAuthState(){
   if($accountLogout) $accountLogout.style.display = logged ? 'inline-flex' : 'none';
   const plannerMyTrips=qs('#planner-my-trips');
   if(plannerMyTrips) plannerMyTrips.hidden=!logged;
+  _journeyApplyCopy_();
   if($topbarAccountRegister){
     $topbarAccountRegister.hidden=Boolean(logged && !guest);
     $topbarAccountRegister.textContent=authCopy('register');
   }
   if($topbarAccountLogin){ $topbarAccountLogin.hidden=logged; $topbarAccountLogin.textContent=authCopy('login'); }
   if($topbarAccountGuest){ $topbarAccountGuest.hidden=logged; $topbarAccountGuest.textContent=authCopy('guest'); }
-  if($topbarAccountLogout){ $topbarAccountLogout.hidden=!logged; $topbarAccountLogout.textContent=getLang()==='es'?'Salir':'Sign out'; }
+  if($topbarAccountLogout){ $topbarAccountLogout.hidden=!logged; $topbarAccountLogout.textContent=authCopy('logout'); }
 
   if(!guestUpgradeFormOpen){
     if($accountEmail) $accountEmail.readOnly=false;
@@ -1400,7 +1401,7 @@ function renderAuthState(){
     $accountUserBadge.style.display = logged ? 'inline-flex' : 'none';
     let label='';
     if(logged && currentUser){
-      label=currentUser.first_name || currentUser.username || (getLang()==='es'?'Cuenta activa':'Active account');
+      label=currentUser.first_name || currentUser.username || routeCopy('Cuenta activa','Active account');
     }
     $accountUserBadge.textContent=label;
   }
@@ -1414,7 +1415,7 @@ function renderAuthState(){
   }
 
   if(logged && currentUser){
-    if($accountWelcome) $accountWelcome.textContent = authCopy('welcome', currentUser.first_name || 'Traveler');
+    if($accountWelcome) $accountWelcome.textContent = authCopy('welcome', currentUser.first_name || routeCopy('Viajero','Traveler'));
     if($accountReadyCopy) $accountReadyCopy.textContent = authCopy(registered ? 'readyRegistered' : (pending ? 'readyPending' : 'readyGuest'));
     if($accountGuestUpgradeTitle) $accountGuestUpgradeTitle.textContent = authCopy('upgradeTitle');
     if($accountGuestUpgradeCopy) $accountGuestUpgradeCopy.textContent = authCopy('upgradeCopy');
@@ -1450,7 +1451,7 @@ function applyAuthLanguage(){
   if(nav) qs('#planner-auth-nav')?.setAttribute('aria-label',nav);
   set('#account-title',authCopy('title')); set('#account-subtitle',authCopy('subtitle'));
   set('#account-register-toggle',authCopy('register')); set('#account-login-toggle',authCopy('login')); set('#account-guest-toggle',authCopy('guest'));
-  set('#topbar-account-register',authCopy('register')); set('#topbar-account-login',authCopy('login')); set('#topbar-account-guest',authCopy('guest')); set('#topbar-account-logout',getLang()==='es'?'Salir':'Sign out');
+  set('#topbar-account-register',authCopy('register')); set('#topbar-account-login',authCopy('login')); set('#topbar-account-guest',authCopy('guest')); set('#topbar-account-logout',authCopy('logout'));
   set('#label-first-name',authCopy('name')); set('#label-email',authCopy('email')); set('#label-password',authCopy('password')); set('#label-password-confirm',authCopy('passwordConfirm')); set('#password-hint',authCopy('passwordHint'));
   set('#label-login-email',authCopy('email')); set('#label-login-password',authCopy('password'));
   set('#label-guest-name',authCopy('name')); set('#label-guest-email',authCopy('email'));
@@ -1947,7 +1948,7 @@ function bindAccountListeners(){
   $accountDialogClose?.addEventListener('click',closeAccountDialog);
   $accountModalBackdrop?.addEventListener('click',closeAccountDialog);
   document.addEventListener('keydown',event=>{ if(event.key==='Escape' && qs('#account-box')?.classList.contains('is-auth-dialog-open')) closeAccountDialog(); });
-  applyAuthLanguage(); updateSaveAvailability();
+  applyAuthLanguage(); applyInfoChatLanguage(); updateSaveAvailability();
   document.addEventListener('visibilitychange',()=>{ if(!document.hidden && currentUser?.registration_pending) refreshPendingVerification(); });
   window.addEventListener('focus',()=>{ if(currentUser?.registration_pending) refreshPendingVerification(); });
   window.addEventListener('storage',syncPlannerAuthFromAnotherTab);
@@ -3310,32 +3311,21 @@ function autoGrowPreferencesField(){
 
 function applyPreferencesStageLanguage(){
   if(!$preferencesStage) return;
-  const es=getLang()==='es';
-  const set=(sel,value)=>{ const el=qs(sel); if(el) el.textContent=value; };
+  const set=(sel,spanish,english)=>{
+    const el=qs(sel);
+    if(el) el.textContent=routeCopy(spanish,english);
+  };
 
-  set('#preferences-stage-eyebrow', es ? 'Personalización de tu viaje' : 'Personalize your trip');
-  set('#preferences-stage-title', es ? 'Personaliza tu viaje' : 'Personalize your trip');
-  set(
-    '#preferences-stage-intro',
-    es
-      ? 'Info Chat ya está disponible. Úsalo si necesitas investigar algo sobre tus destinos y, cuando estés listo, cuéntanos cómo quieres vivir el viaje.'
-      : 'Info Chat is now available. Use it to research your destinations and, when you are ready, tell us how you want to experience the trip.'
-  );
-  set(
-    '#preferences-stage-field-title',
-    es
-      ? 'Preferencias / Restricciones / Condiciones especiales'
-      : 'Preferences / Restrictions / Special conditions'
-  );
-  set(
-    '#preferences-stage-optional',
-    es
-      ? 'Completa la información obligatoria de cada destino o estancia para continuar.'
-      : 'Complete the required information for each destination or stay to continue.'
-  );
+  set('#preferences-stage-eyebrow','Personalización de tu viaje','Personalize your trip');
+  set('#preferences-stage-title','Personaliza tu viaje','Personalize your trip');
+  set('#preferences-stage-intro',
+    'Info Chat ya está disponible. Úsalo si necesitas investigar algo sobre tus destinos y, cuando estés listo, cuéntanos cómo quieres vivir el viaje.',
+    'Info Chat is now available. Use it to research your destinations and, when you are ready, tell us how you want to experience the trip.');
+  set('#preferences-stage-field-title','Preferencias / Restricciones / Condiciones especiales','Preferences / Restrictions / Special conditions');
+  set('#preferences-stage-optional','Completa la información obligatoria de cada destino o estancia para continuar.','Complete the required information for each destination or stay to continue.');
 
   if($preferencesContinue && !preferencesConfirmedTripId){
-    $preferencesContinue.textContent=es ? 'Guardar preferencias' : 'Save preferences';
+    $preferencesContinue.textContent=routeCopy('Guardar preferencias','Save preferences');
   }
 }
 
@@ -3582,7 +3572,7 @@ async function startV2PaidGeneration(){
 function openGuidedPersonalizationJourney(){
   if(!currentTripId || document.querySelector('#guided-personalization-overlay')) return;
   const engine=_travelV2(); if(!engine) return;
-  const es=getLang()==='es', model=plannerState?.travelModelV2 || _currentTravelModelV2_();
+  const model=plannerState?.travelModelV2 || _currentTravelModelV2_();
   // Use the same canonical preference list as the final validation.
   // Transit-only stops are excluded by placesForPreferences, not just hidden here.
   const places=engine.placesForPreferences?.(savedDestinations,model)||[];
@@ -3593,12 +3583,12 @@ function openGuidedPersonalizationJourney(){
   places.forEach(p=>{const merged=Object.assign(defaults(),engine.state.preferences.places[p.key]||{});if(!merged.saved)merged.lodgingChoice='';engine.state.preferences.places[p.key]=merged;});
   let step='global', index=0;
   const overlay=document.createElement('div'); overlay.id='guided-personalization-overlay'; overlay.className='trip-story-overlay guided-journey-overlay guided-personalization-overlay';
-  overlay.innerHTML=`<div class="guided-journey" role="dialog" aria-modal="true"><header class="guided-journey__top"><div><small>ITBMO</small><h2>${es?'Crea tu viaje':'Build your trip'}</h2><p>${es?'Tu recorrido ya está listo. Ahora hagámoslo realmente tuyo.':'Your route is ready. Now let’s make it truly yours.'}</p></div><button type="button" data-gp-close>×</button></header><nav class="guided-journey__progress"><button class="is-done">${es?'Viajeros':'Travelers'}</button><i>›</i><button class="is-done">${es?'Ruta':'Route'}</button><i>›</i><button class="is-active">${es?'Personalización':'Personalization'}</button><i>›</i><button disabled>${es?'Itinerario':'Itinerary'}</button></nav><div class="guided-journey__layout"><main class="guided-journey__active" data-gp-active></main><aside class="guided-journey__story"><div class="guided-journey__story-head"><div><small>${es?'TU RECORRIDO':'YOUR JOURNEY'}</small><b>${es?'Tu viaje sigue tomando forma':'Your trip keeps taking shape'}</b></div><button type="button" id="guided-info-chat-open" aria-label="${es?'Abrir Info Chat':'Open Info Chat'}"><span class="v277-chat-title">${es?'¿Tienes dudas?':'Questions?'}</span><span class="v277-chat-subtitle">${es?'Pregúntale a Info Chat':'Ask Info Chat'}</span><span class="v277-chat-action">${es?'Abrir Info Chat →':'Open Info Chat →'}</span><span class="v277-chat-footnote">${es?'Consultas disponibles':'Queries available'}: <span data-gp-chat-left>${Number(document.querySelector('#info-chat-remaining')?.textContent?.match(/\d+/)?.[0]||0)}</span></span></button></div><div data-gp-story></div></aside></div><button class="guided-journey__mobile-story" type="button" data-gp-mobile>${es?'Ver mi recorrido':'View my journey'}</button></div>`;
+  overlay.innerHTML=`<div class="guided-journey" role="dialog" aria-modal="true"><header class="guided-journey__top"><div><small>ITBMO</small><h2>${routeCopy('Crea tu viaje','Build your trip')}</h2><p>${routeCopy('Tu recorrido ya está listo. Ahora hagámoslo realmente tuyo.','Your route is ready. Now let’s make it truly yours.')}</p></div><button type="button" aria-label="${routeCopy('Cerrar','Close')}" data-gp-close>×</button></header><nav class="guided-journey__progress"><button class="is-done">${routeCopy('Viajeros','Travelers')}</button><i>›</i><button class="is-done">${routeCopy('Ruta','Route')}</button><i>›</i><button class="is-active">${routeCopy('Personalización','Personalization')}</button><i>›</i><button disabled>${routeCopy('Itinerario','Itinerary')}</button></nav><div class="guided-journey__layout"><main class="guided-journey__active" data-gp-active></main><aside class="guided-journey__story"><div class="guided-journey__story-head"><div><small>${routeCopy('TU RECORRIDO','YOUR JOURNEY')}</small><b>${routeCopy('Tu viaje sigue tomando forma','Your trip keeps taking shape')}</b></div><button type="button" id="guided-info-chat-open" aria-label="${routeCopy('Abrir Info Chat','Open Info Chat')}"><span class="v277-chat-title">${routeCopy('¿Tienes dudas?','Questions?')}</span><span class="v277-chat-subtitle">${routeCopy('Pregúntale a Info Chat','Ask Info Chat')}</span><span class="v277-chat-action">${routeCopy('Abrir Info Chat →','Open Info Chat →')}</span><span class="v277-chat-footnote">${routeCopy('Consultas disponibles','Queries available')}: <span data-gp-chat-left>${Number(document.querySelector('#info-chat-remaining')?.textContent?.match(/\d+/)?.[0]||0)}</span></span></button></div><div data-gp-story></div></aside></div><button class="guided-journey__mobile-story" type="button" data-gp-mobile>${routeCopy('Ver mi recorrido','View my journey')}</button></div>`;
   document.body.appendChild(overlay); document.body.classList.add('guided-preferences-open');
   const guidedChatRemaining=overlay.querySelector('[data-gp-chat-left]');
   if(guidedChatRemaining)guidedChatRemaining.textContent=String(Math.max(0,Number(infoChatQueriesRemaining)||0));
   const active=overlay.querySelector('[data-gp-active]'), storyHost=overlay.querySelector('[data-gp-story]');
-  const shell=(eyebrow,title,copy,content,actions='')=>`<section class="gj-focus"><small class="gj-focus__eyebrow">${eyebrow}</small><h3>${title}</h3>${copy?`<p>${copy}</p>`:''}<div class="gj-focus__content">${content}</div><div class="gj-focus__actions">${step!=='global'?`<button type="button" class="gj-back" data-gp-back><span aria-hidden="true">←</span><span>${es?'Atrás':'Back'}</span></button>`:''}${actions}</div></section>`;
+  const shell=(eyebrow,title,copy,content,actions='')=>`<section class="gj-focus"><small class="gj-focus__eyebrow">${eyebrow}</small><h3>${title}</h3>${copy?`<p>${copy}</p>`:''}<div class="gj-focus__content">${content}</div><div class="gj-focus__actions">${step!=='global'?`<button type="button" class="gj-back" data-gp-back><span aria-hidden="true">←</span><span>${routeCopy('Atrás','Back')}</span></button>`:''}${actions}</div></section>`;
   const next=(label)=>`<button type="button" class="gj-primary" data-gp-next>${label}<span>→</span></button>`;
   const persist=()=>{
     plannerState.preferencesV2=engine.preferencesPayload();plannerState.itineraryLang=engine.state.itineraryLanguage;
@@ -3613,26 +3603,26 @@ function openGuidedPersonalizationJourney(){
         .catch(err=>console.warn('[V277 GUIDED CHECKPOINT]',err));
     }
   };
-  const renderStory=()=>{const story=engine.state.tripStory||model?.trip_story;const bits=[];(story?.stays||[]).forEach((st,i)=>{const key=String(st.place||'').trim().toLowerCase(),pref=engine.state.preferences.places[key],transit=Boolean(st.transitOnly),done=transit||Boolean(pref?.saved);const placeIndex=places.findIndex(p=>String(p?.name||p?.key||'').trim().toLowerCase()===key);bits.push(`${i?'<div class="gj-story-line">↓</div>':''}<button type="button" class="gj-story-node ${transit?'':'gj-story-node--editable'}" ${transit?'disabled':`data-gp-place="${placeIndex}"`}><span>${transit?'⇢':(done?'✓':String(i+1).padStart(2,'0'))}</span><div><b>${_tripStoryEsc_(st.place)}</b><small>${_tripStoryDMY_(st.startDate)} · ${transit?(es?'Sólo tránsito':'Transit only'):`${st.days} ${es?'día(s)':'day(s)'}`}</small>${transit?`<em>${es?'Sin planificación turística':'No sightseeing planned'}</em>`:(done?`<em>✦ ${es?'Personalizado':'Personalized'}</em>`:`<em>${es?'Pendiente de personalizar':'Personalization pending'}</em>`)}</div></button>`);});storyHost.innerHTML=bits.join('');storyHost.querySelectorAll('[data-gp-place]').forEach(b=>b.onclick=()=>{index=Number(b.dataset.gpPlace);step='place';render();});};
+  const renderStory=()=>{const story=engine.state.tripStory||model?.trip_story;const bits=[];(story?.stays||[]).forEach((st,i)=>{const key=String(st.place||'').trim().toLowerCase(),pref=engine.state.preferences.places[key],transit=Boolean(st.transitOnly),done=transit||Boolean(pref?.saved);const placeIndex=places.findIndex(p=>String(p?.name||p?.key||'').trim().toLowerCase()===key);bits.push(`${i?'<div class="gj-story-line">↓</div>':''}<button type="button" class="gj-story-node ${transit?'':'gj-story-node--editable'}" ${transit?'disabled':`data-gp-place="${placeIndex}"`}><span>${transit?'⇢':(done?'✓':String(i+1).padStart(2,'0'))}</span><div><b>${_tripStoryEsc_(st.place)}</b><small>${_tripStoryDMY_(st.startDate)} · ${transit?(routeCopy('Sólo tránsito','Transit only')):`${st.days} ${(Number(st.days)===1?routeCopy('día','day'):routeCopy('días','days'))}`}</small>${transit?`<em>${routeCopy('Sin planificación turística','No sightseeing planned')}</em>`:(done?`<em>✦ ${routeCopy('Personalizado','Personalized')}</em>`:`<em>${routeCopy('Pendiente de personalizar','Personalization pending')}</em>`)}</div></button>`);});storyHost.innerHTML=bits.join('');storyHost.querySelectorAll('[data-gp-place]').forEach(b=>b.onclick=()=>{index=Number(b.dataset.gpPlace);step='place';render();});};
   const render=()=>{renderStory();
     if(step==='global'){
-      active.innerHTML=shell(es?'PERSONALIZACIÓN DE TU VIAJE':'PERSONALIZE YOUR TRIP',es?'¿Hay algo que debamos tener en cuenta durante todo tu viaje?':'Anything we should keep in mind throughout your trip?',es?'Es opcional. Cuéntanos cualquier preferencia que aplique a todo el viaje. Después podrás personalizar cada destino.':'Optional. Tell us any preference that applies to your whole trip. You can personalize each destination afterward.',`<textarea class="gj-premium-textarea" data-gp-global placeholder="${es?'Ej.: ritmo tranquilo, viajamos con niños, priorizar experiencias locales…':'E.g. relaxed pace, traveling with children, prioritize local experiences…'}">${_tripStoryEsc_(engine.state.preferences.global.notes||'')}</textarea>`,next(es?'Continuar':'Continue'));active.querySelector('[data-gp-next]').onclick=()=>{engine.state.preferences.global.notes=active.querySelector('[data-gp-global]').value;persist();step='place';index=0;render();};return;
+      active.innerHTML=shell(routeCopy('PERSONALIZACIÓN DE TU VIAJE','PERSONALIZE YOUR TRIP'),routeCopy('¿Hay algo que debamos tener en cuenta durante todo tu viaje?','Anything we should keep in mind throughout your trip?'),routeCopy('Es opcional. Cuéntanos cualquier preferencia que aplique a todo el viaje. Después podrás personalizar cada destino.','Optional. Tell us any preference that applies to your whole trip. You can personalize each destination afterward.'),`<textarea class="gj-premium-textarea" data-gp-global placeholder="${routeCopy('Ej.: ritmo tranquilo, viajamos con niños, priorizar experiencias locales…','E.g. relaxed pace, traveling with children, prioritize local experiences…')}">${_tripStoryEsc_(engine.state.preferences.global.notes||'')}</textarea>`,next(routeCopy('Continuar','Continue')));active.querySelector('[data-gp-next]').onclick=()=>{engine.state.preferences.global.notes=active.querySelector('[data-gp-global]').value;persist();step='place';index=0;render();};return;
     }
     if(step==='place'){
       const place=places[index]; if(!place){step='language';render();return;} const pref=engine.state.preferences.places[place.key];
-      active.innerHTML=shell(es?'UNA PARADA A LA VEZ':'ONE STOP AT A TIME',es?`Personalicemos ${_tripStoryEsc_(place.name)}`:`Let’s personalize ${_tripStoryEsc_(place.name)}`,es?'Cuéntanos sólo lo que ya sabes. Revisa cada opción y deja en manos de ITBMO lo que aún no hayas decidido.':'Tell us only what you already know. Review each option and leave anything undecided to ITBMO.',`<div class="gj-form"><label>${es?'Hospedaje':'Lodging'}<small class="gj-field-help">${es?'Elige la opción que mejor describe lo que ya sabes sobre tu alojamiento.':'Choose the option that best describes what you already know about your lodging.'}</small><select data-gpp="lodgingChoice"><option value="" disabled>${es?'Selecciona una opción':'Select an option'}</option><option value="recommend">${es?'Aún no lo tengo · ITBMO elegirá una zona base conveniente':'Not set yet · ITBMO will choose a convenient base area'}</option><option value="hotel">${es?'Ya tengo hotel o alojamiento':'I already have lodging'}</option><option value="area">${es?'Ya sé la zona donde me alojaré':'I know the area where I will stay'}</option><option value="address">${es?'Ya tengo la dirección o ubicación':'I have the address or location'}</option></select></label><label>${es?'Nombre, zona o dirección (opcional)':'Name, area or address (optional)'}<small class="gj-field-help">${es?'Complétalo sólo si ya tienes una referencia concreta.':'Complete this only if you already have a specific reference.'}</small><input data-gpp="lodgingText" value="${_tripStoryEsc_(pref.lodgingText||'')}"></label><label>${es?`Cómo te moverás en ${_tripStoryEsc_(place.name)}`:`How you will get around ${_tripStoryEsc_(place.name)}`}<small class="gj-field-help">${es?'Indica tu forma principal de moverte dentro del destino; si no lo sabes, ITBMO puede recomendarla.':'Choose your main way to move around the destination; if unsure, ITBMO can recommend it.'}</small><select data-gpp="localTransport"><option value="recommend">${es?'Recomiéndame':'Recommend'}</option><option value="walk">${es?'A pie':'Walking'}</option><option value="public">${es?'Transporte público':'Public transport'}</option><option value="car">${es?'Automóvil':'Car'}</option><option value="taxi">Taxi / Uber</option><option value="mixed">${es?'Mixto':'Mixed'}</option></select></label><label>${es?'Ritmo':'Pace'}<small class="gj-field-help">${es?'Define cuánto quieres hacer en un día normal.':'Choose how much you want to do on a typical day.'}</small><select data-gpp="pace"><option value="relaxed">${es?'Relajado':'Relaxed'}</option><option value="balanced">${es?'Equilibrado':'Balanced'}</option><option value="intense">${es?'Intenso':'Intense'}</option></select></label></div><div class="gj-pref-optional"><b>${es?'Afinar esta parada · opcional':'Fine-tune this stop · optional'}</b><small class="gj-section-help">${es?`Añade sólo lo que realmente importe para ${_tripStoryEsc_(place.name)}. Si dejas algo vacío, ITBMO decidirá por ti.`:`Add only what really matters for ${_tripStoryEsc_(place.name)}. If you leave something blank, ITBMO will decide for you.`}</small><label>${es?'Imprescindibles':'Must-do'}<small class="gj-field-help">${es?'Lugares o experiencias que sí o sí quieres incluir.':'Places or experiences you definitely want included.'}</small><textarea data-gpp="mustDo">${_tripStoryEsc_(pref.mustDo||'')}</textarea></label><label>${es?'Reservas confirmadas':'Confirmed reservations'}<small class="gj-field-help">${es?'Entradas, restaurantes o tours ya reservados, idealmente con fecha y hora.':'Tickets, restaurants or tours already booked, ideally with date and time.'}</small><textarea data-gpp="reservations">${_tripStoryEsc_(pref.reservations||'')}</textarea></label><label>${es?'Quiero evitar':'I want to avoid'}<small class="gj-field-help">${es?'Actividades, lugares o condiciones que prefieres excluir.':'Activities, places or conditions you prefer to exclude.'}</small><textarea data-gpp="avoid">${_tripStoryEsc_(pref.avoid||'')}</textarea></label><label>${es?'Algo más':'Anything else'}<small class="gj-field-help">${es?'Cualquier detalle de esta parada que pueda mejorar tu itinerario.':'Any detail about this stop that could improve your itinerary.'}</small><textarea data-gpp="notes">${_tripStoryEsc_(pref.notes||'')}</textarea></label></div>`,next(index===places.length-1?(es?'Guardar y continuar':'Save and continue'):(es?'Guardar y siguiente destino':'Save and next stop')));
+      active.innerHTML=shell(routeCopy('UNA PARADA A LA VEZ','ONE STOP AT A TIME'),routeMessage('Personalicemos {0}','Let’s personalize {0}',_tripStoryEsc_(place.name)),routeCopy('Cuéntanos sólo lo que ya sabes. Revisa cada opción y deja en manos de ITBMO lo que aún no hayas decidido.','Tell us only what you already know. Review each option and leave anything undecided to ITBMO.'),`<div class="gj-form"><label>${routeCopy('Hospedaje','Lodging')}<small class="gj-field-help">${routeCopy('Elige la opción que mejor describe lo que ya sabes sobre tu alojamiento.','Choose the option that best describes what you already know about your lodging.')}</small><select data-gpp="lodgingChoice"><option value="" disabled>${routeCopy('Selecciona una opción','Select an option')}</option><option value="recommend">${routeCopy('Aún no lo tengo · ITBMO elegirá una zona base conveniente','Not set yet · ITBMO will choose a convenient base area')}</option><option value="hotel">${routeCopy('Ya tengo hotel o alojamiento','I already have lodging')}</option><option value="area">${routeCopy('Ya sé la zona donde me alojaré','I know the area where I will stay')}</option><option value="address">${routeCopy('Ya tengo la dirección o ubicación','I have the address or location')}</option></select></label><label>${routeCopy('Nombre, zona o dirección (opcional)','Name, area or address (optional)')}<small class="gj-field-help">${routeCopy('Complétalo sólo si ya tienes una referencia concreta.','Complete this only if you already have a specific reference.')}</small><input data-gpp="lodgingText" value="${_tripStoryEsc_(pref.lodgingText||'')}"></label><label>${routeMessage('Cómo te moverás en {0}','How you will get around {0}',_tripStoryEsc_(place.name))}<small class="gj-field-help">${routeCopy('Indica tu forma principal de moverte dentro del destino; si no lo sabes, ITBMO puede recomendarla.','Choose your main way to move around the destination; if unsure, ITBMO can recommend it.')}</small><select data-gpp="localTransport"><option value="recommend">${routeCopy('Recomiéndame','Recommend')}</option><option value="walk">${routeCopy('A pie','Walking')}</option><option value="public">${routeCopy('Transporte público','Public transport')}</option><option value="car">${routeCopy('Automóvil','Car')}</option><option value="taxi">Taxi / Uber</option><option value="mixed">${routeCopy('Mixto','Mixed')}</option></select></label><label>${routeCopy('Ritmo','Pace')}<small class="gj-field-help">${routeCopy('Define cuánto quieres hacer en un día normal.','Choose how much you want to do on a typical day.')}</small><select data-gpp="pace"><option value="relaxed">${routeCopy('Relajado','Relaxed')}</option><option value="balanced">${routeCopy('Equilibrado','Balanced')}</option><option value="intense">${routeCopy('Intenso','Intense')}</option></select></label></div><div class="gj-pref-optional"><b>${routeCopy('Afinar esta parada · opcional','Fine-tune this stop · optional')}</b><small class="gj-section-help">${routeMessage('Añade sólo lo que realmente importe para {0}. Si dejas algo vacío, ITBMO decidirá por ti.','Add only what really matters for {0}. If you leave something blank, ITBMO will decide for you.',_tripStoryEsc_(place.name))}</small><label>${routeCopy('Imprescindibles','Must-do')}<small class="gj-field-help">${routeCopy('Lugares o experiencias que sí o sí quieres incluir.','Places or experiences you definitely want included.')}</small><textarea data-gpp="mustDo">${_tripStoryEsc_(pref.mustDo||'')}</textarea></label><label>${routeCopy('Reservas confirmadas','Confirmed reservations')}<small class="gj-field-help">${routeCopy('Entradas, restaurantes o tours ya reservados, idealmente con fecha y hora.','Tickets, restaurants or tours already booked, ideally with date and time.')}</small><textarea data-gpp="reservations">${_tripStoryEsc_(pref.reservations||'')}</textarea></label><label>${routeCopy('Quiero evitar','I want to avoid')}<small class="gj-field-help">${routeCopy('Actividades, lugares o condiciones que prefieres excluir.','Activities, places or conditions you prefer to exclude.')}</small><textarea data-gpp="avoid">${_tripStoryEsc_(pref.avoid||'')}</textarea></label><label>${routeCopy('Algo más','Anything else')}<small class="gj-field-help">${routeCopy('Cualquier detalle de esta parada que pueda mejorar tu itinerario.','Any detail about this stop that could improve your itinerary.')}</small><textarea data-gpp="notes">${_tripStoryEsc_(pref.notes||'')}</textarea></label></div>`,next(index===places.length-1?(routeCopy('Guardar y continuar','Save and continue')):(routeCopy('Guardar y siguiente destino','Save and next stop'))));
       active.querySelectorAll('[data-gpp]').forEach(el=>{if(el.tagName==='SELECT')el.value=(el.dataset.gpp==='lodgingChoice' ? (pref.lodgingChoice||'') : (pref[el.dataset.gpp]||'recommend'));});active.querySelector('[data-gp-next]').onclick=()=>{const lodging=active.querySelector('[data-gpp="lodgingChoice"]');if(lodging&&!lodging.value){lodging.classList.add('is-invalid');lodging.focus();return;}active.querySelectorAll('[data-gpp]').forEach(el=>pref[el.dataset.gpp]=el.value);pref.saved=true;engine.state.preferences.places[place.key]=pref;persist();index+=1;step=index>=places.length?'language':'place';render();requestAnimationFrame(()=>active.scrollTo({top:0,behavior:'smooth'}));};return;
     }
     if(step==='language'){
       const langs=['Español','English','Français','Italiano','Deutsch',plannerUILanguage()==='pt-BR'?'Português (Brasil)':'Português','Nederlands','Català','日本語','한국어','中文','Русский','العربية'];
-      active.innerHTML=shell(es?'ÚLTIMO DETALLE':'ONE LAST DETAIL',es?'¿En qué idioma quieres tu itinerario?':'What language would you like your itinerary in?',es?'Puedes cambiarlo aquí sin modificar el idioma de la interfaz.':'You can change it here without changing the interface language.',`<div class="gj-form"><label class="gj-full">${es?'Idioma del itinerario':'Itinerary language'}<select data-gp-language>${langs.map(x=>`<option ${engine.state.itineraryLanguage===x?'selected':''}>${x}</option>`).join('')}</select></label></div>`,next(es?'Revisar personalización':'Review personalization'));active.querySelector('[data-gp-next]').onclick=()=>{engine.state.itineraryLanguage=active.querySelector('[data-gp-language]').value;persist();step='review';render();};return;
+      active.innerHTML=shell(routeCopy('ÚLTIMO DETALLE','ONE LAST DETAIL'),routeCopy('¿En qué idioma quieres tu itinerario?','What language would you like your itinerary in?'),routeCopy('Puedes cambiarlo aquí sin modificar el idioma de la interfaz.','You can change it here without changing the interface language.'),`<div class="gj-form"><label class="gj-full">${routeCopy('Idioma del itinerario','Itinerary language')}<select data-gp-language>${langs.map(x=>`<option ${engine.state.itineraryLanguage===x?'selected':''}>${x}</option>`).join('')}</select></label></div>`,next(routeCopy('Revisar personalización','Review personalization')));active.querySelector('[data-gp-next]').onclick=()=>{engine.state.itineraryLanguage=active.querySelector('[data-gp-language]').value;persist();step='review';render();};return;
     }
     if(step==='review'){
       const done=places.filter(p=>engine.state.preferences.places[p.key]?.saved).length;
-      active.innerHTML=shell(es?'TODO LISTO':'ALL SET',es?'Tu viaje está listo para ser creado':'Your trip is ready to be created',es?'Revisa el resumen. Puedes volver a cualquier destino desde “Tu recorrido” antes de generar.':'Review the summary. You can reopen any stop from “Your journey” before generating.',`<div class="gj-review-stats"><div><b>${places.length}</b><span>${es?'destinos':'destinations'}</span></div><div><b>${done}</b><span>${es?'personalizados':'personalized'}</span></div><div><b>${_tripStoryEsc_(engine.state.itineraryLanguage)}</b><span>${es?'idioma':'language'}</span></div></div>`,next(es?'Guardar personalización':'Save personalization'));active.querySelector('[data-gp-next]').onclick=()=>{persist();confirmPreferencesAndContinue();};return;
+      active.innerHTML=shell(routeCopy('TODO LISTO','ALL SET'),routeCopy('Tu viaje está listo para ser creado','Your trip is ready to be created'),routeCopy('Revisa el resumen. Puedes volver a cualquier destino desde “Tu recorrido” antes de generar.','Review the summary. You can reopen any stop from “Your journey” before generating.'),`<div class="gj-review-stats"><div><b>${places.length}</b><span>${(places.length===1?routeCopy('destino','destination'):routeCopy('destinos','destinations'))}</span></div><div><b>${done}</b><span>${routeCopy('personalizados','personalized')}</span></div><div><b>${_tripStoryEsc_(engine.state.itineraryLanguage)}</b><span>${routeCopy('idioma','language')}</span></div></div>`,next(routeCopy('Guardar personalización','Save personalization')));active.querySelector('[data-gp-next]').onclick=()=>{persist();confirmPreferencesAndContinue();};return;
     }
     if(step==='ready'){
-      active.innerHTML=shell(es?'TU VIAJE ESTÁ LISTO':'YOUR TRIP IS READY',es?'Todo está preparado para crear tu itinerario':'Everything is ready to create your itinerary',es?'ITBMO utilizará tu recorrido, movimientos, excursiones y preferencias.':'ITBMO will use your route, movements, day trips and preferences.',`<div class="gj-ready-card">✦ ${es?'La personalización quedó guardada.':'Your personalization has been saved.'}</div>`,next(es?'Crear mi itinerario':'Create my itinerary'));active.querySelector('[data-gp-next]').onclick=()=>{overlay.querySelector('[data-stage="itinerary"]')?.classList.add('is-active');startV2PaidGeneration();};return;
+      active.innerHTML=shell(routeCopy('TU VIAJE ESTÁ LISTO','YOUR TRIP IS READY'),routeCopy('Todo está preparado para crear tu itinerario','Everything is ready to create your itinerary'),routeCopy('ITBMO utilizará tu recorrido, movimientos, excursiones y preferencias.','ITBMO will use your route, movements, day trips and preferences.'),`<div class="gj-ready-card">✦ ${routeCopy('La personalización quedó guardada.','Your personalization has been saved.')}</div>`,next(routeCopy('Crear mi itinerario','Create my itinerary')));active.querySelector('[data-gp-next]').onclick=()=>{overlay.querySelector('[data-stage="itinerary"]')?.classList.add('is-active');startV2PaidGeneration();};return;
     }
   };
   window._itbmoGuidedPreferencesReady=()=>{step='ready';render();};
@@ -4809,7 +4799,6 @@ ROLE AND BEHAVIOR:
 - Prefer actionable recommendations over generic information.
 - Personalize answers using the current itinerary, destinations, dates, travelers, lodging base, transport, budget, preferences and restrictions whenever relevant.
 - Answer naturally, warmly and professionally.
-- Reply in the same language as the user's latest message.
 - Do NOT output JSON. Output helpful plain text.
 
 ACCURACY:
@@ -4855,6 +4844,7 @@ ${buildIntake()}
         model: MODEL,
         messages,
         mode: 'info',
+        language: plannerUILanguage(),
         session_token: getStoredSessionToken(),
         trip_id: currentTripId
       })
@@ -4866,16 +4856,17 @@ ${buildIntake()}
       const remaining=Number(data?.info_chat_remaining ?? infoChatQueriesRemaining);
       const cities=Array.isArray(data?.allowed_cities) ? data.allowed_cities.filter(Boolean) : [];
       const outside=Array.isArray(data?.out_of_scope_locations) ? data.out_of_scope_locations.filter(Boolean) : [];
-      const es=getLang()==='es';
 
       return {
         text:'',
         remaining,
         notice:{
-          title:es ? 'Esta consulta está fuera de tu viaje' : 'This question is outside your trip',
-          message:es
-            ? `El Asistente de viaje está disponible para las ciudades de este itinerario: ${cities.join(', ') || 'las ciudades seleccionadas'}.${outside.length ? ` ${outside.join(', ')} no forma parte de este itinerario.` : ''} Los lugares, excursiones y day trips razonablemente relacionados con tus ciudades sí están incluidos.`
-            : `Travel Concierge is available for the cities in this itinerary: ${cities.join(', ') || 'your selected cities'}.${outside.length ? ` ${outside.join(', ')} is not part of this itinerary.` : ''} Places, excursions and reasonable day trips connected to your itinerary cities are included.`,
+          title:routeCopy('Esta consulta está fuera de tu viaje','This question is outside your trip'),
+          message:[
+            routeMessage('El asistente de viaje cubre {0} y las excursiones cercanas.','The travel assistant covers {0} and nearby day trips.',_infoCityListText_(cities)),
+            outside.length?routeMessage('Fuera de este itinerario: {0}.','Outside this itinerary: {0}.',_infoCityListText_(outside)):'',
+            routeCopy('No se consumió ninguna consulta.','No query was used.')
+          ].filter(Boolean).join(' '),
           code:'INFO_CHAT_OUT_OF_SCOPE'
         }
       };
@@ -4884,16 +4875,13 @@ ${buildIntake()}
     if(data?.code==='INFO_CHAT_TOO_MANY_TOPICS'){
       const remaining=Number(data?.info_chat_remaining ?? infoChatQueriesRemaining);
       const count=Math.max(4,Number(data?.topic_count || 4));
-      const es=getLang()==='es';
 
       return {
         text:'',
         remaining,
         notice:{
-          title:es ? 'Demasiados temas en un solo mensaje' : 'Too many topics in one message',
-          message:es
-            ? `Detecté ${count} temas independientes. Puedes incluir hasta 3 temas por mensaje. Las preguntas relacionadas con una misma decisión se consideran una sola consulta. Divide este mensaje y continúa.`
-            : `I detected ${count} independent topics. You can include up to 3 topics per message. Related questions about the same decision count as one query. Split this message and continue.`,
+          title:routeCopy('Demasiados temas en un solo mensaje','Too many topics in one message'),
+          message:routeMessage('Este mensaje contiene {0} temas independientes. Divide tu pregunta en mensajes de hasta 3 temas.','This message contains {0} independent topics. Split it into messages with up to 3 topics each.',count),
           code:'INFO_CHAT_TOO_MANY_TOPICS'
         }
       };
@@ -4902,33 +4890,25 @@ ${buildIntake()}
     if(data?.code==='INFO_CHAT_INSUFFICIENT_REMAINING'){
       const remaining=Math.max(0,Number(data?.info_chat_remaining ?? infoChatQueriesRemaining));
       const count=Math.max(1,Number(data?.topic_count || 1));
-      const es=getLang()==='es';
 
       return {
         text:'',
         remaining,
         notice:{
-          title:es
-            ? `Te ${remaining===1 ? 'queda' : 'quedan'} ${remaining} ${remaining===1 ? 'consulta' : 'consultas'}`
-            : `You have ${remaining} ${remaining===1 ? 'query' : 'queries'} left`,
-          message:es
-            ? `Este mensaje contiene ${count} temas independientes. Reduce el mensaje a un máximo de ${remaining} ${remaining===1 ? 'tema' : 'temas'} para continuar.`
-            : `This message contains ${count} independent topics. Reduce it to a maximum of ${remaining} ${remaining===1 ? 'topic' : 'topics'} to continue.`,
+          title:_infoChatCopy_().remaining(remaining),
+          message:routeMessage('Este mensaje contiene {0} temas independientes. El número de temas debe ajustarse a las consultas disponibles.','This message contains {0} independent topics. Keep the number of topics within your remaining queries.',count),
           code:'INFO_CHAT_INSUFFICIENT_REMAINING'
         }
       };
     }
 
     if(data?.code==='INFO_CHAT_SCOPE_CHECK_FAILED' || data?.code==='INFO_CHAT_SCOPE_CONTEXT_MISSING'){
-      const es=getLang()==='es';
       return {
         text:'',
         remaining:infoChatQueriesRemaining,
         notice:{
-          title:es ? 'No pudimos validar esta consulta' : 'We could not validate this query',
-          message:es
-            ? 'No se consumió ninguna consulta. Inténtalo nuevamente en unos segundos.'
-            : 'No query was consumed. Please try again in a few seconds.',
+          title:routeCopy('No pudimos validar esta consulta','We could not validate this query'),
+          message:routeCopy('No se consumió ninguna consulta. Inténtalo nuevamente en unos segundos.','No query was consumed. Please try again in a few seconds.'),
           code:data.code
         }
       };
@@ -4937,9 +4917,7 @@ ${buildIntake()}
     if(res.status===429 || data?.code==='INFO_CHAT_LIMIT_REACHED'){
       const remaining=Number(data?.info_chat_remaining || 0);
       return {
-        text: getLang()==='es'
-          ? 'Has utilizado las 10 consultas incluidas en este itinerario.'
-          : 'You have used the 10 Info Chat queries included with this itinerary.',
+        text: routeCopy('Has utilizado las 10 consultas incluidas en este itinerario.','You have used the 10 Info Chat queries included with this itinerary.'),
         remaining,
         quotaExceeded:true
       };
@@ -4948,9 +4926,7 @@ ${buildIntake()}
     if(res.status===401 || res.status===402 || data?.code==='INFO_CHAT_NOT_AUTHORIZED'){
       setInfoChatEntitlement({authorized:false,remaining:0,used:0,tripId:null});
       return {
-        text: getLang()==='es'
-          ? 'Info Chat está disponible después de confirmar el pago de este itinerario.'
-          : 'Info Chat is available after payment for this itinerary is confirmed.',
+        text: routeCopy('Info Chat está disponible después de confirmar el pago de este itinerario.','Info Chat is available after payment for this itinerary is confirmed.'),
         remaining:0,
         notAuthorized:true
       };
@@ -4958,7 +4934,7 @@ ${buildIntake()}
 
     if(!res.ok || data?.ok===false){
       console.error('API error (info):', res.status, res.statusText, data);
-      return {text:tone.fail,remaining:infoChatQueriesRemaining};
+      return {text:routeCopy('El asistente de viaje no pudo responder. Inténtalo nuevamente.','The travel assistant could not respond. Please try again.'),remaining:infoChatQueriesRemaining};
     }
 
     const answer = (data?.text || '').trim();
@@ -4972,7 +4948,7 @@ ${buildIntake()}
         const j = JSON.parse(answer);
         if (j?.destination || j?.rows || j?.followup) {
           return {
-            text:'The Info Chat response could not be parsed correctly. Check the API Key/URL in Vercel and try again.',
+            text:routeCopy('El asistente de viaje no pudo responder. Inténtalo nuevamente.','The travel assistant could not respond. Please try again.'),
             remaining:Number(data?.info_chat_remaining ?? infoChatQueriesRemaining)
           };
         }
@@ -4980,14 +4956,14 @@ ${buildIntake()}
     }
 
     return {
-      text: answer || 'Is there anything else you would like to know?',
+      text: answer || routeCopy('¿Hay algo más que quieras saber?','Is there anything else you would like to know?'),
       remaining: Number(data?.info_chat_remaining ?? infoChatQueriesRemaining)
     };
   }catch(e){
     const isAbort = (e && (e.name === 'AbortError' || String(e).toLowerCase().includes('abort')));
     console.error("Info Chat request failed:", e);
-    if(isAbort) return {text:'⚠️ Info Chat took too long to respond. Please try again.',remaining:infoChatQueriesRemaining};
-    return {text:tone.fail,remaining:infoChatQueriesRemaining};
+    if(isAbort) return {text:routeCopy('El asistente de viaje no pudo responder. Inténtalo nuevamente.','The travel assistant took too long to respond. Please try again.'),remaining:infoChatQueriesRemaining};
+    return {text:routeCopy('El asistente de viaje no pudo responder. Inténtalo nuevamente.','The travel assistant could not respond. Please try again.'),remaining:infoChatQueriesRemaining};
   }finally{
     clearTimeout(timer);
     infoChatRequestInFlight = false;
@@ -11996,13 +11972,13 @@ function _journeyDateLabel_(trip){
       const [dd,mm,yyyy]=value.split('/'); date=new Date(`${yyyy}-${mm}-${dd}T12:00:00`);
     }
     if(!date || Number.isNaN(date.getTime())) return '';
-    return new Intl.DateTimeFormat(getLang()==='es'?'es-CR':'en-US',{day:'numeric',month:'short',year:'numeric'}).format(date);
+    return new Intl.DateTimeFormat(plannerUILanguage(),{day:'numeric',month:'short',year:'numeric'}).format(date);
   };
   return dates.length ? fmt(dates[0]) : '';
 }
 function _journeyTripLabel_(trip){
   const cities=_journeyDestinations_(trip);
-  return cities.join(' · ') || (getLang()==='es'?'Viaje ITBMO':'ITBMO trip');
+  return cities.join(' · ') || routeCopy('Viaje ITBMO','ITBMO trip');
 }
 function _journeyTripMeta_(trip){
   const cities=_journeyDestinations_(trip);
@@ -12011,54 +11987,32 @@ function _journeyTripMeta_(trip){
   const date=_journeyDateLabel_(trip);
   const parts=[];
   if(date) parts.push(date);
-  if(cities.length) parts.push(`${cities.length} ${getLang()==='es'?(cities.length===1?'ciudad':'ciudades'):(cities.length===1?'city':'cities')}`);
-  if(days) parts.push(`${days} ${getLang()==='es'?(days===1?'día':'días'):(days===1?'day':'days')}`);
+  if(cities.length) parts.push(`${cities.length} ${getLang()==='es'?(cities.length===1?'ciudad':'ciudades'):(cities.length===1?routeCopy('ciudad','city'):routeCopy('ciudades','cities'))}`);
+  if(days) parts.push(`${days} ${getLang()==='es'?(days===1?'día':'días'):(days===1?routeCopy('día','day'):routeCopy('días','days'))}`);
   return parts.join(' · ');
 }
 function _journeyCopy_(){
-  const es=getLang()==='es';
-  return es ? {
-    eyebrow:'TU VIAJE SIGUE AQUÍ',
-    title:'¿Qué quieres hacer hoy?',
-    copy:'Continúa donde lo dejaste o empieza una nueva aventura. Aquí puedes volver a tus 30 itinerarios generados más recientes, abrirlos y descargar nuevamente su PDF o Excel editable.',
-    resumeKicker:'ÚLTIMO VIAJE',
-    resumeTitle:'Continuar con mi último viaje',
-    resumeAction:'Abrir Trip Workspace',
-    newKicker:'NUEVA AVENTURA',
-    newTitle:'Planificar un nuevo viaje',
-    newCopy:'Empieza desde cero sin borrar los viajes que ya creaste.',
-    newAction:'Crear nuevo itinerario',
-    historyEyebrow:'TU HISTORIAL',
-    historyTitle:'Mis viajes',
-    tripCount:n=>`${n} ${n===1?'viaje guardado':'viajes guardados'}`,
-    open:'Abrir viaje',
+  return {
+    eyebrow:routeCopy('TU VIAJE SIGUE AQUÍ','YOUR TRIP IS STILL HERE'),
+    title:routeCopy('¿Qué quieres hacer hoy?','What would you like to do today?'),
+    copy:routeCopy('Continúa donde lo dejaste o empieza una nueva aventura. Aquí puedes volver a tus 30 itinerarios generados más recientes, abrirlos y descargar nuevamente su PDF o Excel editable.','Continue where you left off or start a new adventure. Return to your 30 most recent generated itineraries, open them, and download their PDF or editable Excel again.'),
+    resumeKicker:routeCopy('ÚLTIMO VIAJE','LATEST TRIP'),
+    resumeTitle:routeCopy('Continuar con mi último viaje','Continue my latest trip'),
+    resumeAction:routeCopy('Abrir Trip Workspace','Open Trip Workspace'),
+    newKicker:routeCopy('NUEVA AVENTURA','NEW ADVENTURE'),
+    newTitle:routeCopy('Planificar un nuevo viaje','Plan a new trip'),
+    newCopy:routeCopy('Empieza desde cero sin borrar los viajes que ya creaste.','Start from scratch without deleting the trips you already created.'),
+    newAction:routeCopy('Crear nuevo itinerario','Create new itinerary'),
+    historyEyebrow:routeCopy('TU HISTORIAL','YOUR HISTORY'),
+    historyTitle:routeCopy('Mis viajes','My trips'),
+    tripCount:n=>n===1?routeCopy('1 viaje guardado','1 saved trip'):routeMessage('{0} viajes guardados','{0} saved trips',n),
+    open:routeCopy('Abrir viaje','Open trip'),
     pdf:'PDF',
     excel:'Excel',
-    downloading:'Preparando…',
-    downloadError:'No pudimos preparar este archivo. Inténtalo nuevamente.',
-    myTrips:'Mis viajes',
-    myTripsHint:'Tu espacio de viaje'
-  } : {
-    eyebrow:'YOUR TRIP IS STILL HERE',
-    title:'What would you like to do today?',
-    copy:'Continue where you left off or start a new adventure. Return to your 30 most recent generated itineraries, open them, and download their PDF or editable Excel again.',
-    resumeKicker:'LATEST TRIP',
-    resumeTitle:'Continue my latest trip',
-    resumeAction:'Open Trip Workspace',
-    newKicker:'NEW ADVENTURE',
-    newTitle:'Plan a new trip',
-    newCopy:'Start from scratch without deleting the trips you already created.',
-    newAction:'Create new itinerary',
-    historyEyebrow:'YOUR HISTORY',
-    historyTitle:'My trips',
-    tripCount:n=>`${n} saved ${n===1?'trip':'trips'}`,
-    open:'Open trip',
-    pdf:'PDF',
-    excel:'Excel',
-    downloading:'Preparing…',
-    downloadError:'We could not prepare this file. Please try again.',
-    myTrips:'My trips',
-    myTripsHint:'Your trip space'
+    downloading:routeCopy('Preparando…','Preparing…'),
+    downloadError:routeCopy('No pudimos preparar este archivo. Inténtalo nuevamente.','We could not prepare this file. Please try again.'),
+    myTrips:routeCopy('Mis viajes','My trips'),
+    myTripsHint:routeCopy('Tu espacio de viaje','Your trip space')
   };
 }
 function _journeyApplyCopy_(){
@@ -12068,6 +12022,7 @@ function _journeyApplyCopy_(){
   set('journey-home-resume-kicker',c.resumeKicker);set('journey-home-resume-title',c.resumeTitle);
   set('journey-home-new-kicker',c.newKicker);set('journey-home-new-title',c.newTitle);set('journey-home-new-copy',c.newCopy);
   set('journey-history-eyebrow',c.historyEyebrow);set('journey-history-title',c.historyTitle);set('planner-my-trips-label',c.myTrips);set('planner-my-trips-hint',c.myTripsHint);
+  qs('#planner-my-trips')?.setAttribute('aria-label',c.myTrips);
   const resumeAction=qs('#journey-home-resume-action');if(resumeAction)resumeAction.innerHTML=`${_journeyEsc_(c.resumeAction)} <i aria-hidden="true">→</i>`;
   const newAction=qs('#journey-home-new-action');if(newAction)newAction.innerHTML=`${_journeyEsc_(c.newAction)} <i aria-hidden="true">→</i>`;
 }
@@ -16163,29 +16118,38 @@ function _infoAllowedCities_(){
   return [...new Set([...main,...route])];
 }
 
-function _infoCityListText_(){
-  const cities=_infoAllowedCities_();
-  const es=getLang()==='es';
-  if(!cities.length) return es ? 'las ciudades de tu itinerario' : 'the cities in your itinerary';
-  if(cities.length===1) return cities[0];
-  if(cities.length===2) return `${cities[0]} ${es?'y':'and'} ${cities[1]}`;
-  return `${cities.slice(0,-1).join(', ')} ${es?'y':'and'} ${cities.at(-1)}`;
+function _infoCityListText_(cities=_infoAllowedCities_()){
+  if(!cities.length) return routeCopy('las ciudades de tu itinerario','the cities in your itinerary');
+  return new Intl.ListFormat(plannerUILanguage(),{style:'long',type:'conjunction'}).format(cities);
+}
+
+function applyInfoChatLanguage(){
+  const heading=qs('.info-chat-heading h3');
+  if(heading) heading.textContent=routeCopy('Asistente de viaje · ITBMO 🌍','Travel assistant · ITBMO 🌍');
+  const controls=qs('.info-chat-window-actions');
+  controls?.setAttribute('aria-label',routeCopy('Controles del asistente de viaje','Travel assistant controls'));
+  for(const [selector,label] of [
+    ['#info-chat-minimize',routeCopy('Minimizar asistente de viaje','Minimize travel assistant')],
+    ['#info-chat-close',routeCopy('Cerrar asistente de viaje','Close travel assistant')]
+  ]){
+    const button=qs(selector);
+    if(button){button.title=label;button.setAttribute('aria-label',label);}
+  }
+  const notice=qs('#info-chat-inline-notice-ok');
+  if(notice) notice.textContent=routeCopy('Entendido','Got it');
 }
 
 function ensureInfoChatWelcome(){
   if(!currentTripId || infoChatWelcomeTripId===currentTripId) return;
   const container=qs('#info-chat-messages');
   if(!container) return;
-  if(container.querySelector('.chat-message')){
-    infoChatWelcomeTripId=currentTripId;
-    return;
+  if(!container.querySelector('.chat-message')){
+    const greeting=routeMessage('¡Hola! Soy tu asistente de viaje de ITBMO para {0}. 🌍','Hi! I’m your ITBMO travel assistant for {0}. 🌍',_infoCityListText_());
+    const description=routeCopy(
+      '¿En qué te ayudo? Puedo orientarte sobre zonas para hospedarte, transporte, gastronomía, costumbres, seguridad general, equipaje y cómo organizar tus visitas.',
+      'How can I help? Ask me about where to stay, transport, local food, customs, general safety, packing or planning your visits.');
+    infoChatMsg(`<strong>${_tripStoryEsc_(greeting)}</strong><br><br>${_tripStoryEsc_(description)}`);
   }
-  const es=getLang()==='es';
-  const cities=_infoCityListText_();
-  const html=es
-    ? `<strong>¡Hola! Soy tu asistente de viaje de ITBMO para ${cities}. 🌍</strong><br><br>¿En qué te ayudo ahora? Puedo orientarte sobre zonas para hospedarte, transporte local, barrios, gastronomía, costumbres, seguridad general, fotografía, equipaje, presupuesto orientativo y cómo organizar mejor tus visitas dentro de estas ciudades.`
-    : `<strong>Hi! I’m ITBMO’s travel assistant for ${cities}. 🌍</strong><br><br>How can I help? I can guide you on areas to stay, local transportation, neighborhoods, local food, customs, general safety, photography, packing, indicative budgets and how to organize your visits within these cities.`;
-  infoChatMsg(html,'ai');
   infoChatWelcomeTripId=currentTripId;
 }
 
@@ -16366,6 +16330,7 @@ async function openInfoModal(){
   document.body.classList.add('itbmo-info-open');
 
   hideInfoChatNotice();
+  applyInfoChatLanguage();
   ensureInfoChatWelcome();
   bindInfoChatViewportLayout();
   initInfoChatDrag();
@@ -16409,12 +16374,9 @@ async function sendInfoMessage(){
 
   const obviousOutsideCity=detectObviousOutsideCity(txt);
   if(obviousOutsideCity){
-    const es=getLang()==='es';
     showInfoChatNotice(
-      es ? 'Esta ciudad no está en tu itinerario' : 'This city is not in your itinerary',
-      es
-        ? `El Asistente de viaje está disponible para ${_infoCityListText_()}. ${obviousOutsideCity} no forma parte de este itinerario. No se consumió ninguna consulta.`
-        : `Travel Concierge is available for ${_infoCityListText_()}. ${obviousOutsideCity} is not part of this itinerary. No query was used.`
+      routeCopy('Esta ciudad no está en tu itinerario','This city is not in your itinerary'),
+      routeMessage('El asistente de viaje está disponible para {0}. {1} no forma parte de este itinerario. No se consumió ninguna consulta.','The travel assistant covers {0}. {1} is outside this itinerary. No query was used.',_infoCityListText_(),obviousOutsideCity)
     );
     return;
   }
@@ -16785,10 +16747,10 @@ function updateTravelBuilderProgress(){
   const status=qs('#planner-create-status-copy');
   const dot=qs('.planner-create-status__dot');
   if(status){
-    if(canCreate) status.textContent=getLang()==='es'?'Todo listo. Puedes iniciar la planificación.':'Everything is ready. You can start planning.';
-    else if(preferencesVisible) status.textContent=getLang()==='es'?'Personaliza tu viaje o continúa sin agregar información.':'Personalize your trip or continue without adding information.';
-    else if(hasRoute && hasTravelers) status.textContent=getLang()==='es'?'Guarda tu ruta para continuar.':'Save your route to continue.';
-    else status.textContent=getLang()==='es'?'Completa ruta y viajeros para continuar.':'Complete route and travelers to continue.';
+    if(canCreate) status.textContent=routeCopy('Todo listo. Puedes iniciar la planificación.','Everything is ready. You can start planning.');
+    else if(preferencesVisible) status.textContent=routeCopy('Personaliza tu viaje o continúa sin agregar información.','Personalize your trip or continue without adding information.');
+    else if(hasRoute && hasTravelers) status.textContent=routeCopy('Guarda tu ruta para continuar.','Save your route to continue.');
+    else status.textContent=routeCopy('Completa ruta y viajeros para continuar.','Complete route and travelers to continue.');
   }
   if(dot){
     dot.style.background=canCreate?'#0ea47a':'#d0d5dd';
@@ -16835,6 +16797,13 @@ function _tripStoryEffectiveDates_(story){
     }
   }
   return dates;
+}
+function guidedDateLabel(iso){
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(iso || '')) return routeCopy('DD/MM/AAAA','MM/DD/YYYY');
+  const date=new Date(iso+'T12:00:00Z');
+  return new Intl.DateTimeFormat(plannerUILanguage(),{
+    day:'numeric',month:'long',year:'numeric',timeZone:'UTC'
+  }).format(date);
 }
 function _tripStoryDMY_(iso=''){const m=String(iso).match(/^(\d{4})-(\d{2})-(\d{2})$/);return m?`${m[3]}/${m[2]}/${m[1]}`:'';}
 function _tripStoryTimeMinutes_(v=''){const m=String(v).match(/^(\d{2}):(\d{2})$/);return m?Number(m[1])*60+Number(m[2]):null;}
@@ -17239,6 +17208,11 @@ function openTripStoryBuilder(){
   // continuously and is only cleared when the route is completed/reset explicitly.
   overlay.querySelector('[data-gj-minimize]').onclick=minimize;
   overlay.querySelector('[data-gj-close]').onclick=close;
+  const dateField=(attributes,value='')=>`<span class="gj-date"><input type="date" ${attributes} value="${_tripStoryEsc_(value)}"><span class="gj-date__label" aria-hidden="true">${_tripStoryEsc_(guidedDateLabel(value))}</span></span>`;
+  active.addEventListener('input',event=>{
+    const date=event.target;
+    if(date.matches('.gj-date input')) date.nextElementSibling.textContent=guidedDateLabel(date.value);
+  });
   const countryField=(value,code,attr)=>`<div class="trip-story-location-field"><input autocomplete="off" ${attr} value="${_tripStoryEsc_(value||'')}" data-country-code="${_tripStoryEsc_(code||'')}" placeholder="${routeCopy('Escribe el país…','Type country…')}"><div class="trip-story-suggestions" hidden></div></div>`;
   const destinationField=(value,attr)=>`<div class="trip-story-location-field"><input autocomplete="off" ${attr} value="${_tripStoryEsc_(value||'')}" placeholder="${routeCopy('Escribe el destino…','Type destination…')}"><div class="trip-story-suggestions" hidden></div></div>`;
   const bindLocation=(input,onPick,kind='country',countryCode=()=>'',options={} )=>{if(!input)return;let timer;input.oninput=()=>{onPick({label:input.value,code:'',typing:true});clearTimeout(timer);const menu=input.parentElement.querySelector('.trip-story-suggestions'),q=input.value.trim();if(q.length<(kind==='country'?2:3)){menu.hidden=true;return;}if(kind==='country'){const items=_tripStoryCountrySuggestions_(q);menu.innerHTML=items.length?items.map(x=>`<button type="button">${_tripStoryEsc_(x.label)}</button>`).join(''):`<div>${routeCopy('Puedes conservar lo escrito.','You can keep what you typed.')}</div>`;menu.hidden=false;menu.querySelectorAll('button').forEach((b,n)=>b.onclick=()=>{onPick({label:items[n].label,code:items[n].code});render();});}else{timer=setTimeout(async()=>{const items=await _tripStorySuggestions_(countryCode(),q,{global:Boolean(options.global)});if(input.value.trim()!==q)return;menu.innerHTML=(items.length?items.slice(0,10).map(x=>`<button type="button">${_tripStoryEsc_(typeof x==='string'?x:x.label)}</button>`).join(''):'')+`<div class="trip-story-manual-hint">${routeCopy('¿No aparece tu destino? Puedes conservar lo escrito.','Destination not listed? You can keep what you typed.')}</div>`;menu.hidden=document.activeElement!==input;menu.querySelectorAll('button').forEach((b,n)=>b.onclick=()=>{onPick({label:typeof items[n]==='string'?items[n]:items[n].label});render();});},180);}};input.onblur=()=>{clearTimeout(timer);setTimeout(()=>{const menu=input.parentElement?.querySelector('.trip-story-suggestions');if(menu)menu.hidden=true;},120);};};
@@ -17288,12 +17262,12 @@ function openTripStoryBuilder(){
       active.querySelectorAll('[data-tr-mode]').forEach(b=>b.onclick=()=>{travelerDraft.mode=b.dataset.trMode;if(travelerDraft.mode==='group'&&!(travelerDraft.companions||[]).length)travelerDraft.companions=[{gender:'',age_range:''}];render();});active.querySelector('[data-comp-add]')?.addEventListener('click',()=>{if(travelerDraft.companions.length<8)travelerDraft.companions.push({gender:'',age_range:''});render();});active.querySelector('[data-comp-remove]')?.addEventListener('click',()=>{if(travelerDraft.companions.length>1)travelerDraft.companions.pop();render();});active.querySelectorAll('[data-comp-gender]').forEach(x=>x.onchange=()=>travelerDraft.companions[Number(x.dataset.compGender)].gender=x.value);active.querySelectorAll('[data-comp-age]').forEach(x=>x.onchange=()=>travelerDraft.companions[Number(x.dataset.compAge)].age_range=x.value);active.querySelector('[data-gj-next]').onclick=()=>{if(!travelerDraft.mode)return;if(travelerDraft.mode==='group'&&travelerDraft.companions.some(x=>!x.gender||!x.age_range))return;syncTravelers();phase='start';render();};return;
     }
     if(phase==='start'){
-      active.innerHTML=shell(routeCopy('INICIO DEL VIAJE · OPCIONAL','TRIP START · OPTIONAL'),routeCopy('¿Quieres indicar desde dónde comienza tu viaje?','Would you like to indicate where your trip begins?'),routeCopy('Indica desde qué ciudad saldrás para iniciar tu viaje. <strong>Por ejemplo:</strong> si vives en Costa Rica y viajas de San José a Madrid, aquí puedes agregar tu <strong>viaje de ida: San José → Madrid</strong>. Después agregarás Madrid a tu recorrido turístico, indicando si estarás <strong>solo de tránsito</strong> hacia otra ciudad o si <strong>permanecerás unos días para hacer turismo</strong>.','Enter the city where your trip begins. <strong>For example:</strong> if you live in Costa Rica and travel from San José to Madrid, you can enter your <strong>outbound trip: San José → Madrid</strong> here. You will then add Madrid to your sightseeing route, indicating whether it is <strong>just a transit stop</strong> on the way to another city or whether you will <strong>stay for a few days to explore</strong>.'),`<div class="gj-choice-grid"><button type="button" data-start-add class="gj-choice"><b>${routeCopy('Agregar punto de partida','Add departure point')}</b></button><button type="button" data-start-skip class="gj-choice"><b>${routeCopy('Omitir','Skip')}</b></button></div>${story.start.enabled?`<div class="gj-form"><label>${routeCopy('Origen','Origin')}<input data-start="origin" value="${_tripStoryEsc_(story.start.origin?.label||'')}"></label><label>${routeCopy('Fecha de salida','Departure date')}<input type="date" data-start="date" value="${story.start.date||''}"></label><label>${routeCopy('Hora (opcional)','Time (optional)')}<select data-start="departureTime">${_tripStoryTimeOptions_(story.start.departureTime)}</select></label><label>${routeCopy('Transporte (opcional)','Transport (optional)')}<select data-start="transportMode">${_tripStoryTransportOptions_(story.start.transportMode||'')}</select></label></div>`:''}`,story.start.enabled?nextButton():``);
+      active.innerHTML=shell(routeCopy('INICIO DEL VIAJE · OPCIONAL','TRIP START · OPTIONAL'),routeCopy('¿Quieres indicar desde dónde comienza tu viaje?','Would you like to indicate where your trip begins?'),routeCopy('Indica desde qué ciudad saldrás para iniciar tu viaje. <strong>Por ejemplo:</strong> si vives en Costa Rica y viajas de San José a Madrid, aquí puedes agregar tu <strong>viaje de ida: San José → Madrid</strong>. Después agregarás Madrid a tu recorrido turístico, indicando si estarás <strong>solo de tránsito</strong> hacia otra ciudad o si <strong>permanecerás unos días para hacer turismo</strong>.','Enter the city where your trip begins. <strong>For example:</strong> if you live in Costa Rica and travel from San José to Madrid, you can enter your <strong>outbound trip: San José → Madrid</strong> here. You will then add Madrid to your sightseeing route, indicating whether it is <strong>just a transit stop</strong> on the way to another city or whether you will <strong>stay for a few days to explore</strong>.'),`<div class="gj-choice-grid"><button type="button" data-start-add class="gj-choice"><b>${routeCopy('Agregar punto de partida','Add departure point')}</b></button><button type="button" data-start-skip class="gj-choice"><b>${routeCopy('Omitir','Skip')}</b></button></div>${story.start.enabled?`<div class="gj-form"><label>${routeCopy('Origen','Origin')}<input data-start="origin" value="${_tripStoryEsc_(story.start.origin?.label||'')}"></label><label>${routeCopy('Fecha de salida','Departure date')}${dateField('data-start="date"',story.start.date||'')}</label><label>${routeCopy('Hora (opcional)','Time (optional)')}<select data-start="departureTime">${_tripStoryTimeOptions_(story.start.departureTime)}</select></label><label>${routeCopy('Transporte (opcional)','Transport (optional)')}<select data-start="transportMode">${_tripStoryTransportOptions_(story.start.transportMode||'')}</select></label></div>`:''}`,story.start.enabled?nextButton():``);
       active.querySelector('[data-start-add]').onclick=()=>{story.start.enabled=true;render();};active.querySelector('[data-start-skip]').onclick=()=>{story.start.enabled=false;phase='stay';activeStay=0;render();};active.querySelectorAll('[data-start]').forEach(el=>el.onchange=()=>{const k=el.dataset.start;if(k==='origin')story.start.origin={label:el.value,type:'city'};else story.start[k]=el.value;persist();});active.querySelector('[data-gj-next]')?.addEventListener('click',()=>{phase='stay';render();});return;
     }
     if(phase==='stay'){
       const st=story.stays[activeStay];
-      active.innerHTML=shell(activeStay===0?(routeCopy('INICIO DEL RECORRIDO TURÍSTICO','START OF SIGHTSEEING ROUTE')):(routeCopy('SIGUIENTE DESTINO DEL RECORRIDO','NEXT ROUTE DESTINATION')),activeStay===0?(routeCopy('¿Cuál es la primera ciudad de tu recorrido?','What is the first city on your route?')):(routeCopy('¿Cuál es tu siguiente destino?','What is your next destination?')),activeStay===0?(routeCopy('Agrega la primera ciudad a la que llegarás, ya sea para hacer turismo o únicamente como tránsito hacia otro destino. <strong>No agregues el viaje de regreso a tu lugar de origen. Podrás indicarlo por separado al finalizar, de forma opcional.</strong>','Add the first city you will reach, whether for sightseeing or only as transit. <strong>Do not add the trip home here. You can add it separately at the end, optionally.</strong>')):(routeCopy('Agrega la siguiente ciudad donde harás turismo o que utilizarás como tránsito, siguiendo el orden real de tu recorrido. <strong>Si la siguiente ciudad está en el mismo país, vuelve a indicar ese país.</strong> Por ejemplo, después de Madrid puedes agregar Barcelona, indicando nuevamente España. <strong>No agregues el viaje de regreso a tu lugar de origen. Podrás indicarlo por separado al finalizar, de forma opcional.</strong>','Add the next city for sightseeing or intermediate transit in your actual travel order. <strong>If the next city is in the same country, enter that country again.</strong> For example, after Madrid add Barcelona and select Spain again. <strong>Do not add the trip home here. You can add it separately at the end, optionally.</strong>')),`<div class="gj-form"><label>${routeCopy('País','Country')}${countryField(st.country,st.countryCode,'data-stay-country')}</label><label>${routeCopy('Destino','Destination')}${destinationField(st.place,'data-stay-place')}</label><label>${routeCopy('Fecha de llegada','Arrival date')}<input type="date" data-stay-start value="${st.startDate||''}"></label><label>${routeCopy('¿Cuánto tiempo estarás aquí?','How long will you be here?')} <span class="gj-inline-help"><button type="button" class="gj-help-link gj-help-link--inline" data-transit-help aria-expanded="false" aria-label="${routeCopy('Información sobre tránsito','Transit information')}">ⓘ ${routeCopy('Opción de tránsito','Transit option')}</button><span class="gj-help-bubble" data-transit-help-bubble hidden><button type="button" class="gj-help-bubble__close" data-transit-help-close aria-label="${routeCopy('Cerrar','Close')}">×</button><span>${routeCopy('Selecciona «Sólo estaré de tránsito» cuando pases por una ciudad sin dedicarle días a visitas turísticas.','Select «Transit only» when passing through a city without sightseeing days.')}</span></span></span><select data-stay-days>${activeStay===0&&!st.firstDaysSelected?`<option value="" selected>${routeCopy('Selecciona una opción','Select an option')}</option>`:''}${_tripStoryDaysOptions_(activeStay===0&&!st.firstDaysSelected?0:st.days,st.transitOnly)}</select></label>${activeStay===0&&st.firstDaysSelected&&!st.transitOnly?`<label>${(es?`Hora de inicio de recorridos en ${_tripStoryEsc_(st.place||'primer destino')}`:(window.ITBMOPlannerCopy?.routeText(plannerUILanguage(),"Time to start exploring {0}",[_tripStoryEsc_(st.place||(window.ITBMOPlannerCopy?.routeText(plannerUILanguage(),"first destination")||'first destination'))])??`Time to start exploring ${_tripStoryEsc_(st.place||'first destination')}`))} <span class="gj-inline-help"><button type="button" class="gj-help-link gj-help-link--inline" data-first-ready-help aria-expanded="false">ⓘ ${routeCopy('Ver instrucciones','View instructions')}</button><span class="gj-help-bubble" data-first-ready-help-bubble hidden><button type="button" class="gj-help-bubble__close" data-first-ready-help-close aria-label="${routeCopy('Cerrar','Close')}">×</button><b>${routeCopy('¿Qué hora debes indicar?','Which time should you enter?')}</b><span>${(es?`Indica la hora a la que ya estarás listo para comenzar a conocer ${_tripStoryEsc_(st.place||'el primer destino')}, después de llegar, trasladarte y dejar tu equipaje si fuera necesario.`:(window.ITBMOPlannerCopy?.routeText(plannerUILanguage(),"Enter the time when you will actually be ready to start exploring {0}, after arriving, transferring and leaving your luggage if needed.",[_tripStoryEsc_(st.place||(window.ITBMOPlannerCopy?.routeText(plannerUILanguage(),"the first destination")||'the first destination'))])??`Enter the time when you will actually be ready to start exploring ${_tripStoryEsc_(st.place||'the first destination')}, after arriving, transferring and leaving your luggage if needed.`))}</span></span></span><select data-stay-ready required>${_tripStoryRequiredTimeOptions_(st.firstDayReadyTime)}</select></label>`:''}</div>`,nextButton(routeCopy('Continuar con mi recorrido','Continue my route')));
+      active.innerHTML=shell(activeStay===0?(routeCopy('INICIO DEL RECORRIDO TURÍSTICO','START OF SIGHTSEEING ROUTE')):(routeCopy('SIGUIENTE DESTINO DEL RECORRIDO','NEXT ROUTE DESTINATION')),activeStay===0?(routeCopy('¿Cuál es la primera ciudad de tu recorrido?','What is the first city on your route?')):(routeCopy('¿Cuál es tu siguiente destino?','What is your next destination?')),activeStay===0?(routeCopy('Agrega la primera ciudad a la que llegarás, ya sea para hacer turismo o únicamente como tránsito hacia otro destino. <strong>No agregues el viaje de regreso a tu lugar de origen. Podrás indicarlo por separado al finalizar, de forma opcional.</strong>','Add the first city you will reach, whether for sightseeing or only as transit. <strong>Do not add the trip home here. You can add it separately at the end, optionally.</strong>')):(routeCopy('Agrega la siguiente ciudad donde harás turismo o que utilizarás como tránsito, siguiendo el orden real de tu recorrido. <strong>Si la siguiente ciudad está en el mismo país, vuelve a indicar ese país.</strong> Por ejemplo, después de Madrid puedes agregar Barcelona, indicando nuevamente España. <strong>No agregues el viaje de regreso a tu lugar de origen. Podrás indicarlo por separado al finalizar, de forma opcional.</strong>','Add the next city for sightseeing or intermediate transit in your actual travel order. <strong>If the next city is in the same country, enter that country again.</strong> For example, after Madrid add Barcelona and select Spain again. <strong>Do not add the trip home here. You can add it separately at the end, optionally.</strong>')),`<div class="gj-form"><label>${routeCopy('País','Country')}${countryField(st.country,st.countryCode,'data-stay-country')}</label><label>${routeCopy('Destino','Destination')}${destinationField(st.place,'data-stay-place')}</label><label>${routeCopy('Fecha de llegada','Arrival date')}${dateField('data-stay-start',st.startDate||'')}</label><label>${routeCopy('¿Cuánto tiempo estarás aquí?','How long will you be here?')} <span class="gj-inline-help"><button type="button" class="gj-help-link gj-help-link--inline" data-transit-help aria-expanded="false" aria-label="${routeCopy('Información sobre tránsito','Transit information')}">ⓘ ${routeCopy('Opción de tránsito','Transit option')}</button><span class="gj-help-bubble" data-transit-help-bubble hidden><button type="button" class="gj-help-bubble__close" data-transit-help-close aria-label="${routeCopy('Cerrar','Close')}">×</button><span>${routeCopy('Selecciona «Sólo estaré de tránsito» cuando pases por una ciudad sin dedicarle días a visitas turísticas.','Select «Transit only» when passing through a city without sightseeing days.')}</span></span></span><select data-stay-days>${activeStay===0&&!st.firstDaysSelected?`<option value="" selected>${routeCopy('Selecciona una opción','Select an option')}</option>`:''}${_tripStoryDaysOptions_(activeStay===0&&!st.firstDaysSelected?0:st.days,st.transitOnly)}</select></label>${activeStay===0&&st.firstDaysSelected&&!st.transitOnly?`<label>${(es?`Hora de inicio de recorridos en ${_tripStoryEsc_(st.place||'primer destino')}`:(window.ITBMOPlannerCopy?.routeText(plannerUILanguage(),"Time to start exploring {0}",[_tripStoryEsc_(st.place||(window.ITBMOPlannerCopy?.routeText(plannerUILanguage(),"first destination")||'first destination'))])??`Time to start exploring ${_tripStoryEsc_(st.place||'first destination')}`))} <span class="gj-inline-help"><button type="button" class="gj-help-link gj-help-link--inline" data-first-ready-help aria-expanded="false">ⓘ ${routeCopy('Ver instrucciones','View instructions')}</button><span class="gj-help-bubble" data-first-ready-help-bubble hidden><button type="button" class="gj-help-bubble__close" data-first-ready-help-close aria-label="${routeCopy('Cerrar','Close')}">×</button><b>${routeCopy('¿Qué hora debes indicar?','Which time should you enter?')}</b><span>${(es?`Indica la hora a la que ya estarás listo para comenzar a conocer ${_tripStoryEsc_(st.place||'el primer destino')}, después de llegar, trasladarte y dejar tu equipaje si fuera necesario.`:(window.ITBMOPlannerCopy?.routeText(plannerUILanguage(),"Enter the time when you will actually be ready to start exploring {0}, after arriving, transferring and leaving your luggage if needed.",[_tripStoryEsc_(st.place||(window.ITBMOPlannerCopy?.routeText(plannerUILanguage(),"the first destination")||'the first destination'))])??`Enter the time when you will actually be ready to start exploring ${_tripStoryEsc_(st.place||'the first destination')}, after arriving, transferring and leaving your luggage if needed.`))}</span></span></span><select data-stay-ready required>${_tripStoryRequiredTimeOptions_(st.firstDayReadyTime)}</select></label>`:''}</div>`,nextButton(routeCopy('Continuar con mi recorrido','Continue my route')));
       const preservedFirstReadyTime=st.firstDayReadyTime;
       bindLocation(active.querySelector('[data-stay-country]'),x=>{const changed=st.country!==x.label||Boolean(x.code&&st.countryCode!==x.code);st.country=x.label;if(x.code)st.countryCode=x.code;if(changed){_tripStoryInvalidateStayDerived_(st);if(activeStay>0)_tripStoryResetInboundMovement_(st);if(story.stays[activeStay+1])_tripStoryResetInboundMovement_(story.stays[activeStay+1]);_tripStorySyncBoundaryAfterStayEdit_(story,activeStay,{identityChanged:true});if(activeStay===0)st.firstDayReadyTime='';}persist();},'country');bindLocation(active.querySelector('[data-stay-place]'),x=>{const changed=st.place!==x.label;st.place=x.label;if(changed){_tripStoryInvalidateStayDerived_(st);if(activeStay>0)_tripStoryResetInboundMovement_(st);if(story.stays[activeStay+1])_tripStoryResetInboundMovement_(story.stays[activeStay+1]);_tripStorySyncBoundaryAfterStayEdit_(story,activeStay,{identityChanged:true});if(activeStay===0)st.firstDayReadyTime='';}persist();},'city',()=>st.countryCode);active.querySelector('[data-stay-start]').onchange=e=>{const changed=st.startDate!==e.target.value;const priorStart=st.startDate;st.startDate=e.target.value;if(changed){if(!st.arrivalDate||st.arrivalDate===priorStart)st.arrivalDate=st.startDate;if(activeStay>0)_tripStoryResetInboundMovement_(st);if(story.stays[activeStay+1])_tripStoryResetInboundMovement_(story.stays[activeStay+1]);_tripStoryInvalidateStayDerived_(st);_tripStorySyncBoundaryAfterStayEdit_(story,activeStay,{dateChanged:true});if(activeStay===0)st.firstDayReadyTime='';}else st.arrivalDate=st.arrivalDate||st.startDate;_tripStoryEnsureStay_(st);persist();renderStory();};const readyInput=active.querySelector('[data-stay-ready]');if(readyInput)readyInput.onchange=e=>{st.firstDayReadyTime=e.target.value;persist();};const firstReadyHelp=active.querySelector('[data-first-ready-help]'),firstReadyBubble=active.querySelector('[data-first-ready-help-bubble]');if(firstReadyHelp&&firstReadyBubble){const closeFirstReadyHelp=()=>{firstReadyBubble.hidden=true;firstReadyHelp.setAttribute('aria-expanded','false');};firstReadyHelp.onclick=e=>{e.preventDefault();e.stopPropagation();const willOpen=firstReadyBubble.hidden;active.querySelectorAll('.gj-help-bubble').forEach(x=>x.hidden=true);firstReadyBubble.hidden=!willOpen;firstReadyHelp.setAttribute('aria-expanded',willOpen?'true':'false');if(willOpen)setTimeout(()=>document.addEventListener('click',closeFirstReadyHelp,{once:true}),0);};active.querySelector('[data-first-ready-help-close]')?.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();closeFirstReadyHelp();});firstReadyBubble.addEventListener('click',e=>e.stopPropagation());}const transitHelp=active.querySelector('[data-transit-help]'),transitBubble=active.querySelector('[data-transit-help-bubble]');if(transitHelp&&transitBubble){const close=()=>{transitBubble.hidden=true;transitHelp.setAttribute('aria-expanded','false');};transitHelp.onclick=e=>{e.preventDefault();e.stopPropagation();const show=transitBubble.hidden;active.querySelectorAll('.gj-help-bubble').forEach(x=>x.hidden=true);transitBubble.hidden=!show;transitHelp.setAttribute('aria-expanded',show?'true':'false');if(show)setTimeout(()=>document.addEventListener('click',close,{once:true}),0);};active.querySelector('[data-transit-help-close]')?.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();close();});transitBubble.addEventListener('click',e=>e.stopPropagation());}active.querySelector('[data-stay-days]').onchange=e=>{const transit=e.target.value==='transit';if(activeStay===0)st.firstDaysSelected=true;const nextDays=transit?1:Number(e.target.value);const changed=Boolean(st.transitOnly)!==transit||Number(st.days)!==nextDays;st.transitOnly=transit;st.days=nextDays;if(transit){st.dayTrips=[];if(activeStay===0)st.firstDayReadyTime='';}_tripStoryEnsureStay_(st);if(changed){_tripStoryInvalidateStayDerived_(st);if(story.stays[activeStay+1])_tripStoryResetInboundMovement_(story.stays[activeStay+1]);}persist();render();};active.querySelector('[data-gj-next]').onclick=()=>{
         const exactCountry=!st.countryCode?_tripStoryCountryMatchLabel_(st.country):null;
@@ -17334,7 +17308,7 @@ function openTripStoryBuilder(){
     }
     if(phase==='movement'){
       const st=story.stays[activeStay],prev=story.stays[activeStay-1];
-      active.innerHTML=shell(routeCopy('TRASLADO ENTRE DESTINOS','BETWEEN-DESTINATION TRANSFER'),`${_tripStoryEsc_(prev?.place||'')} → ${_tripStoryEsc_(st.place)}`,routeCopy('Sólo dinos cuándo puedes comenzar. Si ya tienes el transporte, agrégalo; si no, ITBMO resolverá la logística.','Just tell us when you can start. Add transport if you already have it; otherwise ITBMO will resolve the logistics.'),`<div class="gj-form"><label>${(es?`Fecha de traslado desde ${_tripStoryEsc_(prev?.place||'el destino anterior')}`:(window.ITBMOPlannerCopy?.routeText(plannerUILanguage(),"Transfer date from {0}",[_tripStoryEsc_(prev?.place||(window.ITBMOPlannerCopy?.routeText(plannerUILanguage(),"the previous destination")||'the previous destination'))])??`Transfer date from ${_tripStoryEsc_(prev?.place||'the previous destination')}`))}<input type="date" data-move="departureDate" value="${st.departureDate||st.startDate||''}"></label><label>${(es?`Hora de salida del transporte hacia ${_tripStoryEsc_(st.place||'el destino siguiente')}`:(window.ITBMOPlannerCopy?.routeText(plannerUILanguage(),"Transport departure time to {0}",[_tripStoryEsc_(st.place||(window.ITBMOPlannerCopy?.routeText(plannerUILanguage(),"the next destination")||'the next destination'))])??`Transport departure time to ${_tripStoryEsc_(st.place||'the next destination')}`))}<select data-move="departureTime">${_tripStoryRequiredTimeOptions_(st.departureTime)}</select></label><div class="gj-full gj-disclosure"><b>${routeCopy('¿Ya tienes este traslado definido?','Do you already have this transfer defined?')}</b><div class="gj-segmented"><button type="button" data-move-knowledge="resolve" class="${st.transportStatus==='user_defined'?'':'is-selected'}">${routeCopy('No, que ITBMO lo resuelva','No, let ITBMO resolve it')}</button><button type="button" data-move-knowledge="known" class="${st.transportStatus==='user_defined'?'is-selected':''}">${routeCopy('Sí, ya tengo mi transporte','Yes, I already have my transport')}</button></div></div><div class="gj-form gj-full gj-resolvable-details" data-move-details><label>${routeCopy('Medio de transporte','Transport')}<select data-move="transportMode">${_tripStoryTransportOptions_(st.transportMode)}</select></label><label>${(es?`Fecha de llegada a ${_tripStoryEsc_(st.place||'nuevo destino')} (opcional)`:(window.ITBMOPlannerCopy?.routeText(plannerUILanguage(),"Arrival date in {0} (optional)",[_tripStoryEsc_(st.place||(window.ITBMOPlannerCopy?.routeText(plannerUILanguage(),"new destination")||'new destination'))])??`Arrival date in ${_tripStoryEsc_(st.place||'new destination')} (optional)`))}<input type="date" data-move="arrivalDate" value="${st.arrivalDate||''}"></label>${st.transitOnly?'':`<label>${(es?`Hora de inicio de recorridos en ${_tripStoryEsc_(st.place||'nuevo destino')}`:(window.ITBMOPlannerCopy?.routeText(plannerUILanguage(),"Time to start exploring {0}",[_tripStoryEsc_(st.place||(window.ITBMOPlannerCopy?.routeText(plannerUILanguage(),"new destination")||'new destination'))])??`Time to start exploring ${_tripStoryEsc_(st.place||'new destination')}`))} <span class="gj-inline-help"><button type="button" class="gj-help-link gj-help-link--inline" data-ready-help aria-expanded="false">ⓘ ${routeCopy('Ver instrucciones','View instructions')}</button><span class="gj-help-bubble" data-ready-help-bubble hidden><button type="button" class="gj-help-bubble__close" data-ready-help-close aria-label="${routeCopy('Cerrar','Close')}">×</button><b>${routeCopy('¿Qué hora debes indicar?','Which time should you enter?')}</b><span>${(es?`Indica la hora a la que ya estarás listo para comenzar a conocer ${_tripStoryEsc_(st.place||'el nuevo destino')}, después de llegar, trasladarte y dejar tu equipaje si fuera necesario.`:(window.ITBMOPlannerCopy?.routeText(plannerUILanguage(),"Enter the time when you will actually be ready to start exploring {0}, after arriving, transferring and leaving your luggage if needed.",[_tripStoryEsc_(st.place||(window.ITBMOPlannerCopy?.routeText(plannerUILanguage(),"the new destination")||'the new destination'))])??`Enter the time when you will actually be ready to start exploring ${_tripStoryEsc_(st.place||'the new destination')}, after arriving, transferring and leaving your luggage if needed.`))}</span></span></span><select data-move="arrivalTime">${_tripStoryTimeOptions_(st.arrivalTime)}</select></label>`}</div></div>`,nextButton(routeCopy('Guardar traslado','Save transfer'),'data-save-movement'));
+      active.innerHTML=shell(routeCopy('TRASLADO ENTRE DESTINOS','BETWEEN-DESTINATION TRANSFER'),`${_tripStoryEsc_(prev?.place||'')} → ${_tripStoryEsc_(st.place)}`,routeCopy('Sólo dinos cuándo puedes comenzar. Si ya tienes el transporte, agrégalo; si no, ITBMO resolverá la logística.','Just tell us when you can start. Add transport if you already have it; otherwise ITBMO will resolve the logistics.'),`<div class="gj-form"><label>${(es?`Fecha de traslado desde ${_tripStoryEsc_(prev?.place||'el destino anterior')}`:(window.ITBMOPlannerCopy?.routeText(plannerUILanguage(),"Transfer date from {0}",[_tripStoryEsc_(prev?.place||(window.ITBMOPlannerCopy?.routeText(plannerUILanguage(),"the previous destination")||'the previous destination'))])??`Transfer date from ${_tripStoryEsc_(prev?.place||'the previous destination')}`))}${dateField('data-move="departureDate"',st.departureDate||st.startDate||'')}</label><label>${(es?`Hora de salida del transporte hacia ${_tripStoryEsc_(st.place||'el destino siguiente')}`:(window.ITBMOPlannerCopy?.routeText(plannerUILanguage(),"Transport departure time to {0}",[_tripStoryEsc_(st.place||(window.ITBMOPlannerCopy?.routeText(plannerUILanguage(),"the next destination")||'the next destination'))])??`Transport departure time to ${_tripStoryEsc_(st.place||'the next destination')}`))}<select data-move="departureTime">${_tripStoryRequiredTimeOptions_(st.departureTime)}</select></label><div class="gj-full gj-disclosure"><b>${routeCopy('¿Ya tienes este traslado definido?','Do you already have this transfer defined?')}</b><div class="gj-segmented"><button type="button" data-move-knowledge="resolve" class="${st.transportStatus==='user_defined'?'':'is-selected'}">${routeCopy('No, que ITBMO lo resuelva','No, let ITBMO resolve it')}</button><button type="button" data-move-knowledge="known" class="${st.transportStatus==='user_defined'?'is-selected':''}">${routeCopy('Sí, ya tengo mi transporte','Yes, I already have my transport')}</button></div></div><div class="gj-form gj-full gj-resolvable-details" data-move-details><label>${routeCopy('Medio de transporte','Transport')}<select data-move="transportMode">${_tripStoryTransportOptions_(st.transportMode)}</select></label><label>${(es?`Fecha de llegada a ${_tripStoryEsc_(st.place||'nuevo destino')} (opcional)`:(window.ITBMOPlannerCopy?.routeText(plannerUILanguage(),"Arrival date in {0} (optional)",[_tripStoryEsc_(st.place||(window.ITBMOPlannerCopy?.routeText(plannerUILanguage(),"new destination")||'new destination'))])??`Arrival date in ${_tripStoryEsc_(st.place||'new destination')} (optional)`))}${dateField('data-move="arrivalDate"',st.arrivalDate||'')}</label>${st.transitOnly?'':`<label>${(es?`Hora de inicio de recorridos en ${_tripStoryEsc_(st.place||'nuevo destino')}`:(window.ITBMOPlannerCopy?.routeText(plannerUILanguage(),"Time to start exploring {0}",[_tripStoryEsc_(st.place||(window.ITBMOPlannerCopy?.routeText(plannerUILanguage(),"new destination")||'new destination'))])??`Time to start exploring ${_tripStoryEsc_(st.place||'new destination')}`))} <span class="gj-inline-help"><button type="button" class="gj-help-link gj-help-link--inline" data-ready-help aria-expanded="false">ⓘ ${routeCopy('Ver instrucciones','View instructions')}</button><span class="gj-help-bubble" data-ready-help-bubble hidden><button type="button" class="gj-help-bubble__close" data-ready-help-close aria-label="${routeCopy('Cerrar','Close')}">×</button><b>${routeCopy('¿Qué hora debes indicar?','Which time should you enter?')}</b><span>${(es?`Indica la hora a la que ya estarás listo para comenzar a conocer ${_tripStoryEsc_(st.place||'el nuevo destino')}, después de llegar, trasladarte y dejar tu equipaje si fuera necesario.`:(window.ITBMOPlannerCopy?.routeText(plannerUILanguage(),"Enter the time when you will actually be ready to start exploring {0}, after arriving, transferring and leaving your luggage if needed.",[_tripStoryEsc_(st.place||(window.ITBMOPlannerCopy?.routeText(plannerUILanguage(),"the new destination")||'the new destination'))])??`Enter the time when you will actually be ready to start exploring ${_tripStoryEsc_(st.place||'the new destination')}, after arriving, transferring and leaving your luggage if needed.`))}</span></span></span><select data-move="arrivalTime">${_tripStoryTimeOptions_(st.arrivalTime)}</select></label>`}</div></div>`,nextButton(routeCopy('Guardar traslado','Save transfer'),'data-save-movement'));
       const departureTimeControl=active.querySelector('[data-move="departureTime"]');if(departureTimeControl){departureTimeControl.disabled=false;departureTimeControl.removeAttribute('disabled');departureTimeControl.setAttribute('aria-required','true');}const moveKnown=st.transportStatus==='user_defined';active.querySelectorAll('[data-move-details] select,[data-move-details] input').forEach(x=>{x.disabled=!moveKnown;x.setAttribute('aria-disabled',String(!moveKnown));});active.querySelector('[data-move-details]')?.classList.toggle('is-itbmo-resolved',!moveKnown);const readyHelp=active.querySelector('[data-ready-help]'),readyBubble=active.querySelector('[data-ready-help-bubble]');if(readyHelp&&readyBubble){const closeReadyHelp=()=>{readyBubble.hidden=true;readyHelp.setAttribute('aria-expanded','false');};readyHelp.onclick=e=>{e.preventDefault();e.stopPropagation();const willOpen=readyBubble.hidden;active.querySelectorAll('.gj-help-bubble').forEach(x=>x.hidden=true);readyBubble.hidden=!willOpen;readyHelp.setAttribute('aria-expanded',willOpen?'true':'false');if(willOpen)setTimeout(()=>document.addEventListener('click',closeReadyHelp,{once:true}),0);};active.querySelector('[data-ready-help-close]')?.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();closeReadyHelp();});readyBubble.addEventListener('click',e=>e.stopPropagation());}
       active.querySelectorAll('[data-move-knowledge]').forEach(b=>b.onclick=()=>{const known=b.dataset.moveKnowledge==='known';st.transportStatus=known?'user_defined':'route_to_resolve';active.querySelectorAll('[data-move-knowledge]').forEach(x=>x.classList.toggle('is-selected',x===b));active.querySelectorAll('[data-move-details] select,[data-move-details] input').forEach(x=>{x.disabled=!known;x.setAttribute('aria-disabled',String(!known));});active.querySelector('[data-move-details]')?.classList.toggle('is-itbmo-resolved',!known);if(!known){st.transportMode='';st.arrivalDate='';st.arrivalTime='';st.routeResolution=null;}if(departureTimeControl){departureTimeControl.disabled=false;departureTimeControl.removeAttribute('disabled');}persist();});active.querySelectorAll('[data-move]').forEach(x=>x.onchange=()=>{st[x.dataset.move]=x.value;persist();});active.querySelector('[data-save-movement]').onclick=()=>{const depDate=active.querySelector('[data-move="departureDate"]')?.value||'';const depTime=active.querySelector('[data-move="departureTime"]')?.value||'';st.departureDate=depDate;st.departureTime=depTime;if(!depDate||!depTime){active.querySelector('[data-move="departureDate"]')?.classList.toggle('is-invalid',!depDate);active.querySelector('[data-move="departureTime"]')?.classList.toggle('is-invalid',!depTime);return;}const prevEnd=_tripStoryStayEnd_(prev);if(prevEnd&&depDate<prevEnd){alert((es?`La salida de ${prev.place} hacia ${st.place} no puede ser el ${_tripStoryDMY_(depDate)} porque ${prev.place} está planificado hasta el ${_tripStoryDMY_(prevEnd)}. Usa ${_tripStoryDMY_(prevEnd)} o una fecha posterior.`:(window.ITBMOPlannerCopy?.routeText(plannerUILanguage(),"The departure from {0} to {1} cannot be {2} because {3} is planned through {4}. Use {5} or a later date.",[prev.place,st.place,_tripStoryDMY_(depDate),prev.place,_tripStoryDMY_(prevEnd),_tripStoryDMY_(prevEnd)])??`The departure from ${prev.place} to ${st.place} cannot be ${_tripStoryDMY_(depDate)} because ${prev.place} is planned through ${_tripStoryDMY_(prevEnd)}. Use ${_tripStoryDMY_(prevEnd)} or a later date.`)));active.querySelector('[data-move="departureDate"]')?.classList.add('is-invalid');return;}if(st.transportStatus!=='user_defined'){st.transportMode='';st.routeResolution=null;}else{active.querySelectorAll('[data-move]').forEach(x=>st[x.dataset.move]=x.value);}
         // V277: flag unexplained calendar gaps at the transfer stage, not at final review.
@@ -17346,12 +17320,13 @@ function openTripStoryBuilder(){
     }
     if(phase==='return'){
       const last=story.stays.at(-1);
-      active.innerHTML=shell(routeCopy('VIAJE DE REGRESO · OPCIONAL','RETURN TRIP · OPTIONAL'),routeCopy('¿Quieres indicar a dónde regresarás al finalizar tu viaje?','Would you like to indicate where you will return at the end of your trip?'),routeCopy('Agrega el trayecto desde la última ciudad de tu recorrido turístico hasta tu lugar de origen o residencia. <strong>Aquí solo debes indicar el viaje de regreso.</strong> Si todavía no conoces los detalles de tu regreso, puedes omitir este paso.','Add the trip from the last city of your sightseeing route to your home or place of residence. <strong>Only enter your return trip here.</strong> If you do not know the return details yet, you can skip this step.'),`<div class="gj-choice-grid"><button type="button" data-return-add class="gj-choice"><b>${routeCopy('Agregar destino de regreso','Add return destination')}</b></button><button type="button" data-return-skip class="gj-choice"><b>${routeCopy('Omitir','Skip')}</b></button></div>${story.returnTrip.enabled?`<div class="gj-form"><label>${routeCopy('Desde','From')}<input data-ret="origin" value="${_tripStoryEsc_(story.returnTrip.origin?.label||last?.place||'')}"></label><label>${routeCopy('Regreso a','Return to')}<input data-ret="arrival" value="${_tripStoryEsc_(story.returnTrip.arrival?.label||story.start?.origin?.label||'')}"></label><label>${routeCopy('Fecha','Date')}<input type="date" data-ret="departureDate" value="${story.returnTrip.departureDate||''}"></label><label>${routeCopy('Puedo salir desde','I can leave from')}<select data-ret="departureTime">${_tripStoryTimeOptions_(story.returnTrip.departureTime)}</select></label><label>${routeCopy('Transporte (opcional)','Transport (optional)')}<select data-ret="transportMode">${_tripStoryTransportOptions_(story.returnTrip.transportMode||'')}</select></label></div>`:''}`,story.returnTrip.enabled?nextButton(routeCopy('Continuar a revisión','Continue to review')):``);
+      active.innerHTML=shell(routeCopy('VIAJE DE REGRESO · OPCIONAL','RETURN TRIP · OPTIONAL'),routeCopy('¿Quieres indicar a dónde regresarás al finalizar tu viaje?','Would you like to indicate where you will return at the end of your trip?'),routeCopy('Agrega el trayecto desde la última ciudad de tu recorrido turístico hasta tu lugar de origen o residencia. <strong>Aquí solo debes indicar el viaje de regreso.</strong> Si todavía no conoces los detalles de tu regreso, puedes omitir este paso.','Add the trip from the last city of your sightseeing route to your home or place of residence. <strong>Only enter your return trip here.</strong> If you do not know the return details yet, you can skip this step.'),`<div class="gj-choice-grid"><button type="button" data-return-add class="gj-choice"><b>${routeCopy('Agregar destino de regreso','Add return destination')}</b></button><button type="button" data-return-skip class="gj-choice"><b>${routeCopy('Omitir','Skip')}</b></button></div>${story.returnTrip.enabled?`<div class="gj-form"><label>${routeCopy('Desde','From')}<input data-ret="origin" value="${_tripStoryEsc_(story.returnTrip.origin?.label||last?.place||'')}"></label><label>${routeCopy('Regreso a','Return to')}<input data-ret="arrival" value="${_tripStoryEsc_(story.returnTrip.arrival?.label||story.start?.origin?.label||'')}"></label><label>${routeCopy('Fecha','Date')}${dateField('data-ret="departureDate"',story.returnTrip.departureDate||'')}</label><label>${routeCopy('Puedo salir desde','I can leave from')}<select data-ret="departureTime">${_tripStoryTimeOptions_(story.returnTrip.departureTime)}</select></label><label>${routeCopy('Transporte (opcional)','Transport (optional)')}<select data-ret="transportMode">${_tripStoryTransportOptions_(story.returnTrip.transportMode||'')}</select></label></div>`:''}`,story.returnTrip.enabled?nextButton(routeCopy('Continuar a revisión','Continue to review')):``);
       active.querySelector('[data-return-add]').onclick=()=>{story.returnTrip.enabled=true;story.returnTrip.origin={label:last?.place||'',type:'city'};if(!String(story.returnTrip.arrival?.label||'').trim()&&String(story.start?.origin?.label||'').trim())story.returnTrip.arrival={...story.start.origin};persist();render();};active.querySelector('[data-return-skip]').onclick=()=>{story.returnTrip.enabled=false;phase='review';render();};const commitReturnFields=()=>{active.querySelectorAll('[data-ret]').forEach(el=>{const k=el.dataset.ret;if(k==='origin'||k==='arrival')story.returnTrip[k]={...(story.returnTrip[k]||{}),label:el.value,type:'city'};else story.returnTrip[k]=el.value;});persist();};active.querySelectorAll('[data-ret]').forEach(el=>{el.addEventListener('change',commitReturnFields);if(el.tagName==='INPUT'&&el.type==='text')el.addEventListener('input',commitReturnFields);});active.querySelector('[data-gj-next]')?.addEventListener('click',()=>{commitReturnFields();phase='review';render();});return;
     }
     if(phase==='review'){
       const effectiveDates=_tripStoryEffectiveDates_(story);const tooLong=effectiveDates.size>MAX_TRIP_STORY_DAYS;
-      active.innerHTML=shell(routeCopy('REVISA TU RECORRIDO','REVIEW YOUR JOURNEY'),routeCopy('Tu viaje está tomando forma','Your trip is taking shape'),routeCopy('Revisa la historia completa. Puedes volver a editar cualquier estancia antes de continuar al pago.','Review the complete story. You can edit any stay before continuing to payment.'),`<div class="gj-review-stats"><div><b>${story.stays.length}</b><span>${routeCopy('destinos','destinations')}</span></div><div><b>${effectiveDates.size}</b><span>${routeCopy('días efectivos','effective days')}</span></div><div><b>${story.stays.reduce((n,s)=>n+(s.dayTrips||[]).length,0)}</b><span>${routeCopy('excursiones','day trips')}</span></div></div>${tooLong?`<div class="gj-warning">${(es?`El recorrido supera el máximo de ${MAX_TRIP_STORY_DAYS} días efectivos.`:(window.ITBMOPlannerCopy?.routeText(plannerUILanguage(),"The route exceeds the {0}-effective-day maximum.",[MAX_TRIP_STORY_DAYS])??`The route exceeds the ${MAX_TRIP_STORY_DAYS}-effective-day maximum.`))}</div>`:''}<div class="gj-review-list">${story.stays.map((st,i)=>`<div class="gj-review-row"><div><b>${i+1}. ${_tripStoryEsc_(st.place||'—')}</b><small>${_tripStoryDMY_(st.startDate)} · ${st.transitOnly?(routeCopy('Sólo tránsito','Transit only')):`${st.days} ${st.days===1?(routeCopy('día','day')):(routeCopy('días','days'))}`}</small></div><div>${i?`<button type="button" data-review-move="${i}:-1">↑</button>`:''}${i<story.stays.length-1?`<button type="button" data-review-move="${i}:1">↓</button>`:''}<button type="button" data-review-edit="${i}">${routeCopy('Editar','Edit')}</button><button type="button" class="gj-review-delete" data-review-delete="${i}">${routeCopy('Eliminar','Delete')}</button></div></div>`).join('')}</div><div class="gj-review-actions"><button type="button" data-edit-route>${routeCopy('Volver a la última parada','Back to last stop')}</button></div>`,tooLong?'':nextButton(routeCopy('Guardar recorrido y continuar','Save journey and continue'),'data-gj-save'));
+      const dayTripCount=story.stays.reduce((count,stay)=>count+(stay.dayTrips||[]).length,0);
+      active.innerHTML=shell(routeCopy('REVISA TU RECORRIDO','REVIEW YOUR JOURNEY'),routeCopy('Tu viaje está tomando forma','Your trip is taking shape'),routeCopy('Revisa la historia completa. Puedes volver a editar cualquier estancia antes de continuar al pago.','Review the complete story. You can edit any stay before continuing to payment.'),`<div class="gj-review-stats"><div><b>${story.stays.length}</b><span>${story.stays.length===1?routeCopy('destino','destination'):routeCopy('destinos','destinations')}</span></div><div><b>${effectiveDates.size}</b><span>${effectiveDates.size===1?routeCopy('día efectivo','effective day'):routeCopy('días efectivos','effective days')}</span></div><div><b>${dayTripCount}</b><span>${dayTripCount===1?routeCopy('excursión','day trip'):routeCopy('excursiones','day trips')}</span></div></div>${tooLong?`<div class="gj-warning">${(es?`El recorrido supera el máximo de ${MAX_TRIP_STORY_DAYS} días efectivos.`:(window.ITBMOPlannerCopy?.routeText(plannerUILanguage(),"The route exceeds the {0}-effective-day maximum.",[MAX_TRIP_STORY_DAYS])??`The route exceeds the ${MAX_TRIP_STORY_DAYS}-effective-day maximum.`))}</div>`:''}<div class="gj-review-list">${story.stays.map((st,i)=>`<div class="gj-review-row"><div><b>${i+1}. ${_tripStoryEsc_(st.place||'—')}</b><small>${_tripStoryDMY_(st.startDate)} · ${st.transitOnly?(routeCopy('Sólo tránsito','Transit only')):`${st.days} ${st.days===1?(routeCopy('día','day')):(routeCopy('días','days'))}`}</small></div><div>${i?`<button type="button" data-review-move="${i}:-1">↑</button>`:''}${i<story.stays.length-1?`<button type="button" data-review-move="${i}:1">↓</button>`:''}<button type="button" data-review-edit="${i}">${routeCopy('Editar','Edit')}</button><button type="button" class="gj-review-delete" data-review-delete="${i}">${routeCopy('Eliminar','Delete')}</button></div></div>`).join('')}</div><div class="gj-review-actions"><button type="button" data-edit-route>${routeCopy('Volver a la última parada','Back to last stop')}</button></div>`,tooLong?'':nextButton(routeCopy('Guardar recorrido y continuar','Save journey and continue'),'data-gj-save'));
       active.querySelector('[data-edit-route]').onclick=()=>{activeStay=Math.max(0,story.stays.length-1);phase='decision';render();};active.querySelectorAll('[data-review-edit]').forEach(b=>b.onclick=()=>{editReturnPhase='review';editReturnStay=activeStay;activeStay=Number(b.dataset.reviewEdit);phase='stay';render();});active.querySelectorAll('[data-review-delete]').forEach(b=>b.onclick=()=>{const i=Number(b.dataset.reviewDelete),name=story.stays[i]?.place||'';if(!confirm((es?`¿Eliminar ${name||'este destino'} del recorrido? Se recalculará la conexión entre los destinos restantes.`:(window.ITBMOPlannerCopy?.routeText(plannerUILanguage(),"Delete {0} from the route? The connection between the remaining destinations will be recalculated.",[name||(window.ITBMOPlannerCopy?.routeText(plannerUILanguage(),"this destination")||'this destination')])??`Delete ${name||'this destination'} from the route? The connection between the remaining destinations will be recalculated.`))))return;_tripStoryRemoveStay_(story,i);editReturnPhase=null;editReturnStay=null;activeStay=Math.min(i,story.stays.length-1);persist();render();});active.querySelectorAll('[data-review-move]').forEach(b=>b.onclick=()=>{const [from,dir]=b.dataset.reviewMove.split(':').map(Number),to=from+dir;if(to<0||to>=story.stays.length)return;_tripStoryMoveStay_(story,from,to);activeStay=to;persist();render();});active.querySelector('[data-gj-save]')?.addEventListener('click',async()=>{syncTravelers();_tripStoryApplyBoundaryHours_(story);const issues=_tripStoryValidate_(story);if(issues.length){_tripStoryShowIssues_(issues,issue=>{const target=_v277IssueTarget_(issue);v278FocusIssue=true;activeStay=Math.min(Math.max(0,target.index??activeStay),story.stays.length-1);editReturnPhase='review';phase=target.phase;render();if(target.selector)requestAnimationFrame(()=>{const el=active.querySelector(target.selector);el?.classList.add('is-invalid');el?.scrollIntoView?.({block:'center',behavior:'smooth'});el?.focus?.({preventScroll:true});});});return;}engine?.setTripStory?.(JSON.parse(JSON.stringify(story)));applyTripStoryToCompatibility(story);renderTripStorySummary();persist();_tripStorySetMinimizedState_(false);_tripStorySetWorkspaceResume_(false);removeMinimizedFab();overlay.remove();document.body.classList.remove('trip-story-open');_tripStoryBuilderSession_=null;const saved=await saveDestinations({showReadyModal:true,fromTripStory:true});if(saved===true){_tripStoryClearBuilderSession_();}});return;
     }
   };

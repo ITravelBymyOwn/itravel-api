@@ -19,7 +19,8 @@
   const norm=(v='')=>String(v||'').trim();
   const uid=()=>`rt_${Date.now().toString(36)}_${Math.random().toString(36).slice(2,8)}`;
   const lang=()=>document.documentElement.lang?.toLowerCase().startsWith('es')?'es':'en';
-  const copy=(es,en)=>lang()==='es'?es:en;
+  const copy=(es,en,...args)=>window.ITBMOPlannerCopy?.routeText(document.documentElement.lang,en,args)
+    ?? (lang()==='es'?es:en).replace(/\{(\d+)\}/g,(token,index)=>args[index]??token);
   const isoDate=(dmy='')=>{ const m=String(dmy).match(/^(\d{2})\/(\d{2})\/(\d{4})$/); return m?`${m[3]}-${m[2]}-${m[1]}`:''; };
   const dmy=(iso='')=>{ const m=String(iso).match(/^(\d{4})-(\d{2})-(\d{2})$/); return m?`${m[3]}/${m[2]}/${m[1]}`:''; };
   const dateKey=(date,time='00:00')=>Date.parse(`${date}T${time||'00:00'}:00`)||0;
@@ -236,7 +237,7 @@
   }
   function wizardShell(title,subtitle){
     document.querySelector('.route-v2-overlay')?.remove(); const overlay=document.createElement('div');overlay.className='route-v2-overlay';
-    overlay.innerHTML=`<div class="route-v2-modal" role="dialog" aria-modal="true"><button class="route-v2-close" type="button">✕</button><div class="route-v2-modal-kicker">${copy('TU RECORRIDO','YOUR ROUTE')}</div><h3>${esc(title)}</h3><p class="route-v2-modal-intro">${esc(subtitle)}</p><div class="route-v2-wizard-body"></div></div>`;
+    overlay.innerHTML=`<div class="route-v2-modal" role="dialog" aria-modal="true"><button class="route-v2-close" type="button" aria-label="${copy('Cerrar','Close')}">✕</button><div class="route-v2-modal-kicker">${copy('TU RECORRIDO','YOUR ROUTE')}</div><h3>${esc(title)}</h3><p class="route-v2-modal-intro">${esc(subtitle)}</p><div class="route-v2-wizard-body"></div></div>`;
     document.body.appendChild(overlay);const close=()=>{overlay.classList.remove('active');setTimeout(()=>overlay.remove(),180)};overlay.querySelector('.route-v2-close').onclick=close;requestAnimationFrame(()=>overlay.classList.add('active'));return{overlay,body:overlay.querySelector('.route-v2-wizard-body'),close};
   }
   function _isLastPlannerDay(meta,iso){return Boolean(iso&&iso===addDays(meta.baseISO,Math.max(0,meta.days-1)));}
@@ -786,28 +787,40 @@
     }
     host.querySelectorAll('[data-pref-open]').forEach(btn=>btn.addEventListener('click',()=>openPreferenceEditor(host,places.find(x=>x.key===btn.dataset.prefOpen),savedDestinations,model,onChange)));
   }
+  const preferenceInterests={
+    'Cultura e historia':'Culture and history',
+    'Gastronomía':'Food and drink',
+    'Naturaleza':'Nature',
+    'Compras':'Shopping',
+    'Vida nocturna':'Nightlife',
+    'Experiencias locales':'Local experiences',
+    'Fotografía':'Photography',
+    'Actividades familiares':'Family activities'
+  };
+  const interestLabel=value=>copy(value,preferenceInterests[value]||value);
+
   function placeCard(p,index){
     const pref=state.preferences.places[p.key]||preferenceDefaults(p);
     const complete=Boolean(pref.saved && (p.type==='daytrip'||pref.lodgingChoice)&&pref.arrivalTransport&&pref.localTransport);
     return `<article class="pref-v2-place-card ${complete?'is-complete':''}">
       <span class="pref-v2-number">${complete?'✓':index+1}</span><div class="pref-v2-place-title"><strong>${esc(p.name)}</strong><small>${p.type==='stay'?copy(`${p.nights||1} noche(s) dentro de la ruta`,'Overnight stay within route'):(p.type==='daytrip'?copy('Parada / excursión de un día','Stop / day trip'):copy(`${p.days||''} día(s) · destino principal`,'Main destination'))}</small></div>
-      <div class="pref-v2-place-summary">${p.type==='daytrip'?'':`<span>🛏 ${esc(pref.lodgingChoice==='recommend'?copy('ITBMO elegirá una zona base conveniente','ITBMO will choose a convenient base area'):pref.lodgingText||copy('Definido','Set'))}</span>`}<span>🚆 ${esc(pref.arrivalTransport||'')}</span><span>♡ ${pref.interests?.length?esc(pref.interests.slice(0,2).join(', ')):copy('Opcional','Optional')}</span></div>
+      <div class="pref-v2-place-summary">${p.type==='daytrip'?'':`<span>🛏 ${esc(pref.lodgingChoice==='recommend'?copy('ITBMO elegirá una zona base conveniente','ITBMO will choose a convenient base area'):pref.lodgingText||copy('Definido','Set'))}</span>`}<span>🚆 ${esc(preferenceTransportChoices().find(([value])=>value===pref.arrivalTransport)?.[1]||'')}</span><span>♡ ${pref.interests?.length?esc(pref.interests.slice(0,2).map(interestLabel).join(', ')):copy('Opcional','Optional')}</span></div>
       <button type="button" data-pref-open="${esc(p.key)}">${state.locked?copy('Ver','View'):(complete?copy('Revisar','Review'):copy('Completar','Complete'))}</button>
     </article>`;
   }
   function openPreferenceEditor(host,place,savedDestinations,model,onChange){
     if(!place) return;
     const pref=state.preferences.places[place.key]||{...preferenceDefaults(place),arrivalTransport:place.routeArrivalTransport||'recommend'};
-    const ui=wizardShell(copy(`Personaliza ${place.name}`,`Personalize ${place.name}`),copy('Primero pedimos lo imprescindible. Después puedes añadir detalles opcionales para afinar todavía más la planificación.','We ask for the essentials first. Then you can add optional details to fine-tune the plan.'));
+    const ui=wizardShell(copy('Personaliza {0}','Personalize {0}',place.name),copy('Primero pedimos lo imprescindible. Después puedes añadir detalles opcionales para afinar todavía más la planificación.','We ask for the essentials first. Then you can add optional details to fine-tune the plan.'));
     ui.body.innerHTML=`
-      ${place.type==='daytrip'?'':`<section class="route-v2-step is-open"><div class="route-v2-step-index">1</div><div class="route-v2-step-content"><h4>${copy('Hospedaje','Lodging')} <em>${copy('Obligatorio','Required')}</em></h4><p>${copy(`Indica dónde te hospedarás en ${place.name}. Si aún no tienes alojamiento, ITBMO usará una zona base conveniente solo para optimizar rutas y tiempos; no reservará ni seleccionará un hotel por ti.`,`Tell us where you will stay in ${place.name}. It can be a name, address, area, landmark, or simply ask us to recommend one.`)}</p>
+      ${place.type==='daytrip'?'':`<section class="route-v2-step is-open"><div class="route-v2-step-index">1</div><div class="route-v2-step-content"><h4>${copy('Hospedaje','Lodging')} <em>${copy('Obligatorio','Required')}</em></h4><p>${copy('Indica dónde te hospedarás en {0}. Si aún no tienes alojamiento, ITBMO usará una zona base conveniente solo para optimizar rutas y tiempos; no reservará ni seleccionará un hotel por ti.','Tell us where you will stay in {0}. It can be a name, address, area, landmark, or simply ask us to recommend one.',esc(place.name))}</p>
       <select data-p="lodgingChoice"><option value="recommend">${copy('Aún no tengo alojamiento · usa una zona base conveniente','I do not have lodging yet · use a convenient base area')}</option><option value="hotel">${copy('Tengo hotel/alojamiento','I have lodging')}</option><option value="area">${copy('Solo sé la zona aproximada','I only know the approximate area')}</option><option value="address">${copy('Tengo una dirección / ubicación','I have an address / location')}</option><option value="reference">${copy('Tengo un punto de referencia','I have a landmark')}</option></select>
       <input data-p="lodgingText" value="${esc(pref.lodgingText)}" placeholder="${copy('Nombre, dirección, zona, coordenadas o referencia…','Name, address, area, coordinates or landmark…')}"></div></section>`}
       <section class="route-v2-step is-open"><div class="route-v2-step-index">${place.type==='daytrip'?1:2}</div><div class="route-v2-step-content"><h4>${copy('Transporte','Transport')} <em>${copy('Obligatorio','Required')}</em></h4><p>${copy('Dinos cómo llegarás y cómo prefieres moverte. Si aún no lo sabes, selecciona “Recomiéndame”.','Tell us how you will arrive and how you prefer to get around. If you do not know yet, choose “Recommend”.')}</p>
-      <div class="route-v2-grid2"><label>${copy('Cómo llegarás','How you will arrive')}<select data-p="arrivalTransport">${transportOptions(pref.arrivalTransport)}</select></label><label>${copy(`Cómo te moverás en ${place.name}`,`How you will get around ${place.name}`)}<select data-p="localTransport">${localTransportOptions(pref.localTransport)}</select></label></div></div></section>
-      <section class="route-v2-step is-open route-v2-step--optional"><div class="route-v2-step-index">3</div><div class="route-v2-step-content"><h4>${copy(`Preferencias en ${place.name}`,`Preferences in ${place.name}`)} <em>${copy('Opcional','Optional')}</em></h4><p>${copy('Sé tan específico como quieras. ITBMO seguirá aplicando todas sus reglas para construir el mejor itinerario posible en este lugar.','Be as specific as you want. ITBMO will still apply all its planning rules to build the best itinerary possible in this place.')}</p>
+      <div class="route-v2-grid2"><label>${copy('Cómo llegarás','How you will arrive')}<select data-p="arrivalTransport">${transportOptions(pref.arrivalTransport)}</select></label><label>${copy('Cómo te moverás en {0}','How you will get around {0}',esc(place.name))}<select data-p="localTransport">${localTransportOptions(pref.localTransport)}</select></label></div></div></section>
+      <section class="route-v2-step is-open route-v2-step--optional"><div class="route-v2-step-index">3</div><div class="route-v2-step-content"><h4>${copy('Preferencias en {0}','Preferences in {0}',esc(place.name))} <em>${copy('Opcional','Optional')}</em></h4><p>${copy('Sé tan específico como quieras. ITBMO seguirá aplicando todas sus reglas para construir el mejor itinerario posible en este lugar.','Be as specific as you want. ITBMO will still apply all its planning rules to build the best itinerary possible in this place.')}</p>
       <label>${copy('Ritmo','Pace')}<select data-p="pace"><option value="relaxed">${copy('Relajado','Relaxed')}</option><option value="balanced">${copy('Equilibrado','Balanced')}</option><option value="intense">${copy('Intenso','Intense')}</option></select></label>
-      <div class="pref-v2-interest-grid">${['Cultura e historia','Gastronomía','Naturaleza','Compras','Vida nocturna','Experiencias locales','Fotografía','Actividades familiares'].map(x=>`<label><input type="checkbox" data-interest value="${esc(x)}" ${pref.interests?.includes(x)?'checked':''}>${esc(x)}</label>`).join('')}</div>
+      <div class="pref-v2-interest-grid">${Object.keys(preferenceInterests).map(x=>`<label><input type="checkbox" data-interest value="${esc(x)}" ${pref.interests?.includes(x)?'checked':''}>${esc(interestLabel(x))}</label>`).join('')}</div>
       <label>${copy('Imprescindibles','Must-do')}<textarea data-p="mustDo" placeholder="${copy('Lugares, actividades o experiencias que quieres incluir sí o sí…','Places, activities or experiences you definitely want included…')}">${esc(pref.mustDo)}</textarea></label>
       <label>${copy('Reservas ya confirmadas','Confirmed reservations')}<textarea data-p="reservations" placeholder="${copy('Entradas, tours, restaurantes, trenes u otros compromisos con hora fija…','Tickets, tours, restaurants, trains or other fixed-time commitments…')}">${esc(pref.reservations)}</textarea></label>
       <label>${copy('Quiero evitar','I want to avoid')}<textarea data-p="avoid" placeholder="${copy('Ej.: museos largos, muchas escaleras, vida nocturna, caminatas intensas…','E.g. long museums, many stairs, nightlife, strenuous walks…')}">${esc(pref.avoid)}</textarea></label>
@@ -831,8 +844,11 @@
       });
     }
   }
+  function preferenceTransportChoices(){
+    return [['recommend',copy('Recomiéndame','Recommend')],['train',copy('Tren','Train')],['bus',copy('Bus','Bus')],['plane',copy('Avión','Plane')],['car',copy('Automóvil','Car')],['transfer',copy('Transfer','Transfer')],['ferry',copy('Ferry','Ferry')],['other',copy('Otro','Other')]];
+  }
   function transportOptions(selected='recommend'){
-    return [['recommend',copy('Recomiéndame','Recommend')],['train',copy('Tren','Train')],['bus',copy('Bus','Bus')],['plane',copy('Avión','Plane')],['car',copy('Automóvil','Car')],['transfer',copy('Transfer','Transfer')],['ferry',copy('Ferry','Ferry')],['other',copy('Otro','Other')]].map(([v,l])=>`<option value="${v}" ${selected===v?'selected':''}>${l}</option>`).join('');
+    return preferenceTransportChoices().map(([v,l])=>`<option value="${v}" ${selected===v?'selected':''}>${l}</option>`).join('');
   }
   function localTransportOptions(selected='recommend'){
     return [['recommend',copy('Recomiéndame','Recommend')],['walk',copy('A pie','Walking')],['public',copy('Transporte público','Public transport')],['car',copy('Automóvil','Car')],['taxi',copy('Taxi / Uber','Taxi / Uber')],['bike',copy('Bicicleta','Bicycle')],['mixed',copy('Mixto','Mixed')]].map(([v,l])=>`<option value="${v}" ${selected===v?'selected':''}>${l}</option>`).join('');
