@@ -2406,11 +2406,16 @@ function setChatBusy(on){
   showThinking(on);
 }
 
-function infoChatMsg(html, who='ai'){
-  if(!html) return;
+function infoChatMsg(message, who='ai', {welcome=false}={}){
+  if(!message) return;
   const div = document.createElement('div');
   div.className = `chat-message ${who==='user'?'user':'ai'}`;
-  div.innerHTML = String(html).replace(/\n/g,'<br>');
+  let content=welcome?message:_tripStoryEsc_(message);
+  if(who==='ai'&&!welcome){
+    content=content.replace(/^#{1,6} +(.+)$/gm,'<strong>$1</strong>')
+      .replace(/\*\*([^*\n]+)\*\*/g,'<strong>$1</strong>');
+  }
+  div.innerHTML=content.replace(/\n/g,'<br>');
   const container = $infoMessages || qs('#info-chat-messages');
   if(!container) return;
   container.appendChild(div);
@@ -16164,7 +16169,7 @@ function ensureInfoChatWelcome(){
     const description=routeCopy(
       '¿En qué te ayudo? Puedo orientarte sobre zonas para hospedarte, transporte, gastronomía, costumbres, seguridad general, equipaje y cómo organizar tus visitas.',
       'How can I help? Ask me about where to stay, transport, local food, customs, general safety, packing or planning your visits.');
-    infoChatMsg(`<strong>${_tripStoryEsc_(greeting)}</strong><br><br>${_tripStoryEsc_(description)}`);
+    infoChatMsg(`<strong>${_tripStoryEsc_(greeting)}</strong><br><br>${_tripStoryEsc_(description)}`,'ai',{welcome:true});
   }
   infoChatWelcomeTripId=currentTripId;
 }
