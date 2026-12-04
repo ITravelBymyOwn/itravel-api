@@ -760,7 +760,11 @@
   function renderPreferences(host,savedDestinations=[],model,onChange){
     if(!host) return;
     const places=placesForPreferences(savedDestinations,model);
-    if(!state.itineraryLanguage) state.itineraryLanguage=lang()==='es'?'Español':'English';
+    const preferredLanguage=window.defaultTripLanguage?.() || (lang()==='es'?'Español':'English');
+    if(!state.itineraryLanguage) state.itineraryLanguage=preferredLanguage;
+    const portuguese=state.itineraryLanguage==='Português (Brasil)' || preferredLanguage==='Português (Brasil)' ? 'Português (Brasil)' : 'Português';
+    const languages=['Español','English','Français','Italiano','Deutsch',portuguese,'Nederlands','Català','日本語','한국어','中文','Русский','العربية'];
+    if(!languages.includes(state.itineraryLanguage)) languages.push(state.itineraryLanguage);
     const activeKeys=new Set(places.map(p=>p.key));
     Object.keys(state.preferences.places||{}).forEach(key=>{if(!activeKeys.has(key)) delete state.preferences.places[key];});
     places.forEach(p=>{if(!state.preferences.places[p.key]) state.preferences.places[p.key]=preferenceDefaults(p);});
@@ -772,7 +776,7 @@
       </div>
       <div class="pref-v2-list-head"><strong>${copy('2. Información por destino y estancia','2. Information by destination and stay')}</strong><p>${copy('Completa cada lugar por separado. Cuando guardes la información obligatoria, la tarjeta quedará marcada como lista, pero podrás volver a entrar y ajustarla cuando quieras antes de generar.','Complete each place separately. Once the required information is saved, its card will be marked ready, but you can reopen and adjust it any time before generation.')}</p></div>
       <div class="pref-v2-place-list">${places.map((p,i)=>placeCard(p,i)).join('')}</div>
-      <div class="pref-v2-language"><div><strong>${copy('3. Idioma del itinerario','3. Itinerary language')}</strong><small>${copy('Hemos seleccionado el idioma de la página. Cámbialo aquí si prefieres recibir el itinerario en otro idioma.','We selected the page language. Change it here if you prefer the itinerary in another language.')}</small></div><select data-pref-language>${['Español','English','Français','Italiano','Deutsch','Português','Nederlands','Català','日本語','한국어','中文','Русский','العربية'].map(x=>`<option ${state.itineraryLanguage===x?'selected':''}>${x}</option>`).join('')}</select></div>
+      <div class="pref-v2-language"><div><strong>${copy('3. Idioma del itinerario','3. Itinerary language')}</strong><small>${copy('Hemos seleccionado el idioma de la página. Cámbialo aquí si prefieres recibir el itinerario en otro idioma.','We selected the page language. Change it here if you prefer the itinerary in another language.')}</small></div><select data-pref-language>${languages.map(x=>`<option ${state.itineraryLanguage===x?'selected':''}>${esc(x)}</option>`).join('')}</select></div>
 `;
     if(state.locked){
       host.querySelectorAll('[data-pref-language],[data-pref-global]').forEach(el=>{el.disabled=true;el.setAttribute('aria-disabled','true');});

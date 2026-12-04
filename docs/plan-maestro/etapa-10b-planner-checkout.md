@@ -107,3 +107,11 @@ El bypass conserva la comprobación de la API y una sesión válida del desplieg
 ## Avisos del checkout y contador del Asistente de viaje
 
 Los mensajes de cupón, los avisos locales de pago pendiente, cancelación, revisión y cambio de precio, y los rótulos para seleccionar país y proveedor siguen el idioma del Planner en Preview. También se localizan los estados bloqueado, disponible y agotado del Asistente de viaje y su contador, con singular y plural. El pago, las condiciones de prueba y la selección del proveedor conservan su lógica. Queda por verificar la presentación dentro de las ventanas externas de pago con sus modalidades de prueba.
+
+## Prueba autenticada de francés en Preview
+
+Se generó un viaje de un día en Reikiavik con una cuenta de QA. El comprobante de prueba muestra USD 0.00 y confirma que no se procesó un pago. Se descargaron PDF, Excel y comprobante. El PDF tiene dos páginas A4 y usa títulos, avisos y actividades en francés. Se abrió el espacio de trabajo y se comprobó el contenido francés de actividades y desplazamientos.
+
+Quedaron pendientes los rótulos en inglés del asistente guiado de creación, el resumen de ruta, los avisos que enmarcan el paso de prueba, la bienvenida y los botones al terminar la generación, y la interfaz en inglés del espacio de trabajo (fecha, día, botones, rutas, secciones de preparación y avisos). Mis viajes combina español e inglés. Excel conserva el nombre de hojas y los encabezados en inglés. El Asistente muestra correctamente el saldo de consultas en la aplicación; la tarjeta dentro del asistente guiado conserva el texto en inglés.
+
+La apertura de preferencias antes de presentar el asistente guiado imponía English como valor inicial. Se corrigió la selección por defecto en el modelo de viaje para mantener el idioma del Planner, respetando una selección previa o restaurada.

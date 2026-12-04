@@ -84,3 +84,22 @@ test('checkout promotion errors and assistant entitlement are localized in the l
     assert.notEqual(assistant.locked,'Available after payment');
   }
 });
+
+test('preferences use the Planner language for a new trip and preserve restored choices', async () => {
+  const source=await readFile(new URL('../public/travel-model-v2.js',import.meta.url),'utf8');
+  const localWindow={defaultTripLanguage:()=> 'Français'};
+  runInNewContext(source,{window:localWindow,document:{documentElement:{lang:'fr'}}});
+  const travel=localWindow.ITBMOTravelV2;
+  const host={querySelector:()=>null,querySelectorAll:()=>[]};
+  travel.renderPreferences(host,[]);
+  assert.equal(travel.preferencesPayload().itinerary_language,'Français');
+  assert.match(host.innerHTML,/<option selected>Français<\/option>/);
+  travel.state.itineraryLanguage='Italiano';
+  travel.renderPreferences(host,[]);
+  assert.equal(travel.preferencesPayload().itinerary_language,'Italiano');
+  assert.match(host.innerHTML,/<option selected>Italiano<\/option>/);
+  localWindow.defaultTripLanguage=()=> 'Português (Brasil)';
+  travel.state.itineraryLanguage='';
+  travel.renderPreferences(host,[]);
+  assert.match(host.innerHTML,/<option selected>Português \(Brasil\)<\/option>/);
+});
