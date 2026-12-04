@@ -663,7 +663,7 @@ function syncPlannerLanguageShell(){
     homeLink.href=plannerHomeUrl(lang);
     homeLink.setAttribute('aria-label',plannerDraftCopy('backHome') || (lang==='es'?'Volver a I Travel By My Own':'Back to I Travel By My Own'));
     const label=homeLink.querySelector('.planner-home-link__label');
-    if(label) label.textContent=plannerDraftCopy('home') || (lang==='es'?'Inicio':'Home');
+    if(label) label.textContent=plannerDraftCopy('home') || routeCopy('Inicio','Home');
   }
   // V110 language-shell fix: the premium Planner shell was introduced after the
   // legacy I18N mapper and therefore several static hero/builder strings were
@@ -16747,11 +16747,26 @@ function applyTravelBuilderWorkspaceCopy(){
     const el=qs('#'+id);
     if(!el) return;
     if(id==='planner-route-tip-copy'){
-      el.innerHTML=es
-        ? '<strong>Usa tu tiempo útil, no la hora del vuelo.</strong> En el primer día indica cuándo estarás listo después de llegar al alojamiento; en el último, hasta qué hora puedes hacer actividades antes de salir.'
-        : '<strong>Use your useful travel time, not your flight time.</strong> On day one, enter when you expect to be ready after reaching your lodging; on the last day, enter how late you can explore before leaving.';
-    }else el.textContent=plannerDraftCopy(id) || value;
+      const title=routeCopy('Usa tu tiempo útil, no la hora del vuelo.','Use your useful travel time, not your flight time.');
+      const details=routeCopy(
+        'En el primer día indica cuándo estarás listo después de llegar al alojamiento; en el último, hasta qué hora puedes hacer actividades antes de salir.',
+        'On day one, enter when you expect to be ready after reaching your lodging; on the last day, enter how late you can explore before leaving.'
+      );
+      const strong=document.createElement('strong');
+      strong.textContent=title;
+      el.replaceChildren(strong,' '+details);
+    }else el.textContent=plannerDraftCopy(id) || routeCopy(value,value);
   });
+  const launch=qs('#build-trip-story .trip-story-primary__copy');
+  if(launch){
+    qs('small',launch).textContent=routeCopy('LA HISTORIA EMPIEZA AQUÍ','YOUR JOURNEY STARTS HERE');
+    qs('b',launch).textContent=routeCopy('Construir mi viaje','Build my trip');
+    qs('em',launch).textContent=routeCopy('Salida → estancias → excursiones → regreso','Outbound → stays → day trips → return');
+  }
+  qs('#trip-story-summary')?.setAttribute('data-locked-copy',routeCopy(
+    'Recorrido utilizado para crear tu itinerario · solo lectura',
+    'Route used to create your itinerary · read only'
+  ));
 }
 
 function updateTravelBuilderProgress(){

@@ -1011,7 +1011,7 @@ function localizePublicCopy(html, lang, messages, section) {
   return html.replace(/(<(?:script|style)\b[^>]*>[\s\S]*?<\/(?:script|style)>)|(<[^>]*>)|([^<]+)/gi,
     (chunk, raw, tag, text) => {
       if (raw) return raw;
-      if (tag) return tag.replace(/(aria-label|content|placeholder|alt)="([^"]*)"/g, (attr,key,value) => {
+      if (tag) return tag.replace(/(aria-label|content|placeholder|alt|data-title|data-description|data-hint)="([^"]*)"/g, (attr,key,value) => {
         const translation = messages.get(normalizedCopy(value));
         return translation ? key+'="'+escapeHtml(translation)+'"' : attr;
       });
@@ -1089,10 +1089,6 @@ export function localizeTravelPage(html, lang, section) {
   const messages = base && ['sample','destinations','how'].includes(section)
     ? new Map([...homeCopy[lang], ...base]) : base;
   if (!messages) return html;
-  // Preserve the original tutorial module and all media references.
-  const videoGallery = section === 'how'
-    ? html.match(/<nav class="tg-playlist"[\s\S]*?(?=<\/section>)/)?.[0] : null;
-  if (videoGallery) html = html.replace(videoGallery, '<!--ITBMO-VIDEO-GALLERY-->');
   let result = localizePublicCopy(html,lang,messages,section)
     .replace(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g, (_, raw) => {
       const data = JSON.parse(raw);
@@ -1111,11 +1107,35 @@ export function localizeTravelPage(html, lang, section) {
     result = result.replace(/href="\.?\/([a-z-]+)\.html"/g, (attr,key) =>
       routes[key] ? `href="/${routes[key]}?lang=${lang}"` : attr);
   }
-  if (videoGallery) {
-    const note = escapeHtml(messages.get('The tutorial videos below are currently available in English.'));
-    result = result.replace(/(<div class="tg-intro"><div>[\s\S]*?<\/p>)/, '$1<p>'+note+'</p>')
-      .replace('<!--ITBMO-VIDEO-GALLERY-->', () => videoGallery.replace(
-        /<(nav|div) class="(tg-playlist|tg-feature|tg-reassurance)"(?=[ >])/g, '<$1 lang="en" class="$2"'));
+  if (section === 'how') {
+    const durations = {
+      de: [33,24,35,18,25],
+      fr: [33,24,40,18,42],
+      'pt-BR': [33,24,40,24,31],
+      it: [33,24,40,24,25]
+    }[lang];
+    const playerLabels = [
+      'STEP','English guide','Enlarged video','Close ×','Close enlarged video','Tutorial navigation',
+      '← Previous','Next →','Replay','Start of walkthrough','End of walkthrough','Options after the tutorial',
+      'Previous','Watch again','Next','Tutorial complete. What would you like to do next?',
+      'First tutorial','You are at the start of the walkthrough.','Walkthrough complete','This is the last tutorial.',
+      'Replay this tutorial from the beginning.'
+    ];
+    const playerCopy = Object.fromEntries(playerLabels.map(label => [label,messages.get(label)]));
+    result = result
+      .replace('data-tutorial-gallery data-language="en"', 'data-tutorial-gallery data-language="'+lang+'"')
+      .replace(/\/videos\/(tutorial-0[1-5])-en(?:-v\d+)?\.(mp4|jpg|vtt)/g, (_,name,ext) =>
+        '/videos/'+name+'-'+lang+'.'+ext)
+      .replace(/(data-tutorial="([1-5])"[^>]*?data-duration=")[^"]+(".*?<span class="tg-lesson-duration">)[^<]+/g,
+        (_,prefix,step,middle) => {
+          const duration = '0:'+durations[Number(step)-1];
+          return prefix+duration+middle+duration;
+        })
+      .replace(/(id="tg-watch"[^>]*>.*?<small>)[^<]+/, (_, prefix) => prefix+'0:33')
+      .replace('STEP 01 / 05', escapeHtml(playerCopy.STEP)+' 01 / 05')
+      .replace(/(itbmo-tutorials\.js\?v=)[\d.]+/, (_,prefix) => prefix+'322')
+      .replace('</head>', '<script type="application/json" id="tutorial-player-copy">'+
+        JSON.stringify(playerCopy).replace(/</g,'\\u003c')+'</script></head>');
   }
   if (section === 'destinations') {
     const note = escapeHtml(messages.get('Destination guides currently open in English.'));

@@ -1,11 +1,10 @@
-// The tutorial video gallery retains its existing English media and controls.
 export default `
 How ITBMO works ¦ From idea to organized trip|So funktioniert ITBMO ¦ Von der Idee zur geplanten Reise|Comment fonctionne ITBMO ¦ De l’idée au voyage organisé|Como funciona a ITBMO ¦ Da ideia à viagem organizada|Come funziona ITBMO ¦ Dall’idea al viaggio organizzato
 See how ITBMO turns destinations, dates and preferences into a personalized itinerary of up to 30 days, with no subscription.|So erstellt ITBMO aus Reisezielen, Daten und Vorlieben einen persönlichen Reiseplan für bis zu 30 Tage. Ohne Abo.|Découvrez comment ITBMO transforme vos destinations, dates et préférences en itinéraire personnalisé de 30 jours maximum, sans abonnement.|Veja como a ITBMO transforma destinos, datas e preferências em um itinerário personalizado de até 30 dias, sem assinatura.|Scopri come ITBMO trasforma destinazioni, date e preferenze in un itinerario personalizzato fino a 30 giorni, senza abbonamento.
 WATCH. CHOOSE. MAKE IT YOURS.|ANSCHAUEN. AUSWÄHLEN. SELBST PLANEN.|REGARDEZ. CHOISISSEZ. PERSONNALISEZ.|VEJA. ESCOLHA. PERSONALIZE.|GUARDA. SCEGLI. PERSONALIZZA.
 Your next trip,|Deine nächste Reise,|Votre prochain voyage,|Sua próxima viagem,|Il tuo prossimo viaggio,
 step by step.|Schritt für Schritt.|étape par étape.|passo a passo.|passo dopo passo.
-Follow the cursor, watch the fields being completed and discover what you can choose and what you can leave to ITBMO.|Verfolge, wie die Felder ausgefüllt werden, und finde heraus, was du selbst auswählen und was du ITBMO überlassen kannst.|Suivez le curseur et découvrez quoi renseigner, quelles options choisir et quelles décisions confier à ITBMO.|Acompanhe o cursor e veja quais campos preencher, quais opções escolher e o que deixar a cargo da ITBMO.|Segui il cursore e scopri quali campi compilare, quali opzioni scegliere e cosa puoi delegare a ITBMO.
+Follow the cursor, watch the fields being completed and discover what you can choose and what you can leave to ITBMO.|Sieh, wie du deine Reise Schritt für Schritt planst und welche Entscheidungen ITBMO für dich vorbereiten kann.|Découvrez les étapes du voyage, les options à choisir et les décisions que vous pouvez confier à ITBMO.|Veja as etapas da viagem, o que você pode escolher e o que pode deixar a cargo da ITBMO.|Scopri come organizzare il viaggio passo dopo passo e cosa puoi delegare a ITBMO.
 5 tutorials · At your pace|5 Tutorials · In deinem Tempo|5 tutoriels · À votre rythme|5 tutoriais · No seu ritmo|5 tutorial · Al tuo ritmo
 GET MORE FROM YOUR ITINERARY|HOL MEHR AUS DEINEM REISEPLAN|PROFITEZ MIEUX DE VOTRE ITINÉRAIRE|APROVEITE MELHOR SEU ITINERÁRIO|OTTENI DI PIÙ DAL TUO ITINERARIO
 Four things to consider before generating.|Vier Überlegungen vor dem Erstellen.|Quatre points à considérer avant de générer l’itinéraire.|Quatro pontos para considerar antes de gerar.|Quattro aspetti da valutare prima di generare.
@@ -31,5 +30,57 @@ We build the how.|Wir planen die Route.|Nous construisons votre itinéraire.|Nó
 Configure the route, review the current price and confirm generation.|Lege die Route fest, prüfe den aktuellen Preis und bestätige die Erstellung.|Configurez votre parcours, vérifiez le tarif actuel et confirmez la génération.|Configure o roteiro, confira o preço atual e confirme a geração.|Configura il percorso, verifica il prezzo attuale e conferma la generazione.
 LEGAL|RECHTLICHES|INFORMATIONS LÉGALES|INFORMAÇÕES LEGAIS|INFORMAZIONI LEGALI
 Plan a trip|Reise planen|Planifier un voyage|Planejar uma viagem|Pianifica un viaggio
-The tutorial videos below are currently available in English.|Die folgenden Tutorialvideos sind derzeit auf Englisch verfügbar.|Les tutoriels vidéo ci-dessous sont actuellement disponibles en anglais.|Os vídeos tutoriais abaixo estão disponíveis em inglês.|I video tutorial qui sotto sono al momento disponibili in inglese.
+CHOOSE YOUR STARTING POINT|WÄHLE DEINEN EINSTIEG|CHOISISSEZ VOTRE POINT DE DÉPART|ESCOLHA POR ONDE COMEÇAR|SCEGLI DA DOVE INIZIARE
+Want to see the result first? Go to step 4 →|Zuerst das Ergebnis sehen? Zu Schritt 4 →|Vous voulez voir le résultat ? Aller à l’étape 4 →|Quer ver o resultado primeiro? Vá à etapa 4 →|Vuoi vedere il risultato? Vai al passaggio 4 →
+Your account|Dein Konto|Votre compte|Sua conta|Il tuo account
+Create and activate your account|Erstelle und aktiviere dein Konto|Créez et activez votre compte|Crie e ative sua conta|Crea e attiva il tuo account
+Registration and email confirmation.|Registrierung und E-Mail-Bestätigung.|Inscription et confirmation par e-mail.|Cadastro e confirmação por e-mail.|Registrazione e conferma via e-mail.
+Use an email you can access to confirm your account.|Nutze eine E-Mail-Adresse, auf die du zugreifen kannst.|Utilisez une adresse e-mail à laquelle vous avez accès.|Use um e-mail ao qual você tenha acesso.|Usa un indirizzo e-mail a cui hai accesso.
+Your route|Deine Route|Votre parcours|Seu roteiro|Il tuo percorso
+Shape your travel route|Plane deine Route|Construisez votre parcours|Monte seu roteiro|Costruisci il tuo percorso
+Cities, dates, day trips and connections.|Städte, Daten, Tagesausflüge und Verbindungen.|Villes, dates, excursions et trajets.|Cidades, datas, passeios e deslocamentos.|Città, date, escursioni e collegamenti.
+The outbound and return are optional. For transfers and day trips, let ITBMO handle logistics when that option is available.|An- und Rückreise sind optional. Bei Transfers und Ausflügen kannst du die Planung ITBMO überlassen.|L’aller et le retour sont facultatifs. Pour les trajets et excursions, laissez ITBMO organiser les détails si cette option est disponible.|A ida e a volta são opcionais. Quando disponível, deixe a ITBMO organizar os traslados e passeios.|L’andata e il ritorno sono facoltativi. Se disponibile, lascia che ITBMO organizzi trasferimenti ed escursioni.
+Your style|Deine Vorlieben|Vos préférences|Suas preferências|Le tue preferenze
+Make it yours and generate|Personalisiere und erstelle deinen Reiseplan|Personnalisez et créez votre itinéraire|Personalize e gere o itinerário|Personalizza e crea il tuo itinerario
+Preferences, Info Chat help and generation.|Vorlieben, Hilfe im Info-Chat und Erstellung.|Préférences, assistant de voyage et création.|Preferências, assistente de viagem e geração.|Preferenze, assistente di viaggio e creazione.
+Share what you already know. Undecided lodging, “Recommend” and optional fields let you move forward without deciding everything.|Gib an, was du schon weißt. ITBMO kann eine Unterkunftsgegend vorschlagen und optionale Felder können leer bleiben.|Indiquez ce que vous avez décidé. ITBMO peut suggérer un quartier où loger et les champs facultatifs peuvent rester vides.|Informe o que você já decidiu. A ITBMO pode sugerir uma área para ficar e os campos opcionais podem ficar em branco.|Indica ciò che hai deciso. ITBMO può suggerire una zona per l’alloggio e i campi facoltativi possono restare vuoti.
+Your results|Dein Ergebnis|Votre résultat|Seu resultado|Il tuo risultato
+Everything you receive|Lade deinen Reiseplan herunter|Téléchargez votre itinéraire|Baixe seu itinerário|Scarica il tuo itinerario
+Downloads and access to your completed trip.|Downloads und Zugriff auf deine fertige Reise.|Téléchargements et accès à votre voyage.|Downloads e acesso à viagem pronta.|Download e accesso al viaggio completato.
+Keep your files. Later, return to the PDF and Excel through My Trips.|PDF und Excel findest du jederzeit unter „Meine Reisen“.|Retrouvez le PDF et le fichier Excel dans « Mes voyages ».|Encontre o PDF e o Excel em “Minhas viagens”.|Trovi il PDF e il file Excel in «I miei viaggi».
+Your trip ready|Deine fertige Reise|Votre voyage est prêt|Sua viagem pronta|Il tuo viaggio è pronto
+Explore and prepare your trip|Entdecke und plane deine Reise|Explorez et préparez votre voyage|Explore e prepare sua viagem|Esplora e prepara il tuo viaggio
+My trips, cities, itinerary and options for your trip.|Meine Reisen, Städte, Reiseplan und Optionen für unterwegs.|Mes voyages, villes, itinéraire et options pour votre voyage.|Minhas viagens, cidades, itinerário e opções para sua viagem.|I miei viaggi, città, itinerario e opzioni per il tuo viaggio.
+Explore at your pace. Browsing tickets, experiences and transport is optional.|Entdecke deine Route in deinem Tempo. Tickets, Erlebnisse und Verkehrsmittel kannst du bei Bedarf ansehen.|Explorez à votre rythme. Consultez les billets, les expériences et les transports selon vos besoins.|Explore no seu ritmo. Consulte ingressos, experiências e transporte quando quiser.|Esplora con i tuoi tempi. Consulta biglietti, esperienze e trasporti se ti servono.
+Watch tutorial|Tutorial ansehen|Voir le tutoriel|Assistir ao tutorial|Guarda il tutorial
+STEP|SCHRITT|ÉTAPE|ETAPA|PASSAGGIO
+← Previous|← Zurück|← Précédent|← Anterior|← Precedente
+Next →|Weiter →|Suivant →|Próximo →|Avanti →
+⛶ Enlarge video|⛶ Video vergrößern|⛶ Agrandir la vidéo|⛶ Ampliar vídeo|⛶ Ingrandisci video
+FOR THIS STEP|FÜR DIESEN SCHRITT|POUR CETTE ÉTAPE|PARA ESTA ETAPA|PER QUESTO PASSAGGIO
+We could not load this video.|Das Video konnte nicht geladen werden.|Impossible de charger cette vidéo.|Não foi possível carregar o vídeo.|Impossibile caricare il video.
+Try again|Erneut versuchen|Réessayer|Tentar novamente|Riprova
+Open video|Video öffnen|Ouvrir la vidéo|Abrir vídeo|Apri il video
+YOU DO NOT NEED EVERY DETAIL DECIDED|DU MUSST NICHT ALLE DETAILS FESTLEGEN|VOUS POUVEZ DÉCIDER PLUS TARD|VOCÊ PODE DECIDIR OS DETALHES DEPOIS|PUOI DECIDERE I DETTAGLI PIÙ AVANTI
+Enter your route details. Where the options allow it, leave undecided details to ITBMO or choose “Recommend”.|Gib deine Route ein. Wenn möglich, nutze die Empfehlungen von ITBMO für offene Details.|Saisissez votre parcours. Utilisez les recommandations d’ITBMO pour les détails encore ouverts.|Preencha seu roteiro. Use as sugestões da ITBMO para os detalhes ainda em aberto.|Inserisci il percorso. Usa i suggerimenti di ITBMO per i dettagli da definire.
+Music and visual guide · Optional captions|Visuelle Anleitung · Optionale Untertitel|Guide visuel · Sous-titres facultatifs|Guia visual · Legendas opcionais|Guida visiva · Sottotitoli facoltativi
+The walkthrough keeps the original details of an example trip. Adapt them to your dates, interests and needs.|Die Videos zeigen eine Beispielreise. Passe sie an deine Daten, Interessen und Bedürfnisse an.|Les vidéos s’appuient sur un voyage d’exemple. Adaptez le parcours à vos dates, vos envies et vos besoins.|Os vídeos mostram uma viagem de exemplo. Adapte o roteiro às suas datas, interesses e necessidades.|I video mostrano un viaggio di esempio. Adatta il percorso alle tue date, ai tuoi interessi e alle tue esigenze.
+English guide|Deutsche Untertitel|Sous-titres français|Legendas em português|Sottotitoli in italiano
+Enlarged video|Vergrößertes Video|Vidéo agrandie|Vídeo ampliado|Video ingrandito
+Close ×|Schließen ×|Fermer ×|Fechar ×|Chiudi ×
+Close enlarged video|Vergrößertes Video schließen|Fermer la vidéo agrandie|Fechar vídeo ampliado|Chiudi il video ingrandito
+Tutorial navigation|Tutorial-Navigation|Navigation des tutoriels|Navegação dos tutoriais|Navigazione dei tutorial
+Replay|Wiederholen|Revoir|Repetir|Ripeti
+Start of walkthrough|Beginn der Anleitung|Début du parcours|Início do guia|Inizio della guida
+End of walkthrough|Ende der Anleitung|Fin du parcours|Fim do guia|Fine della guida
+Options after the tutorial|Optionen nach dem Tutorial|Options après le tutoriel|Opções após o tutorial|Opzioni dopo il tutorial
+Previous|Zurück|Précédent|Anterior|Precedente
+Watch again|Erneut ansehen|Regarder à nouveau|Assistir novamente|Guarda di nuovo
+Next|Weiter|Suivant|Próximo|Successivo
+Tutorial complete. What would you like to do next?|Tutorial abgeschlossen. Wie möchtest du weitermachen?|Tutoriel terminé. Que souhaitez-vous faire ensuite ?|Tutorial concluído. O que você quer fazer agora?|Tutorial completato. Come vuoi continuare?
+First tutorial|Erstes Tutorial|Premier tutoriel|Primeiro tutorial|Primo tutorial
+You are at the start of the walkthrough.|Du bist am Anfang der Anleitung.|Vous êtes au début du parcours.|Você está no início do guia.|Sei all’inizio della guida.
+Walkthrough complete|Anleitung abgeschlossen|Parcours terminé|Guia concluído|Guida completata
+This is the last tutorial.|Das ist das letzte Tutorial.|C’est le dernier tutoriel.|Este é o último tutorial.|Questo è l’ultimo tutorial.
+Replay this tutorial from the beginning.|Dieses Tutorial von vorn ansehen.|Revoir ce tutoriel depuis le début.|Reveja este tutorial desde o início.|Rivedi il tutorial dall’inizio.
 `.trim().split('\n').map(line => line.split('|').map(value => value.replaceAll('¦', '|')));

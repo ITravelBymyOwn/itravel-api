@@ -14,7 +14,7 @@ const languages = {
   it: ['Il mondo è grande.', 'Sette giorni in Islanda.', 'passo dopo passo.']
 };
 
-test('three public surfaces preserve route, catalog and original media in each additional language', () => {
+test('three public surfaces use localized tutorials and preserve destination and sample links in each additional language', async () => {
   for (const [lang, [destinationHeading, sampleHeading, howHeading]] of Object.entries(languages)) {
     const dest = localizeTravelPage(templates.destinations,lang,'destinations');
     assert.ok(dest.includes(destinationHeading));
@@ -32,8 +32,20 @@ test('three public surfaces preserve route, catalog and original media in each a
 
     const how = localizeTravelPage(templates.how,lang,'how');
     assert.ok(how.includes(howHeading));
-    const gallery = html => html.match(/<nav(?: lang="en")? class="tg-playlist"[\s\S]*?<\/section>/)[0];
-    assert.equal(gallery(how).replaceAll(' lang="en"',''),gallery(templates.how));
+    assert.ok(how.includes('data-tutorial-gallery data-language="'+lang+'"'));
+    assert.ok(!how.includes('data-src="/videos/tutorial-01-en'));
+    const assets = [...how.matchAll(/data-(?:src|poster|captions)="(\/videos\/tutorial-[^"]+)"/g)].map(match=>match[1]);
+    assert.equal(assets.length,15);
+    for (const path of assets) {
+      assert.ok(path.includes('-'+lang+'.'));
+      const file = await readFile(new URL('../public'+path, import.meta.url));
+      assert.ok(file.length>0);
+    }
+    assert.doesNotMatch(how, /lang="en" class="tg-|currently available in English/);
+    const copy = JSON.parse(how.match(/id="tutorial-player-copy">([^<]+)<\/script>/)[1]);
+    assert.notEqual(copy['English guide'],'English guide');
+    assert.ok(copy['Tutorial navigation']);
+    assert.match(how, /data-duration="0:33"/);
 
     for (const rendered of [dest,sample,how]) {
       assert.ok(rendered.includes('<html lang="'+lang+'"'));

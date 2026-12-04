@@ -23,6 +23,12 @@ test('localized home and its interactive trip example use the same locale', () =
     assert.ok(html.includes('/planner.html?lang='+lang));
     assert.deepEqual([...html.matchAll(/<meta name="robots" content="([^"]+)"/g)].map(m=>m[1]), ['noindex,follow']);
     assert.equal((html.match(/data-slide/g) || []).length, (previewHome.match(/data-slide/g) || []).length);
+    const places={de:'Lissabon',fr:'Lisbonne','pt-BR':'Lisboa',it:'Lisbona'};
+    const captions=[...html.matchAll(/<figcaption>([^<]+)<\/figcaption>/g)].map(match=>match[1]);
+    assert.equal(captions.length,16);
+    assert.ok(captions.every(caption=>caption.includes(' / Unsplash')));
+    assert.match(captions[2],new RegExp('^'+places[lang]+','));
+    assert.ok(html.includes('data-carousel-dot="2" aria-label="'+places[lang]+'"'));
     const price = renderPublicPrice(html, { currency:'USD', base_price:'2.99', regular_price:'7.99' }, false, lang);
     assert.match(price, /US\$2\.99/);
 
