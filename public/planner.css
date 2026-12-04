@@ -9421,3 +9421,47 @@ body.itbmo-builder-closed-clean #account-box.is-auth-dialog-open{display:block!i
   #account-box .account-confirmation-card__icon{width:52px;height:52px;border-radius:16px;}
   #account-box #account-confirmation-login{width:100%;}
 }
+
+/* Info Chat uses a reading column for assistant replies. */
+#info-chat-modal #info-chat-messages{
+  gap:clamp(12px,2vw,20px);
+  padding:clamp(12px,2.4vw,22px);
+  background:linear-gradient(150deg,#f7fbfe 0%,#f1f8fa 100%);
+}
+#info-chat-modal #info-chat-messages .info-chat-answer{
+  width:100%;
+  max-width:none;
+  box-sizing:border-box;
+  padding:clamp(13px,2.2vw,20px);
+  border:1px solid #d9e8f0;
+  border-inline-start:3px solid #219caa;
+  border-radius:16px;
+  background:#fff;
+  color:#19394f;
+  box-shadow:0 6px 20px rgba(16,69,97,.06);
+  font-size:clamp(.91rem,1.5vw,.98rem);
+  line-height:1.64;
+  text-align:start;
+  overflow-wrap:anywhere;
+  white-space:normal;
+}
+#info-chat-modal #info-chat-messages .info-chat-answer--welcome{
+  background:linear-gradient(125deg,#f4fbff,#e9f8f7);
+}
+#info-chat-modal .info-chat-answer :is(p,h4,ol,ul,pre){margin:0;}
+#info-chat-modal .info-chat-answer > * + *{margin-block-start:.78em;}
+#info-chat-modal .info-chat-answer > h4{
+  font-size:1em;
+  font-weight:750;
+  color:#075669;
+  margin-block-start:1.05em;
+}
+#info-chat-modal .info-chat-answer h4 + :is(p,ol,ul){margin-block-start:.38em;}
+#info-chat-modal .info-chat-answer :is(ol,ul){padding-inline-start:1.45em;list-style-position:outside;}
+#info-chat-modal .info-chat-answer ol{list-style-type:decimal;}
+#info-chat-modal .info-chat-answer ul{list-style-type:disc;}
+#info-chat-modal .info-chat-answer li + li{margin-block-start:.32em;}
+#info-chat-modal .info-chat-answer li::marker{color:#087e8c;font-weight:700;}
+#info-chat-modal .info-chat-answer pre{padding:.64em .8em;background:#f0f7fa;border-radius:8px;white-space:pre-wrap;}
+#info-chat-modal .info-chat-answer code{font-size:.9em;}
+#info-chat-modal #info-chat-messages .chat-message.user{white-space:pre-wrap;overflow-wrap:anywhere;}

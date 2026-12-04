@@ -303,3 +303,15 @@ test('workspace preserves the selected language through entry and refresh', asyn
     assert.equal(result[2].length,0);
   }
 });
+
+test('Info Chat groups reply sections and escapes markup supplied by messages', async () => {
+  const planner = await readFile(new URL('../public/planner.js', import.meta.url), 'utf8');
+  const start = planner.indexOf('function renderInfoChatAnswer(');
+  const end = planner.indexOf('function infoChatMsg(',start);
+  const escapeStart=planner.indexOf('function _tripStoryEsc_(');
+  const escapeEnd=planner.indexOf('\n',escapeStart);
+  const render=runInNewContext(planner.slice(escapeStart,escapeEnd)+planner.slice(start,end)+'; renderInfoChatAnswer');
+  const html=render('Commencez à **Reykjavík**.\n\n### Parcours\n1. Port\n2. Centre\n\n- À pied\n- En bus\n\n<script>alert(1)</script>');
+  assert.equal(html,'<p>Commencez à <strong>Reykjavík</strong>.</p><h4>Parcours</h4><ol><li>Port</li><li>Centre</li></ol><ul><li>À pied</li><li>En bus</li></ul><p>&lt;script&gt;alert(1)&lt;/script&gt;</p>');
+  assert.equal(render('Réponse courte.'),'<p>Réponse courte.</p>');
+});

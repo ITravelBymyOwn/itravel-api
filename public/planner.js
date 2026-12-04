@@ -2406,16 +2406,59 @@ function setChatBusy(on){
   showThinking(on);
 }
 
+function renderInfoChatAnswer(message){
+  const inline=value=>_tripStoryEsc_(value)
+    .replace(/`([^`\n]+)`|\*\*([^*\n]+)\*\*/g,(_,code,bold)=>code!==undefined
+      ? `<code>${code}</code>` : `<strong>${bold}</strong>`);
+  const blocks=[];
+  let listTag='', list=[], paragraph=[], code=null;
+  const flush=()=>{
+    if(paragraph.length) blocks.push(`<p>${paragraph.map(inline).join('<br>')}</p>`);
+    if(list.length) blocks.push(`<${listTag}>${list.map(item=>`<li>${inline(item)}</li>`).join('')}</${listTag}>`);
+    listTag=''; list=[]; paragraph=[];
+  };
+  const flushCode=()=>{
+    blocks.push(`<pre><code>${_tripStoryEsc_(code.join('\n'))}</code></pre>`);
+    code=null;
+  };
+  for(const line of String(message).split(/\r?\n/)){
+    if(/^\s*`{3}/.test(line)){
+      if(code) flushCode();
+      else {flush();code=[];}
+      continue;
+    }
+    if(code){code.push(line);continue;}
+    if(!line.trim()){flush();continue;}
+    const heading=line.match(/^\s*#{1,6} +(.+)$/);
+    if(heading){
+      flush();
+      blocks.push(`<h4>${inline(heading[1])}</h4>`);
+      continue;
+    }
+    const item=line.match(/^\s*([-*+]|\d+[.)]) +(.+)$/);
+    if(item){
+      const tag=/^\d/.test(item[1])?'ol':'ul';
+      if(listTag!==tag) flush();
+      listTag=tag;
+      list.push(item[2]);
+      continue;
+    }
+    if(listTag) flush();
+    paragraph.push(line);
+  }
+  if(code) flushCode();
+  flush();
+  return blocks.join('');
+}
+
 function infoChatMsg(message, who='ai', {welcome=false}={}){
   if(!message) return;
   const div = document.createElement('div');
-  div.className = `chat-message ${who==='user'?'user':'ai'}`;
-  let content=welcome?message:_tripStoryEsc_(message);
-  if(who==='ai'&&!welcome){
-    content=content.replace(/^#{1,6} +(.+)$/gm,'<strong>$1</strong>')
-      .replace(/\*\*([^*\n]+)\*\*/g,'<strong>$1</strong>');
-  }
-  div.innerHTML=content.replace(/\n/g,'<br>');
+  div.className = who==='user'?'chat-message user':'chat-message ai info-chat-answer';
+  if(welcome) div.classList.add('info-chat-answer--welcome');
+  div.dir='auto';
+  if(who==='user') div.textContent=message;
+  else div.innerHTML=renderInfoChatAnswer(message);
   const container = $infoMessages || qs('#info-chat-messages');
   if(!container) return;
   container.appendChild(div);
@@ -4747,7 +4790,6 @@ Edits:
     showThinking(true);
 
     const messages = [
-      { role:'system', content: globalStyle },
       ...(Array.isArray(history) ? history : []),
       { role:'user', content: String(text || '') }
     ];
@@ -4795,37 +4837,6 @@ function parseJSON(s){
 
 async function callInfoAgent(text){
   const history = infoSession;
-  const globalStyle = `
-You are the expert travel information assistant for ITBMO, with a natural conversational style.
-
-ROLE AND BEHAVIOR:
-- Think like an expert travel concierge, not a search engine.
-- Give a clear best recommendation when several options exist and briefly explain why it is the best fit.
-- Prefer actionable recommendations over generic information.
-- Personalize answers using the current itinerary, destinations, dates, travelers, lodging base, transport, budget, preferences and restrictions whenever relevant.
-- Answer naturally, warmly and professionally.
-- Do NOT output JSON. Output helpful plain text.
-
-ACCURACY:
-- Never invent current facts.
-- Clearly say when weather, prices, schedules, availability, tickets, road conditions, opening hours, entry rules or other time-sensitive facts should be verified.
-- Distinguish reliable general guidance from information that may have changed.
-
-FORMAT:
-- Be concise by default and expand only when the user requests more detail or the topic requires it.
-- Use short paragraphs.
-- Use lists when they improve clarity.
-- Use a compact comparison table when comparing several meaningful options.
-- Use descriptive subheadings for longer answers.
-- Avoid enormous blocks of text and repetitive disclaimers.
-
-SCOPE:
-- Help with lodging areas, local transportation, neighborhoods, local food and gastronomy, general safety and customs, photography, packing, indicative budgets, route organization and other general travel guidance related to the cities in this itinerary.
-- Do not answer about unrelated destinations outside the current itinerary. Nearby places, excursions and day trips reasonably connected to the itinerary cities are allowed.
-
-CURRENT PLANNER CONTEXT:
-${buildIntake()}
-`.trim();
 
   const controller = new AbortController();
   const timeoutMs = 45000; // 45s (ajustable)
@@ -4836,7 +4847,6 @@ ${buildIntake()}
     setInfoChatBusy(true);
 
     const messages = [
-      { role:'system', content: globalStyle },
       ...(Array.isArray(history) ? history : []),
       { role:'user', content: String(text || '') }
     ];
@@ -4850,6 +4860,7 @@ ${buildIntake()}
         messages,
         mode: 'info',
         language: plannerUILanguage(),
+        itinerary_context: buildIntake(),
         session_token: getStoredSessionToken(),
         trip_id: currentTripId
       })
@@ -16169,7 +16180,7 @@ function ensureInfoChatWelcome(){
     const description=routeCopy(
       '¿En qué te ayudo? Puedo orientarte sobre zonas para hospedarte, transporte, gastronomía, costumbres, seguridad general, equipaje y cómo organizar tus visitas.',
       'How can I help? Ask me about where to stay, transport, local food, customs, general safety, packing or planning your visits.');
-    infoChatMsg(`<strong>${_tripStoryEsc_(greeting)}</strong><br><br>${_tripStoryEsc_(description)}`,'ai',{welcome:true});
+    infoChatMsg(`**${greeting}**\n\n${description}`,'ai',{welcome:true});
   }
   infoChatWelcomeTripId=currentTripId;
 }
