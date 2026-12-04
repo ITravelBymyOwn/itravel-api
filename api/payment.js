@@ -1,3 +1,5 @@
+import { checkoutProvider, confirmPaddleTransaction, paddleConfig, paddleRequest,
+  paddleTransaction, verifyPaddleSignature } from './_lib/paddle-checkout.js';
 import { creatorPortal, isCreatorPreview, isCreatorSandbox } from './_lib/creator-portal.js';
 import { canOperateCreatorPayouts, creatorPayoutAction, runSandboxCreatorSettlement } from './_lib/creator-payouts.js';
 import { getPromotionReservation, consumePromotion, findConsumedPromoEntitlement, promoCodeForRedemption, commercePricing } from './_lib/promo-engine.js';
@@ -31,6 +33,8 @@ const CURRENCY = "USD";
 const sharedCampaignPreview = process.env.VERCEL_ENV === "preview" &&
   process.env.ITBMO_CAMPAIGN_SHARED_DATABASE === "true";
 
+const sandboxPaddle = !sharedCampaignPreview && isCreatorSandbox(process.env) &&
+  process.env.ITBMO_PREVIEW_PAYMENT_BYPASS === 'false' ? paddleConfig(process.env) : null;
 const PAYPAL_ENV = String(process.env.PAYPAL_ENV || "sandbox").trim().toLowerCase();
 const PAYPAL_CLIENT_ID = String(process.env.PAYPAL_CLIENT_ID || "").trim();
 const PAYPAL_CLIENT_SECRET = String(process.env.PAYPAL_CLIENT_SECRET || "").trim();
@@ -290,7 +294,8 @@ async function createPaymentRow({
   provider,
   offer,
   providerOrderId = null,
-  status = "pending"
+  status = "pending",
+  checkoutMetadata = {}
 }) {
   const id = uuid();
 
@@ -310,6 +315,7 @@ async function createPaymentRow({
       status,
       promotion_code: offer.promotionCode,
       metadata: {
+        ...checkoutMetadata,
         source: "planner",
         product: "itbmo_premium_journey",
         paypal_env: provider === "paypal" ? PAYPAL_ENV : null,
@@ -447,6 +453,7 @@ async function handleConfig(res) {
       price: pricing.base_price
     },
     configurable_promotions: true,
+    billing_markets: sandboxPaddle ? ["CR", ...sandboxPaddle.markets] : null,
     paypal_enabled: !sharedCampaignPreview && Boolean(PAYPAL_CLIENT_ID && PAYPAL_CLIENT_SECRET),
     paypal_client_id: sharedCampaignPreview ? null : PAYPAL_CLIENT_ID || null,
     paypal_environment: PAYPAL_ENV,
@@ -517,6 +524,151 @@ async function handleStatus(res, body, session) {
   });
 }
 
+async function activeCheckoutPayment(tripId, userId) {
+  const rows = await supabaseFetch(
+    `/payments?select=*&trip_id=eq.${encodeURIComponent(tripId)}&user_id=eq.${encodeURIComponent(userId)}&` +
+    'status=eq.pending&order=created_at.desc&limit=1'
+  );
+  return rows?.[0] || null;
+}
+
+function checkoutConflict(res, code) {
+  return res.status(409).json({ ok: false, code });
+}
+
+async function settlePaddlePayment(payment) {
+  const txn = await paddleRequest('/transactions/' + encodeURIComponent(payment.provider_order_id) + '?include=address');
+  if (txn.status === 'canceled') {
+    await supabaseFetch(`/payments?id=eq.${payment.id}&status=eq.pending`, {
+      method: 'PATCH', body: JSON.stringify({status:'canceled', provider_status:'canceled'})
+    });
+    return { paid: false, state: 'canceled' };
+  }
+  if (!['draft','ready','completed'].includes(txn.status) && txn.status !== 'paid') {
+    return { paid: false, state: 'review' };
+  }
+  if (txn.status !== 'completed') return { paid: false, state: 'pending' };
+  const totals = confirmPaddleTransaction(payment, txn, txn.address?.country_code);
+  if (!totals) {
+    await supabaseFetch(`/payments?id=eq.${payment.id}&status=eq.pending`, {
+      method:'PATCH', body:JSON.stringify({ provider_status:'completed', failure_code:'PADDLE_TOTAL_OR_MARKET_REVIEW' })
+    });
+    return { paid: false, state: 'review' };
+  }
+  const recorded = await supabaseFetch('/rpc/itbmo_finalize_paddle_checkout', {
+    method: 'POST',
+    body: JSON.stringify({
+      p_payment_id: payment.id, p_provider_id: txn.id,
+      p_tax_cents: totals.taxCents, p_net_cents: totals.netCents,
+      p_fee_cents: txn.details?.totals?.fee == null ? null : Number(txn.details.totals.fee)
+    })
+  });
+  return { paid: recorded === true, state: recorded === true ? 'paid' : 'review' };
+}
+
+async function handlePaddleCheckout(res, body, session, action) {
+  res.setHeader('Cache-Control', 'no-store');
+  if (!sandboxPaddle) return res.status(404).json({ ok: false, code: 'PADDLE_UNAVAILABLE' });
+  const trip = await getOwnedTrip(normalizeString(body.trip_id, 100), session.user_id);
+  if (!trip) return res.status(404).json({ ok: false, code: 'TRIP_NOT_FOUND' });
+  const [paid, free, active] = await Promise.all([
+    findPaidPayment(trip.id, session.user_id),
+    findConsumedPromoEntitlement(trip.id, session.user_id),
+    activeCheckoutPayment(trip.id, session.user_id)
+  ]);
+  if (paid || free) return res.json({ ok: true, paid: true, state: 'paid' });
+  if (action === 'paddle_status') {
+    if (!active || active.provider !== 'paddle' || !active.provider_order_id) {
+      return res.json({ ok: true, paid: false, state: active?.provider === 'paddle' ? 'review' : 'none' });
+    }
+    return res.json({ ok: true, ...await settlePaddlePayment(active) });
+  }
+  const country = String(body.billing_country || '').toUpperCase();
+  if (checkoutProvider(country, sandboxPaddle) !== 'paddle') return checkoutConflict(res, 'CHECKOUT_MARKET_UNAVAILABLE');
+  const offer = await resolveCheckoutOffer(body, session, trip);
+  if (body.expected_amount !== money(offer.amount)) return checkoutConflict(res, 'PRICE_CHANGED');
+  if (active) {
+    if (active.provider !== 'paddle' || active.metadata?.billing_country !== country ||
+        active.metadata?.promo_redemption_id !== (offer.promoRedemptionId || null) ||
+        money(active.amount) !== money(offer.amount) || !active.provider_order_id) {
+      return checkoutConflict(res, 'CHECKOUT_ATTEMPT_ACTIVE');
+    }
+    const state = await settlePaddlePayment(active);
+    if (state.state !== 'pending') return res.json({ ok: true, ...state });
+    return res.json({ ok: true, transaction_id: active.provider_order_id, token: sandboxPaddle.token });
+  }
+  if (offer.promoRedemptionId) {
+    const [reservation] = await supabaseFetch(
+      `/promo_redemptions?select=creator_commission_cents,metadata&id=eq.${encodeURIComponent(offer.promoRedemptionId)}&limit=1`
+    );
+    if (!reservation || (reservation.creator_commission_cents > 0 && !reservation.metadata?.paddle_creator_terms)) {
+      return checkoutConflict(res, 'PROMO_RESERVATION_EXPIRED');
+    }
+  }
+  const payment = await createPaymentRow({
+    session, trip, provider: 'paddle', offer,
+    checkoutMetadata: { checkout_managed: true, provider_environment: 'sandbox', billing_country: country }
+  });
+  // A timed-out create may have succeeded. Keep the attempt reserved for reconciliation.
+  const txn = await paddleRequest('/transactions', { method: 'POST', body: paddleTransaction(payment, sandboxPaddle.product) });
+  if (!/^txn_[a-z0-9]+$/.test(txn?.id || '')) throw new Error('PADDLE_TRANSACTION_MISSING');
+  await patchPayment(payment.id, { provider_order_id: txn.id, provider_status: txn.status });
+  return res.status(201).json({ ok: true, transaction_id: txn.id, token: sandboxPaddle.token });
+}
+
+async function handlePaddleWebhook(req, res) {
+  if (!sandboxPaddle) return res.status(404).end();
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += Buffer.byteLength(chunk);
+    if (size > 1024 * 1024) return res.status(413).end();
+    chunks.push(Buffer.from(chunk));
+  }
+  const raw = Buffer.concat(chunks);
+  if (!verifyPaddleSignature(raw, req.headers['paddle-signature'], process.env.PADDLE_WEBHOOK_SECRET)) {
+    return res.status(401).end();
+  }
+  const event = JSON.parse(raw.toString('utf8'));
+  const isAdjustment = ['adjustment.created','adjustment.updated'].includes(event.event_type);
+  if (!isAdjustment && event.event_type !== 'transaction.completed') return res.status(200).end();
+  const id = isAdjustment ? event.data?.transaction_id : event.data?.id;
+  if (!/^txn_[a-z0-9]+$/.test(id || '')) return res.status(400).end();
+  const rows = await supabaseFetch(`/payments?select=*&provider=eq.paddle&provider_order_id=eq.${id}&limit=1`);
+  let payment = rows?.[0];
+  if (!payment && !isAdjustment && /^[0-9a-f-]{36}$/i.test(event.data?.custom_data?.itbmo_payment_id || '')) {
+    const pending = await supabaseFetch(`/payments?select=*&provider=eq.paddle&status=eq.pending&provider_order_id=is.null&id=eq.${event.data.custom_data.itbmo_payment_id}&limit=1`);
+    if (pending?.[0]) {
+      const txn = await paddleRequest('/transactions/' + id);
+      if (txn.custom_data?.itbmo_payment_id === pending[0].id && txn.id === id) {
+        const linked = await supabaseFetch(`/payments?id=eq.${pending[0].id}&provider_order_id=is.null`, {
+          method: 'PATCH', headers: { Prefer: 'return=representation' },
+          body: JSON.stringify({ provider_order_id:id })
+        });
+        payment = linked?.[0];
+      }
+    }
+  }
+  if (payment?.status === 'pending') {
+    const outcome = await settlePaddlePayment(payment);
+    if (isAdjustment && !outcome.paid) return res.status(503).end();
+  }
+  if (payment && isAdjustment) {
+    const observedAt = new Date().toISOString();
+    const txn = await paddleRequest('/transactions/' + id + '?include=adjustments');
+    const adjustments = txn.adjustments;
+    if (!Array.isArray(adjustments)) return res.status(503).end();
+    const reconciled = await supabaseFetch('/rpc/itbmo_reconcile_paddle_adjustments', {
+      method:'POST', body:JSON.stringify({
+        p_payment_id:payment.id, p_provider_id:id, p_observed_at:observedAt,
+        p_adjustments:adjustments.map(({id, action, status, currency_code, totals}) => ({id, action, status, currency_code, totals}))
+      })
+    });
+    if (!reconciled) return res.status(503).end();
+  }
+  return res.status(200).end();
+}
+
 async function handlePayPalCreateOrder(res, body, session) {
   const tripId = normalizeString(body.trip_id, 100);
 
@@ -551,15 +703,30 @@ async function handlePayPalCreateOrder(res, body, session) {
     });
   }
 
+  const active = await activeCheckoutPayment(trip.id, session.user_id);
+  if (active?.provider === 'paddle') return checkoutConflict(res, 'CHECKOUT_ATTEMPT_ACTIVE');
+  if (sandboxPaddle && checkoutProvider(body.billing_country, sandboxPaddle) !== 'paypal') {
+    return checkoutConflict(res, 'CHECKOUT_MARKET_UNAVAILABLE');
+  }
+
   const offer = await resolveCheckoutOffer(body, session, trip);
   if (typeof body.expected_amount !== "string" || body.expected_amount !== money(offer.amount)) {
     return res.status(409).json({ ok: false, error: 'PRICE_CHANGED' });
+  }
+  if (sandboxPaddle && active) {
+    if (!active.provider_order_id || active.provider !== 'paypal' ||
+        money(active.amount) !== money(offer.amount) ||
+        active.metadata?.promo_redemption_id !== (offer.promoRedemptionId || null)) {
+      return checkoutConflict(res, 'CHECKOUT_ATTEMPT_ACTIVE');
+    }
+    return res.json({ ok:true, order_id:active.provider_order_id, payment_id:active.id });
   }
   const payment = await createPaymentRow({
     session,
     trip,
     provider: "paypal",
-    offer
+    offer,
+    checkoutMetadata: sandboxPaddle ? { checkout_managed: true, billing_country: "CR" } : {}
   });
 
   if (!payment?.id) {
@@ -629,8 +796,8 @@ async function handlePayPalCreateOrder(res, body, session) {
     });
   } catch (error) {
     await patchPayment(payment.id, {
-      status: "failed",
-      failed_at: nowIso(),
+      status: sandboxPaddle ? "pending" : "failed",
+      failed_at: sandboxPaddle ? null : nowIso(),
       failure_code: normalizeString(
         error?.data?.name || error?.code || "PAYPAL_CREATE_FAILED",
         120
@@ -743,7 +910,7 @@ async function handlePayPalCaptureOrder(res, body, session) {
 
     if (!isCompleted || !amountMatches) {
       await patchPayment(payment.id, {
-        status: "failed",
+        status: sandboxPaddle ? "pending" : "failed",
         provider_status:
           normalizeString(capture?.status || order?.status, 100),
         failed_at: nowIso(),
@@ -912,6 +1079,7 @@ export default async function handler(req, res) {
   }
 
   try {
+    if (req.query?.endpoint === "paddle-webhook") return await handlePaddleWebhook(req, res);
     const body =
       typeof req.body === "string"
         ? JSON.parse(req.body || "{}")
@@ -970,6 +1138,10 @@ export default async function handler(req, res) {
       return await handleStatus(res, body, session);
     }
 
+    if (action === "paddle_create" || action === "paddle_status") {
+      return await handlePaddleCheckout(res, body, session, action);
+    }
+
     if (action === "paypal_create_order") {
       return await handlePayPalCreateOrder(res, body, session);
     }
@@ -993,6 +1165,12 @@ export default async function handler(req, res) {
       data: error?.data
     });
 
+    if (error?.data?.message === 'CHECKOUT_ENTITLEMENT_EXISTS') {
+      return checkoutConflict(res, 'CHECKOUT_ENTITLEMENT_EXISTS');
+    }
+    if (error?.data?.code === '23505' && error?.data?.message?.includes('itbmo_one_managed_checkout')) {
+      return checkoutConflict(res, 'CHECKOUT_ATTEMPT_ACTIVE');
+    }
     const status =
       Number.isInteger(error?.status) &&
       error.status >= 400 &&

@@ -29,6 +29,28 @@ El punto de reanudación contable es `56bb89e733276acbd6eee3a4911363e4786c3a0b` 
 3. Integrar Paddle primero en Sandbox y en ES/EN. Mantener PayPal directo para las ventas nacionales en Costa Rica y evaluar ambos canales para ventas internacionales conforme a las reglas de mercados validados. Reutilizar la configuración comercial, el flujo de atribución y el registro contable existentes. Probar cobro, recuperación, devoluciones, contracargos, conciliación y liquidación antes de solicitar la habilitación comercial.
 4. Completar las traducciones del checkout cuando estén definidos los flujos de pago y sus mensajes. Conservar las traducciones ya preparadas para las demás superficies. Cualquier activación comercial, transacción real o promoción a Main requiere autorización expresa.
 
+## Checkout Paddle Sandbox en Preview
+
+El Planner ofrece PayPal directo para Costa Rica y Paddle para la lista explícita de mercados piloto. La oferta y los códigos salen de Supabase. La transacción Paddle usa un producto de catálogo con precio unitario USD de una sola compra e impuestos incluidos. Los cambios en país, moneda o total que aparezcan al comprobar la transacción dejan el pago pendiente de revisión. Los códigos gratuitos conservan el canje de ITBMO y se serializan con los intentos gestionados.
+
+### Configuración de pruebas
+
+La ruta solo se habilita en `preview/creator-affiliates`, con la base QA, PayPal Sandbox, `ITBMO_PREVIEW_PAYMENT_BYPASS=false` y las siguientes variables limitadas al entorno de prueba.
+
+| Variable | Valores o finalidad |
+|---|---|
+| `ITBMO_PADDLE_SANDBOX` | `true` una vez configuradas las pruebas |
+| `PADDLE_ENV` | `sandbox` |
+| `PADDLE_API_KEY` | Clave de servidor de Sandbox con acceso a transacciones |
+| `PADDLE_CLIENT_TOKEN` | Token público de Sandbox con prefijo `test_` |
+| `PADDLE_PRODUCT_ID` | Producto de itinerario de pago único en Sandbox |
+| `PADDLE_WEBHOOK_SECRET` | Secreto de la notificación de Sandbox |
+| `ITBMO_PADDLE_MARKETS` | Lista explícita de países piloto, separada por comas |
+
+Configurar el enlace por defecto de Paddle en el host de Preview autorizado y apuntar el destino de notificaciones a `/api/paddle/webhook`. Suscribir `transaction.completed`, `adjustment.created` y `adjustment.updated`. Aplicar la migración `itbmo_paddle_sandbox_checkout` a QA. Antes de habilitar, comprobar importes, dirección y total en la ventana Paddle, firma con el cuerpo original, reenvío, recuperación desde otra pestaña, cupones, devoluciones y contracargos. Si una creación queda incierta, verificar en el panel antes de liberar el intento. La transacción registrada puede reabrirse con su mismo identificador.
+
+En Contabilidad, Paddle registra impuesto, neto, tarifa y ajustes comprobados en el pago. Los documentos del vendedor, los movimientos de liquidación MoR y su contabilización formal requieren una validación separada. El comprobante de pago del Planner sigue siendo un respaldo informativo de ITBMO. La aceptación de Colaboradores, la confirmación de mercados, la conciliación de liquidaciones y la autorización de producción siguen siendo requisitos previos a una activación comercial.
+
 ## Preparación para un futuro Merchant of Record
 Mantener un adaptador por procesador y registrar vendedor contractual, modalidad PayPal o MoR, entorno, identificador inmutable por evento y conciliación venta–impuesto–comisión–devolución–contracargo–liquidación. Verificar webhooks e idempotencia antes de automatizar. Atribuir comisiones de creadores a la base sin impuestos del comprobante pertinente y registrar reversiones. PayPal sigue siendo el canal actual. Paddle gestionará, en las operaciones en las que sea revendedor, facturación al comprador y los impuestos indirectos cubiertos por su contrato. El soporte técnico sigue con ITBMO. Prever tasas, cargos, reservas y tipo de cambio en el Centro de Control. Confirmar con el asesor en Costa Rica el IVA y la renta propios, el comprobante aplicable, las remesas y el tratamiento de la liquidación y su reverse invoice. No confundir esa evidencia con la documentación local exigible. [Paddle y reverse invoices](https://www.paddle.com/help/manage/get-paid/do-i-need-to-invoice-paddle-for-my-payout).
 

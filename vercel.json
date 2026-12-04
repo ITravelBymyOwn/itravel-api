@@ -147,6 +147,7 @@
       "src": "/api/trip",
       "dest": "/api/trip.js"
     },
+    { "src": "^/api/paddle/webhook$", "dest": "/api/payment.js?endpoint=paddle-webhook" },
     {
       "src": "/api/payment",
       "dest": "/api/payment.js"

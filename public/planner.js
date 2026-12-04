@@ -15441,7 +15441,7 @@ function openCheckoutModal(){
   if(checkoutCard) checkoutCard.scrollTop=0;
 
   Promise.resolve(loadCommerceServerConfig())
-    .then(()=>{ applyCommerceI18n(); return renderPayPalButtonsIfAvailable(); })
+    .then(()=>{ applyCommerceI18n(); return renderCheckoutProvider(); })
     .finally(()=>{
       if($checkoutStatus?.textContent===loadingMessage) setCheckoutStatus('');
       $checkoutModal.scrollTop=0;
@@ -15677,6 +15677,117 @@ async function loadPayPalSdk(){
   return paypalSdkLoadingPromise;
 }
 
+let paddleSdkPromise;
+let paddleInitialized = false;
+let paddleCheckoutBusy = false;
+
+function renderCheckoutProvider() {
+  const market = qs('#checkout-billing-market');
+  const select = qs('#checkout-billing-country');
+  const paddle = qs('#checkout-paddle');
+  const paypal = qs('#checkout-paypal-wrap');
+  const countries = commerceServerConfig?.billing_markets;
+  const es = getLang() === 'es';
+  market.hidden = !countries;
+  if (!countries) {
+    paypal.style.display = '';
+    return renderPayPalButtonsIfAvailable();
+  }
+
+  const previous = select.value;
+  const names = new Intl.DisplayNames([es ? 'es' : 'en'], { type:'region' });
+  select.replaceChildren(new Option(es?'Selecciona tu país':'Select your country',''));
+  countries.forEach(code => select.add(new Option(names.of(code), code)));
+  select.value = countries.includes(previous) ? previous : '';
+  qs('#checkout-billing-label').textContent = es?'País de facturación':'Billing country';
+  const provider = select.value === 'CR' ? 'paypal' : select.value ? 'paddle' : '';
+  paypal.style.display = provider === 'paypal' ? '' : 'none';
+  paddle.hidden = provider !== 'paddle';
+  paddle.textContent = es?'Continuar a Paddle':'Continue to Paddle';
+  qs('#checkout-seller').textContent = provider === 'paypal' ? 'I Travel By My Own · PayPal'
+    : provider === 'paddle' ? (es?'Vendedor: Paddle':'Seller: Paddle') : '';
+  if (provider === 'paypal') return renderPayPalButtonsIfAvailable();
+}
+
+function loadPaddleCheckoutSdk() {
+  if (window.Paddle) return Promise.resolve(window.Paddle);
+  if (!paddleSdkPromise) {
+    paddleSdkPromise = new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = 'https://cdn.paddle.com/paddle/v2/paddle.js';
+      script.onload = () => window.Paddle ? resolve(window.Paddle) : reject(new Error('PADDLE_SDK'));
+      script.onerror = () => reject(new Error('PADDLE_SDK'));
+      document.head.append(script);
+    }).catch(error => { paddleSdkPromise = null; throw error; });
+  }
+  return paddleSdkPromise;
+}
+
+async function beginPaddleCheckout() {
+  if (paddleCheckoutBusy) return;
+  const select = qs('#checkout-billing-country');
+  const country = select.value;
+  if (!commerceServerConfig?.billing_markets?.includes(country) || country === 'CR') return;
+  const tripId = currentTripId;
+  const token = getStoredSessionToken();
+  const payload = { session_token:token, trip_id:tripId };
+  const button = qs('#checkout-paddle');
+  const es = getLang() === 'es';
+  const pending = es ? 'El pago aún está pendiente de confirmación.' : 'Payment is awaiting confirmation.';
+  paddleCheckoutBusy = true;
+  button.disabled = select.disabled = true;
+  try {
+    const current = await paymentApi({ ...payload, action:'paddle_status' });
+    if (currentTripId !== tripId) return;
+    if (current.paid) return await completePaymentGate();
+    if (current.state === 'review') throw new Error('CHECKOUT_ATTEMPT_ACTIVE');
+
+    const sdk = await loadPaddleCheckoutSdk();
+    const result = await paymentApi({
+      ...payload, action:'paddle_create', billing_country:country,
+      expected_amount:Number(activePromoReservation?.final_amount ?? commerceServerConfig?.base_price).toFixed(2),
+      promo_redemption_id:activePromoReservation?.redemption_id || null
+    });
+    if (currentTripId !== tripId) return;
+    if (result.paid) return await completePaymentGate();
+    if (!result.transaction_id) throw new Error('CHECKOUT_ATTEMPT_ACTIVE');
+    if (!paddleInitialized) {
+      sdk.Environment.set('sandbox');
+      sdk.Initialize({ token:result.token });
+      paddleInitialized = true;
+    }
+    sdk.Checkout.open({
+      transactionId:result.transaction_id,
+      settings:{ displayMode:'overlay', locale:es?'es':'en', showAddDiscounts:false },
+      customer:{ address:{ countryCode:country } }
+    });
+
+    setCheckoutStatus(pending);
+    for (let count = 0; count < 40; count += 1) {
+      await new Promise(resolve => setTimeout(resolve, 2500));
+      if (currentTripId !== tripId) return;
+      const state = await paymentApi({ ...payload, action:'paddle_status' });
+      if (currentTripId !== tripId) return;
+      if (state.paid) {
+        sdk.Checkout.close();
+        return await completePaymentGate();
+      }
+      if (state.state === 'review') throw new Error('CHECKOUT_ATTEMPT_ACTIVE');
+      if (state.state === 'canceled') {
+        setCheckoutStatus(es?'Pago cancelado. Puedes volver a intentarlo.':'Payment canceled. You can try again.');
+        return;
+      }
+    }
+  } catch (error) {
+    setCheckoutStatus(error.message === 'CHECKOUT_ATTEMPT_ACTIVE'
+      ? (es?'Hay un intento por revisar. Verifica el estado antes de volver a pagar.':'A payment attempt needs review. Check its status before trying again.')
+      : _commerceCopy_().error, 'error');
+  } finally {
+    paddleCheckoutBusy = false;
+    button.disabled = select.disabled = false;
+  }
+}
+
 async function renderPayPalButtonsIfAvailable(){
   if(!$paypalButtonContainer) return;
   if(!ITBMO_COMMERCE_CONFIG.paypal.enabled){
@@ -15700,6 +15811,7 @@ async function renderPayPalButtonsIfAvailable(){
           action:'paypal_create_order',
           session_token:token,
           trip_id:currentTripId,
+          billing_country:qs('#checkout-billing-country')?.value,
           expected_amount:Number(activePromoReservation?.final_amount ?? commerceServerConfig?.base_price).toFixed(2),
           promo_redemption_id:activePromoReservation?.redemption_id || null
         });
@@ -15826,6 +15938,8 @@ function initCommerceAndSupport(){
     openSupportModal();
   });
 
+  qs('#checkout-billing-country')?.addEventListener('change',renderCheckoutProvider);
+  qs('#checkout-paddle')?.addEventListener('click',beginPaddleCheckout);
   $checkoutClose?.addEventListener('click',closeCheckoutModal);
   $checkoutPromoApply?.addEventListener('click',applyPromotionCode);
   $checkoutPromoInput?.addEventListener('keydown',(e)=>{if(e.key==='Enter'){e.preventDefault();applyPromotionCode();}});
