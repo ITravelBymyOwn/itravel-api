@@ -291,3 +291,15 @@ test('Info Chat sends the interface language and localizes rejected requests wit
     assert.equal(result.remaining,7);
   }
 });
+
+test('workspace preserves the selected language through entry and refresh', async () => {
+  const source=await readFile(new URL('../public/trip-workspace.js',import.meta.url),'utf8');
+  const workspace=source.slice(source.indexOf('const copy={'),source.indexOf('function normalizeTripLanguage'));
+  const names={es:'Todas las ciudades',en:'All cities',de:'Alle Städte',fr:'Toutes les villes','pt-BR':'Todas as cidades',it:'Tutte le città'};
+  for(const [requestedLang,name] of Object.entries(names)){
+    const result=runInNewContext(workspace+`;setWorkspaceLanguage('en');setWorkspaceLanguage('es'); [uiLang,t.all,Object.keys(copy.en).filter(key=>!t[key])]`,{requestedLang});
+    assert.equal(result[0],requestedLang);
+    assert.equal(result[1],name);
+    assert.equal(result[2].length,0);
+  }
+});

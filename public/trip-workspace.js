@@ -32,7 +32,121 @@ const copy={
  es:{back:'Volver al Planner',myTrips:'Mis Viajes',prepareBadge:'Explora',prepareTeaser:'Tu itinerario es solo el comienzo. Prepárate para vivirlo.',ready:'Tu viaje está listo',overviewK:'TU VIAJE ITBMO',overviewT:'¿Por dónde quieres empezar?',overviewC:'Elige una ciudad para explorarla día a día y preparar lo que realmente necesitas.',city:'ciudad',cities:'ciudades',d:'día',ds:'días',tripDay:'día de viaje',tripDays:'días de viaje',organized:'organizados',explore:'Explorar',all:'Todas las ciudades',cityK:'TU CIUDAD',it:'Itinerario',prep:'Para tu viaje',wholeK:'PARA TODO TU VIAJE',wholeT:'Lo esencial que viaja contigo.',wholeC:'Necesidades que acompañan el viaje completo, sin repetirlas ciudad por ciudad.',connectivityK:'VIAJE COMPLETO',connectivityT:'Conectividad',connectivityC:'Opciones de datos y eSIM para mantenerte conectado durante todo el viaje.',insuranceK:'VIAJE COMPLETO',insuranceT:'Seguro de viaje',insuranceC:'Protección transversal para el viaje cuando exista una opción que aporte valor real.',coming:'Próximamente',details:'Ver detalles',hide:'Ocultar detalles',route:'Trayecto',transport:'Transporte',duration:'Duración',notes:'Detalles',prepareT:'Tu itinerario es solo el comienzo. Prepárate para vivirlo.',prepareC:'Entradas, reservas, experiencias y movilidad, seleccionadas según tu viaje.',tickets:'Entradas y reservas',ticketsC:'Accesos, horarios y reservas que realmente requiere tu itinerario.',tours:'Tours y experiencias',toursC:'Alternativas guiadas y experiencias que encajan con lo que ya planeaste.',move:'Cómo moverte',moveC:'Opciones útiles de movilidad relacionadas con esta ciudad.',rentalTitle:'Vehículo rentado',rentalAll:'TODO EL VIAJE',rentalDays:'DÍAS',rentalMessageAll:'Tienes previsto moverte en vehículo rentado durante tu estancia en esta ciudad. Esta opción queda pendiente de resolver. Si eliges alguno de los tours de arriba, revisa si incluye transporte antes de mantener el vehículo para esa actividad.',rentalMessageDays:'El itinerario contempla vehículo rentado en estos días. Esta opción queda pendiente de resolver. Si eliges alguno de los tours de arriba, revisa si incluye transporte antes de mantener el vehículo para esa actividad.',rentalSource:'Basado en el medio de transporte indicado para esta ciudad',more:'Más para tu viaje',moreC:'Otros servicios relevantes, solo cuando aporten valor.',contextLoading:'Analizando lo que necesitas para este viaje…',contextError:'No pudimos analizar esta ciudad ahora. Puedes seguir usando tu itinerario normalmente.',contextEmpty:'No detectamos nada que necesites resolver aquí.',required:'Entrada necesaria',recommended:'Conviene reservar',optional:'Opcional',journey:'Pendiente de resolver',compareJourney:'Comparar opciones',dayLabel:'Día',basedOn:'Basado en tu itinerario',items:'pendientes',next:'Próximamente',loading:'Recuperando tu viaje…',emptyT:'No pudimos cargar este viaje.',emptyC:'Vuelve al Planner para abrirlo nuevamente o inicia sesión si este viaje pertenece a tu cuenta.',partnerCta:'Ver opción',optionsForBooking:'Opciones para reservar',linkDisclosure:'Transparencia de enlaces: Algunas opciones de reserva utilizan enlaces de afiliados. Si reservas a través de ellos, ITBMO puede recibir una comisión del proveedor. ITBMO no añade ningún recargo al precio mostrado por el proveedor y, en algunos casos, acceder desde ITBMO puede darte un beneficio o descuento adicional. Fechas, disponibilidad, condiciones y precio final se confirman directamente con el proveedor.',available:'Disponible',overviewEssentialsK:'ANTES DE SEGUIR',overviewEssentialsT:'Prepara lo esencial de tu viaje',overviewEssentialsC:'Conectividad, movilidad y servicios útiles, organizados según tu viaje.',overviewEssentialsCta:'Ver lo que puedo necesitar ↓',authKicker:'TU VIAJE ESTÁ PROTEGIDO',authTitle:'Sesión cerrada',authCopy:'Inicia sesión para volver a acceder a este viaje.',authLogin:'Iniciar sesión',authPlanner:'Ir al Planner',authEmail:'Email',authPassword:'Contraseña',authCancel:'Cancelar',authRequired:'Ingresa tu email y contraseña.',authInvalid:'Email o contraseña incorrectos, o el correo aún no ha sido confirmado.',authConnecting:'Iniciando sesión…',authConnection:'No pudimos conectar con ITBMO. Intenta nuevamente.',authAccessDenied:'Este viaje no está disponible para la cuenta con la que acabas de iniciar sesión.',showMore:'Ver más',showLess:'Ver menos',findTickets:'Buscar entradas',viewOptions:'Ver opciones'},
  en:{back:'Back to Planner',myTrips:'My Trips',prepareBadge:'Explore',prepareTeaser:'Your itinerary is only the beginning. Get ready to live it.',ready:'Your trip is ready',overviewK:'YOUR ITBMO TRIP',overviewT:'Where do you want to start?',overviewC:'Choose a city to explore it day by day and prepare what you actually need.',city:'city',cities:'cities',d:'day',ds:'days',organized:'organized',explore:'Explore',all:'All cities',cityK:'YOUR CITY',it:'Itinerary',prep:'For your trip',wholeK:'FOR YOUR WHOLE TRIP',wholeT:'The essentials that travel with you.',wholeC:'Needs that travel with the whole trip, without repeating them city by city.',connectivityK:'WHOLE TRIP',connectivityT:'Connectivity',connectivityC:'Data and eSIM options to keep you connected throughout the trip.',insuranceK:'WHOLE TRIP',insuranceT:'Travel insurance',insuranceC:'Trip-wide protection when there is an option that genuinely adds value.',coming:'Coming next',details:'View details',hide:'Hide details',route:'Route',transport:'Transport',duration:'Duration',notes:'Details',prepareT:'Your itinerary is only the beginning. Get ready to live it.',prepareC:'Tickets, reservations, experiences and mobility, selected around your trip.',tickets:'Tickets & reservations',ticketsC:'Access, schedules and reservations your itinerary actually requires.',tours:'Tours & experiences',toursC:'Guided alternatives and experiences that fit what you already planned.',move:'Getting around',moveC:'Useful mobility options related to this city.',rentalTitle:'Rental car',rentalAll:'WHOLE STAY',rentalDays:'DAYS',rentalMessageAll:'You plan to use a rental car during your stay in this city. This option remains pending resolution. If you choose one of the tours above, check whether transportation is included before keeping the car for that activity.',rentalMessageDays:'The itinerary uses a rental car on these days. This option remains pending resolution. If you choose one of the tours above, check whether transportation is included before keeping the car for that activity.',rentalSource:'Based on the transportation selected for this city',more:'More for your trip',moreC:'Other relevant services, only when they add value.',contextLoading:'Analyzing what you need for this trip…',contextError:'We could not analyze this city right now. You can keep using your itinerary normally.',contextEmpty:'Nothing here appears to require action from you.',required:'Ticket needed',recommended:'Reservation recommended',optional:'Optional',journey:'Pending resolution',compareJourney:'Compare options',dayLabel:'Day',basedOn:'Based on your itinerary',items:'items',next:'Coming next',loading:'Recovering your trip…',emptyT:'We could not load this trip.',emptyC:'Return to the Planner to open it again, or sign in if this trip belongs to your account.',partnerCta:'View option',optionsForBooking:'Booking options',linkDisclosure:'Link transparency: Some booking options use affiliate links. If you book through them, ITBMO may receive a commission from the provider. ITBMO does not add any surcharge to the price shown by the provider and, in some cases, accessing through ITBMO may include an additional benefit or discount. Dates, availability, conditions and final price are confirmed directly with the provider.',available:'Available',overviewEssentialsK:'BEFORE YOU CONTINUE',overviewEssentialsT:'Prepare the essentials for your trip',overviewEssentialsC:'Connectivity, mobility and useful services, organized around your trip.',overviewEssentialsCta:'See what I may need ↓',authKicker:'YOUR TRIP IS PROTECTED',authTitle:'Session ended',authCopy:'Sign in again to access this trip.',authLogin:'Sign in',authPlanner:'Go to Planner',authEmail:'Email',authPassword:'Password',authCancel:'Cancel',authRequired:'Enter your email and password.',authInvalid:'Incorrect email or password, or the email has not been confirmed yet.',authConnecting:'Signing in…',authConnection:'We could not connect to ITBMO. Please try again.',authAccessDenied:'This trip is not available to the account you just signed in with.',showMore:'Show more',showLess:'Show less',findTickets:'Find tickets',viewOptions:'View options'}
 };
-let lang='es',t=copy.es;
+const workspaceLocales=['de','fr','pt-BR','it'];
+const workspaceRows={
+  back: ["Zurück zum Reiseplaner", "Retour au planificateur", "Voltar ao planejador", "Torna al pianificatore"],
+  myTrips: ["Meine Reisen", "Mes voyages", "Minhas viagens", "I miei viaggi"],
+  prepareBadge: ["Entdecken", "Explorer", "Explorar", "Esplora"],
+  prepareTeaser: ["Dein Reiseplan ist der Anfang. Bereite dich auf die Reise vor.", "Votre itinéraire est prêt. Préparez maintenant votre voyage.", "Seu itinerário está pronto. Agora, prepare a viagem.", "L’itinerario è pronto. Ora prepara il viaggio."],
+  ready: ["Deine Reise ist bereit", "Votre voyage est prêt", "Sua viagem está pronta", "Il tuo viaggio è pronto"],
+  overviewK: ["DEINE ITBMO-REISE", "VOTRE VOYAGE ITBMO", "SUA VIAGEM ITBMO", "IL TUO VIAGGIO ITBMO"],
+  overviewT: ["Wo möchtest du beginnen?", "Par où souhaitez-vous commencer ?", "Por onde você quer começar?", "Da dove vuoi iniziare?"],
+  overviewC: ["Wähle eine Stadt, um deinen Tagesplan zu sehen und den Aufenthalt vorzubereiten.", "Choisissez une ville pour consulter le programme jour par jour et préparer votre séjour.", "Escolha uma cidade para ver o roteiro dia a dia e preparar a estadia.", "Scegli una città per esplorare il programma giorno per giorno e preparare il soggiorno."],
+  city: ["Stadt", "ville", "cidade", "città"],
+  cities: ["Städte", "villes", "cidades", "città"],
+  d: ["Tag", "jour", "dia", "giorno"],
+  ds: ["Tage", "jours", "dias", "giorni"],
+  organized: ["geplant", "planifiés", "planejados", "pianificati"],
+  explore: ["Entdecken", "Explorer", "Explorar", "Esplora"],
+  all: ["Alle Städte", "Toutes les villes", "Todas as cidades", "Tutte le città"],
+  cityK: ["DEINE STADT", "VOTRE VILLE", "SUA CIDADE", "LA TUA CITTÀ"],
+  it: ["Reiseplan", "Itinéraire", "Itinerário", "Itinerario"],
+  prep: ["Für deine Reise", "Pour votre voyage", "Para a sua viagem", "Per il tuo viaggio"],
+  wholeK: ["FÜR DIE GANZE REISE", "POUR TOUT LE VOYAGE", "PARA TODA A VIAGEM", "PER TUTTO IL VIAGGIO"],
+  wholeT: ["Das Wichtigste für deine Reise", "L’essentiel pour votre voyage", "O essencial para a sua viagem", "L’essenziale per il tuo viaggio"],
+  wholeC: ["Angebote, die du für die gesamte Reise nutzen kannst.", "Les services utiles pendant tout le voyage.", "Serviços úteis durante toda a viagem.", "I servizi utili per tutto il viaggio."],
+  connectivityK: ["GANZE REISE", "TOUT LE VOYAGE", "TODA A VIAGEM", "TUTTO IL VIAGGIO"],
+  connectivityT: ["Internet unterwegs", "Connectivité", "Conectividade", "Connettività"],
+  connectivityC: ["Mobile Daten und eSIM für deine Reise.", "Forfaits de données et eSIM pour rester connecté en voyage.", "Dados móveis e eSIM para se conectar durante a viagem.", "Dati mobili ed eSIM per restare connesso durante il viaggio."],
+  insuranceK: ["GANZE REISE", "TOUT LE VOYAGE", "TODA A VIAGEM", "TUTTO IL VIAGGIO"],
+  insuranceT: ["Reiseversicherung", "Assurance voyage", "Seguro viagem", "Assicurazione di viaggio"],
+  insuranceC: ["Reiseschutz für die gesamte Reise, wenn ein passendes Angebot verfügbar ist.", "Une couverture pour l’ensemble du voyage si une offre adaptée est disponible.", "Proteção para toda a viagem quando houver uma opção adequada.", "Copertura per tutto il viaggio quando è disponibile un’offerta adatta."],
+  coming: ["Demnächst", "Prochainement", "Em breve", "Prossimamente"],
+  details: ["Details ansehen", "Voir les détails", "Ver detalhes", "Vedi dettagli"],
+  hide: ["Details ausblenden", "Masquer les détails", "Ocultar detalhes", "Nascondi dettagli"],
+  route: ["Strecke", "Trajet", "Trajeto", "Percorso"],
+  transport: ["Verkehrsmittel", "Transport", "Transporte", "Trasporto"],
+  duration: ["Dauer", "Durée", "Duração", "Durata"],
+  notes: ["Details", "Détails", "Detalhes", "Dettagli"],
+  prepareT: ["Bereite dich auf deine Reise vor", "Préparez votre voyage", "Prepare a sua viagem", "Prepara il tuo viaggio"],
+  prepareC: ["Eintrittskarten, Buchungen, Erlebnisse und Verkehrsmittel passend zu deiner Reise.", "Billets, réservations, expériences et déplacements adaptés à votre voyage.", "Ingressos, reservas, experiências e transporte de acordo com a sua viagem.", "Biglietti, prenotazioni, esperienze e trasporti adatti al tuo viaggio."],
+  tickets: ["Eintritt & Reservierungen", "Billets et réservations", "Ingressos e reservas", "Biglietti e prenotazioni"],
+  ticketsC: ["Eintritte, Zeiten und Reservierungen für deinen Reiseplan.", "Accès, horaires et réservations utiles pour votre itinéraire.", "Acessos, horários e reservas úteis para o seu itinerário.", "Accessi, orari e prenotazioni utili per il tuo itinerario."],
+  tours: ["Touren & Erlebnisse", "Visites et expériences", "Passeios e experiências", "Tour ed esperienze"],
+  toursC: ["Geführte Touren und Erlebnisse passend zu deiner Planung.", "Des visites guidées et des expériences adaptées à votre programme.", "Passeios guiados e experiências que combinam com seu roteiro.", "Visite guidate ed esperienze adatte al programma."],
+  move: ["Unterwegs vor Ort", "Comment se déplacer", "Como se locomover", "Come spostarsi"],
+  moveC: ["Verkehrsmittel für deine Wege in und um diese Stadt.", "Des moyens de transport utiles dans cette ville et ses environs.", "Opções de transporte na cidade e nos arredores.", "Opzioni di trasporto in città e nei dintorni."],
+  rentalTitle: ["Mietwagen", "Voiture de location", "Carro alugado", "Auto a noleggio"],
+  rentalAll: ["GANZER AUFENTHALT", "TOUT LE SÉJOUR", "TODA A ESTADIA", "TUTTO IL SOGGIORNO"],
+  rentalDays: ["TAGE", "JOURS", "DIAS", "GIORNI"],
+  rentalMessageAll: ["Du planst einen Mietwagen für den Aufenthalt. Prüfe bei geführten Touren, ob die Fahrt bereits enthalten ist.", "Vous prévoyez de louer une voiture pendant votre séjour. Vérifiez si le transport est inclus dans les visites guidées.", "Você pretende usar um carro alugado na estadia. Confira se o transporte está incluído nos passeios guiados.", "Hai previsto un’auto a noleggio per il soggiorno. Verifica se il trasporto è incluso nei tour guidati."],
+  rentalMessageDays: ["Dein Plan sieht an diesen Tagen einen Mietwagen vor. Prüfe, ob die gewählten Touren bereits einen Transfer enthalten.", "L’itinéraire prévoit une voiture de location ces jours-là. Vérifiez si les visites choisies incluent le transport.", "O itinerário prevê um carro alugado nesses dias. Confira se os passeios escolhidos incluem transporte.", "L’itinerario prevede un’auto a noleggio per questi giorni. Verifica se i tour scelti includono il trasporto."],
+  rentalSource: ["Basierend auf deiner Verkehrsmittelwahl", "Selon le transport choisi pour cette ville", "Com base no transporte escolhido para a cidade", "In base al trasporto scelto per la città"],
+  more: ["Mehr für deine Reise", "Plus pour votre voyage", "Mais para a sua viagem", "Altro per il tuo viaggio"],
+  moreC: ["Weitere Dienste, die für deine Reise nützlich sein können.", "Autres services utiles pour votre voyage.", "Outros serviços úteis para a sua viagem.", "Altri servizi utili per il tuo viaggio."],
+  contextLoading: ["Wir prüfen, was du für deine Reise brauchst …", "Analyse des besoins pour votre voyage…", "Analisando o que você precisa para a viagem…", "Analisi delle esigenze per il tuo viaggio…"],
+  contextError: ["Diese Stadt konnte gerade nicht geprüft werden. Dein Reiseplan ist weiterhin verfügbar.", "Impossible d’analyser cette ville pour le moment. Votre itinéraire reste accessible.", "Não foi possível analisar esta cidade agora. Você ainda pode consultar o itinerário.", "Non è stato possibile analizzare questa città. Il tuo itinerario resta accessibile."],
+  contextEmpty: ["Hier ist nichts weiter zu erledigen.", "Aucune action à prévoir ici.", "Nenhuma ação necessária aqui.", "Nessuna azione richiesta."],
+  required: ["Eintrittskarte nötig", "Billet nécessaire", "Ingresso necessário", "Biglietto necessario"],
+  recommended: ["Reservierung empfohlen", "Réservation conseillée", "Reserva recomendada", "Prenotazione consigliata"],
+  optional: ["Optional", "Facultatif", "Opcional", "Facoltativo"],
+  journey: ["Noch zu klären", "À préciser", "A definir", "Da definire"],
+  compareJourney: ["Optionen vergleichen", "Comparer les options", "Comparar opções", "Confronta le opzioni"],
+  dayLabel: ["Tag", "Jour", "Dia", "Giorno"],
+  basedOn: ["Basierend auf deinem Reiseplan", "D’après votre itinéraire", "Com base no itinerário", "In base al tuo itinerario"],
+  items: ["Einträge", "éléments", "itens", "elementi"],
+  next: ["Demnächst", "Prochainement", "Em breve", "Prossimamente"],
+  loading: ["Deine Reise wird geladen …", "Chargement de votre voyage…", "Recuperando sua viagem…", "Caricamento del viaggio…"],
+  emptyT: ["Diese Reise konnte nicht geladen werden.", "Impossible de charger ce voyage.", "Não foi possível carregar esta viagem.", "Impossibile caricare questo viaggio."],
+  emptyC: ["Öffne die Reise erneut im Reiseplaner oder melde dich mit dem zugehörigen Konto an.", "Rouvrez le voyage depuis le planificateur ou connectez-vous au compte associé.", "Abra a viagem pelo planejador ou entre na conta associada.", "Riapri il viaggio dal pianificatore o accedi all’account associato."],
+  partnerCta: ["Option ansehen", "Voir l’option", "Ver opção", "Vedi opzione"],
+  optionsForBooking: ["Buchungsoptionen", "Options de réservation", "Opções de reserva", "Opzioni di prenotazione"],
+  linkDisclosure: ["Einige Buchungsoptionen verwenden Affiliate-Links. Bei einer Buchung kann ITBMO vom Anbieter eine Provision erhalten. ITBMO erhebt keinen Aufpreis auf den angezeigten Anbieterpreis. In manchen Fällen erhältst du über ITBMO einen Vorteil oder Rabatt. Termine, Verfügbarkeit, Bedingungen und Endpreis bestätigt der Anbieter.", "Certaines options de réservation utilisent des liens affiliés. En réservant par leur intermédiaire, ITBMO peut recevoir une commission du prestataire. ITBMO n’ajoute aucun supplément au prix affiché par le prestataire. Dans certains cas, le lien donne accès à un avantage ou à une réduction. Le prestataire confirme les dates, la disponibilité, les conditions et le prix final.", "Algumas opções de reserva usam links de afiliados. Se você reservar por eles, a ITBMO poderá receber uma comissão do fornecedor. A ITBMO não cobra acréscimo sobre o preço exibido pelo fornecedor. Em alguns casos, o link pode oferecer um benefício ou desconto. Confirme datas, disponibilidade, condições e preço final com o fornecedor.", "Alcune opzioni di prenotazione usano link di affiliazione. Se prenoti tramite questi link, ITBMO può ricevere una commissione dal fornitore. ITBMO non applica supplementi al prezzo indicato dal fornitore. In alcuni casi il link offre un vantaggio o uno sconto. Il fornitore conferma date, disponibilità, condizioni e prezzo finale."],
+  available: ["Verfügbar", "Disponible", "Disponível", "Disponibile"],
+  overviewEssentialsK: ["VOR DER WEITERREISE", "AVANT DE CONTINUER", "ANTES DE CONTINUAR", "PRIMA DI CONTINUARE"],
+  overviewEssentialsT: ["Bereite das Wichtigste für deine Reise vor", "Préparez l’essentiel pour votre voyage", "Prepare o essencial para sua viagem", "Prepara l’essenziale per il viaggio"],
+  overviewEssentialsC: ["Internet, Verkehrsmittel und Dienste für deine Reise.", "Connectivité, déplacements et services adaptés à votre voyage.", "Conectividade, transporte e serviços úteis para sua viagem.", "Connettività, mobilità e servizi utili per il viaggio."],
+  overviewEssentialsCta: ["Das Wichtigste ansehen ↓", "Voir ce qui peut vous être utile ↓", "Ver o que posso precisar ↓", "Vedi cosa può servirti ↓"],
+  authKicker: ["DEINE REISE IST GESCHÜTZT", "VOTRE VOYAGE EST PROTÉGÉ", "SUA VIAGEM ESTÁ PROTEGIDA", "IL TUO VIAGGIO È PROTETTO"],
+  authTitle: ["Sitzung beendet", "Session terminée", "Sessão encerrada", "Sessione terminata"],
+  authCopy: ["Melde dich erneut an, um auf diese Reise zuzugreifen.", "Reconnectez-vous pour accéder à ce voyage.", "Entre novamente para acessar esta viagem.", "Accedi di nuovo per aprire questo viaggio."],
+  authLogin: ["Anmelden", "Se connecter", "Entrar", "Accedi"],
+  authPlanner: ["Zum Reiseplaner", "Aller au planificateur", "Ir para o planejador", "Vai al pianificatore"],
+  authEmail: ["E-Mail", "Adresse e-mail", "E-mail", "E-mail"],
+  authPassword: ["Passwort", "Mot de passe", "Senha", "Password"],
+  authCancel: ["Abbrechen", "Annuler", "Cancelar", "Annulla"],
+  authRequired: ["Gib E-Mail-Adresse und Passwort ein.", "Saisissez votre adresse e-mail et votre mot de passe.", "Digite seu e-mail e sua senha.", "Inserisci e-mail e password."],
+  authInvalid: ["E-Mail-Adresse oder Passwort ist falsch, oder die Adresse wurde noch nicht bestätigt.", "Adresse e-mail ou mot de passe incorrect, ou adresse non confirmée.", "E-mail ou senha incorretos, ou e-mail ainda não confirmado.", "E-mail o password errati, oppure indirizzo non confermato."],
+  authConnecting: ["Anmeldung läuft …", "Connexion…", "Entrando…", "Accesso in corso…"],
+  authConnection: ["ITBMO ist gerade nicht erreichbar. Versuche es erneut.", "Impossible de se connecter à ITBMO. Réessayez.", "Não foi possível conectar à ITBMO. Tente novamente.", "Impossibile connettersi a ITBMO. Riprova."],
+  authAccessDenied: ["Diese Reise ist für das angemeldete Konto nicht verfügbar.", "Ce voyage est inaccessible depuis le compte que vous venez d’utiliser.", "Esta viagem está indisponível para a conta conectada.", "Il viaggio non è disponibile per questo account."],
+  showMore: ["Mehr anzeigen", "Afficher plus", "Ver mais", "Mostra altro"],
+  showLess: ["Weniger anzeigen", "Afficher moins", "Ver menos", "Mostra meno"],
+  findTickets: ["Eintrittskarten finden", "Trouver des billets", "Buscar ingressos", "Trova biglietti"],
+  viewOptions: ["Optionen ansehen", "Voir les options", "Ver opções", "Vedi opzioni"],
+  title: ["Deine Reise", "Votre voyage", "Sua viagem", "Il tuo viaggio"],
+  home: ["Startseite", "Accueil", "Início", "Home"],
+  navigation: ["Reisenavigation", "Navigation du voyage", "Navegação da viagem", "Navigazione del viaggio"],
+  itineraryDays: ["Tage des Reiseplans", "Jours de l’itinéraire", "Dias do itinerário", "Giorni dell’itinerario"],
+  travelDay: ["Reisetag", "jour de voyage", "dia de viagem", "giorno di viaggio"],
+  travelDays: ["Reisetage", "jours de voyage", "dias de viagem", "giorni di viaggio"],
+  transitOnly: ["Nur Transit", "Transit uniquement", "Somente trânsito", "Solo transito"],
+  connections: ["Verbindungen ansehen", "Voir les correspondances", "Ver conexões", "Vedi collegamenti"],
+  retry: ["Erneut versuchen", "Réessayer", "Tentar novamente", "Riprova"],
+  localConnections: ["Lokale Anbindung ansehen", "Voir les accès et correspondances locales", "Ver acessos e conexões locais", "Vedi accessi e collegamenti locali"]
+};
+let lang='es',uiLang='es',t=copy.es;
+function setWorkspaceLanguage(savedLanguage){
+  const selected=['es','en',...workspaceLocales].includes(requestedLang)?requestedLang:savedLanguage;
+  lang=selected==='es'?'es':'en';
+  uiLang=workspaceLocales.includes(selected)?selected:lang;
+  const index=workspaceLocales.indexOf(uiLang);
+  t=index<0?copy[lang]:Object.fromEntries(Object.entries(workspaceRows).map(([key,values])=>[key,values[index]]));
+}
+function workspaceLabel(key,spanish,english){
+  return t[key]??(lang==='es'?spanish:english);
+}
+
 function normalizeTripLanguage(value){
   const original=String(value||'').trim().slice(0,80);
   const raw=original.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
@@ -46,7 +160,7 @@ function normalizeTripLanguage(value){
 }
 function parseDate(v){if(!v)return null;let m=String(v).match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);if(m)return new Date(+m[3],+m[2]-1,+m[1]);m=String(v).match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);if(m)return new Date(+m[1],+m[2]-1,+m[3]);return null}
 function addDays(d,n){const x=new Date(d);x.setDate(x.getDate()+n);return x}
-function fmt(d){if(!d)return'';return new Intl.DateTimeFormat(lang==='es'?'es-ES':'en-US',{day:'numeric',month:'short',year:'numeric'}).format(d)}
+function fmt(d){if(!d)return'';return new Intl.DateTimeFormat(uiLang,{day:'numeric',month:'short',year:'numeric'}).format(d)}
 // V204: presentation-only journey authority; never alters paid generation or partner resolvers.
 function journeyStays(){return Array.isArray(data?.journey_story?.stays)?data.journey_story.stays:[]}
 function journeyVisits(c){const key=normalizeWorkspaceEntity(c);return journeyStays().filter(st=>normalizeWorkspaceEntity(st?.place)===key)}
@@ -85,19 +199,19 @@ function encodeWorkspaceResolvedRoute(row){
   }))};
   return `ITBMO_ROUTE_V1|${encodeURIComponent(JSON.stringify(payload))}`;
 }
-function setText(){document.documentElement.lang=lang;
-document.title=lang==='es'?'ITBMO · Tu viaje':'ITBMO · Your trip';
-const plannerUrl=`./planner.html?lang=${encodeURIComponent(lang)}`;
-const homeUrl=lang==='en'?'./preview-home-en.html':'./preview-home.html';
-try{ localStorage.setItem('itbmo_site_language',lang); }catch(_){ }
+function setText(){document.documentElement.lang=uiLang;
+document.title='ITBMO · '+workspaceLabel('title','Tu viaje','Your trip');
+const plannerUrl=`./planner.html?lang=${encodeURIComponent(uiLang)}`;
+const homeUrl=uiLang==='es'?'./preview-home.html':uiLang==='en'?'./preview-home-en.html':'/english?lang='+encodeURIComponent(uiLang);
+try{ localStorage.setItem('itbmo_site_language',uiLang); }catch(_){ }
 const brand=$('.tw-brand');if(brand)brand.setAttribute('href',homeUrl);
 const backPlanner=$('#tw-back-planner');if(backPlanner){backPlanner.href=plannerUrl;backPlanner.querySelector('b').textContent=t.back;}
-const home=$('#tw-home');if(home){home.href=homeUrl;home.querySelector('b').textContent=lang==='en'?'Home':'Inicio';}
-const siteNav=$('.tw-site-nav');if(siteNav)siteNav.setAttribute('aria-label',lang==='en'?'Trip navigation':'Navegación del viaje');
+const home=$('#tw-home');if(home){home.href=homeUrl;home.querySelector('b').textContent=workspaceLabel('home','Inicio','Home');}
+const siteNav=$('.tw-site-nav');if(siteNav)siteNav.setAttribute('aria-label',workspaceLabel('navigation','Navegación del viaje','Trip navigation'));
 const badge=$('#tw-prepare-badge');if(badge)badge.textContent=t.prepareBadge;
 
-$('#tw-status-label').textContent=t.ready;$('#tw-overview-kicker').textContent=t.overviewK;$('#tw-overview-title').textContent=t.overviewT;$('#tw-overview-copy').textContent=t.overviewC;$('#tw-trip-kicker').textContent=t.wholeK;$('#tw-trip-title').textContent=t.wholeT;$('#tw-trip-copy').textContent=t.wholeC;const disclosure=$('#tw-link-disclosure');if(disclosure)disclosure.textContent=t.linkDisclosure;$('#tw-connectivity-kicker').textContent=t.connectivityK;$('#tw-connectivity-title').textContent=t.connectivityT;$('#tw-connectivity-copy').textContent=t.connectivityC;$('#tw-insurance-kicker').textContent=t.insuranceK;$('#tw-insurance-title').textContent=t.insuranceT;$('#tw-insurance-copy').textContent=t.insuranceC;$('#tw-connectivity-status').textContent=t.coming;$('#tw-insurance-status').textContent=t.coming;$('#tw-all-cities span').textContent=t.all;$('#tw-city-kicker').textContent=t.cityK;$('#tw-mode-itinerary b').textContent=t.it;$('#tw-mode-prepare b').textContent=t.prep;$('#tw-prepare-teaser').textContent=t.prepareTeaser;$('#tw-prepare-badge').textContent=t.prepareBadge;const essentialsK=$('#tw-overview-essentials-kicker');if(essentialsK)essentialsK.textContent=t.overviewEssentialsK;const essentialsT=$('#tw-overview-essentials-title');if(essentialsT)essentialsT.textContent=t.overviewEssentialsT;const essentialsC=$('#tw-overview-essentials-copy');if(essentialsC)essentialsC.textContent=t.overviewEssentialsC;const essentialsBtn=$('#tw-overview-essentials-cta');if(essentialsBtn)essentialsBtn.textContent=t.overviewEssentialsCta;const daysNav=$('#tw-days');if(daysNav)daysNav.setAttribute('aria-label',lang==='es'?'Días del itinerario':'Itinerary days');const floatingAll=$('#tw-floating-all-cities');if(floatingAll){const b=floatingAll.querySelector('b');if(b)b.textContent=t.all;floatingAll.setAttribute('aria-label',t.all)}const floatingPrepare=$('#tw-floating-prepare');if(floatingPrepare){const b=floatingPrepare.querySelector('b'),em=floatingPrepare.querySelector('em');if(b)b.textContent=t.prep;if(em)em.textContent=t.prepareBadge;floatingPrepare.setAttribute('aria-label',t.prep)}}
-function overview(){city=null;$('#tw-city').hidden=true;$('#tw-overview').hidden=false;window.dispatchEvent(new Event('tw:overview-opened'));const cs=cities(),total=journeyTripDays(),tripDaysLabel=total===1?(lang==='es'?'día de viaje':'travel day'):(lang==='es'?'días de viaje':'travel days');$('#tw-overview-summary').textContent=`${cs.length} ${cs.length===1?t.city:t.cities} · ${total} ${tripDaysLabel}`;const grid=$('#tw-city-grid');grid.innerHTML='';cs.forEach((c,i)=>{const b=document.createElement('button');b.type='button';b.className='tw-city-card';b.innerHTML=`<span class="tw-city-num">${String(i+1).padStart(2,'0')}</span><small>${esc(range(c))}</small><h2>${esc(c)}</h2><p>${journeyTransitOnly(c)?(lang==='es'?'Sólo tránsito':'Transit only'):`${journeyVisits(c).length?journeyTouristDays(c):days(c).length} ${esc(t.ds)} ${esc(t.organized)}`}</p><span class="tw-city-go">${journeyTransitOnly(c)?(lang==='es'?'Ver conexiones':'View connections'):esc(t.explore)} <i>→</i></span>`;b.onclick=()=>enter(c);grid.appendChild(b)});scrollTo({top:0,behavior:'smooth'})}
+$('#tw-status-label').textContent=t.ready;$('#tw-overview-kicker').textContent=t.overviewK;$('#tw-overview-title').textContent=t.overviewT;$('#tw-overview-copy').textContent=t.overviewC;$('#tw-trip-kicker').textContent=t.wholeK;$('#tw-trip-title').textContent=t.wholeT;$('#tw-trip-copy').textContent=t.wholeC;const disclosure=$('#tw-link-disclosure');if(disclosure)disclosure.textContent=t.linkDisclosure;$('#tw-connectivity-kicker').textContent=t.connectivityK;$('#tw-connectivity-title').textContent=t.connectivityT;$('#tw-connectivity-copy').textContent=t.connectivityC;$('#tw-insurance-kicker').textContent=t.insuranceK;$('#tw-insurance-title').textContent=t.insuranceT;$('#tw-insurance-copy').textContent=t.insuranceC;$('#tw-connectivity-status').textContent=t.coming;$('#tw-insurance-status').textContent=t.coming;$('#tw-all-cities span').textContent=t.all;$('#tw-city-kicker').textContent=t.cityK;$('#tw-mode-itinerary b').textContent=t.it;$('#tw-mode-prepare b').textContent=t.prep;$('#tw-prepare-teaser').textContent=t.prepareTeaser;$('#tw-prepare-badge').textContent=t.prepareBadge;const essentialsK=$('#tw-overview-essentials-kicker');if(essentialsK)essentialsK.textContent=t.overviewEssentialsK;const essentialsT=$('#tw-overview-essentials-title');if(essentialsT)essentialsT.textContent=t.overviewEssentialsT;const essentialsC=$('#tw-overview-essentials-copy');if(essentialsC)essentialsC.textContent=t.overviewEssentialsC;const essentialsBtn=$('#tw-overview-essentials-cta');if(essentialsBtn)essentialsBtn.textContent=t.overviewEssentialsCta;const daysNav=$('#tw-days');if(daysNav)daysNav.setAttribute('aria-label',workspaceLabel('itineraryDays','Días del itinerario','Itinerary days'));const floatingAll=$('#tw-floating-all-cities');if(floatingAll){const b=floatingAll.querySelector('b');if(b)b.textContent=t.all;floatingAll.setAttribute('aria-label',t.all)}const floatingPrepare=$('#tw-floating-prepare');if(floatingPrepare){const b=floatingPrepare.querySelector('b'),em=floatingPrepare.querySelector('em');if(b)b.textContent=t.prep;if(em)em.textContent=t.prepareBadge;floatingPrepare.setAttribute('aria-label',t.prep)}}
+function overview(){city=null;$('#tw-city').hidden=true;$('#tw-overview').hidden=false;window.dispatchEvent(new Event('tw:overview-opened'));const cs=cities(),total=journeyTripDays(),tripDaysLabel=total===1?(workspaceLabel('travelDay','día de viaje','travel day')):(workspaceLabel('travelDays','días de viaje','travel days'));$('#tw-overview-summary').textContent=`${cs.length} ${cs.length===1?t.city:t.cities} · ${total} ${tripDaysLabel}`;const grid=$('#tw-city-grid');grid.innerHTML='';cs.forEach((c,i)=>{const b=document.createElement('button');const count=journeyVisits(c).length?journeyTouristDays(c):days(c).length;b.type='button';b.className='tw-city-card';b.innerHTML=`<span class="tw-city-num">${String(i+1).padStart(2,'0')}</span><small>${esc(range(c))}</small><h2>${esc(c)}</h2><p>${journeyTransitOnly(c)?(workspaceLabel('transitOnly','Sólo tránsito','Transit only')):`${count} ${esc(count===1?t.d:t.ds)}`}</p><span class="tw-city-go">${journeyTransitOnly(c)?(workspaceLabel('connections','Ver conexiones','View connections')):esc(t.explore)} <i>→</i></span>`;b.onclick=()=>enter(c);grid.appendChild(b)});scrollTo({top:0,behavior:'smooth'})}
 function enter(c){city=c;const ds=days(c);day=ds.includes(Number(data?.itineraries?.[c]?.currentDay))?Number(data.itineraries[c].currentDay):(ds[0]||null);mode='prepare';$('#tw-overview').hidden=true;$('#tw-city').hidden=false;window.ITBMOFoundation?.track('city_workspace_opened',{destination:c,language:lang});renderCity();window.dispatchEvent(new Event('tw:city-entered'));scrollTo({top:0,behavior:'smooth'})}
 function renderCity(){if(!city)return;const hasDays=days(city).length>0;if(!hasDays&&mode==='itinerary')mode='prepare';$('#tw-city-name').textContent=city;$('#tw-city-dates').textContent=range(city);const ib=$('#tw-mode-itinerary'),pb=$('#tw-mode-prepare');ib.disabled=!hasDays;ib.setAttribute('aria-disabled',hasDays?'false':'true');ib.classList.toggle('active',mode==='itinerary');pb.classList.toggle('active',mode==='prepare');ib.setAttribute('aria-selected',mode==='itinerary');pb.setAttribute('aria-selected',mode==='prepare');renderDays();mode==='itinerary'?renderItinerary():renderPrepare();window.dispatchEvent(new Event('tw:prepare-mode-changed'))}
 function keepActiveDayFullyVisible(nav,active,index){
@@ -123,7 +237,7 @@ function revealDayRoute(){
     if(target===route)target.focus({preventScroll:true});
   }));
 }
-function renderDays(){const nav=$('#tw-days');nav.hidden=mode!=='itinerary';nav.innerHTML='';if(nav.hidden)return;const cityDays=days(city);cityDays.forEach((d,index)=>{const b=document.createElement('button');b.type='button';b.className='tw-day'+(d===day?' active':'');const date=dayDate(city,d);b.textContent=(lang==='es'?`Día ${d}`:`Day ${d}`)+(date?` · ${date}`:'');b.onclick=()=>{day=d;renderCity();keepActiveDayFullyVisible(nav,nav.querySelector('.tw-day.active'),index);revealDayRoute()};nav.appendChild(b)});keepActiveDayFullyVisible(nav,nav.querySelector('.tw-day.active'),cityDays.indexOf(day))}
+function renderDays(){const nav=$('#tw-days');nav.hidden=mode!=='itinerary';nav.innerHTML='';if(nav.hidden)return;const cityDays=days(city);cityDays.forEach((d,index)=>{const b=document.createElement('button');b.type='button';b.className='tw-day'+(d===day?' active':'');const date=dayDate(city,d);b.textContent=`${t.dayLabel} ${d}`+(date?` · ${date}`:'');b.onclick=()=>{day=d;renderCity();keepActiveDayFullyVisible(nav,nav.querySelector('.tw-day.active'),index);revealDayRoute()};nav.appendChild(b)});keepActiveDayFullyVisible(nav,nav.querySelector('.tw-day.active'),cityDays.indexOf(day))}
 function cleanDuration(v){return String(v||'').replace(/\s*\|\s*/g,' · ').replace(/\n+/g,' · ').trim()}
 function visibleWorkspaceDuration(row={}){
   const raw=cleanDuration(row?.duration||'');
@@ -136,7 +250,7 @@ function visibleWorkspaceDuration(row={}){
 // attached to its generated activity; never paraphrase it through Context.
 function pdfActivityNote(row){return String(row?.notes??'').replace(/\r?\n/g,' ').replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]/g,'').replace(/[\u2010-\u2015\u2212]/g,'-').replace(/\s+/g,' ').trim()}
 
-function renderItinerary(){const rows=data?.itineraries?.[city]?.byDay?.[day]||[],b=base(city),date=b?fmt(addDays(b,day-1)):'',ds=days(city),idx=ds.indexOf(day);let html=`<div class="tw-day-header"><div><span class="tw-kicker">${esc(city)}</span><h2>${lang==='es'?'Día':'Day'} ${day}${date?` · ${esc(date)}`:''}</h2></div><span class="tw-day-count">${idx+1} / ${ds.length}</span></div><div class="tw-timeline">`;rows.forEach((r,i)=>{const activity=String(r.activity||'').replace(/^rev:\s*/i,''),notes=pdfActivityNote(r),route=[r.from,r.to].filter(Boolean).join(' → '),transport=typeof r.workspace_pdf_transport==='string'?r.workspace_pdf_transport:String(r.transport||''),duration=typeof r.workspace_pdf_duration==='string'?r.workspace_pdf_duration:visibleWorkspaceDuration(r);html+=`<article class="tw-stop"><div class="tw-time">${esc(r.start||'')}<small>${esc(r.end||'')}</small></div><div class="tw-node"></div><div class="tw-stop-card"><h3>${esc(activity)}</h3><div class="tw-pills">${transport?`<span class="tw-pill">${esc(transport)}</span>`:''}${duration?`<span class="tw-pill">${esc(duration)}</span>`:''}</div>${(route||notes)?`<button class="tw-details-btn" type="button" data-detail="${i}">${esc(t.details)} ＋</button><div class="tw-details" id="tw-detail-${i}" hidden>${route?`<div class="tw-detail"><small>${esc(t.route)}</small><b>${esc(route)}</b></div>`:''}${transport?`<div class="tw-detail"><small>${esc(t.transport)}</small><b>${esc(transport)}</b></div>`:''}${duration?`<div class="tw-detail"><small>${esc(t.duration)}</small><b>${esc(duration)}</b></div>`:''}${notes?`<div class="tw-detail"><small>${esc(t.notes)}</small><b>${esc(notes)}</b></div>`:''}</div>`:''}</div></article>`});html+='</div>';$('#tw-content').innerHTML=html;document.querySelectorAll('[data-detail]').forEach(btn=>btn.onclick=()=>{const box=$(`#tw-detail-${btn.dataset.detail}`),open=!box.hidden;box.hidden=open;btn.textContent=(open?t.details:t.hide)+(open?' ＋':' −')})}
+function renderItinerary(){const rows=data?.itineraries?.[city]?.byDay?.[day]||[],b=base(city),date=b?fmt(addDays(b,day-1)):'',ds=days(city),idx=ds.indexOf(day);let html=`<div class="tw-day-header"><div><span class="tw-kicker">${esc(city)}</span><h2>${esc(t.dayLabel)} ${day}${date?` · ${esc(date)}`:''}</h2></div><span class="tw-day-count">${idx+1} / ${ds.length}</span></div><div class="tw-timeline">`;rows.forEach((r,i)=>{const activity=String(r.activity||'').replace(/^rev:\s*/i,''),notes=pdfActivityNote(r),route=[r.from,r.to].filter(Boolean).join(' → '),transport=typeof r.workspace_pdf_transport==='string'?r.workspace_pdf_transport:String(r.transport||''),duration=typeof r.workspace_pdf_duration==='string'?r.workspace_pdf_duration:visibleWorkspaceDuration(r);html+=`<article class="tw-stop"><div class="tw-time">${esc(r.start||'')}<small>${esc(r.end||'')}</small></div><div class="tw-node"></div><div class="tw-stop-card"><h3>${esc(activity)}</h3><div class="tw-pills">${transport?`<span class="tw-pill">${esc(transport)}</span>`:''}${duration?`<span class="tw-pill">${esc(duration)}</span>`:''}</div>${(route||notes)?`<button class="tw-details-btn" type="button" data-detail="${i}">${esc(t.details)} ＋</button><div class="tw-details" id="tw-detail-${i}" hidden>${route?`<div class="tw-detail"><small>${esc(t.route)}</small><b>${esc(route)}</b></div>`:''}${transport?`<div class="tw-detail"><small>${esc(t.transport)}</small><b>${esc(transport)}</b></div>`:''}${duration?`<div class="tw-detail"><small>${esc(t.duration)}</small><b>${esc(duration)}</b></div>`:''}${notes?`<div class="tw-detail"><small>${esc(t.notes)}</small><b>${esc(notes)}</b></div>`:''}</div>`:''}</div></article>`});html+='</div>';$('#tw-content').innerHTML=html;document.querySelectorAll('[data-detail]').forEach(btn=>btn.onclick=()=>{const box=$(`#tw-detail-${btn.dataset.detail}`),open=!box.hidden;box.hidden=open;btn.textContent=(open?t.details:t.hide)+(open?' ＋':' −')})}
 function _v67CommercialIntercityEndpoints_(origin='',destination=''){
   const a=normalizeWorkspaceEntity(origin),b=normalizeWorkspaceEntity(destination);
   if(!a||!b||a===b)return false;
@@ -1250,7 +1364,7 @@ function renderResolvedTransportSegments(item,matched=[]){
     const times=[leg.departure_time,leg.arrival_time].filter(Boolean).join(' → ');
     return `<div class="tw-route-segment"><div class="tw-route-segment__head"><span>${index+1}</span><div><b>${esc(`${marketFrom} → ${marketTo}`)}</b><small>${esc([v210TransportLabel(leg.mode),times].filter(Boolean).join(' · '))}</small></div></div><p>${esc(mobilityLegNote(leg.note))}</p>${omioLegOffers.length?omioOptions(omioLegOffers):''}${twelveGoLegOffers.length?twelveGoOptions(twelveGoLegOffers):''}${bookawayLegOffers.length?partnerOptions(bookawayLegOffers):''}</div>`;
   }).join('')}</div>`:'';
-  const logistics=localLegs.length?`<details class="tw-route-local"><summary>${esc(lang==='es'?'Ver accesos y conexiones locales':'View local access and connections')}</summary>${localLegs.map(leg=>`<div><b>${esc(`${leg.origin} → ${leg.destination}`)}</b><span>${esc([v210TransportLabel(leg.mode),leg.note].filter(Boolean).join(' · '))}</span></div>`).join('')}</details>`:'';
+  const logistics=localLegs.length?`<details class="tw-route-local"><summary>${esc(workspaceLabel('localConnections','Ver accesos y conexiones locales','View local access and connections'))}</summary>${localLegs.map(leg=>`<div><b>${esc(`${leg.origin} → ${leg.destination}`)}</b><span>${esc([v210TransportLabel(leg.mode),leg.note].filter(Boolean).join(' · '))}</span></div>`).join('')}</details>`:'';
   return commercial+logistics;
 }
 
@@ -1480,7 +1594,7 @@ async function fetchContext(cityName){
       session_token:token,
       trip_id:data.trip_id,
       city:cityName,
-      ui_language:lang,
+      ui_language:uiLang,
       trip_language:data?.trip_language||''
     })
   });
@@ -1549,7 +1663,7 @@ function offerCard(offer,placement){
   if(!offer?.id)return'';
   const c=localizedOffer(offer);
   const partnerSlug=offer.partner?.slug||'';
-  const benefit=lang==='en'?(offer.metadata?.benefit_text_en||''):(offer.metadata?.benefit_text_es||'');
+  const benefit=lang!=='es'?(offer.metadata?.benefit_text_en||''):(offer.metadata?.benefit_text_es||'');
   const displayTitle=placement==='trip_connectivity'
     ? (lang==='es'?'Conectividad para tu viaje':'Connectivity for your trip')
     : (c.title||offer.partner?.name||'');
@@ -1715,7 +1829,7 @@ function v187ProviderMobilityNeeds(cityName,existing=[]){
 }
 async function fetchPartnerOffers(action,needs=[]){
   const token=getStoredSessionToken();if(!data?.trip_id)return[];
-  const baseBody={session_token:token,trip_id:data.trip_id,city:city||'',language:lang,ui_language:lang,trip_language:data?.trip_language||'',needs};
+  const baseBody={session_token:token,trip_id:data.trip_id,city:city||'',language:lang,ui_language:uiLang,trip_language:data?.trip_language||'',needs};
   const post=async body=>{
     const response=await fetch('/api/partners',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
     const payload=await response.json().catch(()=>({}));
@@ -1832,7 +1946,7 @@ function renderPrepare(){
     if(!partnerOffersByCity.has(city)){partnerOffersByCity.set(city,[]);fetchPartnerOffers('resolve_city',needs).then(offers=>{partnerOffersByCity.set(city,offers);if(mode==='prepare')renderPrepare()}).catch(()=>{});}
     const offers=(partnerOffersByCity.get(city)||[]).filter(x=>x.placement==='city_transport'||x.placement==='city_car_rental');
     const block=contextSection('↗',t.move,t.moveC,needs,offers,'tw-context-move','transport');
-    $('#tw-content').innerHTML=`<section class="tw-prepare-hero"><span class="tw-prepare-mark">↗</span><span class="tw-kicker">${c} · ${lang==='es'?'Sólo tránsito':'Transit only'}</span><h2>${lang==='es'?'Conexiones de tu viaje':'Your travel connections'}</h2><p>${lang==='es'?'Esta parada no tiene actividades turísticas programadas. Consulta los traslados de tu recorrido.':'No sightseeing is planned at this stop. Review your journey connections.'}</p></section><div class="tw-context-sections">${block||`<div class="tw-context-empty">${esc(t.contextEmpty)}</div>`}</div>`;
+    $('#tw-content').innerHTML=`<section class="tw-prepare-hero"><span class="tw-prepare-mark">↗</span><span class="tw-kicker">${c} · ${workspaceLabel('transitOnly','Sólo tránsito','Transit only')}</span><h2>${lang==='es'?'Conexiones de tu viaje':'Your travel connections'}</h2><p>${lang==='es'?'Esta parada no tiene actividades turísticas programadas. Consulta los traslados de tu recorrido.':'No sightseeing is planned at this stop. Review your journey connections.'}</p></section><div class="tw-context-sections">${block||`<div class="tw-context-empty">${esc(t.contextEmpty)}</div>`}</div>`;
     // V205: Transit-only views must bind the same expandable mobility sections
     // as tourist workspaces; the early return previously left 'Ver más' inert.
     document.querySelectorAll('[data-context-toggle]').forEach(button=>{
@@ -2111,7 +2225,7 @@ async function signInFromWorkspace(event){
     const ok=await revalidateWorkspaceAccess({showErrors:true});
     if(ok){
       if(data?.lang==='en'||data?.lang==='es'){
-        lang=(requestedLang==='en'||requestedLang==='es')?requestedLang:data.lang;t=copy[lang];setText();applyWorkspaceAuthCopy();
+        setWorkspaceLanguage(data.lang);setText();applyWorkspaceAuthCopy();
       }
       if(!city){overview();loadTripPartnerOffers().catch(()=>{});scheduleWorkspaceContextPrewarm()}
     }
@@ -2123,7 +2237,7 @@ function setupWorkspaceAuthGate(){
   const form=$('#tw-auth-login-form'),actions=$('#tw-auth-gate-actions');
   $('#tw-auth-login-open').onclick=()=>{if(actions)actions.hidden=true;if(form)form.hidden=false;setWorkspaceAuthMessage('');setTimeout(()=>$('#tw-auth-email')?.focus(),40)};
   $('#tw-auth-login-cancel').onclick=()=>{if(form)form.hidden=true;if(actions)actions.hidden=false;setWorkspaceAuthMessage('')};
-  $('#tw-auth-planner').onclick=()=>{window.location.href=`./planner.html?lang=${encodeURIComponent(lang)}`};
+  $('#tw-auth-planner').onclick=()=>{window.location.href=`./planner.html?lang=${encodeURIComponent(uiLang)}`};
   form?.addEventListener('submit',signInFromWorkspace);
 
   window.addEventListener('storage',async event=>{
@@ -2413,10 +2527,7 @@ async function boot(){
   const requestedTripId=String(params.get('trip_id') || '').trim();
   const cached=readSnapshot();
 
-  lang=(requestedLang==='en'||requestedLang==='es')
-    ? requestedLang
-    : (cached?.lang==='en'?'en':'es');
-  t=copy[lang];
+  setWorkspaceLanguage(cached?.lang==='en'?'en':'es');
   setText();
   setupWorkspaceNavigation();
   setupWorkspaceAuthGate();
@@ -2451,8 +2562,7 @@ async function boot(){
   }
 
   if(data?.lang==='en' || data?.lang==='es'){
-    lang=(requestedLang==='en'||requestedLang==='es') ? requestedLang : data.lang;
-    t=copy[lang];
+    setWorkspaceLanguage(data.lang);
     setText();
   }
 

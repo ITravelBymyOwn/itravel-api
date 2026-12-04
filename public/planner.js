@@ -4461,7 +4461,7 @@ function openImmersiveItinerary(){
   }catch(_){}
 
   const params=new URLSearchParams();
-  params.set('lang',snapshot.lang);
+  params.set('lang',plannerUILanguage());
   if(workspaceHandoffId) params.set('handoff',workspaceHandoffId);
   if(snapshot.trip_id) params.set('trip_id',snapshot.trip_id);
   const url=`./trip-workspace.html?${params.toString()}`;
@@ -4474,7 +4474,7 @@ function openImmersiveItinerary(){
   else console.warn('[ITBMO WORKSPACE OPEN] Browser blocked the Workspace tab; Planner preserved.');
 }
 function closeImmersiveItinerary(){const modal=qs('#itinerary-focus-modal');if(!modal)return;if(immersiveRenderFrame!=null){cancelAnimationFrame(immersiveRenderFrame);immersiveRenderFrame=null;}modal.classList.remove('is-open');modal.setAttribute('aria-hidden','true');document.body.classList.remove('itinerary-focus-open');setTimeout(()=>qs('#open-itinerary-focus')?.focus(),40);}
-function bindImmersiveItineraryViewer(){const launch=qs('#open-itinerary-focus'),modal=qs('#itinerary-focus-modal');if(!launch)return;launch.disabled=false;launch.removeAttribute('aria-disabled');if(launch.dataset.workspaceBound!=='1'){launch.dataset.workspaceBound='1';launch.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();try{openImmersiveItinerary();}catch(error){console.error('[ITBMO WORKSPACE OPEN]',error);const snapshot=localStorage.getItem('itbmo_trip_workspace_snapshot_v1');if(snapshot){const w=window.open(`./trip-workspace.html?lang=${encodeURIComponent(getLang()==='es'?'es':'en')}${currentTripId?`&trip_id=${encodeURIComponent(currentTripId)}`:''}`,'itbmo-workspace');if(w){try{w.focus();}catch(_){}}}}});}if(!modal){syncImmersiveItineraryLauncher();return;}qs('#itinerary-focus-back')?.addEventListener('click',closeImmersiveItinerary);qs('#itinerary-focus-close')?.addEventListener('click',closeImmersiveItinerary);qs('[data-itinerary-focus-close]')?.addEventListener('click',closeImmersiveItinerary);qs('#itinerary-city-focus-back')?.addEventListener('click',_immersiveBackToOverview_);qs('#itinerary-focus-prev')?.addEventListener('click',()=>_immersiveMoveDay_(-1));qs('#itinerary-focus-next')?.addEventListener('click',()=>_immersiveMoveDay_(1));qs('#itinerary-focus-mode-itinerary')?.addEventListener('click',()=>{immersiveItineraryMode='itinerary';scheduleImmersiveItineraryRender();});qs('#itinerary-focus-mode-prepare')?.addEventListener('click',()=>{immersiveItineraryMode='prepare';scheduleImmersiveItineraryRender();});
+function bindImmersiveItineraryViewer(){const launch=qs('#open-itinerary-focus'),modal=qs('#itinerary-focus-modal');if(!launch)return;launch.disabled=false;launch.removeAttribute('aria-disabled');if(launch.dataset.workspaceBound!=='1'){launch.dataset.workspaceBound='1';launch.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();try{openImmersiveItinerary();}catch(error){console.error('[ITBMO WORKSPACE OPEN]',error);const snapshot=localStorage.getItem('itbmo_trip_workspace_snapshot_v1');if(snapshot){const w=window.open(`./trip-workspace.html?lang=${encodeURIComponent(plannerUILanguage())}${currentTripId?`&trip_id=${encodeURIComponent(currentTripId)}`:''}`,'itbmo-workspace');if(w){try{w.focus();}catch(_){}}}}});}if(!modal){syncImmersiveItineraryLauncher();return;}qs('#itinerary-focus-back')?.addEventListener('click',closeImmersiveItinerary);qs('#itinerary-focus-close')?.addEventListener('click',closeImmersiveItinerary);qs('[data-itinerary-focus-close]')?.addEventListener('click',closeImmersiveItinerary);qs('#itinerary-city-focus-back')?.addEventListener('click',_immersiveBackToOverview_);qs('#itinerary-focus-prev')?.addEventListener('click',()=>_immersiveMoveDay_(-1));qs('#itinerary-focus-next')?.addEventListener('click',()=>_immersiveMoveDay_(1));qs('#itinerary-focus-mode-itinerary')?.addEventListener('click',()=>{immersiveItineraryMode='itinerary';scheduleImmersiveItineraryRender();});qs('#itinerary-focus-mode-prepare')?.addEventListener('click',()=>{immersiveItineraryMode='prepare';scheduleImmersiveItineraryRender();});
   modal.addEventListener('touchstart',e=>{if(immersiveWorkspaceLevel!=='city'||immersiveItineraryMode!=='itinerary')return;const p=e.touches?.[0];if(p){immersiveTouchStartX=p.clientX;immersiveTouchStartY=p.clientY;}},{passive:true});modal.addEventListener('touchend',e=>{if(immersiveTouchStartX==null)return;const p=e.changedTouches?.[0];if(!p)return;const dx=p.clientX-immersiveTouchStartX,dy=p.clientY-immersiveTouchStartY;immersiveTouchStartX=immersiveTouchStartY=null;if(Math.abs(dx)>58&&Math.abs(dx)>Math.abs(dy)*1.25)_immersiveMoveDay_(dx<0?1:-1);},{passive:true});
   document.addEventListener('keydown',e=>{if(!modal.classList.contains('is-open'))return;if(e.key==='Escape'){e.preventDefault();if(immersiveWorkspaceLevel==='city')_immersiveBackToOverview_();else closeImmersiveItinerary();}else if(e.key==='ArrowLeft')_immersiveMoveDay_(-1);else if(e.key==='ArrowRight')_immersiveMoveDay_(1);});syncImmersiveItineraryLauncher();}
 bindImmersiveItineraryViewer();
@@ -12057,8 +12057,9 @@ function _journeyRenderHistory_(){
   trips.forEach((trip,index)=>{
     const card=document.createElement('article');
     card.className='journey-trip-card';card.dataset.tripId=trip.id;
-    card.innerHTML=`<span class="journey-trip-card__number">${String(index+1).padStart(2,'0')}</span><strong>${_journeyEsc_(_journeyTripLabel_(trip))}</strong><small>${_journeyEsc_(_journeyTripMeta_(trip))}</small><div class="journey-trip-card__actions"><button type="button" class="journey-trip-card__open" data-journey-open>${_journeyEsc_(c.open)} →</button><button type="button" data-journey-download="pdf" aria-label="${_journeyEsc_(c.pdf)}">↓ ${_journeyEsc_(c.pdf)}</button><button type="button" data-journey-download="xlsx" aria-label="${_journeyEsc_(c.excel)}">↓ ${_journeyEsc_(c.excel)}</button></div>`;
+    card.innerHTML=`<span class="journey-trip-card__number">${String(index+1).padStart(2,'0')}</span><strong>${_journeyEsc_(_journeyTripLabel_(trip))}</strong><small>${_journeyEsc_(_journeyTripMeta_(trip))}</small><div class="journey-trip-card__actions"><button type="button" class="journey-trip-card__open" data-journey-open>${_journeyEsc_(c.open)} →</button><button type="button" data-journey-info>${_journeyEsc_(routeCopy('Abrir Info Chat','Open Info Chat'))}</button><button type="button" data-journey-download="pdf" aria-label="${_journeyEsc_(c.pdf)}">↓ ${_journeyEsc_(c.pdf)}</button><button type="button" data-journey-download="xlsx" aria-label="${_journeyEsc_(c.excel)}">↓ ${_journeyEsc_(c.excel)}</button></div>`;
     card.querySelector('[data-journey-open]')?.addEventListener('click',()=>_journeyOpenTrip_(trip.id));
+    card.querySelector('[data-journey-info]')?.addEventListener('click',()=>_journeyOpenTrip_(trip.id,{infoChat:true}));
     card.querySelectorAll('[data-journey-download]').forEach(button=>button.addEventListener('click',()=>_journeyDownloadTrip_(trip.id,button.dataset.journeyDownload,button)));
     grid.appendChild(card);
   });
@@ -12097,7 +12098,7 @@ function hideJourneyReturnGate(){
   const gate=qs('#journey-home');if(gate){gate.hidden=true;gate.setAttribute('aria-hidden','true');}
   document.body.classList.remove('journey-home-open');
 }
-async function _journeyOpenTrip_(tripId){
+async function _journeyOpenTrip_(tripId,{infoChat=false}={}){
   if(journeyHomeBusy||!tripId)return;
   journeyHomeBusy=true;
   try{
@@ -12107,9 +12108,24 @@ async function _journeyOpenTrip_(tripId){
     if(!trip||!_hydrateGenerationTrip_(trip))throw new Error('TRIP_NOT_AVAILABLE');
     let paymentStatus=null;
     try{paymentStatus=await paymentApi({action:'status',session_token:token,trip_id:currentTripId});applyInfoChatStatus(paymentStatus);}catch(_){}
+    if(infoChat){
+      if(!paymentStatus){
+        alert(routeCopy('No pudimos validar esta consulta','We could not validate this query'));
+      }else if(infoChatAuthorizedTripId!==currentTripId){
+        alert(_infoChatCopy_().locked);
+      }else if(infoChatQueriesRemaining<=0){
+        alert(_infoChatCopy_().exhausted);
+      }else{
+        await openInfoModal();
+      }
+      return;
+    }
     setExportToolbarVisibility(true);setPlanningChatLocked(true);hideJourneyReturnGate();
     openImmersiveItinerary();
-  }catch(err){console.warn('[JOURNEY OPEN]',err);}
+  }catch(err){
+    console.warn('[JOURNEY OPEN]',err);
+    if(infoChat) alert(routeCopy('No pudimos validar esta consulta','We could not validate this query'));
+  }
   finally{journeyHomeBusy=false;}
 }
 function _journeyStartNew_(){
