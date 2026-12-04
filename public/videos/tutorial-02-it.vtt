@@ -1,14 +1,25 @@
 WEBVTT
 
-00:00:00.000 --> 00:00:08.000
-Indica la prima destinazione
-Scegli il paese, la città, la data di arrivo e la durata del soggiorno.
+00:00:03.500 --> 00:00:10.500
+Chi viaggia?. Indica se viaggi da solo o in compagnia. Questo esempio è per una persona. L’itinerario tiene conto delle persone che viaggiano.
 
-00:00:08.000 --> 00:00:16.000
-Aggiungi un’escursione
-Indica Sintra e scegli il giorno in cui vuoi visitarla.
+00:00:10.500 --> 00:00:18.500
+La partenza è facoltativa. Inserisci il punto di partenza se hai già i dettagli. In questo esempio si comincia direttamente da Lisbona. Se non conosci ancora gli orari della partenza, puoi saltare questo passaggio.
 
-00:00:16.000 --> 00:00:24.000
-Controlla il riepilogo
-Prima di salvare, controlla le date, il soggiorno e l’escursione.
+00:00:18.500 --> 00:00:39.500
+Aggiungi Lisbona. Inserisci Portogallo, Lisbona e il 14 settembre 2027. Seleziona due giorni e l’inizio delle visite alle 09:00. Indica l’ora in cui puoi iniziare a esplorare la città.
 
+00:00:39.500 --> 00:00:46.500
+Scegli come proseguire. Da Lisbona puoi aggiungere un’escursione, proseguire verso un’altra città o concludere il percorso. Scegli l’escursione se torni nella stessa città la sera.
+
+00:00:46.500 --> 00:01:00.500
+Aggiungi Sintra. Inserisci Sintra e scegli il secondo giorno, il 15 settembre. Poi salva l’escursione. Se non conosci ancora orari e trasporto, lascia che ITBMO suggerisca il tragitto.
+
+00:01:00.500 --> 00:01:06.500
+Concludi il percorso. Controlla che l’escursione a Sintra compaia sotto Lisbona e concludi il percorso. Per una tratta con pernottamento, aggiungi invece un’altra destinazione.
+
+00:01:06.500 --> 00:01:13.500
+Il rientro è facoltativo. Puoi aggiungere il rientro se hai già i dettagli. Per questo esempio, passa al riepilogo. Inserisci data e ora del rientro se le conosci.
+
+00:01:13.500 --> 00:01:22.500
+Verifica e salva. Verifica i due giorni con base a Lisbona e l’escursione a Sintra. Salva il percorso e continua. Puoi ancora modificare una tappa prima di procedere.
