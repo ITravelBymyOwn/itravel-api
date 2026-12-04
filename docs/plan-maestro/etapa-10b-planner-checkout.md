@@ -89,3 +89,9 @@ Las rutas de soporte, reembolsos y cumplimiento ofrecen los seis idiomas en Prev
 Inicio usa la misma plantilla, fotos acreditadas y demostración interactiva de cinco pantallas para ES, EN, DE, FR, PT-BR e IT. El precio procede del checkout vigente y la promoción aparece en el idioma de la página. Los enlaces entre Inicio, Precios, Acerca de, Recursos, Colabora, Soporte, Reembolsos y Cumplimiento conservan el locale en las variantes de Preview. El botón Inicio del portal de colaboradores vuelve al Inicio traducido.
 
 Los enlaces a Planner, Destinos, Cómo funciona, Ejemplo real, Términos, Privacidad y Publicidad siguen usando su destino en inglés desde los idiomas adicionales hasta entregar la traducción correspondiente. El ejemplo interactivo de Inicio es una demostración. La aplicación de viajes y la generación requieren su propia localización y revisión. Los videos tutoriales permanecen pendientes.
+
+## Destinos, Cómo funciona y Ejemplo real
+
+Preview ofrece seis idiomas en el catálogo de Destinos, la guía escrita de Cómo funciona y la página y el visor de Ejemplo real. Las fichas individuales de cada destino se abren en inglés desde las cuatro versiones nuevas. Los archivos, portadas, subtítulos y controles de los videos tutoriales conservan el material actual.
+
+El visor muestra las diez imágenes originales del PDF, verificado en español. Cambia el texto de la interfaz, el contador, los títulos de etapa y la descripción accesible. Para una edición traducida del documento, conservar los datos y componer el PDF de nuevo con la misma plantilla antes de generar imágenes. Para capturas de la interfaz, usar un mismo estado de demostración, resolución, escala y fuentes y cambiar el idioma en el HTML antes de capturar. Comparar el recorte y revisar desbordes y saltos de línea por idioma y tamaño de pantalla. El ejemplo original y una futura edición localizada deben identificarse como materiales distintos.

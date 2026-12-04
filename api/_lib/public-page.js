@@ -15,6 +15,9 @@ const policyPages = {
 const pages = {
   ...Object.fromEntries(Object.entries(policyPages).map(([key, [,file]]) =>
     [key, () => readFile(join(process.cwd(), 'public', file+'.html'), 'utf8')])),
+  "how": () => readFile(join(process.cwd(), "public/how-it-works.html"), "utf8"),
+  "destinations": () => readFile(join(process.cwd(), 'public/destinations.html'), 'utf8'),
+  "sample": () => readFile(join(process.cwd(), 'public/sample-itinerary.html'), 'utf8'),
   "resources": () => readFile(join(process.cwd(), 'public/resources.html'), 'utf8'),
   "collaborate": () => readFile(join(process.cwd(), 'public/partner-with-itbmo.html'), 'utf8'),
   "about": () => readFile(join(process.cwd(), 'public/about-itbmo.html'), 'utf8'),
@@ -56,20 +59,33 @@ export default async function publicPage(req, res) {
     res.setHeader('Cache-Control', 'no-store');
     return req.method === 'HEAD' ? res.status(200).end() : res.status(200).send(template);
   }
-  if (['about','resources','collaborate'].includes(page)) {
+  if (['about','resources','collaborate','destinations','how'].includes(page)) {
     const draft = process.env.VERCEL_ENV === 'preview' ? previewPricingLanguage(req.query?.lang) : null;
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.setHeader('Cache-Control', 'no-store');
+    if (draft) res.setHeader('X-Robots-Tag', 'noindex, follow');
     if (req.method === 'HEAD') return res.status(200).end();
     return res.status(200).send(!draft ? template : page === 'about' ? localizeAbout(template,draft) : localizeTravelPage(template,draft,page));
   }
   const isPreviewPricing = process.env.VERCEL_ENV === 'preview' && ['prices','pricing'].includes(page);
   const isPreviewHome = process.env.VERCEL_ENV === 'preview' && ['home','home-en'].includes(page);
-  const draft = (isPreviewPricing && page === 'pricing') || (isPreviewHome && page === 'home-en')
+  const isPreviewSample = process.env.VERCEL_ENV === 'preview' && page === 'sample';
+  const draft = (isPreviewPricing && page === 'pricing') || (isPreviewHome && page === 'home-en') || isPreviewSample
     ? previewPricingLanguage(req.query?.lang) : null;
-  if (isPreviewHome) template = template.replace(/(itbmo-growth\.js\?v=)[\d.]+/, (_, prefix) => prefix+'309');
+  if (isPreviewHome) template = template.replace(/(itbmo-growth\.js\?v=)[\d.]+/, (_, prefix) => prefix+'310');
   if (isPreviewHome && draft) {
     template = localizeHome(template, draft);
+    res.setHeader('X-Robots-Tag', 'noindex, follow');
+  }
+  if (isPreviewSample && draft) {
+    const shell = await pages.destinations();
+    const nav = shell.match(/<header class="g-header">[\s\S]*?<\/header>/)?.[0];
+    if (nav) template = template.replace('<header class="g-header"></header>', nav);
+    const mobile = shell.match(/<nav[^>]*data-mobile-nav[^>]*>[\s\S]*?<\/nav>/)?.[0];
+    if (mobile) template = template.replace('</header>', '</header>'+mobile);
+    const footer = shell.match(/<footer class="g-footer">[\s\S]*?<\/footer>/)?.[0];
+    if (footer) template = template.replace(/<footer class="g-footer">[\s\S]*?<\/footer>/, footer);
+    template = localizeTravelPage(template, draft, 'sample');
     res.setHeader('X-Robots-Tag', 'noindex, follow');
   }
   if (isPreviewPricing) template = localizePricing(template, draft || (page==='prices'?'es':'en'));

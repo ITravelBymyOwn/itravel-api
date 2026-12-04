@@ -20,7 +20,10 @@
           "public/refund-policy.html",
           "public/refund-policy-es.html",
           "public/compliance.html",
-          "public/compliance-es.html"
+          "public/compliance-es.html",
+          "public/how-it-works.html",
+          "public/destinations.html",
+          "public/sample-itinerary.html"
         ]
       }
     },
@@ -210,11 +213,11 @@
     },
     {
       "src": "^/how-it-works/?$",
-      "dest": "/public/how-it-works.html"
+      "dest": "/api/platform.js?endpoint=public-page&page=how"
     },
     {
       "src": "^/sample-itinerary/?$",
-      "dest": "/public/sample-itinerary.html"
+      "dest": "/api/platform.js?endpoint=public-page&page=sample"
     },
     {
       "src": "^/pricing/?$",
@@ -230,7 +233,7 @@
     },
     {
       "src": "^/destinations/?$",
-      "dest": "/public/destinations.html"
+      "dest": "/api/platform.js?endpoint=public-page&page=destinations"
     },
     {
       "src": "^/recursos/?$",

@@ -1,3 +1,5 @@
+import how from './how-page-translations.mjs';
+import { destinations, sample } from './destination-sample-translations.mjs';
 import homeRows from './home-translations.mjs';
 import supportPolicyRows from './support-policy-translations.mjs';
 import sectionTranslations from './travel-page-translations.mjs';
@@ -949,7 +951,7 @@ const copy = catalogFor(translations);
 const aboutCopy = catalogFor([...translations, ...aboutTranslations]);
 const sharedTravelRows = sectionTranslations.resources.filter(([label]) =>
   ['Partner with ITBMO','HELP','Create a trip','Designed for travelers around the world.','Main navigation','Legal information'].includes(label));
-const travelCopy = Object.fromEntries(Object.entries(sectionTranslations).map(([key,rows])=>
+const travelCopy = Object.fromEntries(Object.entries({ ...sectionTranslations, destinations, sample, how }).map(([key,rows])=>
   [key, catalogFor([...translations,...aboutTranslations,...sharedTravelRows,...rows])]));
 
 
@@ -1017,9 +1019,9 @@ function localizePublicCopy(html, lang, messages, section) {
       return translation ? chunk.replace(text.trim(), () => escapeHtml(translation)) : chunk;
     }).replace('<html lang="en">',`<html lang="${lang}" data-preview-${section}-language>`)
       .replace(/(<meta name="robots" content=")[^"]+/, '$1noindex,follow')
-      .replace(/(itbmo-growth\.js\?v=)[\d.]+/, (_, prefix) => prefix+'309')
+      .replace(/(itbmo-growth\.js\?v=)[\d.]+/, (_, prefix) => prefix+'310')
       .replace('class="is-active" type="button" data-site-lang="en"', 'type="button" data-site-lang="en"')
-      .replace(/(href="\/(?:english|pricing|about-itbmo|resources|partner-with-itbmo|support-contact|refund-policy|compliance))(?=["#])/g, '$1?lang='+lang);
+      .replace(/(href="\/(?:english|pricing|about-itbmo|resources|partner-with-itbmo|support-contact|refund-policy|compliance|destinations|sample-itinerary|how-it-works))(?=["#])/g, '$1?lang='+lang);
 }
 
 function policySelector(section, lang) {
@@ -1081,8 +1083,14 @@ export function localizeAbout(html, lang) {
 }
 
 export function localizeTravelPage(html, lang, section) {
-  const messages = travelCopy[section]?.[lang];
+  const base = travelCopy[section]?.[lang];
+  const messages = base && ['sample','destinations','how'].includes(section)
+    ? new Map([...homeCopy[lang], ...base]) : base;
   if (!messages) return html;
+  // Preserve the original tutorial module and all media references.
+  const videoGallery = section === 'how'
+    ? html.match(/<nav class="tg-playlist"[\s\S]*?(?=<\/section>)/)?.[0] : null;
+  if (videoGallery) html = html.replace(videoGallery, '<!--ITBMO-VIDEO-GALLERY-->');
   let result = localizePublicCopy(html,lang,messages,section)
     .replace(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g, (_, raw) => {
       const data = JSON.parse(raw);
@@ -1092,6 +1100,33 @@ export function localizeTravelPage(html, lang, section) {
       }
       return '<script type="application/ld+json">'+JSON.stringify(data).replace(/</g,'\\u003c')+'</script>';
     });
+  if (['destinations','sample','how'].includes(section)) {
+    const routes = {
+      'preview-home-en':'english', destinations:'destinations', 'sample-itinerary':'sample-itinerary', 'how-it-works':'how-it-works',
+      resources:'resources', pricing:'pricing', 'about-itbmo':'about-itbmo',
+      'partner-with-itbmo':'partner-with-itbmo', 'support-contact-en':'support-contact'
+    };
+    result = result.replace(/href="\.?\/([a-z-]+)\.html"/g, (attr,key) =>
+      routes[key] ? `href="/${routes[key]}?lang=${lang}"` : attr);
+  }
+  if (videoGallery) {
+    const note = escapeHtml(messages.get('The tutorial videos below are currently available in English.'));
+    result = result.replace(/(<div class="tg-intro"><div>[\s\S]*?<\/p>)/, '$1<p>'+note+'</p>')
+      .replace('<!--ITBMO-VIDEO-GALLERY-->', () => videoGallery.replace(
+        /<(nav|div) class="(tg-playlist|tg-feature|tg-reassurance)"(?=[ >])/g, '<$1 lang="en" class="$2"'));
+  }
+  if (section === 'destinations') {
+    const note = escapeHtml(messages.get('Destination guides currently open in English.'));
+    result = result.replace(/(<\/h1>[^]*?<\/p>)/, '$1<p lang="'+lang+'">'+note+'</p>')
+      .replace(/href="\/destination-([a-z-]+)\.html"/g, 'href="/destinations/$1" hreflang="en"');
+  }
+  if (section === 'sample') {
+    const copy = Object.fromEntries(sample.map(([key]) => [key, messages.get(key)]));
+    result = result.replace('</head>', '<script type="application/json" id="sample-copy">'+
+      JSON.stringify(copy).replace(/</g,'\\u003c')+'</script></head>');
+    result = result.replace(/alt="Reykjavik itinerary, page (\d+)"/g, (_, number) =>
+      'alt="'+escapeHtml(messages.get('Reykjavik itinerary, page {current}').replace('{current}',number))+'"');
+  }
   if (section === 'resources') {
     result = result.replace(/(href="\/api\/partners\?resource=[a-z0-9]+&amp;lang=)en"/g, (_, prefix) => prefix+lang+'"');
   }
