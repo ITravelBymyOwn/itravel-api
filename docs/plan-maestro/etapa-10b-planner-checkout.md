@@ -119,3 +119,16 @@ La apertura de preferencias antes de presentar el asistente guiado imponía Engl
 ## Criterio de aceptación por idioma
 
 El idioma seleccionado debe conservarse en textos visibles, accesibilidad, avisos y archivos generados a lo largo del recorrido del viajero. La exportación XLSX ya usa el idioma del itinerario en las hojas, encabezados, instrucciones, categorías, estados, lista desplegable y avisos del exportador. Se probó el flujo del código de exportación en seis idiomas con un libro de prueba. Queda pendiente comprobar la descarga real en Preview y cerrar los textos residuales del asistente guiado, Mis viajes y Workspace antes de dar el recorrido por completo.
+
+## Producción de tutoriales por idioma
+
+El episodio 01 se preparó en DE, FR, IT y PT-BR con capturas reales de la entrada, registro y acceso en Preview. Los primeros cortes tienen cartelas y subtítulos localizados. Son pruebas visuales sin narración. Se conservaron los originales ES/EN. Antes de publicar, revisar el idioma de los destinos de los enlaces legales de registro y grabar la confirmación web cuando el recorrido completo esté validado.
+
+| Idioma | Ruta elegida | Funciones que muestra |
+| --- | --- | --- |
+| DE | Kioto y Nara, Japón | Estancia de varias noches, excursión de ida y vuelta, visita por franjas horarias y trayecto ferroviario. |
+| FR | Reikiavik y Círculo Dorado, Islandia | Transición entre recorrido urbano y excursión, horarios de conducción y consejos del lugar. El viaje breve de Reikiavik ya generado queda como control de localización. |
+| IT | Lisboa y Sintra, Portugal | Transporte urbano, excursión, orden de visitas y lugares que pueden requerir entrada. |
+| PT-BR | Barcelona y Girona, España | Dos destinos con traslado entre ciudades, conservación del orden del recorrido y workspace de varias ciudades. |
+
+Registrar una sola generación de prueba por idioma con la ruta suficiente para grabar los episodios 02–05 y reutilizar el viaje en cada toma posterior. Guardar capturas sin cursor, portadas, VTT y versiones de los videos fuera de la sesión de navegador. Evitar subir los cortes visuales a la galería pública mientras falte narración o se vean textos de otro idioma en el flujo. Mantener el orden de acceso, ruta, preferencias y generación, descargas y espacios de trabajo.
