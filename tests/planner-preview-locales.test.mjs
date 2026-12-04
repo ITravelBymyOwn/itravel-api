@@ -3,6 +3,7 @@ import {readFile} from 'node:fs/promises';
 import test from 'node:test';
 import {runInNewContext} from 'node:vm';
 import publicPage from '../api/_lib/public-page.js';
+import locales from '../public/assets/js/itbmo-locale.js';
 import documentCopy from '../public/assets/js/itbmo-document-copy.js';
 
 const authSource = await readFile(new URL('../public/assets/js/itbmo-planner-copy.js',import.meta.url),'utf8');
@@ -49,6 +50,9 @@ test('localized account text and document translations are available to their co
   for (const lang of languages) {
     for (const key of ['create','signIn','passwordHint','callback_success','resetSent','guidedHeading']) assert.ok(auth.text(lang,key));
     assert.ok(auth.text(lang,'welcome',['Alex']).includes('Alex'));
+    assert.ok(auth.text(lang,'promoTotal',['2.99']).includes('US$2.99'));
+    assert.equal(locales.policyLink('refund',lang,{includeDraft:true}).href,'/refund-policy?lang='+lang);
+    assert.equal(locales.policyLink('terms',lang,{includeDraft:true}).href,'/terms');
     for (const key of ['tagline','departure','day','roundtrip','auroraNote','footer','mailSubject','mailClosing']) assert.ok(documentCopy.text(lang,key));
   }
   assert.equal(auth.text('en','title'),undefined);

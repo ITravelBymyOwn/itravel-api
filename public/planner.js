@@ -1437,6 +1437,10 @@ function setLegalLanguage(containerSel, termsSel, privacySel){
 
 function applyAuthLanguage(){
   const set=(sel,txt)=>{ const el=qs(sel); if(el) el.textContent=txt; };
+  const close=window.ITBMOLocale?.plannerText('close',plannerUILanguage(),{includeDraft:true});
+  if(close) $accountDialogClose?.setAttribute('aria-label',close);
+  const nav=plannerDraftCopy('accountNav');
+  if(nav) qs('#planner-auth-nav')?.setAttribute('aria-label',nav);
   set('#account-title',authCopy('title')); set('#account-subtitle',authCopy('subtitle'));
   set('#account-register-toggle',authCopy('register')); set('#account-login-toggle',authCopy('login')); set('#account-guest-toggle',authCopy('guest'));
   set('#topbar-account-register',authCopy('register')); set('#topbar-account-login',authCopy('login')); set('#topbar-account-guest',authCopy('guest')); set('#topbar-account-logout',getLang()==='es'?'Salir':'Sign out');
@@ -3180,25 +3184,26 @@ function addCityRow(pref={city:'',country:'',days:'',baseDate:''}){
    ========================================================= */
 function applyPlannerLanguageCapabilityCopy(){
   const es=getLang()==='es';
+  const close=window.ITBMOLocale?.plannerText('close',plannerUILanguage(),{includeDraft:true});
 
   if($plannerLanguageHelpLabel){
-    $plannerLanguageHelpLabel.textContent=es ? 'Escribe en tu idioma' : 'Write in your language';
+    $plannerLanguageHelpLabel.textContent=plannerDraftCopy('languageHelp') || (es ? 'Escribe en tu idioma' : 'Write in your language');
   }
   if($plannerLanguagePopoverTitle){
-    $plannerLanguagePopoverTitle.textContent=es ? 'Planifica en tu idioma' : 'Plan in your language';
+    $plannerLanguagePopoverTitle.textContent=plannerDraftCopy('languageTitle') || (es ? 'Planifica en tu idioma' : 'Plan in your language');
   }
   if($plannerLanguagePopoverCopy){
-    $plannerLanguagePopoverCopy.textContent=es
+    $plannerLanguagePopoverCopy.textContent=plannerDraftCopy('languageCopy') || (es
       ? 'Escribe naturalmente en cualquier idioma soportado por el chat. ITBMO continuará la conversación de planificación en el idioma que utilices.'
-      : 'Write naturally in any language supported by the chat. ITBMO will continue the planning conversation in the language you use.';
+      : 'Write naturally in any language supported by the chat. ITBMO will continue the planning conversation in the language you use.');
   }
   if($plannerLanguagePopoverNote){
-    $plannerLanguagePopoverNote.textContent=es
+    $plannerLanguagePopoverNote.textContent=plannerDraftCopy('languageNote') || (es
       ? 'Si un idioma no es soportado, ITBMO te lo indicará en el chat. El idioma final del itinerario se selecciona más adelante durante la planificación.'
-      : 'If a language is not supported, ITBMO will let you know in the chat. The final itinerary language is selected later in the planning flow.';
+      : 'If a language is not supported, ITBMO will let you know in the chat. The final itinerary language is selected later in the planning flow.');
   }
   if($plannerLanguagePopoverClose){
-    $plannerLanguagePopoverClose.setAttribute('aria-label',es ? 'Cerrar' : 'Close');
+    $plannerLanguagePopoverClose.setAttribute('aria-label',close || (es ? 'Cerrar' : 'Close'));
   }
 }
 
@@ -15170,7 +15175,7 @@ function applyInfoChatStatus(data){
 
 function _commerceCopy_(){
   const es = getLang()==='es';
-  return es ? {
+  const copy = es ? {
     helpLabel:'¿Necesitas ayuda?',
     supportEyebrow:'Atención al Cliente ITBMO',
     supportTitle:'¿Necesitas una mano?',
@@ -15245,6 +15250,12 @@ function _commerceCopy_(){
     paid:'✓ Payment confirmed. Everything is ready.',
     error:'We could not confirm the payment. Please try again or contact support.'
   };
+  if(plannerUILanguage()===getLang()) return copy;
+  for(const [key,value] of Object.entries(copy)){
+    if(typeof value==='string') copy[key]=plannerDraftCopy(key) || value;
+    if(typeof value==='function') copy[key]=(...args)=>plannerDraftCopy(key,...args) || value(...args);
+  }
+  return copy;
 }
 
 function applyCommerceI18n(){
@@ -15297,7 +15308,7 @@ function applyCommerceI18n(){
       base_price: activePromoReservation.final_amount,
       regular_price: activePromoReservation.regular_amount ?? commerceServerConfig?.regular_price
     } : commerceServerConfig;
-    window.ITBMOPrice.render(newP,offer,es?'es':'en');
+    window.ITBMOPrice.render(newP,offer,plannerUILanguage());
   }else if(newP){
     newP.textContent=Number.isFinite(finalPrice)?`US$${finalPrice.toFixed(2)}`:'—';
   }
@@ -15440,7 +15451,7 @@ async function applyPromotionCode(){
 function openCheckoutModal(){
   if(!$checkoutModal) return;
   applyCommerceI18n();
-  const loadingMessage=getLang()==='es'?'Cargando opciones seguras de pago…':'Loading secure payment options…';
+  const loadingMessage=plannerDraftCopy('checkoutLoading') || (getLang()==='es'?'Cargando opciones seguras de pago…':'Loading secure payment options…');
   setCheckoutStatus(loadingMessage);
   $checkoutModal.classList.add('active');
   $checkoutModal.setAttribute('aria-hidden','false');
@@ -16656,7 +16667,7 @@ function applyPlannerExperienceShellCopy(){
     :'Move forward step by step. Nothing technical: only what we really need to organize your trip well.'));
 
   const stageNav=qs('.planner-stage-nav');
-  if(stageNav) stageNav.setAttribute('aria-label',es?'Flujo de planificación':'Planning flow');
+  if(stageNav) stageNav.setAttribute('aria-label',plannerDraftCopy('flow') || (es?'Flujo de planificación':'Planning flow'));
 
   const guided=qs('#guided-journey-entry');
   if(guided){
@@ -16668,7 +16679,7 @@ function applyPlannerExperienceShellCopy(){
     if(copy) copy.textContent=plannerDraftCopy('guidedCopy') || (es
       ?'Una decisión sencilla cada vez. Verás cómo tu recorrido toma forma mientras lo construyes.'
       :'One simple decision at a time. Watch your journey take shape as you build it.');
-    if(kicker) kicker.textContent=es?'CREA TU VIAJE':'BUILD YOUR TRIP';
+    if(kicker) kicker.textContent=plannerDraftCopy('guidedKicker') || (es?'CREA TU VIAJE':'BUILD YOUR TRIP');
     if(action) action.textContent=plannerDraftCopy('start') || (es?'Comenzar':'Start');
   }
 
