@@ -2424,7 +2424,7 @@ function renderInfoChatAnswer(message){
       continue;
     }
     if(code){code.push(line);continue;}
-    if(!line.trim()){flush();continue;}
+    if(!line.trim()){if(!listTag) flush();continue;}
     const heading=line.match(/^\s*#{1,6} +(.+)$/);
     if(heading){
       flush();
