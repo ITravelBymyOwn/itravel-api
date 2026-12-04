@@ -3768,13 +3768,12 @@ function ensureSaveTransitionOverlay(){
 
 function showSaveTransitionOverlay(){
   const overlay=ensureSaveTransitionOverlay();
-  const es=getLang()==='es';
   const eyebrow=qs('.itbmo-save-transition-eyebrow',overlay);
   const title=qs('.itbmo-save-transition-title',overlay);
   const subtitle=qs('.itbmo-save-transition-subtitle',overlay);
-  if(eyebrow) eyebrow.textContent=es?'TU RUTA ESTÁ TOMANDO FORMA':'YOUR ROUTE IS TAKING SHAPE';
-  if(title) title.textContent=es?'Organizando tus destinos':'Organizing your destinations';
-  if(subtitle) subtitle.textContent=es?'Validamos ciudades, fechas y tiempos para dejar todo listo para el siguiente paso.':'We are validating cities, dates and timing so everything is ready for the next step.';
+  if(eyebrow) eyebrow.textContent=routeCopy('TU RUTA ESTÁ TOMANDO FORMA','YOUR ROUTE IS TAKING SHAPE');
+  if(title) title.textContent=routeCopy('Organizando tus destinos','Organizing your destinations');
+  if(subtitle) subtitle.textContent=routeCopy('Validamos ciudades, fechas y tiempos para dejar todo listo para el siguiente paso.','We are validating cities, dates and timing so everything is ready for the next step.');
   overlay.classList.add('active');
   overlay.setAttribute('aria-hidden','false');
   document.documentElement.classList.add('itbmo-save-transition-open');
@@ -3790,27 +3789,23 @@ function hideSaveTransitionOverlay(){
 
 function showPreferencesSaveOverlay(){
   const overlay=ensureSaveTransitionOverlay();
-  const es=getLang()==='es';
   const eyebrow=qs('.itbmo-save-transition-eyebrow',overlay);
   const title=qs('.itbmo-save-transition-title',overlay);
   const subtitle=qs('.itbmo-save-transition-subtitle',overlay);
-  if(eyebrow) eyebrow.textContent=es?'PERSONALIZANDO TU VIAJE':'PERSONALIZING YOUR TRIP';
-  if(title) title.textContent=es?'Guardando tus preferencias…':'Saving your preferences…';
-  if(subtitle) subtitle.textContent=es?'Estamos preparando todo para personalizar tu itinerario.':'We are preparing everything to personalize your itinerary.';
+  if(eyebrow) eyebrow.textContent=routeCopy('PERSONALIZANDO TU VIAJE','PERSONALIZING YOUR TRIP');
+  if(title) title.textContent=routeCopy('Guardando tus preferencias…','Saving your preferences…');
+  if(subtitle) subtitle.textContent=routeCopy('Estamos preparando todo para personalizar tu itinerario.','We are preparing everything to personalize your itinerary.');
   overlay.classList.add('active');
   overlay.setAttribute('aria-hidden','false');
   document.documentElement.classList.add('itbmo-save-transition-open');
 }
 
 async function showPreferencesReadyModal(){
-  const es=getLang()==='es';
   return showPlannerDecision({
-    title:es?'Tus preferencias están listas':'Your preferences are ready',
-    message:es
-      ? 'Guardamos cómo quieres vivir este viaje. ITBMO ya puede organizar la ruta completa con tus tiempos, movimientos y preferencias.'
-      : 'We saved how you want to experience this trip. ITBMO can now organize the complete route around your timing, movements and preferences.',
-    cancelLabel:es?'Revisar preferencias':'Review preferences',
-    confirmLabel:es?'Generar mi itinerario ✨':'Generate my itinerary ✨'
+    title:routeCopy('Tus preferencias están listas','Your preferences are ready'),
+    message:routeCopy('Guardamos cómo quieres vivir este viaje. ITBMO ya puede organizar la ruta completa con tus tiempos, movimientos y preferencias.','We saved how you want to experience this trip. ITBMO can now organize the complete route around your timing, movements and preferences.'),
+    cancelLabel:routeCopy('Revisar preferencias','Review preferences'),
+    confirmLabel:routeCopy('Generar mi itinerario ✨','Generate my itinerary ✨')
   });
 }
 

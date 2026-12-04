@@ -170,6 +170,16 @@
     return value?.replace(/\{(\d+)\}/g, (token, index) => args[index] ?? token);
   }
   const routeRows = {
+    "Generate my itinerary ✨": ["Meinen Reiseplan erstellen ✨", "Créer mon itinéraire ✨", "Criar meu itinerário ✨", "Crea il mio itinerario ✨"],
+    "Review preferences": ["Vorlieben prüfen", "Vérifier mes préférences", "Revisar preferências", "Rivedi le preferenze"],
+    "We saved how you want to experience this trip. ITBMO can now organize the complete route around your timing, movements and preferences.": ["ITBMO kann deine Route jetzt anhand deiner Zeiten, Verbindungen und Vorlieben erstellen.", "ITBMO peut maintenant organiser le parcours selon vos horaires, vos déplacements et vos préférences.", "A ITBMO já pode organizar o roteiro com base nos seus horários, deslocamentos e preferências.", "ITBMO può organizzare il percorso in base ai tuoi orari, agli spostamenti e alle preferenze."],
+    "Your preferences are ready": ["Deine Vorlieben sind gespeichert", "Vos préférences sont enregistrées", "Suas preferências foram salvas", "Le tue preferenze sono state salvate"],
+    "We are preparing everything to personalize your itinerary.": ["Wir bereiten deinen individuellen Reiseplan vor.", "Nous préparons la personnalisation de votre itinéraire.", "Estamos preparando a personalização do seu itinerário.", "Stiamo preparando il tuo itinerario personalizzato."],
+    "Saving your preferences…": ["Vorlieben werden gespeichert …", "Enregistrement de vos préférences…", "Salvando suas preferências…", "Salvataggio delle preferenze…"],
+    "PERSONALIZING YOUR TRIP": ["DEINE REISE WIRD PERSONALISIERT", "PERSONNALISATION DE VOTRE VOYAGE", "PERSONALIZANDO SUA VIAGEM", "PERSONALIZZAZIONE DEL VIAGGIO"],
+    "We are validating cities, dates and timing so everything is ready for the next step.": ["Wir prüfen Städte, Daten und Zeiten für den nächsten Schritt.", "Nous vérifions les villes, les dates et les horaires avant la prochaine étape.", "Estamos conferindo as cidades, as datas e os horários para a próxima etapa.", "Verifichiamo città, date e orari prima di procedere."],
+    "Organizing your destinations": ["Reiseziele werden organisiert", "Organisation de vos destinations", "Organizando seus destinos", "Stiamo organizzando le tue destinazioni"],
+    "YOUR ROUTE IS TAKING SHAPE": ["DEINE ROUTE NIMMT FORM AN", "VOTRE PARCOURS PREND FORME", "SEU ROTEIRO ESTÁ TOMANDO FORMA", "IL TUO PERCORSO PRENDE FORMA"],
     "Your trip is ready to explore.": ["Deine Reise ist bereit.", "Votre voyage est prêt à être exploré.", "Sua viagem está pronta para explorar.", "Il tuo viaggio è pronto da esplorare."],
     "Your itinerary is only the beginning. You now have one space to prepare the whole trip and another to explore each destination day by day.": ["Bereite die gesamte Reise vor und entdecke jedes Ziel Tag für Tag.", "Préparez l’ensemble du voyage et découvrez chaque destination jour après jour.", "Prepare toda a viagem e explore cada destino dia a dia.", "Prepara il viaggio e scopri ogni destinazione giorno per giorno."],
     "Prepare your whole trip": ["Bereite die ganze Reise vor", "Préparez tout votre voyage", "Prepare toda a viagem", "Prepara tutto il viaggio"],
