@@ -1114,10 +1114,10 @@ export function localizeTravelPage(html, lang, section) {
   }
   if (section === 'how') {
     const durations = {
-      de: [33,86,35,66,25],
-      fr: [33,66,40,66,42],
-      'pt-BR': [33,86,40,66,31],
-      it: [33,86,40,66,25]
+      de: [33,86,99,66,25],
+      fr: [33,66,99,66,42],
+      'pt-BR': [33,86,99,66,31],
+      it: [33,86,99,66,25]
     }[lang];
     const playerLabels = [
       'STEP','English guide','Enlarged video','Close ×','Close enlarged video','Tutorial navigation',

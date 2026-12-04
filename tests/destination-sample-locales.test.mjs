@@ -54,6 +54,7 @@ test('three public surfaces use localized tutorials and preserve destination and
     assert.match(how, /data-duration="0:33"/);
     const routeDuration = lang === 'fr' ? '1:06' : '1:26';
     assert.match(how, new RegExp('data-tutorial="2"[^>]+data-duration="'+routeDuration+'"'));
+    assert.match(how, /data-tutorial="3"[^>]+data-duration="1:39"/);
     assert.match(how, /data-tutorial="4"[^>]+data-duration="1:06"/);
 
     for (const rendered of [dest,sample,how]) {
