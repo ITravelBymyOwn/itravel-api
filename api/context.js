@@ -70,8 +70,12 @@ function plain(value) {
   return value && typeof value === "object" && !Array.isArray(value) ? value : {};
 }
 
+const contextLanguages = { es: "Spanish", en: "English", de: "German", fr: "French", "pt-BR": "Brazilian Portuguese", it: "Italian" };
+
 function normalizeUiLanguage(value) {
-  return String(value || "").toLowerCase() === "en" ? "en" : "es";
+  const locale = String(value || "").trim().toLowerCase().replace("_", "-").split("-")[0];
+  if (locale === "pt") return "pt-BR";
+  return Object.hasOwn(contextLanguages, locale) ? locale : "es";
 }
 
 function normalizeTripLanguage(value) {
@@ -670,7 +674,7 @@ function buildCandidates(trip, requestedCity) {
 }
 
 function systemPrompt(language, itineraryLanguage = "") {
-  const outputLanguage = normalizeUiLanguage(language) === "en" ? "English" : "Spanish";
+  const outputLanguage = contextLanguages[normalizeUiLanguage(language)];
   const sourceLanguage = itineraryLanguage || "unknown / mixed";
 
   return `You are the Context Intelligence engine for ITBMO, a travel-planning product.
@@ -972,9 +976,18 @@ function sanitizeClassifications(candidates, classifications, city) {
 }
 
 
+const additionalContextCopy = {
+  "de": {"ticket": "Plane den benötigten Eintritt vor dem Besuch.", "reservation": "Prüfe, ob du den Besuch im Voraus buchen kannst.", "combinedTour": "Eine Stadtführung kann mehrere deiner geplanten Besuche verbinden.", "cityTour": "Vergleiche eine Stadtführung mit einer Besichtigung auf eigene Faust.", "guidedAdmission": "Vergleiche den Eintritt auf eigene Faust mit einer Führung inklusive Eintritt."},
+  "fr": {"ticket": "Prévoyez le billet nécessaire avant la visite.", "reservation": "Vérifiez si vous pouvez réserver cette visite à l’avance.", "combinedTour": "Une visite guidée peut regrouper plusieurs sites déjà prévus.", "cityTour": "Comparez une visite guidée de la ville avec une découverte en autonomie.", "guidedAdmission": "Comparez la visite en autonomie avec une option guidée qui inclut l’entrée."},
+  "pt-BR": {"ticket": "Providencie o ingresso necessário antes da visita.", "reservation": "Confira se é possível reservar a visita com antecedência.", "combinedTour": "Um passeio guiado pode reunir várias visitas já previstas.", "cityTour": "Compare um passeio guiado pela cidade com a visita por conta própria.", "guidedAdmission": "Compare a visita por conta própria com uma opção guiada que inclui o ingresso."},
+  "it": {"ticket": "Organizza il biglietto necessario prima della visita.", "reservation": "Verifica se puoi prenotare la visita in anticipo.", "combinedTour": "Una visita guidata può riunire diverse tappe già previste.", "cityTour": "Confronta un tour della città con una visita in autonomia.", "guidedAdmission": "Confronta la visita in autonomia con un tour che include l’ingresso."}
+};
+
 function accessMessage(needType, entityName, language) {
+  const copy = additionalContextCopy[normalizeUiLanguage(language)];
+  if (copy) return needType === "ticket_required" ? copy.ticket : copy.reservation;
   const entity = clean(entityName, 180);
-  if (normalizeUiLanguage(language) === "en") {
+  if (normalizeUiLanguage(language) !== "es") {
     if (needType === "ticket_required") {
       return entity ? `Plan the admission needed to visit ${entity} as scheduled.` : "Plan the admission needed for this visit.";
     }
@@ -1021,12 +1034,12 @@ function consolidateOptionalTours(candidates, needs, city, language) {
     consolidated.push({
       ...first.need,
       id: `${first.source.candidate_id}:guided_tour_optional`,
-      entity_name: normalizeUiLanguage(language) === "en" ? `${locality} city tour` : `City tour en ${locality}`,
+      entity_name: normalizeUiLanguage(language) !== "es" ? `${locality} city tour` : `City tour en ${locality}`,
       entity_type: "experience",
       confidence: "high",
-      user_message: normalizeUiLanguage(language) === "en"
+      user_message: additionalContextCopy[normalizeUiLanguage(language)]?.combinedTour ?? (normalizeUiLanguage(language) !== "es"
         ? `A city tour can combine several of the ${locality} sights already included in your itinerary.`
-        : `Un city tour puede reunir varios de los lugares de ${locality} que ya están incluidos en tu itinerario.`,
+        : `Un city tour puede reunir varios de los lugares de ${locality} que ya están incluidos en tu itinerario.`),
       source_activity: group.map(x => x.source.activity).slice(0, 4).join(" · ")
     });
   }
@@ -1037,9 +1050,9 @@ function consolidateOptionalTours(candidates, needs, city, language) {
     const source=sightseeingCandidates[0];
     output.push({
       id:`${source.candidate_id}:guided_tour_optional:city-overview`,category:"tours",city,day:source.day,
-      entity_name:normalizeUiLanguage(language)==="en"?`${city} city tour`:`City tour en ${city}`,
+      entity_name:normalizeUiLanguage(language)!=="es"?`${city} city tour`:`City tour en ${city}`,
       entity_type:"experience",need_type:"guided_tour_optional",confidence:"high",
-      user_message:normalizeUiLanguage(language)==="en"?`Compare a destination-wide guided overview of ${city} with exploring independently.`:`Compara una visita panorámica guiada de ${city} con recorrer el destino por cuenta propia.`,
+      user_message: additionalContextCopy[normalizeUiLanguage(language)]?.cityTour ?? (normalizeUiLanguage(language)!=="es"?`Compare a destination-wide guided overview of ${city} with exploring independently.`:`Compara una visita panorámica guiada de ${city} con recorrer el destino por cuenta propia.`),
       source_activity:source.activity,source_route:"",derived_by:"deterministic_city_overview"
     });
   }
@@ -1096,9 +1109,9 @@ function ensureGuidedAdmissionAlternatives(candidates, needs, city, language) {
     if(!attraction||hasTourForCandidate(candidateId))continue;
     if(!['high','recommended','strong'].includes(guidedValue)&&!source?.explicit_tour_hint)continue;
     result.push({id:`${candidateId}:guided_tour_optional:admission`,category:'tours',city,day:source?.day||access.day,
-      entity_name:normalizeUiLanguage(language)==='en'?`Guided ${attraction} tour with admission`:`Tour guiado de ${attraction} con entrada`,
+      entity_name:normalizeUiLanguage(language)!=='es'?`Guided ${attraction} tour with admission`:`Tour guiado de ${attraction} con entrada`,
       entity_type:'experience',need_type:'guided_tour_optional',confidence:'high',
-      user_message:normalizeUiLanguage(language)==='en'?`Compare visiting ${attraction} independently with a guided option that includes admission.`:`Compara la entrada para visitar ${attraction} por tu cuenta con una opción guiada que incluya el acceso.`,
+      user_message: additionalContextCopy[normalizeUiLanguage(language)]?.guidedAdmission ?? (normalizeUiLanguage(language)!=='es'?`Compare visiting ${attraction} independently with a guided option that includes admission.`:`Compara la entrada para visitar ${attraction} por tu cuenta con una opción guiada que incluya el acceso.`),
       source_activity:source?.activity||access.source_activity||attraction,source_route:access.source_route||'',derived_by:'deterministic_guided_admission_alternative'});
   }
   return result;

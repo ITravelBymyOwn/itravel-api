@@ -9,7 +9,7 @@ const itbmoAdmission=require('../public/assets/js/itbmo-admission.js');
 const backend=vm.createContext({itbmoAdmission,OpenAI:function(){},process:{env:{}},console,setTimeout,clearTimeout});vm.runInContext(api,backend);
 function extract(name){const start=front.indexOf('function '+name+'(');assert(start>=0,name);const tail=front.slice(start),end=tail.slice(1).search(/\n(?:async )?function /);return end<0?tail:tail.slice(0,end+1);}
 let rows=[];
-const ui=vm.createContext({itbmoAdmission,lang:'es',console,workspaceRowsForCity:()=>rows.map((row,index)=>({row,index,day:1})),v207ConsolidateJourneyNeeds:x=>x});
+const ui=vm.createContext({itbmoAdmission,lang:'es',t:{},console,workspaceRowsForCity:()=>rows.map((row,index)=>({row,index,day:1})),v207ConsolidateJourneyNeeds:x=>x});
 for(const name of ['normalizeWorkspaceEntity','workspaceEntityCore','workspaceEntityTokens','sameWorkspaceEntity','v198SameAdmissionDecision','admissionEvidenceFromText','rowHasAdmissionEvidence','workspaceRowsMatchingNeed','contextualCommerceNeedIsSane','localTicketNeedsForCity','dedupeContextualNeeds'])vm.runInContext(extract(name),ui);
 const row=(name,notes,semantic='ATTRACTION_TICKET',ticket='required',eligible=true)=>({activity:`Visit ${name}`,notes,commerce_context:{canonical_place:name,semantic_type:semantic,ticket_need:ticket,commercial_eligible:eligible},physical_location:'Segovia'});
 const need=(name,activity,type='ticket_required',id='test')=>({id:`${id}:${type}`,candidate_id:id,entity_name:name,source_activity:activity,category:'tickets',day:1,need_type:type});
@@ -95,4 +95,16 @@ test('paid waterfall access, genuinely guided activities and a planned tower ret
  rows=[church];
  assert.equal(backend.ensureEvidenceBackedAccessNeeds([candidate(church)],[],'Segovia','en').length,0);
  assert.equal(ui.localTicketNeedsForCity('Segovia',[]).length,0);
+});
+
+
+test('context separates cache versions and writes guidance in every Workspace language',()=>{
+ const locales={es:'Spanish',en:'English',de:'German',fr:'French','pt-BR':'Brazilian Portuguese',it:'Italian'};
+ const versions=Object.entries(locales).map(([locale,language])=>{
+  assert.match(backend.systemPrompt(locale),new RegExp('written in '+language));
+  return backend.contextVersionFor(locale);
+ });
+ assert.equal(new Set(versions).size,6);
+ assert.equal(backend.contextVersionFor('pt_br'),backend.contextVersionFor('pt-BR'));
+ assert.match(backend.accessMessage('ticket_required','Catedral','fr'),/^Prévoyez/);
 });

@@ -34,6 +34,36 @@ const copy={
 };
 const workspaceLocales=['de','fr','pt-BR','it'];
 const workspaceRows={
+  admissionRecommended: ["Prüfe, ob du diesen Besuch im Voraus buchen kannst.", "Vérifiez si cette visite peut être réservée à l’avance.", "Confira se é possível reservar esta visita com antecedência.", "Verifica se puoi prenotare questa visita in anticipo."],
+  admissionNeeded: ["Plane den benötigten Eintritt vor diesem Besuch.", "Prévoyez le billet nécessaire avant cette visite.", "Providencie o ingresso necessário antes da visita.", "Organizza il biglietto necessario prima della visita."],
+  organizedVisit: ["Vergleiche eine organisierte Tour als Alternative für die vorgesehenen Besuche.", "Comparez une excursion organisée pour les visites déjà prévues.", "Compare um passeio organizado para as visitas já previstas.", "Confronta un tour organizzato per le visite già previste."],
+  guidedVisit: ["Eine Führung kann mehr Kontext bieten. Vergleiche sie mit einem Besuch auf eigene Faust.", "Une visite guidée peut apporter du contexte. Comparez-la à une visite en autonomie.", "Uma visita guiada pode dar mais contexto. Compare com a visita por conta própria.", "Una visita guidata può offrire più contesto. Confrontala con una visita in autonomia."],
+  guidedOverview: ["Vergleiche eine geführte Stadttour mit einem Besuch auf eigene Faust.", "Comparez une visite guidée de la ville avec une découverte en autonomie.", "Compare uma visita guiada à cidade com um passeio por conta própria.", "Confronta una visita guidata della città con una visita in autonomia."],
+  cityOverview: ["EMPFOHLENER STADTÜBERBLICK", "APERÇU CONSEILLÉ DE LA VILLE", "VISÃO GERAL RECOMENDADA DA CIDADE", "PANORAMICA CONSIGLIATA DELLA CITTÀ"],
+  compareTransport: ["Vergleiche Alternativen. Dein gewähltes Verkehrsmittel bleibt eine Option.", "Comparez les alternatives. Vous pouvez conserver le mode de transport choisi.", "Compare alternativas. Você pode manter o meio de transporte escolhido.", "Confronta le alternative. Puoi mantenere il mezzo scelto."],
+  publishedLegs: ["Vergleiche veröffentlichte Teilstrecken und prüfe Anschlüsse, Zeiten und die letzte Etappe.", "Comparez les trajets publiés et vérifiez les correspondances, les horaires et l’accès final.", "Compare os trechos publicados e confira as conexões, os horários e o acesso final.", "Confronta le tratte pubblicate e verifica coincidenze, orari e accesso finale."],
+  rentalAlternative: ["Alternative für deine regionale Route", "Option évaluée selon votre parcours régional", "Alternativa avaliada para seu roteiro regional", "Alternativa valutata per il tuo percorso regionale"],
+  rentalSuggested: ["Für mehrere Straßenverbindungen kann ein Mietwagen hilfreich sein. Vergleiche auch Touren oder einen Fahrdienst.", "Une voiture de location peut faciliter les liaisons routières. Comparez aussi les excursions et les services avec chauffeur.", "Um carro alugado pode facilitar as conexões rodoviárias. Compare também passeios e transporte com motorista.", "Un’auto a noleggio può facilitare i collegamenti stradali. Confronta anche tour e servizi con conducente."],
+  rentalSelected: ["Prüfe Abholung, Rückgabe und Fahrbedingungen für die angegebenen Tage.", "Vérifiez la prise en charge, la restitution et les conditions de conduite pour les dates indiquées.", "Confira a retirada, a devolução e as condições para dirigir nos dias indicados.", "Controlla ritiro, riconsegna e condizioni di guida per i giorni indicati."],
+  journeyChoice: ["Vergleiche die Verbindung mit deinem Zeitplan und deinen Vorlieben.", "Comparez les trajets selon vos horaires et vos préférences.", "Compare as opções conforme seus horários e preferências.", "Confronta i collegamenti in base a orari e preferenze."],
+  offerDisclosure: ["Die Links vergleichen veröffentlichte Angebote und bestätigen weder eine Buchung noch die gesamte Strecke. Prüfe vor der Zahlung Strecke, Bahnhöfe, Umstiege, Datum und enthaltene Leistungen.", "Les liens comparent les offres publiées. Ils ne confirment ni une réservation ni la couverture de tout le parcours. Avant de payer, vérifiez le trajet, les gares, les correspondances, la date et les services inclus.", "Os links comparam ofertas publicadas, sem confirmar a reserva ou a cobertura de todo o trajeto. Antes de pagar, confira o trajeto, as estações, as conexões, a data e os serviços incluídos.", "I link confrontano le offerte pubblicate e non confermano una prenotazione o la copertura dell’intero percorso. Prima di pagare, controlla percorso, stazioni, coincidenze, data e servizi inclusi."],
+  other: ["Sonstiges", "Autre", "Outro", "Altro"],
+  transfer: ["Transfer", "Transfert", "Traslado", "Trasferimento"],
+  ferry: ["Fähre", "Ferry", "Balsa", "Traghetto"],
+  car: ["Auto", "Voiture", "Carro", "Auto"],
+  bus: ["Bus", "Bus", "Ônibus", "Autobus"],
+  train: ["Zug", "Train", "Trem", "Treno"],
+  plane: ["Flugzeug", "Avion", "Avião", "Aereo"],
+  connectivityOffer: ["Internet für deine Reise", "Connectivité pour votre voyage", "Conectividade para a sua viagem", "Connettività per il tuo viaggio"],
+  suggestedTransport: ["Empfohlene Verbindung", "Transport conseillé", "Transporte recomendado", "Trasporto consigliato"],
+  suggestedLocal: ["Empfohlene Verkehrsmittel vor Ort", "Transport local conseillé", "Transporte local recomendado", "Trasporto locale consigliato"],
+  destinationOrder: ["Basierend auf der Reihenfolge deiner Reiseziele", "D’après l’ordre de vos destinations", "Com base na ordem dos seus destinos", "In base all’ordine delle destinazioni"],
+  twelveGoOptions: ["Optionen auf 12Go suchen", "Rechercher sur 12Go", "Buscar opções na 12Go", "Cerca le opzioni su 12Go"],
+  omioOptions: ["Optionen auf Omio ansehen", "Voir les options sur Omio", "Ver opções na Omio", "Vedi le opzioni su Omio"],
+  prepareSections: ["Abschnitte zur Reisevorbereitung", "Sections de préparation du voyage", "Seções de preparação da viagem", "Sezioni di preparazione del viaggio"],
+  retrySection: ["Starte die Analyse erneut, um die Optionen für diesen Abschnitt zu sehen.", "Relancez l’analyse pour voir les options de cette section.", "Refaça a análise para ver as opções desta seção.", "Ripeti l’analisi per vedere le opzioni di questa sezione."],
+  transitCopy: ["Für diesen Zwischenstopp sind keine Besichtigungen vorgesehen. Prüfe die Verbindungen deiner Route.", "Aucune visite n’est prévue à cette étape. Consultez les correspondances de votre parcours.", "Não há visitas programadas nesta parada. Consulte as conexões do seu roteiro.", "Non sono previste visite in questa tappa. Consulta i collegamenti del tuo percorso."],
+  transitTitle: ["Verbindungen deiner Reise", "Correspondances de votre voyage", "Conexões da sua viagem", "Collegamenti del viaggio"],
   back: ["Zurück zum Reiseplaner", "Retour au planificateur", "Voltar ao planejador", "Torna al pianificatore"],
   myTrips: ["Meine Reisen", "Mes voyages", "Minhas viagens", "I miei viaggi"],
   prepareBadge: ["Entdecken", "Explorer", "Explorar", "Esplora"],
@@ -160,6 +190,9 @@ function normalizeTripLanguage(value){
 }
 function parseDate(v){if(!v)return null;let m=String(v).match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);if(m)return new Date(+m[3],+m[2]-1,+m[1]);m=String(v).match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);if(m)return new Date(+m[1],+m[2]-1,+m[3]);return null}
 function addDays(d,n){const x=new Date(d);x.setDate(x.getDate()+n);return x}
+function routeDate(d){
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+}
 function fmt(d){if(!d)return'';return new Intl.DateTimeFormat(uiLang,{day:'numeric',month:'short',year:'numeric'}).format(d)}
 // V204: presentation-only journey authority; never alters paid generation or partner resolvers.
 function journeyStays(){return Array.isArray(data?.journey_story?.stays)?data.journey_story.stays:[]}
@@ -324,14 +357,14 @@ function tripRoutes(){
       category:'transport',need_type:'intercity_transport',day:route.day||'',city:origin,
       entity_name:`${origin} → ${destination}`,source_activity:`${origin} → ${destination}`,source_route:route.source_route||`${origin} → ${destination}`,
       origin,destination,travel_date:route.travel_date||'',transport:String(route.transport||'').trim(),
-      user_message:lang==='es'?'Este trayecto forma parte de tu recorrido. Compara la opción que mejor encaje con tus horarios y preferencias.':'This journey is part of your route. Compare the option that best fits your timing and preferences.',
+      user_message:workspaceLabel('journeyChoice','Este trayecto forma parte de tu recorrido. Compara la opción que mejor encaje con tus horarios y preferencias.','This journey is part of your route. Compare the option that best fits your timing and preferences.'),
       derived_by:route.derived_by||'generated_route'
     });
   };
   Object.entries(data?.itineraries||{}).forEach(([viewCity,cityData])=>{
     const baseDate=parseDate(cityData?.baseDate||'');
     Object.keys(cityData?.byDay||{}).map(Number).filter(Number.isFinite).sort((a,b)=>a-b).forEach(dayNumber=>{
-      const date=baseDate?fmt(addDays(baseDate,dayNumber-1)):'';
+      const date=baseDate?routeDate(addDays(baseDate,dayNumber-1)):'';
       (Array.isArray(cityData?.byDay?.[dayNumber])?cityData.byDay[dayNumber]:[]).forEach((row,index)=>{
         const activity=String(row?.activity||'');
         const semantic=String(row?.commerce_context?.semantic_type||'').toUpperCase();
@@ -449,9 +482,7 @@ function v208JourneyDate(item){
   const raw=String(item?.travel_date||'').trim();
   let date=parseDate(raw);
   if(!date&&raw){
-    // fmt() emits localized dates (e.g. "24 oct 2026"). parseDate()
-    // intentionally only understands numeric dates, so handle display dates
-    // here without changing any global date or itinerary behavior.
+    // Previously saved routes can still contain an English or Spanish display date.
     const normalized=normalizeWorkspaceEntity(raw);
     const match=normalized.match(/^(\d{1,2}) (ene|jan|feb|mar|abr|apr|may|jun|jul|ago|aug|sep|sept|oct|nov|dic|dec) (\d{4})$/);
     const months={ene:0,jan:0,feb:1,mar:2,abr:3,apr:3,may:4,jun:5,jul:6,ago:7,aug:7,sep:8,sept:8,oct:9,nov:10,dic:11,dec:11};
@@ -658,9 +689,9 @@ function cityOverviewTourForCity(cityName,existingNeeds=[]){
     category:'tours',city:cityName,day:'',
     entity_name:lang==='es'?`City Tour de ${cityName}`:`${cityName} City Tour`,
     entity_type:'experience',need_type:'guided_tour_optional',confidence:'medium',
-    user_message:lang==='es'?`Compara una visita panorámica guiada de ${cityName} con tu recorrido por cuenta propia; es una opción general del destino y no reemplaza automáticamente las actividades ya planificadas.`:`Compare a guided overview of ${cityName} with exploring independently; this is a destination-wide option and does not automatically replace your planned activities.`,
+    user_message:t.guidedOverview??(lang==='es'?`Compara una visita panorámica guiada de ${cityName} con tu recorrido por cuenta propia; es una opción general del destino y no reemplaza automáticamente las actividades ya planificadas.`:`Compare a guided overview of ${cityName} with exploring independently; this is a destination-wide option and does not automatically replace your planned activities.`),
     source_activity:cityName,source_route:'',
-    scope_label:lang==='es'?'RECOMENDADO PARA CONOCER EL DESTINO':'RECOMMENDED DESTINATION OVERVIEW',
+    scope_label:workspaceLabel('cityOverview','RECOMENDADO PARA CONOCER EL DESTINO','RECOMMENDED DESTINATION OVERVIEW'),
     derived_by:'physical_destination_overview'
   };
 }
@@ -687,7 +718,7 @@ function tourAlternativesForCity(cityName,existingNeeds=[]){
     if(standaloneGuided){
       const key=normalizeWorkspaceEntity(canonical);
       if(key&&!existingKeys.has(key)){
-        derived.push({id:`workspace-tour-anchor:${day}:${index+1}`,category:'tours',city:cityName,day,entity_name:canonical,entity_type:'experience',need_type:'guided_tour_optional',confidence:'high',user_message:lang==='es'?`Una visita guiada puede aportar contexto y ayudarte a aprovechar mejor ${canonical}; compárala con la visita por tu cuenta.`:`A guided visit can add context and help you get more from ${canonical}; compare it with visiting independently.`,source_activity:activity,source_route:[row?.from,row?.to].filter(Boolean).join(' → '),transport:String(row?.transport||'').trim(),derived_by:'commerce_context_guided'});
+        derived.push({id:`workspace-tour-anchor:${day}:${index+1}`,category:'tours',city:cityName,day,entity_name:canonical,entity_type:'experience',need_type:'guided_tour_optional',confidence:'high',user_message:t.guidedVisit??(lang==='es'?`Una visita guiada puede aportar contexto y ayudarte a aprovechar mejor ${canonical}; compárala con la visita por tu cuenta.`:`A guided visit can add context and help you get more from ${canonical}; compare it with visiting independently.`),source_activity:activity,source_route:[row?.from,row?.to].filter(Boolean).join(' → '),transport:String(row?.transport||'').trim(),derived_by:'commerce_context_guided'});
         existingKeys.add(key);
       }
     }
@@ -758,17 +789,17 @@ function rentalPlanForCity(cityName){
   const contiguous=scopeDays.every((d,i)=>i===0||d===scopeDays[i-1]+1);
   // Non-consecutive days must not be presented as one continuous paid rental.
   const scopeLabel=wholeStay?t.rentalAll:`${t.rentalDays} ${scopeDays.join(', ')}`;
-  const dateIso=day=>{const b=base(cityName);if(!b)return'';const d=addDays(b,day-1);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;};
+  const dateIso=day=>{const b=base(cityName);if(!b)return'';const d=addDays(b,day-1);return routeDate(d);};
   const explanation=userSelected
-    ? (lang==='es'?'Respetamos tu elección de vehículo alquilado. Comprueba recogida, devolución y condiciones para los días indicados.':'Your rental-car choice is respected. Check pickup, return and driving conditions for the indicated days.')
-    : (lang==='es'?'Tu ruta incluye varias conexiones regionales por carretera. Alquilar podría darte flexibilidad; compara también tours o transporte con conductor y verifica condiciones de conducción.':'Your route includes several regional road connections. A rental could add flexibility; also compare guided tours or a driver and check driving conditions.');
+    ? (workspaceLabel('rentalSelected','Respetamos tu elección de vehículo alquilado. Comprueba recogida, devolución y condiciones para los días indicados.','Your rental-car choice is respected. Check pickup, return and driving conditions for the indicated days.'))
+    : (workspaceLabel('rentalSuggested','Tu ruta incluye varias conexiones regionales por carretera. Alquilar podría darte flexibilidad; compara también tours o transporte con conductor y verifica condiciones de conducción.','Your route includes several regional road connections. A rental could add flexibility; also compare guided tours or a driver and check driving conditions.'));
   return {
     id:`workspace-rental:${norm(cityName)||'city'}:${scopeDays.join('-')}`,
     category:'transport',city:cityName,day:'',entity_name:t.rentalTitle,entity_type:'transport',
     need_type:'transport_arrangement',confidence:userSelected?'high':'medium',
     user_message:explanation,source_activity:t.rentalTitle,source_route:'',
     transport:'vehículo alquilado',scope_label:scopeLabel,
-    source_summary:userSelected?t.rentalSource:(lang==='es'?'Alternativa evaluada según tu recorrido regional':'Alternative assessed from your regional itinerary'),
+    source_summary:userSelected?t.rentalSource:(workspaceLabel('rentalAlternative','Alternativa evaluada según tu recorrido regional','Alternative assessed from your regional itinerary')),
     rental_scope_days:scopeDays,rental_pickup_date:dateIso(startDay),
     rental_dropoff_date:contiguous?dateIso(endDay+1):'',
     rental_user_selected:userSelected,rental_contiguous:contiguous,
@@ -942,7 +973,7 @@ function regionalTourAlternativeForCity(cityName,existingNeeds=[]){
     const anchors=bucket.anchors.slice(0,3);
     if(existing.some(x=>anchors.some(a=>sameWorkspaceEntity(x?.entity_name||'',a))&&/excursion|tour|circuit/i.test(normalizeWorkspaceEntity(x?.entity_name||''))))continue;
     const label=lang==='es'?`Excursión organizada: ${anchors.join(' + ')}`:`Organized day tour: ${anchors.join(' + ')}`;
-    candidates.push({id:`workspace-regional-tour:${day}`,category:'tours',city:cityName,day,entity_name:label,entity_type:'experience',need_type:'guided_tour_optional',confidence:'high',user_message:lang==='es'?`Tu itinerario ya conecta ${anchors.join(', ')} mediante vehículo privado o traslado guiado. Compara una excursión organizada como forma alternativa de ejecutar esta jornada, sin cambiar las visitas previstas.`:`Your itinerary already connects ${anchors.join(', ')} using private or guided transport. Compare an organized day tour as an alternative way to execute this day without changing the planned visits.`,source_activity:label,source_route:'',derived_by:'regional_execution_alternative'});
+    candidates.push({id:`workspace-regional-tour:${day}`,category:'tours',city:cityName,day,entity_name:label,entity_type:'experience',need_type:'guided_tour_optional',confidence:'high',user_message:t.organizedVisit??(lang==='es'?`Tu itinerario ya conecta ${anchors.join(', ')} mediante vehículo privado o traslado guiado. Compara una excursión organizada como forma alternativa de ejecutar esta jornada, sin cambiar las visitas previstas.`:`Your itinerary already connects ${anchors.join(', ')} using private or guided transport. Compare an organized day tour as an alternative way to execute this day without changing the planned visits.`),source_activity:label,source_route:'',derived_by:'regional_execution_alternative'});
   }
   return candidates;
 }
@@ -986,7 +1017,7 @@ function localTicketNeedsForCity(cityName,existing=[]){
     const noteRecommended=evidence.positive&&!noteRequired;
     if(!explicitRequired&&!explicitRecommended&&!noteRequired&&!noteRecommended)return;
     const needType=(explicitRequired||noteRequired)?'ticket_required':'reservation_recommended';
-    out.push({id:`workspace-ticket:${day}:${index+1}`,category:'tickets',city:cityName,day,entity_name:canonical,entity_type:'attraction',need_type:needType,confidence:(explicitRequired||noteRequired)?'high':'medium',user_message:lang==='es'?(needType==='ticket_required'?`Necesitas resolver la entrada para ${canonical} antes de esta visita.`:`Conviene revisar y reservar con antelación el acceso a ${canonical}.`):(needType==='ticket_required'?`Plan the admission for ${canonical} before this visit.`:`It is worth checking and booking ${canonical} in advance.`),source_activity:activity,source_route:[row?.from,row?.to].filter(Boolean).join(' → '),transport:String(row?.transport||'').trim(),derived_by:'commerce_context'});
+    out.push({id:`workspace-ticket:${day}:${index+1}`,category:'tickets',city:cityName,day,entity_name:canonical,entity_type:'attraction',need_type:needType,confidence:(explicitRequired||noteRequired)?'high':'medium',user_message:t[needType==='ticket_required'?'admissionNeeded':'admissionRecommended']??(lang==='es'?(needType==='ticket_required'?`Necesitas resolver la entrada para ${canonical} antes de esta visita.`:`Conviene revisar y reservar con antelación el acceso a ${canonical}.`):(needType==='ticket_required'?`Plan the admission for ${canonical} before this visit.`:`It is worth checking and booking ${canonical} in advance.`)),source_activity:activity,source_route:[row?.from,row?.to].filter(Boolean).join(' → '),transport:String(row?.transport||'').trim(),derived_by:'commerce_context'});
     existingKeys.add(key);
   });
   return out;
@@ -1247,7 +1278,7 @@ function v210TransportLabel(value){
   const raw=String(value||'').trim();
   const modes={plane:['Avión','Plane'],train:['Tren','Train'],bus:['Autobús','Bus'],car:['Automóvil','Car'],ferry:['Ferry','Ferry'],transfer:['Traslado','Transfer'],other:['Otro','Other']};
   const mode=modes[raw.toLowerCase()];
-  return mode?mode[lang==='es'?0:1]:raw;
+  return mode?workspaceLabel(raw.toLowerCase(),...mode):raw;
 }
 function sectionSort(items=[],sectionType=''){
   const ordered=[...items];
@@ -1300,12 +1331,12 @@ function mobilityLegNote(note=''){
 function omioOptions(offers=[]){
   const list=(Array.isArray(offers)?offers:[]).filter(o=>(o?.partner?.slug||'')==='omio' && /^https:\/\/omio\.sjv\.io\/c\/7727455\/\d+\/7385(?:\?|$)/i.test(String(o?.direct_url||'')));
   if(!list.length)return'';
-  return `<div class="tw-partner-options tw-partner-options--omio">${list.map(offer=>`<div class="tw-partner-option" data-offer-id="${esc(offer.id)}" data-placement="${esc(offer.placement||'city_transport')}" data-partner-slug="omio" data-need-type="${esc(offer.need_type||'')}" data-entity-name="${esc(offer.entity_name||'')}" data-travel-date="${esc(offer.travel_date||'')}"><strong>Omio</strong><a class="tw-partner-direct-link" href="${esc(offer.direct_url||'')}" target="_blank" rel="noopener noreferrer" data-omio-direct="1">${esc(lang==='es'?'Ver opciones en Omio':'View options on Omio')} →</a></div>`).join('')}</div>`;
+  return `<div class="tw-partner-options tw-partner-options--omio">${list.map(offer=>`<div class="tw-partner-option" data-offer-id="${esc(offer.id)}" data-placement="${esc(offer.placement||'city_transport')}" data-partner-slug="omio" data-need-type="${esc(offer.need_type||'')}" data-entity-name="${esc(offer.entity_name||'')}" data-travel-date="${esc(offer.travel_date||'')}"><strong>Omio</strong><a class="tw-partner-direct-link" href="${esc(offer.direct_url||'')}" target="_blank" rel="noopener noreferrer" data-omio-direct="1">${esc(workspaceLabel('omioOptions','Ver opciones en Omio','View options on Omio'))} →</a></div>`).join('')}</div>`;
 }
 function twelveGoOptions(offers=[]){
   const list=(Array.isArray(offers)?offers:[]).filter(o=>(o?.partner?.slug||'')==='12go');
   if(!list.length)return'';
-  return `<div class="tw-partner-options tw-partner-options--12go">${list.map(offer=>`<div class="tw-partner-option" data-offer-id="${esc(offer.id)}" data-placement="${esc(offer.placement||'city_transport')}" data-partner-slug="12go" data-need-type="${esc(offer.need_type||'')}" data-entity-name="${esc(offer.entity_name||'')}" data-travel-date="${esc(offer.travel_date||'')}"><strong>12Go</strong><button type="button" data-partner-open="${esc(offer.id)}" data-partner-token="${esc(offer.offer_token||'')}">${esc(lang==='es'?'Buscar opciones en 12Go':'Search options on 12Go')} →</button></div>`).join('')}</div>`;
+  return `<div class="tw-partner-options tw-partner-options--12go">${list.map(offer=>`<div class="tw-partner-option" data-offer-id="${esc(offer.id)}" data-placement="${esc(offer.placement||'city_transport')}" data-partner-slug="12go" data-need-type="${esc(offer.need_type||'')}" data-entity-name="${esc(offer.entity_name||'')}" data-travel-date="${esc(offer.travel_date||'')}"><strong>12Go</strong><button type="button" data-partner-open="${esc(offer.id)}" data-partner-token="${esc(offer.offer_token||'')}">${esc(workspaceLabel('twelveGoOptions','Buscar opciones en 12Go','Search options on 12Go'))} →</button></div>`).join('')}</div>`;
 }
 function renderResolvedTransportSegments(item,matched=[]){
   const route=parseResolvedRouteSource(item?.source_route);if(!route)return'';
@@ -1458,18 +1489,18 @@ function renderNeedItems(items,offers=[],visibleCount=Infinity){
     const sourceCopy=item?.source_summary
       ? esc(item.source_summary)
       : item.derived_by==='trip_sequence'
-        ? (lang==='es'?'Basado en el orden de tus destinos':'Based on your destination order')
+        ? (workspaceLabel('destinationOrder','Basado en el orden de tus destinos','Based on your destination order'))
         : item.day ? esc(t.basedOn) : '';
     const originalNote=originalNoteForNeed(item,city);
     return `
     <article class="tw-context-item${isRentalTransportNeed(item)?' tw-context-item--mobility-decision':''}${isMandatoryItineraryTour(item)?' tw-context-item--must':''}"${index>=visibleCount?' hidden data-context-extra="1"':''}>
       <div class="tw-context-item-top">
         ${scopeOrDay}
-        <span class="tw-context-label">${esc((item.need_type==='intercity_transport' || item.need_type==='transport_arrangement') && matched.length ? t.compareJourney : ((item.need_type==='transport_arrangement' || item.need_type==='intercity_transport') && !matched.length && /(?:taxi local|local taxi|a pie|walking|caminar)/i.test(String(item.transport||'')+' '+String(item.source_summary||'')) ? (lang==='es'?'Transporte local recomendado':'Local transport recommended') : ((item.need_type==='transport_arrangement'||item.need_type==='intercity_transport') && !matched.length && (item.transport||item.source_route) ? (lang==='es'?'Transporte recomendado':'Suggested transport') : contextLabel(item))))}</span>
+        <span class="tw-context-label">${esc((item.need_type==='intercity_transport' || item.need_type==='transport_arrangement') && matched.length ? t.compareJourney : ((item.need_type==='transport_arrangement' || item.need_type==='intercity_transport') && !matched.length && /(?:taxi local|local taxi|a pie|walking|caminar)/i.test(String(item.transport||'')+' '+String(item.source_summary||'')) ? (workspaceLabel('suggestedLocal','Transporte local recomendado','Local transport recommended')) : ((item.need_type==='transport_arrangement'||item.need_type==='intercity_transport') && !matched.length && (item.transport||item.source_route) ? (workspaceLabel('suggestedTransport','Transporte recomendado','Suggested transport')) : contextLabel(item))))}</span>
       </div>
       <h4>${esc(item.entity_name || item.source_activity || '')}</h4>
       ${item.user_message?`<p>${esc(item.user_message)}</p>`:''}
-      ${['transport_arrangement','intercity_transport'].includes(item?.need_type)&&matched.some(o=>['12go','bookaway'].includes(o?.partner?.slug))?`<small class="tw-context-source">${esc(lang==='es'?'Los enlaces permiten comparar ofertas publicadas, no confirman una reserva ni que cubran todo el recorrido. Comprueba origen, destino, estaciones, transbordos, accesos, fecha y servicios incluidos antes de pagar.':'Links compare published offers; they do not confirm a booking or coverage of the entire journey. Check origin, destination, stations, transfers, access, date and included services before paying.')}</small>`:''}
+      ${['transport_arrangement','intercity_transport'].includes(item?.need_type)&&matched.some(o=>['12go','bookaway'].includes(o?.partner?.slug))?`<small class="tw-context-source">${esc(workspaceLabel('offerDisclosure','Los enlaces permiten comparar ofertas publicadas, no confirman una reserva ni que cubran todo el recorrido. Comprueba origen, destino, estaciones, transbordos, accesos, fecha y servicios incluidos antes de pagar.','Links compare published offers; they do not confirm a booking or coverage of the entire journey. Check origin, destination, stations, transfers, access, date and included services before paying.'))}</small>`:''}
       ${originalNote?`<details class="tw-context-original-note"><summary><span>${esc(t.details)} ＋</span><span>${esc(t.hide)} −</span></summary><div><small>${esc(t.notes)}</small><p>${esc(originalNote)}</p></div></details>`:''}
       ${sourceCopy?`<small class="tw-context-source">${sourceCopy}</small>`:''}
       ${item.source_route && (item.need_type==='intercity_transport' || item.need_type==='transport_arrangement') && !parseResolvedRouteSource(item.source_route)
@@ -1665,7 +1696,7 @@ function offerCard(offer,placement){
   const partnerSlug=offer.partner?.slug||'';
   const benefit=lang!=='es'?(offer.metadata?.benefit_text_en||''):(offer.metadata?.benefit_text_es||'');
   const displayTitle=placement==='trip_connectivity'
-    ? (lang==='es'?'Conectividad para tu viaje':'Connectivity for your trip')
+    ? (workspaceLabel('connectivityOffer','Conectividad para tu viaje','Connectivity for your trip'))
     : (c.title||offer.partner?.name||'');
   return `<div class="tw-partner-offer" data-offer-id="${esc(offer.id)}" data-placement="${esc(placement)}" data-partner-slug="${esc(partnerSlug)}" data-need-type="${esc(offer.need_type||'')}" data-entity-name="${esc(offer.entity_name||'')}" data-travel-date="${esc(offer.travel_date||'')}"><div class="tw-partner-offer__top"><strong>${esc(displayTitle)}</strong><small>${esc(offer.partner?.name||'')}</small></div><p>${esc(c.description||'')}</p>${benefit?`<div class="tw-partner-benefit">${esc(benefit)}</div>`:''}<button type="button" data-partner-open="${esc(offer.id)}" data-partner-token="${esc(offer.offer_token||'')}">${esc(t.partnerCta)} →</button></div>`;
 }
@@ -1680,7 +1711,7 @@ function partnerOptions(offers=[]){
     // attributed URL natively, just as the structured-leg renderer does.
     const directOmio=slug==='omio' && /^https:\/\/omio\.sjv\.io\/c\/7727455\/\d+\/7385(?:\?|$)/i.test(String(offer.direct_url||''));
     const action=directOmio
-      ? `<a class="tw-partner-direct-link" href="${esc(offer.direct_url)}" target="_blank" rel="noopener noreferrer" data-omio-direct="1">${esc(lang==='es'?'Ver opciones en Omio':'View options on Omio')} →</a>`
+      ? `<a class="tw-partner-direct-link" href="${esc(offer.direct_url)}" target="_blank" rel="noopener noreferrer" data-omio-direct="1">${esc(workspaceLabel('omioOptions','Ver opciones en Omio','View options on Omio'))} →</a>`
       : `<button type="button" data-partner-open="${esc(offer.id)}" data-partner-token="${esc(offer.offer_token||'')}">${esc(cta)} →</button>`;
     return `<div class="tw-partner-option" data-offer-id="${esc(offer.id)}" data-placement="${esc(offer.placement||'city_contextual')}" data-partner-slug="${esc(slug)}" data-need-type="${esc(offer.need_type||'')}" data-entity-name="${esc(offer.entity_name||'')}" data-travel-date="${esc(offer.travel_date||'')}"><strong>${esc(offer.partner?.name||'')}</strong>${action}</div>`;
   }).join('')}</div>`;
@@ -1784,10 +1815,10 @@ function v192ExcursionMobilityNeeds(cityName,existing=[]){
     if(seen.has(key)||existingLegs.has(key))return;
     seen.add(key);
     out.push({id:`v193-explicit-journey:${cityName}:${day}:${index+1}`,category:'transport',need_type:'transport_arrangement',city:cityName,day,
-      travel_date:dateBase?fmt(addDays(dateBase,day-1)):'',
+      travel_date:dateBase?routeDate(addDays(dateBase,day-1)):'',
       entity_name:lang==='es'?`Transporte: ${endpoints.from} → ${endpoints.to}`:`Transport: ${endpoints.from} → ${endpoints.to}`,
       source_activity:activity,source_route:`${endpoints.from} → ${endpoints.to}`,transport:String(row?.transport||''),derived_by:'v192_explicit_excursion_mobility',
-      user_message:lang==='es'?'Compara únicamente los tramos publicados. Verifica estaciones, conexiones, horarios y acceso final; no se presupone una reserva.':'Compare published legs only. Check stations, connections, timetables and final access; no booking is assumed.'});
+      user_message:workspaceLabel('publishedLegs','Compara únicamente los tramos publicados. Verifica estaciones, conexiones, horarios y acceso final; no se presupone una reserva.','Compare published legs only. Check stations, connections, timetables and final access; no booking is assumed.')});
   });
   return out;
 }
@@ -1810,7 +1841,7 @@ function v187ProviderMobilityNeeds(cityName,existing=[]){
       const source=`${from} → ${to}`,key=normalizeWorkspaceEntity(source)+'|'+dayNo;
       if(seen.has(key))return;
       const candidate={category:'transport',need_type:'transport_arrangement',city:cityName,day:dayNo,
-        travel_date:baseDate?fmt(addDays(baseDate,dayNo-1)):'',source_route:source};
+        travel_date:baseDate?routeDate(addDays(baseDate,dayNo-1)):'',source_route:source};
       const candidateIdentity=v207JourneyIdentity(candidate);
       const alreadyCovered=(existing||[]).some(item=>{
         if(!v208TransportNeed(item))return false;
@@ -1820,9 +1851,9 @@ function v187ProviderMobilityNeeds(cityName,existing=[]){
       if(alreadyCovered)return;
       seen.add(key);
       out.push({id:`v187-mobility:${cityName}:${dayNo}:${index+1}`,category:'transport',need_type:'transport_arrangement',city:cityName,day:dayNo,
-        travel_date:baseDate?fmt(addDays(baseDate,dayNo-1)):'',entity_name:source,source_activity:String(row?.activity||''),source_route:source,
+        travel_date:baseDate?routeDate(addDays(baseDate,dayNo-1)):'',entity_name:source,source_activity:String(row?.activity||''),source_route:source,
         transport:String(row?.transport||''),derived_by:'v187_physical_itinerary',
-        user_message:lang==='es'?'Compara alternativas para este desplazamiento; conserva el medio elegido si lo prefieres.':'Compare alternatives for this journey; keep your chosen mode if preferred.'});
+        user_message:workspaceLabel('compareTransport','Compara alternativas para este desplazamiento; conserva el medio elegido si lo prefieres.','Compare alternatives for this journey; keep your chosen mode if preferred.')});
     });
   }
   return out;
@@ -1946,7 +1977,7 @@ function renderPrepare(){
     if(!partnerOffersByCity.has(city)){partnerOffersByCity.set(city,[]);fetchPartnerOffers('resolve_city',needs).then(offers=>{partnerOffersByCity.set(city,offers);if(mode==='prepare')renderPrepare()}).catch(()=>{});}
     const offers=(partnerOffersByCity.get(city)||[]).filter(x=>x.placement==='city_transport'||x.placement==='city_car_rental');
     const block=contextSection('↗',t.move,t.moveC,needs,offers,'tw-context-move','transport');
-    $('#tw-content').innerHTML=`<section class="tw-prepare-hero"><span class="tw-prepare-mark">↗</span><span class="tw-kicker">${c} · ${workspaceLabel('transitOnly','Sólo tránsito','Transit only')}</span><h2>${lang==='es'?'Conexiones de tu viaje':'Your travel connections'}</h2><p>${lang==='es'?'Esta parada no tiene actividades turísticas programadas. Consulta los traslados de tu recorrido.':'No sightseeing is planned at this stop. Review your journey connections.'}</p></section><div class="tw-context-sections">${block||`<div class="tw-context-empty">${esc(t.contextEmpty)}</div>`}</div>`;
+    $('#tw-content').innerHTML=`<section class="tw-prepare-hero"><span class="tw-prepare-mark">↗</span><span class="tw-kicker">${c} · ${workspaceLabel('transitOnly','Sólo tránsito','Transit only')}</span><h2>${workspaceLabel('transitTitle','Conexiones de tu viaje','Your travel connections')}</h2><p>${workspaceLabel('transitCopy','Esta parada no tiene actividades turísticas programadas. Consulta los traslados de tu recorrido.','No sightseeing is planned at this stop. Review your journey connections.')}</p></section><div class="tw-context-sections">${block||`<div class="tw-context-empty">${esc(t.contextEmpty)}</div>`}</div>`;
     // V205: Transit-only views must bind the same expandable mobility sections
     // as tourist workspaces; the early return previously left 'Ver más' inert.
     document.querySelectorAll('[data-context-toggle]').forEach(button=>{
@@ -1970,7 +2001,7 @@ function renderPrepare(){
   const statusNotice=pending
     ? `<div class="tw-context-loading" role="status"><span class="tw-context-spinner"></span><b>${esc(t.contextLoading)}</b></div>`
     : failed
-      ? `<div class="tw-context-error" role="status">${esc(t.contextError)} <button id="tw-context-retry" type="button" class="tw-context-toggle">${lang==='es'?'Reintentar':'Try again'}</button></div>`
+      ? `<div class="tw-context-error" role="status">${esc(t.contextError)} <button id="tw-context-retry" type="button" class="tw-context-toggle">${workspaceLabel('retry','Reintentar','Try again')}</button></div>`
       : '';
 
   const needs=contextualNeedsForCity(city,Array.isArray(state.needs)?state.needs:[]);
@@ -1988,13 +2019,13 @@ function renderPrepare(){
   const transportOffers=cityOffers.filter(x=>x.placement==='city_transport'||x.placement==='city_car_rental');
   const renderSection=(icon,title,description,items,offers,id,type)=>
     contextSection(icon,title,description,items,offers,id,type) ||
-    `<section id="${esc(id)}" class="tw-context-section"><div class="tw-context-section-head"><div class="tw-context-section-title"><h3>${esc(title)}</h3></div></div><p class="tw-context-empty" data-context-empty>${esc(pending?t.contextLoading:failed?(lang==='es'?'Reintenta el análisis para consultar las opciones de esta sección.':'Try the analysis again to view options in this section.'):t.contextEmpty)}</p></section>`;
+    `<section id="${esc(id)}" class="tw-context-section"><div class="tw-context-section-head"><div class="tw-context-section-title"><h3>${esc(title)}</h3></div></div><p class="tw-context-empty" data-context-empty>${esc(pending?t.contextLoading:failed?(workspaceLabel('retrySection','Reintenta el análisis para consultar las opciones de esta sección.','Try the analysis again to view options in this section.')):t.contextEmpty)}</p></section>`;
   const activeSections=[
     renderSection('🎟',t.tickets,t.ticketsC,tickets,ticketOffers,'tw-context-tickets','tickets'),
     renderSection('✦',t.tours,t.toursC,tours,tourOffers,'tw-context-tours','tours'),
     renderSection('↗',t.move,t.moveC,transport,transportOffers,'tw-context-move','transport')
   ].join('');
-  const jumpNav=`<nav class="tw-prepare-jump-nav" aria-label="${esc(lang==='es'?'Secciones de Para tu viaje':'For your trip sections')}">
+  const jumpNav=`<nav class="tw-prepare-jump-nav" aria-label="${esc(workspaceLabel('prepareSections','Secciones de Para tu viaje','For your trip sections'))}">
     <button type="button" data-tw-jump="tw-context-tickets">${esc(t.tickets)}</button>
     <button type="button" data-tw-jump="tw-context-tours">${esc(t.tours)}</button>
     <button type="button" data-tw-jump="tw-context-move">${esc(t.move)}</button>

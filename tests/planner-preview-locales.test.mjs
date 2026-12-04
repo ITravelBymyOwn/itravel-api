@@ -315,3 +315,12 @@ test('Info Chat groups reply sections and escapes markup supplied by messages', 
   assert.equal(html,'<p>Commencez à <strong>Reykjavík</strong>.</p><h4>Parcours</h4><ol><li>Port</li><li>Centre</li></ol><ul><li>À pied</li><li>En bus</li></ul><p>&lt;script&gt;alert(1)&lt;/script&gt;</p>');
   assert.equal(render('Réponse courte.'),'<p>Réponse courte.</p>');
 });
+
+test('Workspace keeps transport dates machine-readable while formatting dates for travelers',async ()=>{
+  const source=await readFile(new URL('../public/trip-workspace.js',import.meta.url),'utf8');
+  const render=source.slice(source.indexOf('function routeDate('),source.indexOf('// V204: presentation-only'));
+  const [machine,display]=runInNewContext(render+'; [routeDate(new Date(2027,8,6)),fmt(new Date(2027,8,6))]',{uiLang:'fr'});
+  assert.equal(machine,'2027-09-06');
+  assert.match(display,/6 sept/);
+  assert.doesNotMatch(source,/travel_date:[^\n,]+fmt\(/);
+});
