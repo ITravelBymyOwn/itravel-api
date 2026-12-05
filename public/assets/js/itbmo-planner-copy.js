@@ -172,6 +172,9 @@
     return value?.replace(/\{(\d+)\}/g, (token, index) => args[index] ?? token);
   }
   const routeRows = {
+    "SECURE PAYMENT": ["SICHERE ZAHLUNG", "PAIEMENT SÉCURISÉ", "PAGAMENTO SEGURO", "PAGAMENTO SICURO"],
+    "Preparing your payment": ["Deine Zahlung wird vorbereitet", "Préparation de votre paiement", "Preparando seu pagamento", "Preparazione del pagamento"],
+    "We are getting everything ready so you can continue securely. This will only take a few seconds.": ["Wir bereiten alles vor, damit du sicher fortfahren kannst. Das dauert nur wenige Sekunden.", "Nous préparons tout pour que vous puissiez continuer en toute sécurité. Cela ne prendra que quelques secondes.", "Estamos preparando tudo para que você possa continuar com segurança. Isso levará apenas alguns segundos.", "Stiamo preparando tutto per consentirti di continuare in sicurezza. Ci vorranno solo pochi secondi."],
     "Need a hand?": ["Brauchst du Unterstützung?", "Besoin d’un coup de main ?", "Precisa de uma mão?", "Ti serve una mano?"],
     "If something went wrong with your itinerary, payment or account, our team is here to help.": ["Unser Team hilft dir bei Fragen zu deinem Reiseplan, deiner Zahlung oder deinem Konto.", "Notre équipe vous aide en cas de problème avec votre itinéraire, votre paiement ou votre compte.", "Nossa equipe pode ajudar com problemas no seu itinerário, pagamento ou conta.", "Il nostro team può aiutarti con problemi relativi a itinerario, pagamento o account."],
     "Help topic": ["Thema deiner Anfrage", "Sujet de votre demande", "Assunto do atendimento", "Argomento della richiesta"],

@@ -8623,15 +8623,21 @@ function _v3TransportLabel_(mode){
 function _localizedFixedTransferNotes_(transfer, fallback){
   const copy=window.ITBMODocumentCopy;
   const lang=_plannerOutputLang_();
-  const {arrival,destination}=transfer;
-  const values={arrival,destination,estimated:transfer.resolver_estimated_arrival||copy?.text(lang,'routeUnconfirmed')};
+  const {arrival,departure,origin,destination}=transfer;
+  const dayTripReturn=transfer.direction==='daytrip_return'||/^story-daytrip-.+-return$/.test(String(transfer.transfer_id||''));
+  const estimatedReturn=dayTripReturn&&(transfer.route_estimated||Boolean(transfer.route_resolution?.summary));
+  const values={arrival,departure,origin,destination,estimated:transfer.resolver_estimated_arrival||copy?.text(lang,'routeUnconfirmed')};
   const key=transfer.transport_arrival_is_tourism_ready?'routeReady':
     transfer.transit_connection_boundary?'routeTransit':
+    estimatedReturn?'routeDayTripReturn':
     transfer.route_resolution?.summary?'routeEstimate':
     transfer.terminal_arrival?'routeTerminal':'routeArrival';
-  const template=copy?.text(lang,key);
+  const returnFallback=lang==='es'
+    ? 'Regreso de {origin} a {destination}, de {departure} a {arrival}. Horario estimado para la planificación. Confirma la conexión antes de reservar.'
+    : 'Return from {origin} to {destination}, {departure} to {arrival}. Times are estimates for planning. Confirm the connection before booking.';
+  const template=copy?.text(lang,key)||(key==='routeDayTripReturn'?returnFallback:null);
   if(!template)return fallback;
-  const note=template.replace(/\{(arrival|destination|estimated)\}/g,(_,token)=>String(values[token]||''));
+  const note=template.replace(/\{(arrival|departure|origin|destination|estimated)\}/g,(_,token)=>String(values[token]||''));
   return key==='routeEstimate'?`${transfer.route_resolution.summary} · ${note}`:note;
 }
 
@@ -14795,10 +14801,9 @@ function showPlannerNotice(title, message){
 
 function showPaymentPreparingOverlay(){
   qsa('.itbmo-payment-preparing-overlay').forEach(el=>el.remove());
-  const es=getLang()==='es';
   const overlay=document.createElement('div');
   overlay.className='itbmo-decision-overlay itbmo-payment-preparing-overlay';
-  overlay.innerHTML=`<div class="itbmo-decision-card" role="status" aria-live="polite" aria-busy="true"><div class="itbmo-decision-symbol">↻</div><div class="itbmo-decision-eyebrow">ITBMO · ${es?'PAGO SEGURO':'SECURE PAYMENT'}</div><h3>${es?'Preparando tu pago':'Preparing your payment'}</h3><p>${es?'Estamos preparando todo para que puedas continuar de forma segura. Esto tomará solo unos segundos.':'We are getting everything ready so you can continue securely. This will only take a few seconds.'}</p></div>`;
+  overlay.innerHTML=`<div class="itbmo-decision-card" role="status" aria-live="polite" aria-busy="true"><div class="itbmo-decision-symbol">↻</div><div class="itbmo-decision-eyebrow">ITBMO · ${routeCopy('PAGO SEGURO','SECURE PAYMENT')}</div><h3>${routeCopy('Preparando tu pago','Preparing your payment')}</h3><p>${routeCopy('Estamos preparando todo para que puedas continuar de forma segura. Esto tomará solo unos segundos.','We are getting everything ready so you can continue securely. This will only take a few seconds.')}</p></div>`;
   document.body.appendChild(overlay);
   requestAnimationFrame(()=>overlay.classList.add('active'));
   let closed=false;

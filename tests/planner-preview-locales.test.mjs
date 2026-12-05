@@ -85,6 +85,9 @@ test('fixed routes use the itinerary language for resolver requests and determin
     assert.match(notes(arrival,'Expected arrival'), /11:45/);
     assert.match(notes(arrival,'Expected arrival'), /Sintra/);
     assert.equal(notes({route_resolution:{summary:'123'}},'Planning estimate'), '123 · '+documentCopy.text(lang,'routeEstimate'));
+    const returnNote=notes({direction:'daytrip_return',origin:'Sintra',destination:'Lisboa',departure:'18:00',arrival:'19:15',route_resolution:{summary:'Outbound 08:00 and return 18:00'}},'Planning estimate');
+    assert.match(returnNote,/Sintra.*Lisboa.*18:00.*19:15/);
+    assert.doesNotMatch(returnNote,/Outbound|08:00|Planning estimate/);
     assert.ok(notes({transit_connection_boundary:true,arrival:'10:00'},'Transit').includes(documentCopy.text(lang,'routeUnconfirmed')));
     await fetchRoutes([{movement_id:'sample'}]);
     assert.equal(request.lang,lang);
