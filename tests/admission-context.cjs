@@ -10,7 +10,7 @@ const backend=vm.createContext({itbmoAdmission,OpenAI:function(){},process:{env:
 function extract(name){const start=front.indexOf('function '+name+'(');assert(start>=0,name);const tail=front.slice(start),end=tail.slice(1).search(/\n(?:async )?function /);return end<0?tail:tail.slice(0,end+1);}
 let rows=[];
 const ui=vm.createContext({itbmoAdmission,lang:'es',t:{},console,workspaceRowsForCity:()=>rows.map((row,index)=>({row,index,day:1})),v207ConsolidateJourneyNeeds:x=>x});
-for(const name of ['normalizeWorkspaceEntity','workspaceEntityCore','workspaceEntityTokens','sameWorkspaceEntity','v198SameAdmissionDecision','admissionEvidenceFromText','rowHasAdmissionEvidence','workspaceRowsMatchingNeed','contextualCommerceNeedIsSane','localTicketNeedsForCity','dedupeContextualNeeds'])vm.runInContext(extract(name),ui);
+for(const name of ['normalizeWorkspaceEntity','workspaceEntityCore','workspaceEntityTokens','sameWorkspaceEntity','v198SameAdmissionDecision','admissionEvidenceFromText','rowHasAdmissionEvidence','workspaceRowsMatchingNeed','contextualCommerceNeedIsSane','localTicketNeedsForCity','isCityOverviewTour','dedupeContextualNeeds'])vm.runInContext(extract(name),ui);
 const row=(name,notes,semantic='ATTRACTION_TICKET',ticket='required',eligible=true)=>({activity:`Visit ${name}`,notes,commerce_context:{canonical_place:name,semantic_type:semantic,ticket_need:ticket,commercial_eligible:eligible},physical_location:'Segovia'});
 const need=(name,activity,type='ticket_required',id='test')=>({id:`${id}:${type}`,candidate_id:id,entity_name:name,source_activity:activity,category:'tickets',day:1,need_type:type});
 const candidate=r=>({candidate_id:'test',activity:r.activity,notes:r.notes,entity_hint:r.commerce_context.canonical_place,commerce_semantic_type:r.commerce_context.semantic_type,commerce_ticket_need:r.commerce_context.ticket_need,commerce_commercial_eligible:r.commerce_context.commercial_eligible,access_hint:backend.accessEvidence(r).hint||(['required','recommended'].includes(r.commerce_context.ticket_need)?'ticket_required':'')});
@@ -107,4 +107,15 @@ test('context separates cache versions and writes guidance in every Workspace la
  assert.equal(new Set(versions).size,6);
  assert.equal(backend.contextVersionFor('pt_br'),backend.contextVersionFor('pt-BR'));
  assert.match(backend.accessMessage('ticket_required','Catedral','fr'),/^Prévoyez/);
+});
+
+test('translated destination overview deduplicates independently of its title',()=>{
+ const base={category:'tours',need_type:'guided_tour_optional',derived_by:'physical_destination_overview'};
+ const german={...base,entity_name:'Geführte Stadttour durch Nara'};
+ const french={...base,entity_name:'Visite guidée de Nara'};
+ const temple={...base,entity_name:'Visite guidée de Tōdai-ji',derived_by:'commerce_context_guided'};
+ assert.equal(ui.isCityOverviewTour(german),true);
+ assert.equal(ui.isCityOverviewTour(french),true);
+ assert.equal(ui.isCityOverviewTour(temple),false);
+ assert.equal(ui.dedupeContextualNeeds([german,french,temple]).length,2);
 });

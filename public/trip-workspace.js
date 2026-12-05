@@ -614,10 +614,10 @@ function dedupeContextualNeeds(items=[]){
   const out=[];
   for(const item of v207ConsolidateJourneyNeeds(items)){
     const category=item?.category||(item?.need_type==='guided_tour_optional'?'tours':item?.need_type?.includes('transport')?'transport':'tickets');
-    const overview=item?.need_type==='guided_tour_optional'&&/\b(city tour|tour panoramico|highlights tour)\b/.test(normalizeWorkspaceEntity(item?.entity_name||''));
+    const overview=isCityOverviewTour(item);
     const match=out.findIndex(existing=>{
       const otherCategory=existing?.category||(existing?.need_type==='guided_tour_optional'?'tours':existing?.need_type?.includes('transport')?'transport':'tickets');
-      const otherOverview=existing?.need_type==='guided_tour_optional'&&/\b(city tour|tour panoramico|highlights tour)\b/.test(normalizeWorkspaceEntity(existing?.entity_name||''));
+      const otherOverview=isCityOverviewTour(existing);
       if(category!==otherCategory)return false;
       // A destination-wide City Tour is a distinct decision from guided access
       // to one monument. Never let entity similarity ("... de Segovia") erase
@@ -673,14 +673,19 @@ function isPhysicalTouristDestination(cityName){
   if(/\b(hotel|alojamiento|accommodation|lodging|airport|aeropuerto|station|estacion|terminal|transit day|dia de transito|check in|check out)\b/i.test(key))return false;
   return !journeyTransitOnly(cityName)&&workspaceRowsForCity(cityName).length>0;
 }
+function isCityOverviewTour(item){
+  return item?.need_type==='guided_tour_optional'&&(
+    item.derived_by==='physical_destination_overview'||
+    /\b(city tour|tour panoramico|highlights tour)\b/.test(normalizeWorkspaceEntity(item.entity_name||''))
+  );
+}
 function cityOverviewTourForCity(cityName,existingNeeds=[]){
   if(!isPhysicalTouristDestination(cityName))return null;
   const existing=(Array.isArray(existingNeeds)?existingNeeds:[]).filter(item=>item?.need_type==='guided_tour_optional');
   const cityKey=normalizeWorkspaceEntity(cityName);
   const overviewAlreadyExists=existing.some(item=>{
-    const derived=String(item?.derived_by||'');
     const entity=normalizeWorkspaceEntity(item?.entity_name||'');
-    return derived==='physical_destination_overview'||(entity.includes(cityKey)&&/\b(city tour|tour panoramico|highlights tour|tour de)\b/i.test(entity));
+    return item?.derived_by==='physical_destination_overview'||(entity.includes(cityKey)&&(isCityOverviewTour(item)||/\btour de\b/.test(entity)));
   });
   if(overviewAlreadyExists)return null;
   const cityRows=workspaceRowsForCity(cityName);
@@ -1252,7 +1257,7 @@ function contextualNeedsForCity(cityName,needs){
   let finalNeeds=v235FilterMobilityNeeds(dedupeContextualNeeds(v215ReconcileMobilityDays(cityName,merged)));
   // Deterministic product rule: every real tourist destination gets exactly one
   // destination-wide City Tour option. Never depend on the LLM classifier for it.
-  const hasOverview=finalNeeds.some(item=>item?.need_type==='guided_tour_optional' && /\b(city tour|tour panoramico|highlights tour)\b/i.test(normalizeWorkspaceEntity(item?.entity_name||'')));
+  const hasOverview=finalNeeds.some(isCityOverviewTour);
   if(!hasOverview){
     const forced=cityOverviewTourForCity(cityName,[]);
     if(forced) finalNeeds=[forced,...finalNeeds];
