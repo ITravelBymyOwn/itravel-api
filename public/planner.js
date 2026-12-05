@@ -2340,7 +2340,7 @@ function keepEmailExportComingSoon(){
   if(!$btnEmail) return;
   $btnEmail.disabled = false;
   $btnEmail.removeAttribute('aria-disabled');
-  $btnEmail.setAttribute('title', getLang()==='es' ? 'Enviar PDF, Excel y comprobante por email' : 'Email PDF, Excel and receipt');
+  $btnEmail.setAttribute('title', routeCopy('Enviar PDF, Excel y comprobante por email','Email PDF, Excel and receipt'));
 }
 
 /* =========================================================
@@ -14184,9 +14184,13 @@ async function blobToBase64(blob){
   return btoa(binary);
 }
 
-const emailSendCopy=()=>getLang()==='es'?{
+const emailSendCopy=()=>{
+  const spanish={
   preparing:'Preparando tus tres archivos…',sending:'Enviando de forma segura…',sent:'✓ Correo enviado. Revisa también spam o promociones.',invalid:'Escribe un correo válido.',receipt:'No encontramos un comprobante disponible para este viaje.',large:'Los archivos superan el tamaño permitido para un solo correo. Descárgalos por separado.',config:'Brevo todavía no está configurado en el servidor.',error:'No se pudo enviar el correo. Inténtalo de nuevo.'
-}:{preparing:'Preparing your three files…',sending:'Sending securely…',sent:'✓ Email sent. Please also check spam or promotions.',invalid:'Enter a valid email address.',receipt:'No receipt is available for this trip.',large:'The files are too large for one email. Download them separately.',config:'Brevo is not configured on the server yet.',error:'The email could not be sent. Please try again.'};
+};
+  const english={preparing:'Preparing your three files…',sending:'Sending securely…',sent:'✓ Email sent. Please also check spam or promotions.',invalid:'Enter a valid email address.',receipt:'No receipt is available for this trip.',large:'The files are too large for one email. Download them separately.',config:'Brevo is not configured on the server yet.',error:'The email could not be sent. Please try again.'};
+  return Object.fromEntries(Object.entries(english).map(([key,value])=>[key,routeCopy(spanish[key],value)]));
+};
 
 function setEmailDeliveryStatus(message='',type=''){
   if(!$itineraryEmailStatus)return;$itineraryEmailStatus.textContent=message;$itineraryEmailStatus.className='form-send-status'+(type?` is-${type}`:'');
@@ -15206,13 +15210,6 @@ function _commerceCopy_(){
   const copy = es ? {
     helpLabel:'¿Necesitas ayuda?',
     supportEyebrow:'Atención al Cliente ITBMO',
-    supportTitle:'¿Necesitas una mano?',
-    supportCopy:'Si algo salió mal con tu itinerario, pago o cuenta, nuestro equipo está aquí para ayudarte.',
-    support1:'Problemas al generar el itinerario',
-    support2:'Pagos y reembolsos',
-    support3:'Ayuda con tu cuenta',
-    supportEmail:'Contactar Atención al Cliente',
-    supportFoot:'Incluiremos tu Trip ID automáticamente cuando esté disponible.',
     checkoutEyebrow:'ITBMO Premium Journey',
     checkoutTitle:'Tu viaje está listo para ser creado',
     checkoutSub:'Desbloquea tu itinerario completo y personalizado con ITBMO.',
@@ -15243,13 +15240,6 @@ function _commerceCopy_(){
   } : {
     helpLabel:'Need help?',
     supportEyebrow:'ITBMO Customer Care',
-    supportTitle:'Need a hand?',
-    supportCopy:'If something went wrong with your itinerary, payment or account, our team is here to help.',
-    support1:'Itinerary generation issues',
-    support2:'Payments and refunds',
-    support3:'Account assistance',
-    supportEmail:'Contact Customer Support',
-    supportFoot:'We’ll include your Trip ID automatically when available.',
     checkoutEyebrow:'ITBMO Premium Journey',
     checkoutTitle:'Your journey is ready to be created',
     checkoutSub:'Unlock your complete personalized itinerary with ITBMO.',
@@ -15294,13 +15284,6 @@ function applyCommerceI18n(){
   const map = {
     '#need-help-label':c.helpLabel,
     '#support-eyebrow':c.supportEyebrow,
-    '#support-title':c.supportTitle,
-    '#support-copy':c.supportCopy,
-    '#support-item-1':c.support1,
-    '#support-item-2':c.support2,
-    '#support-item-3':c.support3,
-    '#support-email-label':c.supportEmail,
-    '#support-footnote':c.supportFoot,
     '#checkout-eyebrow':c.checkoutEyebrow,
     '#checkout-title':c.checkoutTitle,
     '#checkout-subtitle':c.checkoutSub,
@@ -15321,15 +15304,38 @@ function applyCommerceI18n(){
   Object.entries(map).forEach(([sel,val])=>{
     const el=qs(sel); if(el) el.textContent=val;
   });
-  const es=getLang()==='es';
-  const direct={
-    '#support-category-label':es?'Tipo de ayuda':'Help topic','#support-contact-label':es?'Tu correo de contacto':'Your contact email','#support-message-label':es?'Cuéntanos qué ocurrió':'Tell us what happened',
-    '#itinerary-email-title':es?'Enviar mi viaje por email':'Email my trip','#itinerary-email-copy':es?'Recibirás en un solo correo el itinerario PDF, el Excel editable y el comprobante.':'One email will include your itinerary PDF, editable Excel and receipt.','#itinerary-email-label':es?'Correo del destinatario':'Recipient email','#itinerary-email-submit':es?'Preparar y enviar los 3 archivos':'Prepare and email all 3 files'
+  const formLabels={
+    '#support-title':['¿Necesitas una mano?','Need a hand?'],
+    '#support-copy':['Si algo salió mal con tu itinerario, pago o cuenta, nuestro equipo está aquí para ayudarte.','If something went wrong with your itinerary, payment or account, our team is here to help.'],
+    '#support-footnote':['Incluiremos tu Trip ID automáticamente cuando esté disponible.','We’ll include your Trip ID automatically when available.'],
+    '#support-email-label':['Contactar Atención al Cliente','Contact Customer Support'],
+    '#support-category-label':['Tipo de ayuda','Help topic'],
+    '#support-contact-label':['Tu correo de contacto','Your contact email'],
+    '#support-message-label':['Cuéntanos qué ocurrió','Tell us what happened'],
+    '#itinerary-email-eyebrow':['ITBMO · ENTREGA SEGURA','ITBMO · SECURE DELIVERY'],
+    '#itinerary-email-title':['Enviar mi viaje por email','Email my trip'],
+    '#itinerary-email-copy':['Recibirás en un solo correo el itinerario PDF, el Excel editable y el comprobante.','One email will include your itinerary PDF, editable Excel and receipt.'],
+    '#itinerary-email-label':['Correo del destinatario','Recipient email'],
+    '#itinerary-email-submit':['Preparar y enviar los 3 archivos','Prepare and email all 3 files'],
+    '#itinerary-email-pdf':['✓ PDF · Itinerario','✓ PDF · Itinerary'],
+    '#itinerary-email-xlsx':['✓ XLSX · Excel editable','✓ XLSX · Editable Excel'],
+    '#itinerary-email-receipt':['✓ PDF · Comprobante','✓ PDF · Receipt']
   };
-  Object.entries(direct).forEach(([selector,value])=>{const element=qs(selector);if(element)element.textContent=value;});
-  const options=$supportCategory?.options||[];
-  const optionLabels=es?['Problemas al generar el itinerario','Pagos y reembolsos','Ayuda con mi cuenta','Otro']:['Itinerary generation issues','Payments and refunds','Account assistance','Other'];
-  Array.from(options).forEach((option,index)=>{if(optionLabels[index])option.textContent=optionLabels[index];});
+  Object.entries(formLabels).forEach(([selector,labels])=>{
+    const element=qs(selector);
+    if(element) element.textContent=routeCopy(...labels);
+  });
+  [$itineraryEmailClose,qs('#support-close')].forEach(button=>button?.setAttribute('aria-label',routeCopy('Cerrar','Close')));
+  const optionLabels={
+    itinerary:['Problemas al generar el itinerario','Itinerary generation issues'],
+    payment:['Pagos y reembolsos','Payments and refunds'],
+    account:['Ayuda con mi cuenta','Account assistance'],
+    other:['Otro','Other']
+  };
+  Array.from($supportCategory?.options||[]).forEach(option=>{
+    const labels=optionLabels[option.value];
+    if(labels) option.textContent=routeCopy(...labels);
+  });
 
   const newP = qs('#checkout-price-new');
   const basePrice=Number(commerceServerConfig?.base_price);
@@ -15397,16 +15403,16 @@ function closeSupportModal(){
 }
 
 async function contactCustomerSupport(event){
-  event?.preventDefault();const es=getLang()==='es';
+  event?.preventDefault();
   const contactEmail=String($supportContactEmail?.value||'').trim(),message=String($supportMessage?.value||'').trim();
   const setStatus=(value,type='')=>{if(!$supportFormStatus)return;$supportFormStatus.textContent=value;$supportFormStatus.className='form-send-status'+(type?` is-${type}`:'');};
-  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail)||message.length<10){setStatus(es?'Escribe un correo válido y un mensaje de al menos 10 caracteres.':'Enter a valid email and a message of at least 10 characters.','error');return;}
-  const token=getStoredSessionToken();if(!token){setStatus(es?'No pudimos validar tu sesión. Recarga la página e inténtalo nuevamente.':'We could not validate your session. Reload and try again.','error');return;}
-  $supportEmailButton.disabled=true;setStatus(es?'Enviando tu solicitud…':'Sending your request…');
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail)||message.length<10){setStatus(routeCopy('Escribe un correo válido y un mensaje de al menos 10 caracteres.','Enter a valid email and a message of at least 10 characters.'),'error');return;}
+  const token=getStoredSessionToken();if(!token){setStatus(routeCopy('No pudimos validar tu sesión. Recarga la página e inténtalo nuevamente.','We could not validate your session. Reload and try again.'),'error');return;}
+  $supportEmailButton.disabled=true;setStatus(routeCopy('Enviando tu solicitud…','Sending your request…'));
   try{
-    await emailApi({action:'support_request',session_token:token,trip_id:currentTripId,lang:getLang(),category:$supportCategory?.value,contact_email:contactEmail,message,cities:(savedDestinations||[]).map(x=>x?.city).filter(Boolean).join(', ')});
-    setStatus(es?'✓ Solicitud enviada. Nuestro equipo responderá a tu correo.':'✓ Request sent. Our team will reply by email.','success');$supportMessage.value='';
-  }catch(error){setStatus(error?.code==='EMAIL_NOT_CONFIGURED'?(es?'Brevo todavía no está configurado en el servidor.':'Brevo is not configured on the server yet.'):(es?'No pudimos enviar la solicitud. Inténtalo de nuevo.':'We could not send the request. Please try again.'),'error');}
+    await emailApi({action:'support_request',session_token:token,trip_id:currentTripId,lang:plannerUILanguage(),category:$supportCategory?.value,contact_email:contactEmail,message,cities:(savedDestinations||[]).map(x=>x?.city).filter(Boolean).join(', ')});
+    setStatus(routeCopy('✓ Solicitud enviada. Nuestro equipo responderá a tu correo.','✓ Request sent. Our team will reply by email.'),'success');$supportMessage.value='';
+  }catch(error){setStatus(error?.code==='EMAIL_NOT_CONFIGURED'?(routeCopy('Brevo todavía no está configurado en el servidor.','Brevo is not configured on the server yet.')):(routeCopy('No pudimos enviar la solicitud. Inténtalo de nuevo.','We could not send the request. Please try again.')),'error');}
   finally{$supportEmailButton.disabled=false;}
 }
 

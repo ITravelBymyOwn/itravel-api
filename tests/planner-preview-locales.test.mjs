@@ -411,3 +411,43 @@ test('personalization keeps the Info Chat invitation in the selected language', 
     }
   }
 });
+
+test('Planner support and email controls, labels and delivery feedback follow the selected language', async () => {
+  const source=await readFile(new URL('../public/planner.js',import.meta.url),'utf8');
+  const functions=[
+    ['function _commerceCopy_()','function openSupportModal()'],
+    ['const emailSendCopy=','function setEmailDeliveryStatus(']
+  ].map(([start,end])=>source.slice(source.indexOf(start),source.indexOf(end))).join('\n');
+  for(const lang of languages){
+    const nodes=new Map();
+    const qs=selector=>{
+      if(!nodes.has(selector))nodes.set(selector,{style:{},setAttribute(name,value){this[name]=value;}});
+      return nodes.get(selector);
+    };
+    const options=['itinerary','payment','account','other'].map(value=>({value}));
+    const feedback=runInNewContext(functions+'; applyCommerceI18n(); emailSendCopy();',{
+      qs,getLang:()=> 'en',plannerUILanguage:()=>lang,
+      plannerDraftCopy:(key,...args)=>window.ITBMOPlannerCopy.text(lang,key,args),
+      routeCopy:(_,english)=>window.ITBMOPlannerCopy.routeText(lang,english,[]) ?? english,
+      ITBMO_COMMERCE_CONFIG:{support:{enabled:true},tilopay:{enabled:false},paypal:{enabled:false}},
+      commerceServerConfig:null,activePromoReservation:null,window:{},$supportCategory:{options},
+      $itineraryEmailClose:qs('#itinerary-email-close'),
+      ...Object.fromEntries(['checkoutPromoLabel','checkoutPromoInput','checkoutPromoApply','checkoutPromoSummary','needHelp','checkoutPreviewContinue','checkoutTilopay','checkoutPayPalFallback'].map(key=>['$'+key,null]))
+    });
+    const translated=original=>window.ITBMOPlannerCopy.routeText(lang,original,[]);
+    for(const [selector,original] of [
+      ['#support-category-label','Help topic'],
+      ['#itinerary-email-title','Email my trip'],
+      ['#itinerary-email-receipt','✓ PDF · Receipt']
+    ]){
+      assert.ok(translated(original));
+      assert.equal(qs(selector).textContent,translated(original));
+    }
+    assert.deepEqual(options.map(option=>option.textContent),['Itinerary generation issues','Payments and refunds','Account assistance','Other'].map(translated));
+    assert.equal(qs('#itinerary-email-close')['aria-label'],translated('Close'));
+    for(const [key,english] of [['preparing','Preparing your three files…'],['sent','✓ Email sent. Please also check spam or promotions.']]){
+      assert.ok(translated(english));
+      assert.equal(feedback[key],translated(english));
+    }
+  }
+});

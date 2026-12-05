@@ -39,6 +39,7 @@ const workspaceRows={
   organizedVisit: ["Vergleiche eine organisierte Tour als Alternative für die vorgesehenen Besuche.", "Comparez une excursion organisée pour les visites déjà prévues.", "Compare um passeio organizado para as visitas já previstas.", "Confronta un tour organizzato per le visite già previste."],
   guidedVisit: ["Eine Führung kann mehr Kontext bieten. Vergleiche sie mit einem Besuch auf eigene Faust.", "Une visite guidée peut apporter du contexte. Comparez-la à une visite en autonomie.", "Uma visita guiada pode dar mais contexto. Compare com a visita por conta própria.", "Una visita guidata può offrire più contesto. Confrontala con una visita in autonomia."],
   guidedOverview: ["Vergleiche eine geführte Stadttour mit einem Besuch auf eigene Faust.", "Comparez une visite guidée de la ville avec une découverte en autonomie.", "Compare uma visita guiada à cidade com um passeio por conta própria.", "Confronta una visita guidata della città con una visita in autonomia."],
+  cityOverviewTitle: ["Geführte Stadttour durch {city}", "Visite guidée de {city}", "Passeio guiado por {city}", "Visita guidata di {city}"],
   cityOverview: ["EMPFOHLENER STADTÜBERBLICK", "APERÇU CONSEILLÉ DE LA VILLE", "VISÃO GERAL RECOMENDADA DA CIDADE", "PANORAMICA CONSIGLIATA DELLA CITTÀ"],
   compareTransport: ["Vergleiche Alternativen. Dein gewähltes Verkehrsmittel bleibt eine Option.", "Comparez les alternatives. Vous pouvez conserver le mode de transport choisi.", "Compare alternativas. Você pode manter o meio de transporte escolhido.", "Confronta le alternative. Puoi mantenere il mezzo scelto."],
   publishedLegs: ["Vergleiche veröffentlichte Teilstrecken und prüfe Anschlüsse, Zeiten und die letzte Etappe.", "Comparez les trajets publiés et vérifiez les correspondances, les horaires et l’accès final.", "Compare os trechos publicados e confira as conexões, os horários e o acesso final.", "Confronta le tratte pubblicate e verifica coincidenze, orari e accesso finale."],
@@ -687,7 +688,7 @@ function cityOverviewTourForCity(cityName,existingNeeds=[]){
   return {
     id:`workspace-city-overview:${cityKey}`,
     category:'tours',city:cityName,day:'',
-    entity_name:lang==='es'?`City Tour de ${cityName}`:`${cityName} City Tour`,
+    entity_name:workspaceLabel('cityOverviewTitle','City Tour de {city}','{city} City Tour').replace('{city}',()=>cityName),
     entity_type:'experience',need_type:'guided_tour_optional',confidence:'medium',
     user_message:t.guidedOverview??(lang==='es'?`Compara una visita panorámica guiada de ${cityName} con tu recorrido por cuenta propia; es una opción general del destino y no reemplaza automáticamente las actividades ya planificadas.`:`Compare a guided overview of ${cityName} with exploring independently; this is a destination-wide option and does not automatically replace your planned activities.`),
     source_activity:cityName,source_route:'',

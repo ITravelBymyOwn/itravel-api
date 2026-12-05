@@ -826,12 +826,12 @@
     <div class="support-card email-delivery-card" role="dialog" aria-modal="true" aria-labelledby="itinerary-email-title">
       <button id="itinerary-email-close" class="support-close" type="button" aria-label="Close">✕</button>
       <div class="support-symbol">✉</div>
-      <div class="support-eyebrow">ITBMO · ENTREGA SEGURA</div>
+      <div class="support-eyebrow" id="itinerary-email-eyebrow">ITBMO · ENTREGA SEGURA</div>
       <h3 id="itinerary-email-title">Email my trip</h3>
       <p id="itinerary-email-copy">One email will include your itinerary PDF, editable Excel and receipt.</p>
       <form id="itinerary-email-form" class="support-form">
         <label><span id="itinerary-email-label">Recipient email</span><input id="itinerary-email-recipient" type="email" autocomplete="email" required></label>
-        <div class="email-attachment-list"><span>✓ PDF · Itinerario</span><span>✓ XLSX · Excel editable</span><span>✓ PDF · Comprobante</span></div>
+        <div class="email-attachment-list"><span id="itinerary-email-pdf">✓ PDF · Itinerario</span><span id="itinerary-email-xlsx">✓ XLSX · Excel editable</span><span id="itinerary-email-receipt">✓ PDF · Comprobante</span></div>
         <div id="itinerary-email-status" class="form-send-status" role="status" aria-live="polite"></div>
         <button id="itinerary-email-submit" class="btn primary support-email-button" type="submit">Prepare and email all 3 files</button>
       </form>
@@ -997,7 +997,7 @@
   </div>
 
 <script src="/assets/js/itbmo-locale.js?v=3"></script>
-<script src="/assets/js/itbmo-planner-copy.js?v=13"></script>
+<script src="/assets/js/itbmo-planner-copy.js?v=14"></script>
 <script src="/assets/js/itbmo-document-copy.js?v=3"></script>
   <script>
     (function () {
@@ -1259,7 +1259,7 @@
 <script src="./travel-model-v2.js?v=287"></script>
 <script src="/assets/js/itbmo-public-price.js?v=6"></script>
 <script src="./assets/js/itbmo-creator-code.js?v=2"></script>
-<script src="./planner.js?v=352"></script>
+<script src="./planner.js?v=353"></script>
 <script src="./planner-v298.js?v=300"></script>
 <script src="./assets/js/itbmo-platform.js?v=333"></script>
  
