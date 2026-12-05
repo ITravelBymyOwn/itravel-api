@@ -12,12 +12,12 @@ const examples = {
   },
   de: {
     title: 'Kyoto und Nara in zwei Tagen.',
-    description: 'Entdecke die Originalseiten eines Reiseplans, den ITBMO auf Deutsch erstellt hat.',
+    description: 'Entdecke die PDF-Seiten eines in ITBMO geplanten Reiseplans mit deutschen Hinweisen zu den Transfers.',
     route: 'Kyoto · Fushimi Inari · Kiyomizu-dera · Nara',
     details: 'Der Reiseplan verbindet Tempel, historische Viertel und den Tagesausflug nach Nara.',
     counts: ['2 Tage','4 Seiten'], titles: ['Kyoto','Nara'], groups: [[0,1],[2,3]],
-    alt: 'Reiseplan, Seite {current}', label: 'Originalseiten des Reiseplans',
-    truth: 'Originalseite des von ITBMO erstellten Reiseplans.'
+    alt: 'Reiseplan, Seite {current}', label: 'PDF-Seiten des Reiseplans',
+    truth: 'PDF-Seite des ITBMO-Reiseplans mit deutschen Hinweisen zu den Transfers.'
   },
   fr: {
     title: 'Une journée à Reykjavík.',
@@ -30,21 +30,21 @@ const examples = {
   },
   it: {
     title: 'Due giorni tra Lisbona e Sintra.',
-    description: 'Consulta le pagine originali di un itinerario creato in italiano da ITBMO.',
+    description: 'Consulta le pagine PDF di un itinerario creato con ITBMO, con indicazioni sui trasferimenti in italiano.',
     route: 'Lisbona · Alfama · Sintra · Palácio da Pena',
     details: 'Esplora i punti panoramici di Lisbona e il percorso di una giornata a Sintra.',
     counts: ['2 giorni','4 pagine'], titles: ['Lisbona','Sintra'], groups: [[0,1],[2,3]],
-    alt: 'Itinerario, pagina {current}', label: 'Pagine originali dell’itinerario',
-    truth: 'Pagina originale dell’itinerario generato da ITBMO.'
+    alt: 'Itinerario, pagina {current}', label: 'Pagine PDF dell’itinerario',
+    truth: 'Pagina del PDF di ITBMO con indicazioni sui trasferimenti in italiano.'
   },
   'pt-BR': {
     title: 'Dois dias entre Barcelona e Girona.',
-    description: 'Veja as páginas originais de um roteiro gerado pela ITBMO em português do Brasil.',
+    description: 'Veja as páginas do PDF de um roteiro gerado pela ITBMO, com orientações sobre os deslocamentos em português do Brasil.',
     route: 'Barcelona · Sagrada Família · Girona · Rio Onyar',
     details: 'Passe pelas obras de Gaudí em Barcelona e explore o centro histórico de Girona.',
     counts: ['2 dias','4 páginas'], titles: ['Barcelona','Girona'], groups: [[0,1],[2,3]],
-    alt: 'Itinerário, página {current}', label: 'Páginas originais do itinerário',
-    truth: 'Página original do itinerário gerado pela ITBMO.'
+    alt: 'Itinerário, página {current}', label: 'Páginas do PDF do itinerário',
+    truth: 'Página do PDF da ITBMO com orientações sobre deslocamentos em português do Brasil.'
   }
 };
 
