@@ -119,3 +119,10 @@ test('translated destination overview deduplicates independently of its title',(
  assert.equal(ui.isCityOverviewTour(temple),false);
  assert.equal(ui.dedupeContextualNeeds([german,french,temple]).length,2);
 });
+
+test('previously persisted guided admission names display in the current Workspace language',()=>{
+ vm.runInContext(extract('workspaceContextTitle'),ui);
+ ui.t={guidedAdmissionTitle:'Visite guidée avec billet : {place}'};
+ assert.equal(ui.workspaceContextTitle({need_type:'guided_tour_optional',entity_name:'Guided Tour Eiffel tour with admission'}),'Visite guidée avec billet : Tour Eiffel');
+ assert.equal(ui.workspaceContextTitle({entity_name:'Musée du Louvre'}),'Musée du Louvre');
+});

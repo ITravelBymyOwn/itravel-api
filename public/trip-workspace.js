@@ -39,6 +39,7 @@ const workspaceRows={
   organizedVisit: ["Vergleiche eine organisierte Tour als Alternative für die vorgesehenen Besuche.", "Comparez une excursion organisée pour les visites déjà prévues.", "Compare um passeio organizado para as visitas já previstas.", "Confronta un tour organizzato per le visite già previste."],
   guidedVisit: ["Eine Führung kann mehr Kontext bieten. Vergleiche sie mit einem Besuch auf eigene Faust.", "Une visite guidée peut apporter du contexte. Comparez-la à une visite en autonomie.", "Uma visita guiada pode dar mais contexto. Compare com a visita por conta própria.", "Una visita guidata può offrire più contesto. Confrontala con una visita in autonomia."],
   guidedOverview: ["Vergleiche eine geführte Stadttour mit einem Besuch auf eigene Faust.", "Comparez une visite guidée de la ville avec une découverte en autonomie.", "Compare uma visita guiada à cidade com um passeio por conta própria.", "Confronta una visita guidata della città con una visita in autonomia."],
+  guidedAdmissionTitle: ["Führung mit Eintritt: {place}", "Visite guidée avec billet : {place}", "Visita guiada com ingresso: {place}", "Visita guidata con ingresso: {place}"],
   cityOverviewTitle: ["Geführte Stadttour durch {city}", "Visite guidée de {city}", "Passeio guiado por {city}", "Visita guidata di {city}"],
   cityOverview: ["EMPFOHLENER STADTÜBERBLICK", "APERÇU CONSEILLÉ DE LA VILLE", "VISÃO GERAL RECOMENDADA DA CIDADE", "PANORAMICA CONSIGLIATA DELLA CITTÀ"],
   compareTransport: ["Vergleiche Alternativen. Dein gewähltes Verkehrsmittel bleibt eine Option.", "Comparez les alternatives. Vous pouvez conserver le mode de transport choisi.", "Compare alternativas. Você pode manter o meio de transporte escolhido.", "Confronta le alternative. Puoi mantenere il mezzo scelto."],
@@ -176,6 +177,14 @@ function setWorkspaceLanguage(savedLanguage){
 }
 function workspaceLabel(key,spanish,english){
   return t[key]??(lang==='es'?spanish:english);
+}
+
+function workspaceContextTitle(item){
+  const title=item?.entity_name||item?.source_activity||'';
+  if(item?.need_type!=='guided_tour_optional'||!t.guidedAdmissionTitle)return title;
+  const place=String(title).match(/^Guided (.+) tour with admission$/i)?.[1]||
+    String(title).match(/^Tour guiado de (.+) con entrada$/i)?.[1];
+  return place?t.guidedAdmissionTitle.replace('{place}',()=>place):title;
 }
 
 function normalizeTripLanguage(value){
@@ -1504,7 +1513,7 @@ function renderNeedItems(items,offers=[],visibleCount=Infinity){
         ${scopeOrDay}
         <span class="tw-context-label">${esc((item.need_type==='intercity_transport' || item.need_type==='transport_arrangement') && matched.length ? t.compareJourney : ((item.need_type==='transport_arrangement' || item.need_type==='intercity_transport') && !matched.length && /(?:taxi local|local taxi|a pie|walking|caminar)/i.test(String(item.transport||'')+' '+String(item.source_summary||'')) ? (workspaceLabel('suggestedLocal','Transporte local recomendado','Local transport recommended')) : ((item.need_type==='transport_arrangement'||item.need_type==='intercity_transport') && !matched.length && (item.transport||item.source_route) ? (workspaceLabel('suggestedTransport','Transporte recomendado','Suggested transport')) : contextLabel(item))))}</span>
       </div>
-      <h4>${esc(item.entity_name || item.source_activity || '')}</h4>
+      <h4>${esc(workspaceContextTitle(item))}</h4>
       ${item.user_message?`<p>${esc(item.user_message)}</p>`:''}
       ${['transport_arrangement','intercity_transport'].includes(item?.need_type)&&matched.some(o=>['12go','bookaway'].includes(o?.partner?.slug))?`<small class="tw-context-source">${esc(workspaceLabel('offerDisclosure','Los enlaces permiten comparar ofertas publicadas, no confirman una reserva ni que cubran todo el recorrido. Comprueba origen, destino, estaciones, transbordos, accesos, fecha y servicios incluidos antes de pagar.','Links compare published offers; they do not confirm a booking or coverage of the entire journey. Check origin, destination, stations, transfers, access, date and included services before paying.'))}</small>`:''}
       ${originalNote?`<details class="tw-context-original-note"><summary><span>${esc(t.details)} ＋</span><span>${esc(t.hide)} −</span></summary><div><small>${esc(t.notes)}</small><p>${esc(originalNote)}</p></div></details>`:''}
