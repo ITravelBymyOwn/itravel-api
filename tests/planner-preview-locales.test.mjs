@@ -454,3 +454,15 @@ test('Planner support and email controls, labels and delivery feedback follow th
     }
   }
 });
+
+test('Info Chat welcomes travelers using the city names shown in their route', async () => {
+  const source=await readFile(new URL('../public/planner.js',import.meta.url),'utf8');
+  const display=source.slice(source.indexOf('function _infoCityListText_('),source.indexOf('function applyInfoChatLanguage('));
+  const options={
+    _infoAllowedCities_:()=>['Lisbon','Lisbona','Sintra'],
+    _canonicalTripStory_:()=>({stays:[{place:'Lisbona',dayTrips:[{place:'Sintra'}]}]}),
+    plannerUILanguage:()=> 'it'
+  };
+  assert.equal(runInNewContext(display+'; _infoCityListText_()',options),'Lisbona e Sintra');
+  assert.equal(runInNewContext(display+"; _infoCityListText_(['Porto'])",options),'Porto');
+});

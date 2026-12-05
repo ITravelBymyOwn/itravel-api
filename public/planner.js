@@ -16181,7 +16181,13 @@ function _infoAllowedCities_(){
   return [...new Set([...main,...route])];
 }
 
-function _infoCityListText_(cities=_infoAllowedCities_()){
+function _infoCityListText_(cities){
+  if(cities===undefined){
+    const stays=_canonicalTripStory_()?.stays||[];
+    const displayCities=stays.flatMap(stay=>[stay.place,...(stay.dayTrips||[]).map(trip=>trip.place)])
+      .map(place=>String(place||'').trim()).filter(Boolean);
+    cities=displayCities.length?[...new Set(displayCities)]:_infoAllowedCities_();
+  }
   if(!cities.length) return routeCopy('las ciudades de tu itinerario','the cities in your itinerary');
   return new Intl.ListFormat(plannerUILanguage(),{style:'long',type:'conjunction'}).format(cities);
 }
