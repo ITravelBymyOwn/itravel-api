@@ -36,3 +36,10 @@ Los PDF de muestra en alemán, italiano y portugués de Brasil se recuperaron de
 - Viator y GetYourGuide emplean el storefront del idioma y términos de búsqueda localizados. Los parámetros de atribución se preservan. La tienda PT-BR de GetYourGuide está documentada públicamente; su endpoint de búsqueda aún requiere una validación de navegación real.
 - Se localizó el texto de conectividad y seguro del Workspace en todos los idiomas. Los beneficios y códigos de descuento provienen del texto comercial activo, no se inventan. Los enlaces de seguimiento de Airalo y Holafly se conservan sin cambios hasta verificar que cada campaña permite deep linking con un destino localizado; la página final depende del proveedor. Rise & Shield mantiene su enlace atribuido.
 - 55 pruebas automatizadas superadas, incluyendo 48 combinaciones de enlaces y rutas de idiomas, rutas con parámetros preservados y textos promocionales.
+
+#### Verificación posterior al despliegue
+
+- Commit de aplicación `ba4ed5db722692daa9f12d9823a07bf6f7941178`, despliegue Preview `dpl_EHbw3yABiEh2xbksQsdKFRJLS23i`: READY.
+- Redirecciones HTTP 302 comprobadas desde el servidor para los nueve afiliados: 12Go (ES/PT-BR), Bookaway (DE), DiscoverCars (FR), Viator (IT), GetYourGuide (PT-BR), Omio (DE con destino EN), Airalo (FR, enlace atribuido original), Holafly (PT-BR, enlace atribuido original) y Rise & Shield (EN). Se verificó la URL devuelta sin seguir el enlace comercial ni iniciar compras.
+- Workspaces reales de viajes guardados: Barcelona/Girona (PT-BR), París (FR), Lisboa/Sintra (IT) y Kyoto/Nara (DE). Las tres tarjetas de conectividad y seguro aparecen traducidas y conservan sus descuentos. En Barcelona se mostraron GetYourGuide/Viator para entradas y experiencias y Omio, 12Go y Bookaway para la ida y regreso. Omio usa el enlace del feed EN.
+- No se detectaron errores del servidor en la ventana de 15 minutos de la comprobación. Main sigue en `550834b616fd8f69afc9e4b8bd0f86f095ba480d`.
