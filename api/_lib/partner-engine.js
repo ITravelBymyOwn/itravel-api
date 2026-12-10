@@ -158,7 +158,7 @@ function omioCatalogRoute(origin,destination,locale='en'){
 // partner does not document a safe locale mechanism for the exact link format
 // ITBMO uses, the adapter leaves the provider URL untouched.
 const VIATOR_STOREFRONTS = Object.freeze({ en:'', es:'/es-ES', de:'/de-DE', fr:'/fr-FR', it:'/it-IT', pt:'/pt-BR' });
-const GYG_STOREFRONTS = Object.freeze({ en:'en-gb', es:'es-es', de:'de-de', fr:'fr-fr', it:'it-it' });
+const GYG_STOREFRONTS = Object.freeze({ en:'en-gb', es:'es-es', de:'de-de', fr:'fr-fr', it:'it-it', pt:'pt-br' });
 
 function viatorStorefront(language) {
   const lang = normalizeLanguage(language);
@@ -320,7 +320,7 @@ function hasRequiredAttribution(slug, rawUrl) {
         url.searchParams.get('utm_medium') === 'online_publisher' &&
         Boolean(url.searchParams.get('cmp'));
     }
-    if (slug === 'bookaway') return url.hostname.toLowerCase() === 'www.bookaway.com' && url.searchParams.get('offer_id') === BOOKAWAY_OFFER_ID && url.searchParams.get('aff_id') === BOOKAWAY_AFFILIATE_ID && (/^\/(?:es\/?)?$/.test(url.pathname) || /^\/(?:[a-z]{2}\/)?(?:s|routes)\/[a-z0-9-]+\/[a-z0-9-]+-to-[a-z0-9-]+\/?$/.test(url.pathname));
+    if (slug === 'bookaway') return url.hostname.toLowerCase() === 'www.bookaway.com' && url.searchParams.get('offer_id') === BOOKAWAY_OFFER_ID && url.searchParams.get('aff_id') === BOOKAWAY_AFFILIATE_ID && (/^\/(?:(?:es|de|fr|it|pt)\/?)?$/.test(url.pathname) || /^\/(?:[a-z]{2}\/)?(?:s|routes)\/[a-z0-9-]+\/[a-z0-9-]+-to-[a-z0-9-]+\/?$/.test(url.pathname));
     if (slug === '12go') return url.searchParams.get('z') === TWELVEGO_PARTNER_ID && url.searchParams.get('sub_id') === 'itbmo';
     if (slug === 'discovercars') return url.searchParams.get('a_aid') === DISCOVERCARS_AID;
     if (slug === 'riseandshield') return url.searchParams.get('ref') === RISE_SHIELD_REF && url.searchParams.get('tm_source') === 'itbmo';
@@ -372,27 +372,32 @@ function getYourGuideSearchUrl(locale, query, campaign) {
   });
 }
 
+const DIRECT_LOCALES = new Set(['en','es','de','fr','it','pt']);
+function supportedDirectLocale(language) {
+  const lang = normalizeLanguage(language);
+  return DIRECT_LOCALES.has(lang) ? lang : 'en';
+}
 function localizedTransportUrl(provider, rawUrl, language) {
   const url = new URL(rawUrl);
-  const es = normalizeLanguage(language) === 'es';
-  const routePath = url.pathname.replace(/^\/(?:en|es)(?=\/|$)/, '');
-  const prefix = provider === '12go' ? (es ? '/es' : '/en') : (es ? '/es' : '');
+  const lang = supportedDirectLocale(language);
+  const routePath = url.pathname.replace(/^\/(?:en|es|de|fr|it|pt)(?=\/|$)/, '');
+  const prefix = provider === '12go' || lang !== 'en' ? '/' + lang : '';
   url.pathname = prefix + routePath || '/';
   return url.toString();
 }
 
 export async function resolvePublicResourceLink(slug='',language='es'){
   const safeSlug=clean(slug,40).toLowerCase();
-  const lang=normalizeLanguage(language)==='es'?'es':'en';
+  const lang=supportedDirectLocale(language);
   const campaign=`itbmo-resources-${lang}`;
   let target='';
   if(safeSlug==='viator')target=appendParams(viatorStorefront(language)+'/',{pid:VIATOR_PID,mcid:VIATOR_MCID,medium:'link',campaign});
-  else if(safeSlug==='getyourguide')target=getYourGuideSearchUrl(language,lang==='es'?'tours y actividades':'tours and activities',campaign);
+  else if(safeSlug==='getyourguide')target=getYourGuideSearchUrl(language,({es:'tours y actividades',en:'tours and activities',de:'Touren und Aktivitäten',fr:'visites et activités',it:'tour e attività',pt:'passeios e atividades'})[lang],campaign);
   else if(safeSlug==='omio')target=appendParams('https://omio.sjv.io/c/7727455/861892/7385',{u:lang==='es'?'https://www.omio.es/':'https://www.omio.com/'});
   else if(safeSlug==='airalo')target='https://airalo.pxf.io/c/7727455/2071037/15608';
   else if(safeSlug==='riseandshield')target=appendParams('https://riseandshield.com/',{ref:RISE_SHIELD_REF,tm_source:'itbmo'});
   else if(safeSlug==='discovercars')target=appendParams(discoverCarsUrl(lang),{a_aid:DISCOVERCARS_AID,data1:'itbmo',data2:'resources'});
-  else if(safeSlug==='12go')target=appendParams(lang==='es'?'https://12go.asia/es':'https://12go.asia/en',{z:TWELVEGO_PARTNER_ID,sub_id:'itbmo'});
+  else if(safeSlug==='12go')target=appendParams('https://12go.asia/'+lang,{z:TWELVEGO_PARTNER_ID,sub_id:'itbmo'});
   else if(safeSlug==='bookaway')target=appendParams(localizedTransportUrl('bookaway','https://www.bookaway.com/',lang),{offer_id:BOOKAWAY_OFFER_ID,aff_id:BOOKAWAY_AFFILIATE_ID});
   else if(safeSlug==='holafly'){
     const offer=(await getOffer('holafly','trip_connectivity'))||(await getOffer('holafly'));
@@ -429,19 +434,27 @@ function searchQueryForNeed(need, city, language = 'en') {
   const entity = clean(need?.entity_name || need?.source_activity, 180);
   const safeCity = clean(city || need?.city, 120);
   const type = clean(need?.need_type, 80);
-  const isSpanish = normalizeLanguage(language) === 'es';
+  const active = supportedDirectLocale(language);
+  const queryCopy = {
+    es:['entrada acceso sin tour','tour guiado experiencia','tours experiencias guiadas','entradas atracciones acceso','tour de la ciudad'],
+    en:['entry ticket admission self guided','guided tour experience','guided tours experiences','entry tickets attractions admission','city tour'],
+    de:['Eintritt Eintrittskarte ohne Führung','geführte Tour Erlebnis','geführte Touren Erlebnisse','Eintrittskarten Sehenswürdigkeiten','Stadtführung'],
+    fr:['billet entrée visite libre','visite guidée expérience','visites guidées expériences','billets attractions entrée','visite de la ville'],
+    it:['biglietto ingresso visita libera','visita guidata esperienza','tour guidati esperienze','biglietti attrazioni ingresso','tour della città'],
+    pt:['ingresso entrada visita autoguiada','passeio guiado experiência','passeios guiados experiências','ingressos atrações entrada','passeio pela cidade']
+  }[active];
 
   if (entity) {
     if (type === 'guided_tour_optional' && /^(?:city tour en |.+ city tour$)/i.test(entity)) {
       const tourCity = entity.replace(/^city tour en /i, '').replace(/ city tour$/i, '').trim() || safeCity;
-      return `${tourCity} city tour`;
+      return `${tourCity} ${queryCopy[4]}`;
     }
     if (type === 'ticket_required' || type === 'reservation_recommended') {
-      const intent = isSpanish ? 'entrada acceso sin tour' : 'entry ticket admission self guided';
+      const intent = queryCopy[0];
       return [entity, safeCity, intent].filter(Boolean).join(' ');
     }
     if (type === 'guided_tour_optional') {
-      const intent = isSpanish ? 'tour guiado experiencia' : 'guided tour experience';
+      const intent = queryCopy[1];
       return [entity, safeCity, intent].filter(Boolean).join(' ');
     }
     return [entity, safeCity].filter(Boolean).join(' ');
@@ -449,10 +462,10 @@ function searchQueryForNeed(need, city, language = 'en') {
 
   if (!safeCity) return '';
   if (type === 'guided_tour_optional') {
-    return isSpanish ? `${safeCity} tours experiencias guiadas` : `${safeCity} guided tours experiences`;
+    return `${safeCity} ${queryCopy[2]}`;
   }
   if (type === 'ticket_required' || type === 'reservation_recommended') {
-    return isSpanish ? `${safeCity} entradas atracciones acceso` : `${safeCity} entry tickets attractions admission`;
+    return `${safeCity} ${queryCopy[3]}`;
   }
   return safeCity;
 }
@@ -482,13 +495,13 @@ function trackingCampaign(need, city, uiLanguage, partnerLocale = '') {
 }
 
 function contextualSearchUrl(slug, uiLanguage, partnerLocale, need, city) {
-  let query = searchQueryForNeed(need, city, uiLanguage);
+  let query = searchQueryForNeed(need, city, partnerLocale);
   // GYG performs better for admission inventory with a concise positive query.
   // Viator keeps the existing richer query because it already resolves correctly.
   if (slug === 'getyourguide' && ['ticket_required', 'reservation_recommended'].includes(clean(need?.need_type, 80))) {
     const entity = canonicalMarketplaceEntity(need?.entity_name || need?.source_activity, city);
     const destination = clean(city || need?.city, 120);
-    const ticketIntent = normalizeLanguage(uiLanguage) === 'es' ? 'entradas' : 'tickets';
+    const ticketIntent = ({es:'entradas',en:'tickets',de:'Eintrittskarten',fr:'billets',it:'biglietti',pt:'ingressos'})[supportedDirectLocale(partnerLocale)];
     query = [entity, destination && !normalizeKey(entity).includes(normalizeKey(destination)) ? destination : '', ticketIntent]
       .filter(Boolean).join(' ');
   }
@@ -1053,7 +1066,7 @@ function verifiedTransportUrl(provider,route,city=''){
     if(url.protocol!=='https:' || (provider==='12go'
       ? !['12go.asia','www.12go.asia'].includes(hostname)
       : !['bookaway.com','www.bookaway.com'].includes(hostname)))return '';
-    if(provider==='12go'&&!/^\/(?:es|en)\/travel\/[^/]+\/[^/]+\/?$/.test(url.pathname))return '';
+    if(provider==='12go'&&!/^\/(?:es|en|de|fr|it|pt)\/travel\/[^/]+\/[^/]+\/?$/.test(url.pathname))return '';
     if(provider==='bookaway'&&!/^\/(?:[a-z]{2}\/)?routes\/[a-z0-9-]+\/[a-z0-9-]+-to-[a-z0-9-]+\/?$/.test(url.pathname))return '';
     return url.toString();
   }catch(_){return '';}
@@ -1399,7 +1412,8 @@ function resolveBookawayTransportOffers(city,uiLanguage,needs=[],destinations=[]
 // V177: This adapter consumes an explicit, date-scoped rental decision from
 // Workspace. It does NOT infer a rental from arbitrary intercity transfers.
 function discoverCarsUrl(language) {
-  return normalizeLanguage(language) === 'es' ? 'https://www.discovercars.com/es' : 'https://www.discovercars.com/';
+  const lang=supportedDirectLocale(language);
+  return 'https://www.discovercars.com/'+(lang==='en'?'':lang);
 }
 function resolveDiscoverCarsOffers(city,uiLanguage,needs=[]){
   const partner=virtualPartner('discovercars','DiscoverCars','car_rental');const out=[];
@@ -1452,7 +1466,7 @@ export async function lookupOmioFeedRoutes({ city = '', language = 'es', ui_lang
   // trip ownership, offer template, signing, ranking, or click resolver is
   // allowed to sit between a proven feed match and the CTA.
   const safeCity = clean(city, 160);
-  const safeUiLanguage = normalizeLanguage(ui_language || language) === 'en' ? 'en' : 'es';
+  const safeUiLanguage = supportedDirectLocale(ui_language || language);
   const localeResolution = resolvePartnerLocale('omio', safeUiLanguage);
   const routes = Array.isArray(transport_routes) ? transport_routes.slice(0, 32) : [];
   const matches=[]; const debug=[]; const seen=new Set();
@@ -1486,7 +1500,7 @@ export async function resolveOmioWorkspaceRoutes({ session_token, trip_id, city 
   const session = await resolveSession(session_token).catch(() => null);
   if (!session) return { session: null, offers: [] };
   const safeCity = clean(city, 160);
-  const safeUiLanguage = normalizeLanguage(ui_language || language) === 'en' ? 'en' : 'es';
+  const safeUiLanguage = supportedDirectLocale(ui_language || language);
   const routes = Array.isArray(transport_routes) ? transport_routes : [];
   // V51: dedicated deterministic bridge for Workspace mobility. Omio is resolved
   // independently from Viator/GYG and independently from Context need admission.
@@ -1532,7 +1546,7 @@ export async function resolveCityOffers({
 
   const safeNeeds = Array.isArray(needs) ? needs : [];
   const safeCity = clean(city || safeNeeds.find(Boolean)?.city, 160);
-  const safeUiLanguage = normalizeLanguage(ui_language || language) === 'en' ? 'en' : 'es';
+  const safeUiLanguage = supportedDirectLocale(ui_language || language);
   const safeTripLanguage = normalizeLanguage(trip_language);
   // Existing owned-trip data source (Supabase), not a live Bookaway request.
   // Failure isolates to Bookaway country resolution; other partners are untouched.

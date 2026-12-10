@@ -1702,14 +1702,32 @@ function scheduleWorkspaceContextPrewarm(){
   window.setTimeout(runNext,12000);
 }
 
+// The trip-wide affiliate cards are part of ITBMO, not the external
+// storefront. Localize their public copy independently of provider URL locale.
+const tripOfferCopy={
+  de:{airalo:'Mobile Daten, damit du auf deiner Reise verbunden bleibst.',holafly:'Entdecke eSIM-Optionen, um während deiner Reise verbunden zu bleiben.',insurance:'Entdecke eine Schutzoption für deine gesamte Reise. Deckung, Anspruchsvoraussetzungen und Endpreis bestätigt der Anbieter.',first:(value,code)=>`${value}% Rabatt auf deine erste eSIM · Code ${code}`,through:value=>`${value}% Rabatt bei Buchung über ITBMO`},
+  fr:{airalo:'Des données mobiles pour rester connecté pendant votre voyage.',holafly:'Découvrez les options eSIM pour rester connecté tout au long de votre voyage.',insurance:'Découvrez une option de protection pour tout votre voyage. Le fournisseur confirme la couverture, l’éligibilité et le prix final.',first:(value,code)=>`${value} % de réduction sur votre première eSIM · Code ${code}`,through:value=>`${value} % de réduction en passant par ITBMO`},
+  'pt-BR':{airalo:'Dados móveis para manter você conectado durante a viagem.',holafly:'Explore opções de eSIM para manter você conectado durante toda a viagem.',insurance:'Explore uma opção de proteção para toda a viagem. A cobertura, a elegibilidade e o preço final são confirmados pelo fornecedor.',first:(value,code)=>`${value}% de desconto na primeira eSIM · Código ${code}`,through:value=>`${value}% de desconto ao acessar pela ITBMO`},
+  it:{airalo:'Dati mobili per restare connesso durante il viaggio.',holafly:'Scopri le opzioni eSIM per restare connesso durante tutto il viaggio.',insurance:'Scopri un’opzione di protezione per tutto il viaggio. Copertura, idoneità e prezzo finale sono confermati dal fornitore.',first:(value,code)=>`${value}% di sconto sulla prima eSIM · Codice ${code}`,through:value=>`${value}% di sconto accedendo tramite ITBMO`}
+};
 function localizedOffer(offer){
-  return {title:lang==='es'?offer.title_es:offer.title_en,description:lang==='es'?offer.description_es:offer.description_en};
+  const title=lang==='es'?offer.title_es:offer.title_en;
+  const description=lang==='es'?offer.description_es:offer.description_en;
+  const benefit=lang==='es'?(offer.metadata?.benefit_text_es||''):(offer.metadata?.benefit_text_en||'');
+  const local=tripOfferCopy[uiLang];
+  if(!local)return {title,description,benefit};
+  const slug=offer.partner?.slug;
+  // Keep the current provider-defined percentage and code, never invent a benefit.
+  const first=benefit.match(/^(\d+(?:[.,]\d+)?)% off your first eSIM · Code ([A-Z0-9_-]+)$/i);
+  const through=benefit.match(/^(\d+(?:[.,]\d+)?)% discount when accessing through ITBMO$/i);
+  const localizedBenefit=first?local.first(first[1],first[2]):through?local.through(through[1]):'';
+  return {title:slug==='riseandshield'?t.insuranceT:offer.partner?.name||'',description:local[slug]||(slug==='riseandshield'?local.insurance:'')||t.connectivityC,benefit:localizedBenefit};
 }
 function offerCard(offer,placement){
   if(!offer?.id)return'';
   const c=localizedOffer(offer);
   const partnerSlug=offer.partner?.slug||'';
-  const benefit=lang!=='es'?(offer.metadata?.benefit_text_en||''):(offer.metadata?.benefit_text_es||'');
+  const benefit=c.benefit;
   const displayTitle=placement==='trip_connectivity'
     ? (workspaceLabel('connectivityOffer','Conectividad para tu viaje','Connectivity for your trip'))
     : (c.title||offer.partner?.name||'');
