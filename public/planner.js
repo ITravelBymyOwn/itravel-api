@@ -17441,13 +17441,13 @@ function _routeResolvedPrincipalMode_(legs=[],direction='',fallback='other'){
   const dir=String(direction||'').toLowerCase();
   const pool=(Array.isArray(legs)?legs:[]).filter(leg=>!dir||String(leg?.direction||'').toLowerCase()===dir);
   const normalize=(value)=>{
-    const key=String(value||'').toLowerCase();
-    if(/train|rail|tren|ferrocarril|rer/.test(key))return 'train';
-    if(/bus|coach|autobus|autocar/.test(key))return 'bus';
-    if(/plane|flight|air|avion|vuelo/.test(key))return 'plane';
-    if(/ferry|ferri|barco/.test(key))return 'ferry';
-    if(/car|coche|auto|drive/.test(key))return 'car';
-    if(/transfer|taxi|metro|walk|pie/.test(key))return 'transfer';
+    const key=String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[_-]+/g,' ');
+    if(/\b(train|rail|railway|tren|ferrocarril|rer|trem|zug|bahn|treno)\b/.test(key))return 'train';
+    if(/\b(bus|coach|autobus|autocar|onibus|autocarro|pullman|reisebus|fernbus)\b/.test(key))return 'bus';
+    if(/\b(plane|flight|air|avion|vuelo|aviao|voo|flug|flugzeug|aereo|volo|vol)\b/.test(key))return 'plane';
+    if(/\b(ferry|ferri|barco|balsa|fahre|traghetto)\b/.test(key))return 'ferry';
+    if(/\b(car|coche|auto|drive|carro|voiture|automovel|automobile|pkw)\b/.test(key))return 'car';
+    if(/\b(transfer|taxi|metro|walk|walking|pie|pe|marche|fuss|piedi|traslado|transfert|trasferimento)\b/.test(key))return 'transfer';
     return '';
   };
   // The card must describe the principal intercity leg, never a local access leg.
@@ -17681,10 +17681,10 @@ async function _resolveTripStoryRoutesBeforeGeneration_({allowReallocation=true}
     const fixedReturnArrival=String(dt._itbmo_user_return_arrival_time||'');
     const candidateOut={...dt.outbound};
     const candidateRet={...dt.return};
-    if(!candidateOut.transportMode)candidateOut.transportMode=_routeResolvedPrincipalMode_(legs,'outbound',out.mode||r.primary_mode||'other');
+    if(!candidateOut.transportMode || (candidateOut.transportMode==='other'&&!dt._itbmo_user_clock_authority))candidateOut.transportMode=_routeResolvedPrincipalMode_(legs,'outbound',out.mode||r.primary_mode||'other');
     candidateOut.departureTime=fixedOut||out.departure_time||r.departure_time||candidateOut.departureTime||'';
     candidateOut.arrivalTime=fixedOutArrival||outLast.arrival_time||out.arrival_time||candidateOut.arrivalTime||'';
-    if(!candidateRet.transportMode)candidateRet.transportMode=_routeResolvedPrincipalMode_(legs,'return',ret.mode||candidateOut.transportMode||r.primary_mode||'other');
+    if(!candidateRet.transportMode || (candidateRet.transportMode==='other'&&!dt._itbmo_user_clock_authority))candidateRet.transportMode=_routeResolvedPrincipalMode_(legs,'return',ret.mode||candidateOut.transportMode||r.primary_mode||'other');
     // Route-level return departure describes the principal return journey; the
     // first return leg may instead be a local attraction-to-station transfer.
     candidateRet.departureTime=fixedReturn||r.return_departure_time||ret.departure_time||candidateRet.departureTime||'';

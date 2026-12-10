@@ -466,3 +466,15 @@ test('Info Chat welcomes travelers using the city names shown in their route', a
   assert.equal(runInNewContext(display+'; _infoCityListText_()',options),'Lisbona e Sintra');
   assert.equal(runInNewContext(display+"; _infoCityListText_(['Porto'])",options),'Porto');
 });
+
+test('Resolver keeps canonical transport codes even when a localized model names its modes', async () => {
+  const source=await readFile(new URL('../public/planner.js',import.meta.url),'utf8');
+  const fn=source.slice(source.indexOf('function _routeResolvedPrincipalMode_('),source.indexOf('/* =========================================================',source.indexOf('function _routeResolvedPrincipalMode_(')));
+  const principal=runInNewContext(fn+'; _routeResolvedPrincipalMode_', {});
+  for(const mode of ['train','trem de alta velocidade','Zug','treno','tren']){
+    assert.equal(principal([{direction:'return',mode,commerce_eligible:true,estimated_minutes:40}], 'return'),'train');
+  }
+  assert.equal(principal([{direction:'outbound',mode:'ônibus',commerce_eligible:true}], 'outbound'),'bus');
+  assert.equal(principal([], 'return','Flugzeug'),'plane');
+  assert.equal(principal([], 'return','traghetto'),'ferry');
+});
