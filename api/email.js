@@ -1,6 +1,7 @@
 import documentCopy from '../public/assets/js/itbmo-document-copy.js';
 import locale from '../public/assets/js/itbmo-locale.js';
 import { resolveSession } from './_lib/itbmo-foundation.js';
+import { sendItineraryMail } from './_lib/itinerary-mail.js';
 
 const BREVO_URL = 'https://api.brevo.com/v3/smtp/email';
 const MAX_ATTACHMENT_BYTES = 3 * 1024 * 1024;
@@ -121,7 +122,7 @@ export default async function handler(req,res){
         : lang==='es'
         ? `<div style="font-family:Arial,sans-serif;color:#092c4c;line-height:1.55"><h2>Tu viaje está listo</h2><p>Adjuntamos tu itinerario PDF, el Excel editable y el comprobante de pago.</p><p><strong>Trip ID:</strong> ${escapeHtml(tripId)}</p><p>Buen viaje,<br>I Travel By My Own</p></div>`
         : `<div style="font-family:Arial,sans-serif;color:#092c4c;line-height:1.55"><h2>Your trip is ready</h2><p>Your itinerary PDF, editable Excel workbook and payment receipt are attached.</p><p><strong>Trip ID:</strong> ${escapeHtml(tripId)}</p><p>Have a great trip,<br>I Travel By My Own</p></div>`;
-      const result=await sendBrevo({to:[{email:recipient}],subject,htmlContent:html,attachment:attachments,tags:['itinerary-delivery']},senderEmail);
+      const result=await sendItineraryMail({to:[{email:recipient}],subject,htmlContent:html,attachment:attachments,tags:['itinerary-delivery']},senderEmail,sendBrevo);
       recent.push(now);recentSends.set(rateKey,recent);
       return send(res,201,{ok:true,message_id:result?.messageId||null});
     }

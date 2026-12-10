@@ -6,6 +6,7 @@
     "node": "24.x"
   },
   "dependencies": {
+    "nodemailer": "10.6.6",
     "openai": "^4.64.0"
   }
 }
