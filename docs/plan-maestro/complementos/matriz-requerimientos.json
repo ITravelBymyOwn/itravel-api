@@ -63,8 +63,8 @@
       "id": "BC08",
       "source": "business-center-2026-12-11.md",
       "requirement": "Partida doble exacta, catálogo, diario/mayor/balance comprobación/situación/resultados/flujo, auxiliares CxC/CxP, provisiones, activos/depreciación, aportes/retiros, apertura e históricos, FX, cierre/ajustes/reversiones, conciliación fiscal, comparativos, centros costo, actividad/mercado/canal; sin borrado silencioso ni asientos descuadrados; PDF/Excel; marco aplicable a persona física, arquitectura futura jurídica.",
-      "state": "inventariado",
-      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "state": "implementado_parcial",
+      "evidence": "Asientos de devengo/reversión y pago bancario de comisión v2, trazabilidad mayor, controles de apertura/periodo y FX verificados en QA. Ver avance-devengos-colaboradores-2026-12-11.md.",
       "acceptance": "pendiente"
     },
     {
@@ -216,7 +216,7 @@
       "source": "business-center-2026-12-11.md",
       "requirement": "Colaboradores y afiliados: convenio/código/descuento/comisión/CxP/pago/reversión/historial/rentabilidad/documento, sincronizar portal ERP. Separar comisiones recibidas y pagadas; automatizar programas autorizados (Impact, Viator, GYG, Omio, 12Go, Bookaway, Airalo, Holafly, DiscoverCars y otros); estados generada/pendiente/aprobada/anulada/liquidada/conciliada; no duplicar al liquidar.",
       "state": "implementado_parcial",
-      "evidence": "Ledger único y saldo común v2 en QA; falta devengo contable, ajustes parciales y afiliados. Ver avance-comisiones-netas-2026-12-11.md.",
+      "evidence": "Ledger único, devengo automático, reversión total respaldada y conciliación de pago bancario único. Faltan lotes, parcial y afiliados adicionales. Ver avance-devengos-colaboradores-2026-12-11.md.",
       "acceptance": "pendiente"
     },
     {
@@ -455,8 +455,8 @@
       "id": "PC15",
       "source": "partner-center-intelligence-2026-12-11.md",
       "requirement": "Motor independiente de liquidaciones",
-      "state": "inventariado",
-      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "state": "implementado_parcial",
+      "evidence": "Primera conciliación de pago bancario ya registrado con obligación única; no ejecuta pagos ni liquida lotes. Ver avance-devengos-colaboradores-2026-12-11.md.",
       "acceptance": "pendiente"
     },
     {
@@ -487,8 +487,8 @@
       "id": "PC19",
       "source": "partner-center-intelligence-2026-12-11.md",
       "requirement": "Flujo automatizado de liquidaciones",
-      "state": "inventariado",
-      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "state": "implementado_parcial",
+      "evidence": "Devengo y reversión total automáticos cuando existe evidencia, pago bancario confirmado; agrupado y PayPal pendiente. Ver avance-devengos-colaboradores-2026-12-11.md.",
       "acceptance": "pendiente"
     },
     {
@@ -808,7 +808,7 @@
       "source": "partner-center-intelligence-2026-12-11.md",
       "requirement": "Estados de comisiones",
       "state": "implementado_parcial",
-      "evidence": "Estados fiscal/cargo/conciliada/reembolso/retención integrados; falta completar ciclo de liquidación. Ver avance-comisiones-netas-2026-12-11.md.",
+      "evidence": "Estados de comisiones conectados a devengo/reversión/pago bancario. Ver avance-devengos-colaboradores-2026-12-11.md.",
       "acceptance": "pendiente"
     },
     {
@@ -816,7 +816,7 @@
       "source": "partner-center-intelligence-2026-12-11.md",
       "requirement": "Devoluciones, contracargos y fraude",
       "state": "implementado_parcial",
-      "evidence": "Bloqueo de parcial y reversión de total; pendiente recalcular parcial, contracargos y recuperación. Ver avance-comisiones-netas-2026-12-11.md.",
+      "evidence": "Reversión de devengo íntegro con respaldo, bloqueo de parcial; pendiente recuperación y contracargos. Ver avance-devengos-colaboradores-2026-12-11.md.",
       "acceptance": "pendiente"
     },
     {

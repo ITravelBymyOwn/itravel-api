@@ -14,7 +14,7 @@
   <link rel="stylesheet" href="/assets/css/itbmo-growth.css?v=297.7">
   <link rel="stylesheet" href="/assets/css/itbmo-accounting.css?v=3">
   <link rel="stylesheet" href="/assets/css/itbmo-admin.css?v=4">
-  <script type="module" src="/assets/js/itbmo-accounting.mjs?v=38"></script>
+  <script type="module" src="/assets/js/itbmo-accounting.mjs?v=39"></script>
   <script type="module" src="/assets/js/itbmo-business-navigation.mjs?v=1"></script>
 </head>
 <body>
@@ -194,6 +194,14 @@
           </fieldset>
           <p id="creator-payment-status" role="status"></p>
         </form>
+        <details id="creator-journal-panel">
+          <summary>Devengos, reversiones y conciliación bancaria de comisiones</summary>
+          <p class="hint">Los devengos y reversiones totales respaldadas se contabilizan automáticamente cuando la venta, apertura y período lo permiten. Aquí puedes revisar los asientos y conciliar pagos bancarios ya realizados. No se ejecutan transferencias.</p>
+          <button type="button" id="creator-journal-refresh">Actualizar asientos</button>
+          <p id="creator-journal-status" role="status"></p>
+          <div id="creator-journal-list"></div>
+          <button type="button" id="creator-journal-more" hidden>Ver más</button>
+        </details>
       </section>
       <section class="card" id="consultas" aria-labelledby="period-title">
         <h2 id="period-title">Período de consulta</h2>

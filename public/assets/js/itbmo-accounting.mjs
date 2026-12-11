@@ -1334,7 +1334,7 @@ creatorPayment.addEventListener('submit', async event => {
     period.elements.month.value = String(Number(form.date.slice(5, 7)));
     await loadJournal();
     creatorPaymentStatus.textContent = data.duplicate ? 'Este pago ya estaba registrado.' :
-      'Pago registrado en el libro y en el historial del colaborador.';
+      'Pago registrado en el historial. Revisa abajo la conciliación bancaria y el asiento contable.';
   } catch (error) {
     creatorDetails.disabled = false;
     creatorPaymentStatus.textContent = error.message;
@@ -1342,6 +1342,83 @@ creatorPayment.addEventListener('submit', async event => {
     creatorLookup.disabled = creatorCode.disabled = false;
   }
 });
+
+const creatorJournalPanel=byId('creator-journal-panel');
+const creatorJournalStatus=byId('creator-journal-status');
+const creatorJournalList=byId('creator-journal-list');
+const creatorJournalMore=byId('creator-journal-more');
+let creatorJournalOffset=0;
+const creatorJournalLabels={
+ opening_pending:'La apertura contable aún no está aprobada.',sale_pending:'Falta contabilizar la venta de origen.',
+ period_blocked:'El período está cerrado. Requiere revisión administrativa.',fx_pending:'Falta respaldo del tipo de cambio.',
+ source_mismatch:'La venta no coincide con la comisión.',currency_review:'Moneda requiere revisión.',
+ accounts_missing:'Faltan cuentas contables habilitadas.',refund_review:'Reembolso en revisión.',
+ refund_evidence_pending:'Faltan movimientos de devolución y notas de crédito contabilizadas.',
+ recovery_review:'Existe un pago o liquidación previa; requiere revisión de recuperación.',
+ accrual_pending:'Falta el asiento de devengo.',bank_evidence_pending:'No se encontró el débito bancario importado con la referencia y fecha exactas.',
+ bank_mismatch:'El movimiento bancario no coincide con el importe o tipo de cambio verificado.',
+ allocation_review:'Requiere asignación de pago: no corresponde a un único devengo pagado íntegramente.',
+ conflict:'Registro existente o referencia en conflicto.',missing:'No existe la comisión.',ineligible:'No corresponde a una comisión nueva conciliada.',
+ invalid:'Revisa los datos requeridos.'
+};
+function creatorJournalAction(row,kind,canPost) {
+ const box=makeNode('div');const message=makeNode('p');message.setAttribute('role','status');
+ const name={accrual:'Verificar devengo',reversal:'Verificar reversión',bank_payment:'Verificar pago bancario'}[kind];
+ const check=makeNode('button',name);check.type='button';
+ const confirm=makeNode('button','Contabilizar asiento');confirm.type='button';confirm.hidden=true;
+ let account,proof;
+ if(kind==='bank_payment'){
+   const label=makeNode('label','Alias de cuenta bancaria');account=makeNode('input');account.maxLength=40;account.placeholder='BANCO-1234';label.append(account);box.append(label);
+   const evidence=makeNode('label','Respaldo del débito verificado (sin cargos incluidos)');proof=makeNode('input');proof.maxLength=500;evidence.append(proof);box.append(evidence);
+   account.addEventListener('input',()=>{confirm.hidden=true;message.textContent='';});
+ }
+ const run=async post=>{
+   const fields={kind,payment_id:row.payment_id,post};
+   if(account){fields.recorded_id=row.recorded_candidate_id;fields.bank_account=account.value.trim().toUpperCase();fields.evidence=proof.value.trim();
+     if(!/^[A-Z0-9-]{3,40}$/.test(fields.bank_account)||(post&&fields.evidence.length<5)){message.textContent='Indica un alias válido y el respaldo antes de contabilizar.';return;}}
+   confirm.hidden=true;check.disabled=confirm.disabled=true;
+   try{
+     const {journal}=await request('creator_journal_action',fields);
+     if(journal.status==='preview'){
+       message.textContent=kind==='bank_payment'?'Debe 2110: '+journal.liability+' · Haber 1100: '+journal.cash+' · Diferencia cambiaria: '+journal.fx_difference+' '+journal.currency:
+         journal.date+' · Debe '+journal.debit+' / Haber '+journal.credit+' · '+journal.amount+' '+journal.currency;
+       confirm.hidden=!canPost;
+     }else if(journal.status==='posted'){message.textContent='Asiento contabilizado: '+journal.id;await loadCreatorJournals();}
+     else message.textContent=creatorJournalLabels[journal.status]||'Requiere revisión administrativa.';
+   }catch(error){message.textContent=error.message;}finally{check.disabled=confirm.disabled=false;}
+ };
+ check.addEventListener('click',()=>run(false));confirm.addEventListener('click',()=>run(true));
+ box.append(check,confirm,message);return box;
+}
+async function loadCreatorJournals(append=false){
+ if(!creatorJournalPanel)return;
+ creatorJournalStatus.textContent='Consultando comisiones…';
+ if(!append)creatorJournalOffset=0;
+ try{
+   const data=await request('creator_journal_queue',{offset:creatorJournalOffset});
+   if(!append)creatorJournalList.replaceChildren();
+   for(const row of data.rows){
+     const article=makeNode('article','','document');
+     const heading=makeNode('h3',row.creator_code+' · USD '+(row.commission_cents/100).toFixed(2));
+     const state=makeNode('p',row.capture_reference+' · '+(row.sale_date||'Venta pendiente')+' · '+(row.accrual_id?'Devengada':'Pendiente de devengo'));
+     article.append(heading,state);
+     if(row.accrual_id)article.append(makeNode('p','Devengo: '+row.accrual_id));
+     if(row.reversal_id)article.append(makeNode('p','Reversión: '+row.reversal_id));
+     if(row.bank_payment_entry_id)article.append(makeNode('p','Pago bancario: '+row.bank_payment_entry_id));
+     if(!row.accrual_id)article.append(creatorJournalAction(row,'accrual',data.can_post));
+     else if(row.settlement_review&&!row.reversal_id)article.append(creatorJournalAction(row,'reversal',data.can_post));
+     else if(row.recorded_candidate_id&&!row.bank_payment_entry_id&&!row.reversal_id){
+       article.append(makeNode('p','Pago registrado: '+row.recorded_reference+' · '+row.recorded_date),creatorJournalAction(row,'bank_payment',data.can_post));
+     }
+     creatorJournalList.append(article);
+   }
+   creatorJournalOffset+=data.rows.length;creatorJournalMore.hidden=!data.more;
+   creatorJournalStatus.textContent=creatorJournalOffset?'Comisiones mostradas: '+creatorJournalOffset:'No hay comisiones conciliadas en QA.';
+ }catch(error){creatorJournalStatus.textContent=error.message;}
+}
+creatorJournalPanel?.addEventListener('toggle',()=>{if(creatorJournalPanel.open)void loadCreatorJournals();});
+byId('creator-journal-refresh')?.addEventListener('click',()=>loadCreatorJournals());
+creatorJournalMore?.addEventListener('click',()=>loadCreatorJournals(true));
 
 void loadArchive();
 
@@ -2017,6 +2094,7 @@ const journalSourceLabels = {
   fx_year_end: 'Valoración cambiaria de cierre', fx_year_end_reversal: 'Reversión de valoración cambiaria',
   opening: 'Apertura', sale: 'Venta', fee: 'Tarifa de PayPal', refund: 'Devolución',
   affiliate: 'Liquidación de afiliados', expense: 'Gasto desde comprobante',
+  creator_accrual: 'Devengo de comisión', creator_reversal: 'Reversión de comisión', creator_bank_payment: 'Pago bancario de comisión',
   tax_accrual: 'Liquidación tributaria', tax_payment: 'Pago de impuesto',
   historical: 'Asiento de importación histórica', expense_payment: 'Pago a proveedor', expense_reversal: 'Reversión de gasto o pago', paypal_departure: 'Retiro de PayPal', bank_credit: 'Abono bancario'
 };

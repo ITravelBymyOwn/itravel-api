@@ -20,6 +20,10 @@ async def check(browser,width):
   if u.path.startswith('/api/'):
    try: body=route.request.post_data_json
    except: body={}
+   if body and body.get('action')=='creator_journal_queue':
+    return await route.fulfill(json={'ok':True,'rows':[{'payment_id':'00000000-0000-4000-8000-000000000001','creator_code':'TEST','commission_cents':209,'capture_reference':'QA-TEST','sale_date':'2026-12-10','accrual_id':None,'settlement_review':False}],'more':False,'can_post':True})
+   if body and body.get('action')=='creator_journal_action':
+    return await route.fulfill(json={'ok':True,'journal':{'status':'posted','id':'QA-FIXTURE'} if body['post'] else {'status':'preview','date':'2026-12-10','currency':'CRC','amount':1045,'debit':'5300','credit':'2110'}})
    if body and body.get('action')=='creator_quote_net':
     requests.append(body['scenario']);return await route.fulfill(json={'ok':True,'quote':EXPECTED})
    if body and body.get('action')=='creator_net_queue':
@@ -46,6 +50,14 @@ async def check(browser,width):
   assert await page.evaluate('document.documentElement.scrollWidth<=innerWidth+2')
  await page.evaluate("location.hash='#pago-colaborador'")
  await page.locator('#pago-colaborador').wait_for(state='visible')
+ await page.locator('#creator-journal-panel summary').click()
+ await page.get_by_role('button',name='Verificar devengo').click()
+ await page.get_by_role('button',name='Contabilizar asiento').wait_for(state='visible')
+ assert '5300' in await page.locator('#creator-journal-list').inner_text()
+ assert '1045' in await page.locator('#creator-journal-list').inner_text()
+ assert await page.evaluate('document.documentElement.scrollWidth<=innerWidth+2')
+ await page.get_by_role('button',name='Contabilizar asiento').click()
+ await page.wait_for_function("document.querySelector('#creator-journal-status').textContent !== 'Consultando comisiones…'")
  await page.locator('[data-business-section="inicio"]').click()
  await page.locator('#business-home').wait_for(state='visible')
  await page.goto(ORIGIN+'/creator-portal.html?lang=es')

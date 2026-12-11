@@ -332,7 +332,7 @@ export default async function accounting(req, res, impactPostback = false) {
     const [member] = await rest(`/accounting_members?select=profile_id,profiles!inner(email_verified,account_status)&profile_id=eq.${session.user_id}&enabled=eq.true&profiles.email_verified=eq.true&profiles.account_status=eq.active`);
     if (!member) throw new AccountingError(403, 'ACCOUNTING_FORBIDDEN');
     const body = (typeof req.body === 'string' ? JSON.parse(req.body) : req.body) || {};
-    const scopedActions = ['configuration','configuration_history','configuration_rename','opening_preview','opening_save','opening_list','opening_get','opening_review','opening_post','opening_journal','period_report','period_change','affiliate_journal_preview','affiliate_journal_post','sale_journal_preview','sale_journal_post','sale_fee_preview','sale_fee_post','sale_refund_preview','sale_refund_post','paypal_bank_preview','paypal_bank_post','bank_statement_report','bank_statement_import','bank_statement_check','bank_line_review','expense_document_preview','expense_document_post','expense_movement_inspect','expense_movement_preview','expense_movement_post','payables_report','receivables_report','financial_summary','tax_worksheet','tax_event','bccr_sale_rate','historical_journal_preview','historical_journal_post','payable_document','month_close_review','chart_list','rules_list','rules_resolve','rules_create','rules_review','list','download','upload','affiliate_settlement'];
+    const scopedActions = ['configuration','configuration_history','configuration_rename','opening_preview','opening_save','opening_list','opening_get','opening_review','opening_post','opening_journal','period_report','period_change','affiliate_journal_preview','affiliate_journal_post','sale_journal_preview','sale_journal_post','sale_fee_preview','sale_fee_post','sale_refund_preview','sale_refund_post','paypal_bank_preview','paypal_bank_post','bank_statement_report','bank_statement_import','bank_statement_check','bank_line_review','expense_document_preview','expense_document_post','expense_movement_inspect','expense_movement_preview','expense_movement_post','payables_report','receivables_report','financial_summary','tax_worksheet','tax_event','bccr_sale_rate','historical_journal_preview','historical_journal_post','payable_document','month_close_review','creator_journal_queue','creator_journal_action','chart_list','rules_list','rules_resolve','rules_create','rules_review','list','download','upload','affiliate_settlement'];
     const memberships = scopedActions.includes(body.action)
       ? await rest('/accounting_entity_memberships?select=entity_key,can_edit&profile_id=eq.' + session.user_id)
       : [];
@@ -631,6 +631,34 @@ export default async function accounting(req, res, impactPostback = false) {
         break;
       }
       case 'affiliate_settlement': result = await saveDocument(session.user_id, parseAffiliateSettlement(body)); break;
+      case 'creator_journal_queue': {
+        const scope = memberships.find(row => row.entity_key === DOCUMENT_ENTITY);
+        if (!scope) throw new AccountingError(403,'ACCOUNTING_FORBIDDEN');
+        const offset = body.offset ?? 0;
+        requireValue(Number.isInteger(offset) && offset >= 0 && offset <= 100000,'INVALID_CREATOR_PAYMENT');
+        const rows = await rest('/accounting_creator_accrual_queue?select=payment_id,creator_code,commission_cents,reversed_cents,settlement_review,created_at,sale_date,accrual_id,reversal_id,bank_payment_entry_id,capture_reference,recorded_candidate_id,recorded_reference,recorded_date&order=created_at.desc,payment_id.asc&limit=51&offset='+offset);
+        result = { rows:rows.slice(0,50),more:rows.length>50,can_post:scope.can_edit };
+        break;
+      }
+      case 'creator_journal_action': {
+        const scope = memberships.find(row => row.entity_key === DOCUMENT_ENTITY);
+        requireValue(typeof body.post === 'boolean' && typeof body.payment_id === 'string' && UUID.test(body.payment_id) &&
+          ['accrual','reversal','bank_payment'].includes(body.kind),'INVALID_CREATOR_PAYMENT');
+        if (!scope || (body.post && !scope.can_edit)) throw new AccountingError(403,'ACCOUNTING_FORBIDDEN');
+        const rpc = {accrual:'itbmo_creator_accrual_journal',reversal:'itbmo_creator_reversal_journal',bank_payment:'itbmo_creator_bank_payment_journal'}[body.kind];
+        const args = {p_profile:session.user_id,p_payment:body.payment_id,p_post:body.post};
+        if (body.kind==='bank_payment') {
+          requireValue(typeof body.recorded_id==='string' && UUID.test(body.recorded_id) &&
+            typeof body.bank_account==='string' && /^[A-Z0-9-]{3,40}$/.test(body.bank_account) &&
+            (!body.post || (typeof body.evidence==='string' && body.evidence.trim().length>=5 && body.evidence.trim().length<=500)),'INVALID_CREATOR_PAYMENT');
+          Object.assign(args,{p_recorded:body.recorded_id,p_account:body.bank_account,p_evidence:body.post?body.evidence.trim():null});
+        }
+        const outcome=await rest('/rpc/'+rpc,{method:'POST',body:JSON.stringify(args)});
+        if (outcome?.status==='forbidden') throw new AccountingError(403,'ACCOUNTING_FORBIDDEN');
+        if (!outcome?.status) throw new AccountingError(502,'ACCOUNTING_STORAGE_ERROR');
+        result={journal:outcome};
+        break;
+      }
       case 'creator_balance': {
         const code = field(body.code, 41).toUpperCase();
         requireValue(CREATOR_CODE.test(code), 'INVALID_CREATOR_PAYMENT');

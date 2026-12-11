@@ -93,3 +93,6 @@ Prueba aislada `tests/qa-business-center.py` en Chromium a 1440 y 390 px: oculta
 
 ### Incremento 2 — Comisiones netas integradas
 Ver [evidencia y alcance](avance-comisiones-netas-2026-12-11.md). Dos migraciones QA aplicadas y pruebas transaccionales con rollback; conciliación versionada y vista ERP conectadas. Pendiente devengo contable/ajustes/refunds parciales/aceptación de sesión real.
+
+### Incremento 3 — Devengos y pagos conciliados
+Ver [evidencia y alcance](avance-devengos-colaboradores-2026-12-11.md): asientos 5300/2110, reversión total respaldada y pago bancario íntegro de una obligación con diferencia cambiaria y match; 80 pruebas Node más QA SQL rollback y UI simulada. Pendientes asignación agrupada, ajustes parciales, contracargos, fiscalidad y pruebas reales.
