@@ -181,3 +181,13 @@
 #reports-body:not([data-active-report=diario]) [data-report-view=diario]{display:none}
 #reports-body:not([data-active-report=cobrar]) [data-report-view=cobrar]{display:none}
 #reports-body:not([data-active-report=pagar]) [data-report-view=pagar]{display:none}
+
+/* Accounting report presentation: balances first, filters and drill-down remain available. */
+.bc-report-metrics{margin:1rem 0;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr))}
+.bc-report-empty{padding:.8rem 1rem;border:1px dashed #bad5e5;border-radius:12px;color:#516d80;background:#f5fafc}
+.bc-report-pane [role=region]{border:1px solid #d9e8f2;border-radius:12px;max-width:100%;overflow:auto}
+.bc-report-pane [role=region] table th{background:#eaf4fa;color:#174a6c;text-align:left}
+.bc-report-pane [role=region] table td{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.bc-report-pane [role=region] table tbody tr:nth-child(even){background:#f7fbfd}
+.bc-report-pane [role=region] table tbody tr:hover{background:#ecf7fd}
+.bc-report-pane [role=region] table .g-button{white-space:nowrap}

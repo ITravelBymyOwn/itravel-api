@@ -14,6 +14,7 @@ EXPECTED={'ruleVersion':'NET_COMMERCIAL_V2','paidCents':959,'indirectTaxCents':1
 async def check(browser,width):
  ctx=await browser.new_context(viewport={'width':width,'height':880},locale='es-CR')
  requests=[]
+ report_requests=[]
  authenticated=False
  async def serve(route):
   u=urlsplit(route.request.url)
@@ -28,10 +29,19 @@ async def check(browser,width):
    if body and body.get('action')=='financial_summary':
     return await route.fulfill(json={'ok':True,'report':{'opening_posted':False,'position':dict.fromkeys(['assets','liabilities','equity','accumulated_result','difference','other_net'],'0.00')|{'rows':[]},'results':dict.fromkeys(['income','costs','expenses','net'],'0.00')|{'rows':[]},'funds':dict.fromkeys(['initial','opening','inflows','outflows','closing','difference'],'0.00'),'equity_changes':dict.fromkeys(['initial','opening','contributed','withdrawn','other','net','closing','difference'],'0.00')|{'rows':[]}}})
    if body and body.get('action')=='period_report':
-    return await route.fulfill(json={'ok':True,'report':{'history':[],'rows':[],'debit':'0.00','credit':'0.00','closing_debit':'0.00','closing_credit':'0.00'}})
+    report_requests.append(body)
+    if body.get('code'): return await route.fulfill(json={'ok':True,'report':{'initial':'0.00','closing':'100.00','rows':[{'id':'QA-ASIENTO','date':'2026-12-10','source':'opening','debit':'100.00','credit':'0.00','balance':'100.00'}],'more':False}})
+    return await route.fulfill(json={'ok':True,'report':{'history':[],'rows':[{'code':'1100','name':'Bancos','initial':'0.00','debit':'100.00','credit':'0.00','closing':'100.00'},{'code':'3100','name':'Aportes','initial':'0.00','debit':'0.00','credit':'100.00','closing':'-100.00'}],'debit':'100.00','credit':'100.00','closing_debit':'100.00','closing_credit':'100.00'}})
    if body and body.get('action')=='chart_list':
-    return await route.fulfill(json={'ok':True,'accounts':[{'code':'1100','name':'Bancos','postable':True}]})
+    return await route.fulfill(json={'ok':True,'accounts':[{'code':'1100','name':'Bancos','postable':True},{'code':'1200','name':'Clientes','postable':True},{'code':'3100','name':'Aportes','postable':True}]})
+   if body and body.get('action')=='payables_report':
+    report_requests.append(body)
+    return await route.fulfill(json={'ok':True,'report':{'total':'0.00','aging':dict.fromkeys(['days_0_30','days_31_60','days_61_90','days_over_90'],'0.00'),'overdue':'0.00','without_due_date':'0.00','count':0,'suppliers':0,'ledger':'0.00','documented':'0.00','difference':'0.00','rows':[]}})
+   if body and body.get('action')=='receivables_report':
+    report_requests.append(body)
+    return await route.fulfill(json={'ok':True,'report':{'total':'0.00','accounts':[{'code':'1200','name':'Clientes','balance':'0.00','assigned':'0.00','difference':'0.00'},{'code':'1210','name':'Afiliados','balance':'0.00','assigned':'0.00','difference':'0.00'}],'count':0,'rows':[]}})
    if body and body.get('action')=='formal_journal':
+    report_requests.append(body)
     return await route.fulfill(json={'ok':True,'entries':[{'id':'QA-ASIENTO','entry_date':'2026-12-10','currency':'CRC','total':'100.00','lines':[{'code':'1100','debit':'100.00','credit':'0.00','account':{'name':'Bancos'}},{'code':'3100','debit':'0.00','credit':'100.00','account':{'name':'Aportes'}}]}],'more':False})
    if body and body.get('action')=='creator_journal_queue':
     return await route.fulfill(json={'ok':True,'rows':[{'payment_id':'00000000-0000-4000-8000-000000000001','creator_code':'TEST','commission_cents':209,'capture_reference':'QA-TEST','sale_date':'2026-12-10','accrual_id':None,'settlement_review':False}],'more':False,'can_post':True})
@@ -78,9 +88,31 @@ async def check(browser,width):
  await page.locator('#report-tab-comprobacion').click()
  await page.get_by_role('heading',name='Balance de comprobación').wait_for()
  assert await page.locator('#configuracion-contable').is_hidden()
+ await page.locator('#report-comprobacion').get_by_role('region',name='Balance de comprobación por cuenta').wait_for()
+ assert '1200 · Clientes' in await page.locator('#report-comprobacion').inner_text()
+ await page.locator('#report-tab-mayor').click()
+ await page.get_by_role('region',name='Libro mayor por cuenta').wait_for()
+ assert '1100 · Bancos' in await page.locator('#report-mayor').inner_text()
+ assert '3100 · Aportes' in await page.locator('#report-mayor').inner_text()
+ await page.get_by_role('button',name='Ver movimientos de 1100 · Bancos').click()
+ await page.get_by_role('region',name='Mayor general de la cuenta').wait_for()
+ await page.locator('#report-mayor select').select_option('')
+ await page.get_by_role('region',name='Libro mayor por cuenta').wait_for()
+ assert '3100 · Aportes' in await page.locator('#report-mayor').inner_text()
  await page.locator('#report-tab-diario').click()
- await page.get_by_role('button',name='Consultar libro diario').click()
- await page.get_by_text('Referencia: QA-ASIENTO').wait_for()
+ await page.get_by_role('region',name='Libro diario por partida doble').wait_for()
+ assert 'QA-ASIENTO' in await page.locator('#report-diario').inner_text()
+ assert '3100 · Aportes' in await page.locator('#report-diario').inner_text()
+ await page.locator('#report-tab-cobrar').click()
+ await page.get_by_role('region',name='Saldos de cuentas por cobrar').wait_for()
+ assert '1200 · Clientes' in await page.locator('#report-cobrar').inner_text()
+ await page.locator('#report-tab-pagar').click()
+ await page.get_by_role('region',name='Detalle de cuentas por pagar').wait_for()
+ assert 'Sin comprobantes pendientes' in await page.locator('#report-pagar').inner_text()
+ for action in ['formal_journal','receivables_report','payables_report']:
+  queries=[r for r in report_requests if r.get('action')==action]
+  assert len(queries)==1 and queries[0]['currency']=='CRC'
+
  assert await page.evaluate('document.documentElement.scrollWidth<=innerWidth+2')
  await page.locator('[data-business-section=declaraciones]').click()
  await page.locator('#tax-iva').wait_for()

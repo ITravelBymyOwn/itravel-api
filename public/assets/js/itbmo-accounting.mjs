@@ -1,3 +1,4 @@
+import { defaultReportCurrency, completeAccountRows, journalPageRows, loadOnce } from './itbmo-report-overview.mjs';
 import { reportExportButtons, numericCell, makeCsv } from './itbmo-report-export.mjs';
 import { extractAccountingFile, prepareCameraPhoto } from './itbmo-accounting-extract.mjs';
 
@@ -2087,6 +2088,12 @@ function reportTable(headers, rows, caption) {
   return region;
 }
 
+function reportMetrics(pairs, currency='') {
+  const metrics=makeNode('dl','','payables-totals bc-report-metrics');
+  for(const [label,value] of pairs){const item=makeNode('div');item.append(makeNode('dt',label),makeNode('dd',String(value)+(currency?' '+currency:'')));metrics.append(item);}
+  return metrics;
+}
+
 function accountingSide(amount) {
   if (/^0(?:\.0+)?$/.test(amount)) return amount;
   return amount.startsWith('-') ? amount.slice(1) + ' acreedor' : amount + ' deudor';
@@ -2243,6 +2250,7 @@ function renderPayablesReport(entity) {
   const currency = field('Moneda', 'select', { required: true });
   currency.append(new Option('Selecciona una moneda', ''));
   for (const row of entity.accounting_entity_currencies) currency.append(new Option(row.currency, row.currency));
+  currency.value=defaultReportCurrency(entity.accounting_entity_currencies);
   const supplier = field('Proveedor o identificación', 'input', { type: 'search', maxLength: 100 });
   const submit = makeNode('button', 'Consultar saldos', 'g-button g-button--primary');
   submit.type = 'submit';
@@ -2271,7 +2279,7 @@ function renderPayablesReport(entity) {
       makeNode('p', 'Este control incluye todos los proveedores. La diferencia puede incluir saldos de apertura y otros asientos sin vínculo con un comprobante.','hint'));
     output.append(makeNode('h3', 'Saldos al ' + fields.as_of),
       makeNode('p', report.count + ' comprobantes abiertos · ' + report.suppliers + ' proveedores'), totals, control);
-    if (report.rows.length) {
+    {
       output.append(reportTable(['Proveedor','Comprobante','Emisión','Días','Vencimiento','Importe base','Pago neto','Saldo del comprobante'],
         report.rows.map(row => {
           const name = makeNode('div');
@@ -2287,7 +2295,8 @@ function renderPayablesReport(entity) {
           const due = row.due_date ? row.due_date + (row.due_date < fields.as_of ? ' · Vencido' : '') : 'Por confirmar';
           return [name,trace,row.issue_date,String(row.age),due,money(row.amount),money(row.net_paid),money(row.outstanding)];
         }), 'Detalle de cuentas por pagar'));
-    } else output.append(makeNode('p', 'Sin comprobantes pendientes para los filtros indicados.'));
+    }
+    if(!report.rows.length)output.append(makeNode('p', 'Sin comprobantes pendientes para los filtros indicados.','bc-report-empty'));
     output.append(reportExportButtons({title:'Cuentas por pagar',notes:['Entidad: '+entity.display_name,'Corte: '+fields.as_of,'Moneda: '+fields.currency,'Página '+(offset/50+1)+' de movimientos · Saldo del filtro: '+report.total],tables:[{title:'Comprobantes',headers:['Proveedor','Referencia','Fecha','Vencimiento','Importe','Pago neto','Saldo'],rows:report.rows.map(r=>[r.issuer,r.reference||r.entry_id,r.issue_date,r.due_date||'Por confirmar',... [r.amount,r.net_paid,r.outstanding].map(numericCell)])}]},'ITBMO-pagar-'+fields.as_of+'-p'+(offset/50+1)));
     pagination.replaceChildren();
     for (const [show, label, next] of [
@@ -2338,7 +2347,7 @@ function renderPayablesReport(entity) {
   panel.append(makeNode('summary','Cuentas por pagar por proveedor'),
     makeNode('p','Consulta el saldo pendiente a la fecha de corte. La antigüedad se cuenta desde la emisión del comprobante.','hint'),
     form,status,output,pagination);
-  panel.open=true;return panel;
+  panel.open=true;panel.loadReport=loadOnce(()=>form.requestSubmit());return panel;
 }
 
 function renderReceivableItem(row, refreshReport) {
@@ -2477,6 +2486,7 @@ function renderReceivablesReport(entity) {
   const currency = field('Moneda','select',{required:true});
   currency.append(new Option('Selecciona una moneda',''));
   for (const row of entity.accounting_entity_currencies) currency.append(new Option(row.currency,row.currency));
+  currency.value=defaultReportCurrency(entity.accounting_entity_currencies);
   const code = field('Movimientos de la cuenta','select');
   code.append(new Option('Ambas cuentas',''),new Option('1200 · Clientes','1200'),new Option('1210 · Afiliados','1210'));
   const submit = makeNode('button','Consultar cuentas por cobrar','g-button g-button--primary');
@@ -2506,11 +2516,11 @@ function renderReceivablesReport(entity) {
   function render(fields,report,offset) {
     const money = amount => amount + ' ' + fields.currency;
     output.replaceChildren(makeNode('h3','Corte al '+fields.as_of),
-      makeNode('p','Saldo de ambas cuentas · '+money(report.total)));
+      reportMetrics([['Saldo de ambas cuentas',report.total]],fields.currency));
     output.append(reportTable(['Cuenta','Saldo al corte','Auxiliar asignado','Diferencia por conciliar'],
       report.accounts.map(row => [row.code+' · '+row.name,money(row.balance),money(row.assigned),money(row.difference)]),
       'Saldos de cuentas por cobrar'));
-    if(report.rows.length) {
+    {
       const rows=report.rows.map(row=>{
         const trace=makeNode('details');
         trace.append(makeNode('summary',row.opening?'Asiento de apertura':'Ver asiento'),
@@ -2520,7 +2530,8 @@ function renderReceivablesReport(entity) {
       });
       output.append(makeNode('h3','Movimientos contabilizados'),
         reportTable(['Fecha','Cuenta','Debe','Haber','Asiento'],rows,'Movimientos de cuentas por cobrar'));
-    } else output.append(makeNode('p','Sin movimientos contabilizados para el corte y los filtros indicados.'));
+    }
+    if(!report.rows.length)output.append(makeNode('p','Sin movimientos contabilizados para el corte y los filtros indicados.','bc-report-empty'));
     output.append(reportExportButtons({title:'Cuentas por cobrar',notes:['Entidad: '+entity.display_name,'Corte: '+fields.as_of,'Moneda: '+fields.currency,'Página '+(offset/50+1)+' de movimientos'],tables:[{title:'Saldos',headers:['Cuenta','Nombre','Saldo','Auxiliar asignado','Diferencia'],rows:report.accounts.map(r=>[r.code,r.name,...[r.balance,r.assigned,r.difference].map(numericCell)])},{title:'Movimientos',headers:['Fecha','Cuenta','Debe','Haber','Asiento'],rows:report.rows.map(r=>[r.date,r.code,numericCell(r.debit),numericCell(r.credit),r.entry_id])}]},'ITBMO-cobrar-'+fields.as_of+'-p'+(offset/50+1)));
     navigation.replaceChildren();
     for (const [visible,label,page] of [
@@ -2551,7 +2562,7 @@ function renderReceivablesReport(entity) {
   panel.append(makeNode('summary','Cuentas por cobrar al corte'),
     makeNode('p','Consulta los asientos registrados a clientes y afiliados. Las ventas y comisiones ya cobradas por PayPal se registran en Fondos en PayPal (1110).','hint'),
     form,status,output,navigation);
-  panel.open=true;return panel;
+  panel.open=true;panel.loadReport=loadOnce(()=>form.requestSubmit());return panel;
 }
 
 const historicalIssues = {
@@ -2682,7 +2693,9 @@ function wireTabs(container, select){
   for(const [i,b] of buttons.entries()){b.addEventListener('click',()=>activate(b));b.addEventListener('keydown',e=>{const index=e.key==='ArrowRight'?(i+1)%buttons.length:e.key==='ArrowLeft'?(i+buttons.length-1)%buttons.length:e.key==='Home'?0:e.key==='End'?buttons.length-1:null;if(index!==null){e.preventDefault();activate(buttons[index],true);}});}
   activate(buttons[0]);return id=>{const b=buttons.find(b=>b.id===id);if(b)activate(b);};
 }
-const selectReport=wireTabs(byId('report-tabs'),b=>{byId('reports-body').dataset.activeReport=b.dataset.reportTab;});
+const reportLoaders=new Map();
+function activateReportView(key){reportLoaders.get(key)?.();}
+const selectReport=wireTabs(byId('report-tabs'),b=>{byId('reports-body').dataset.activeReport=b.dataset.reportTab;activateReportView(b.dataset.reportTab);});
 function selectReportHash(){
   const key=({'#informes-diario':'diario','#informes-libros':'comprobacion','#informes-auxiliares':'cobrar','#informes-estados':'balance'})[location.hash]||(/^#report-(balance|resultados|patrimonio|fondos|comprobacion|mayor|diario|cobrar|pagar)$/.exec(location.hash)||[])[1];
   if(key)selectReport('report-tab-'+key);
@@ -3149,8 +3162,7 @@ function renderAccountingReports(entity) {
   currency.required = true;
   currency.append(new Option('Selecciona una moneda', ''));
   for (const row of entity.accounting_entity_currencies) currency.append(new Option(row.currency, row.currency));
-  if ([...currency.options].some(option => option.value === 'CRC')) currency.value = 'CRC';
-  else if (currency.options.length === 2) currency.selectedIndex = 1;
+  currency.value=defaultReportCurrency(entity.accounting_entity_currencies);
   const monthLabel = makeNode('label', 'Mes contable');
   monthLabel.append(month);
   const currencyLabel = makeNode('label', 'Moneda del reporte');
@@ -3185,19 +3197,22 @@ function renderAccountingReports(entity) {
       if (current !== version) return;
       chart = accounts;
       status.textContent = '';
-      const trial=reportPanel('comprobacion'); output.append(trial);
-      renderPeriod(report.history, fields, trial);
-      if (fields.entity_key === 'itbmo-cr') trial.append(renderMonthCloseReview(fields));
-      const { rows } = report;
-      trial.append(makeNode('h4', 'Balance de comprobación'),
-        makeNode('p', 'Debe del mes ' + report.debit + ' · Haber del mes ' + report.credit + ' ' + fields.currency),
-        makeNode('p', 'Saldos deudores ' + report.closing_debit + ' · Saldos acreedores ' + report.closing_credit + ' ' + fields.currency));
-      if (rows.length) {
-        trial.append(reportTable(['Cuenta','Saldo inicial','Debe','Haber','Saldo final'],
-          rows.map(row => [row.code + ' · ' + row.name, accountingSide(row.initial), row.debit,
-            row.credit, accountingSide(row.closing)]), 'Balance de comprobación por cuenta'));
-      } else trial.append(makeNode('p', 'No hay saldos ni movimientos contabilizados para esta moneda y período.'));
-      trial.append(reportExportButtons({title:'Balance de comprobación',notes:['Entidad: '+entity.display_name,'Mes: '+fields.month,'Moneda: '+fields.currency],tables:[{title:'Saldos por cuenta',headers:['Código','Cuenta','Saldo inicial','Debe','Haber','Saldo final'],rows:rows.map(r=>[r.code,r.name,...[r.initial,r.debit,r.credit,r.closing].map(numericCell)])}]},'ITBMO-comprobacion-'+fields.month+'-'+fields.currency));
+      const trial=reportPanel('comprobacion');output.append(trial);
+      const rows=completeAccountRows(accounts,report.rows);
+      const notes=['Entidad: '+entity.display_name,'Mes: '+fields.month,'Moneda: '+fields.currency,
+        'Saldos iniciales/finales con signo: positivo deudor, negativo acreedor.'];
+      const summaryRows=[['Debe del mes',report.debit],['Haber del mes',report.credit],
+        ['Saldos finales deudores',report.closing_debit],['Saldos finales acreedores',report.closing_credit]];
+      const headers=['Cuenta','Saldo inicial','Debe','Haber','Saldo final'];
+      const balanceRows=rows.map(row=>[row.code+' · '+row.name,accountingSide(row.initial),row.debit,row.credit,accountingSide(row.closing)]);
+      const exportTable={title:'Saldos por cuenta',headers:['Código','Cuenta','Saldo inicial','Debe','Haber','Saldo final'],rows:rows.map(r=>[r.code,r.name,...[r.initial,r.debit,r.credit,r.closing].map(numericCell)])};
+      trial.append(makeNode('h4','Balance de comprobación'),makeNode('p','Mes '+fields.month+' · '+fields.currency),
+        reportMetrics(summaryRows,fields.currency),reportTable(headers,balanceRows,'Balance de comprobación por cuenta'));
+      if (!report.rows.length) trial.append(makeNode('p','No hay saldos ni movimientos contabilizados para esta moneda y período. Se muestran las cuentas habilitadas sin saldos registrados.','bc-report-empty'));
+      else if(rows.some(r=>!r.hasReportedBalance))trial.append(makeNode('p','Las cuentas sin movimientos ni saldo registrado se muestran en cero.','hint'));
+      trial.append(reportExportButtons({title:'Balance de comprobación',notes,tables:[{title:'Totales',headers:['Concepto','Importe'],rows:summaryRows.map(([label,value])=>[label,numericCell(value)])},exportTable]},'ITBMO-comprobacion-'+fields.month+'-'+fields.currency));
+      const controls=makeNode('details');controls.append(makeNode('summary','Estado del período y controles de cierre'));renderPeriod(report.history,fields,controls);
+      if(fields.entity_key==='itbmo-cr')controls.append(renderMonthCloseReview(fields));trial.append(controls);
       renderGeneralLedger(fields, accounts, rows);
     } catch (error) {
       if (current === version) status.textContent = error.message;
@@ -3255,27 +3270,47 @@ function renderAccountingReports(entity) {
   function renderGeneralLedger(fields, accounts, trialRows) {
     const ledger = makeNode('form', '', 'filters');
     const selector = document.createElement('select');
-    selector.required = true;
-    selector.append(new Option('Selecciona una cuenta', ''));
+    selector.required = false;
+    selector.append(new Option('Todas las cuentas', ''));
     const active = new Set(trialRows.map(row => row.code));
     for (const account of accounts.filter(row => row.postable || active.has(row.code))) {
       selector.append(new Option(account.code + ' · ' + account.name, account.code));
     }
+    for(const row of trialRows)if(![...selector.options].some(o=>o.value===row.code))selector.append(new Option(row.code+' · '+row.name,row.code));
     const label = makeNode('label', 'Cuenta del mayor');
     label.append(selector);
-    const search = makeNode('button', 'Consultar cuenta', 'g-button');
+    const search = makeNode('button', 'Consultar movimientos', 'g-button');
     search.type = 'submit';
     ledger.append(label, search);
     const note = makeNode('p');
     note.setAttribute('role', 'status');
     const result = makeNode('div');
     let requestVersion = 0;
-    selector.addEventListener('change', () => {
-      requestVersion++;
-      note.textContent = '';
-      result.replaceChildren();
-    });
-    ledger.addEventListener('submit', event => { event.preventDefault(); void loadPage(0); });
+    const overview=makeNode('div');
+    function renderOverview(){
+      overview.replaceChildren(makeNode('p','Mes '+fields.month+' · '+fields.currency),
+        reportMetrics([['Cuentas habilitadas o con saldo',trialRows.length],['Cuentas con saldo o movimientos',trialRows.filter(r=>[r.initial,r.debit,r.credit,r.closing].some(v=>!/^[-+]?0(?:\.0+)?$/.test(String(v)))).length]]));
+      const visible=selector.value?trialRows.filter(row=>row.code===selector.value):trialRows;
+      const rows=visible.map(row=>{
+        const button=makeNode('button','Ver movimientos','g-button');button.type='button';
+        button.setAttribute('aria-label','Ver movimientos de '+row.code+' · '+row.name);
+        button.addEventListener('click',()=>{selector.value=row.code;renderOverview();void loadPage(0);});
+        return [row.code+' · '+row.name,accountingSide(row.initial),row.debit,row.credit,accountingSide(row.closing),button];
+      });
+      overview.append(reportTable(['Cuenta','Saldo inicial','Debe','Haber','Saldo final','Detalle'],rows,'Libro mayor por cuenta'));
+      if(!visible.length)overview.append(makeNode('p','No hay cuentas para los filtros indicados.','bc-report-empty'));
+      else if(visible.every(r=>!r.hasReportedBalance))overview.append(makeNode('p','No hay saldos o movimientos registrados en estas cuentas para el período seleccionado.','bc-report-empty'));
+      const notes=['Entidad: '+entity.display_name,'Mes: '+fields.month,'Moneda: '+fields.currency,
+        'Resumen por cuenta. Saldos positivos deudores, negativos acreedores. Los movimientos del mayor se exportan por cuenta y página.'];
+      overview.append(reportExportButtons({title:'Libro mayor · '+(selector.value||'Todas las cuentas'),notes,tables:[{title:'Saldos y movimientos por cuenta',headers:['Código','Cuenta','Saldo inicial','Debe','Haber','Saldo final'],rows:visible.map(r=>[r.code,r.name,...[r.initial,r.debit,r.credit,r.closing].map(numericCell)])}]},'ITBMO-mayor-resumen-'+(selector.value||'todas')+'-'+fields.month));
+    }
+    function loadSelection(){
+      requestVersion++;note.textContent='';result.replaceChildren();renderOverview();
+      if(selector.value)void loadPage(0);
+    }
+    selector.addEventListener('change',loadSelection);
+    ledger.addEventListener('submit',event=>{event.preventDefault();loadSelection();});
+    renderOverview();
 
     async function loadPage(offset) {
       const current = ++requestVersion;
@@ -3306,7 +3341,7 @@ function renderAccountingReports(entity) {
         if (current === requestVersion) note.textContent = error.message;
       }
     }
-    const mayor=reportPanel('mayor');mayor.append(makeNode('h4','Libro mayor general'),ledger,note,result);output.append(mayor);
+    const mayor=reportPanel('mayor');mayor.append(makeNode('h4','Libro mayor general'),makeNode('p','Todas las cuentas del período. Selecciona una cuenta para consultar los asientos y el saldo acumulado.'),ledger,overview,note,result);output.append(mayor);
   }
 
   panel.append(makeNode('summary', 'Períodos y libros contables'),
@@ -3915,7 +3950,7 @@ function syncReportEntities() {
   else if (configuredEntities.some(entity => entity.entity_key === 'itbmo-cr')) reportsEntity.value = 'itbmo-cr';
   reportsEntity.disabled = !configuredEntities.length;
   if (!configuredEntities.length) {
-    reportsRendered=null;
+    reportsRendered=null;reportLoaders.clear();
     for(const id of ['informes-estados','informes-libros','informes-diario','informes-auxiliares']) byId(id).replaceChildren();
     reportsStatus.textContent = 'No hay entidades autorizadas.';
   }
@@ -3934,7 +3969,7 @@ function renderFullJournal(entity) {
   const to=field('Hasta','input',{type:'date',value:[todayParts.year,todayParts.month,todayParts.day].join('-')});
   const currency=field('Moneda','select',{});
   for (const c of entity.accounting_entity_currencies) currency.append(new Option(c.currency,c.currency));
-  if ([...currency.options].some(o=>o.value==='CRC')) currency.value='CRC';
+  currency.value=defaultReportCurrency(entity.accounting_entity_currencies);
   const submit=makeNode('button','Consultar libro diario','g-button g-button--primary');submit.type='submit';form.append(submit);
   let version=0;
   async function load(offset=0){
@@ -3945,16 +3980,12 @@ function renderFullJournal(entity) {
       const data=await request('formal_journal',fields);
       if(current!==version)return;
       status.textContent=data.entries.length?'Asientos '+(offset+1)+'–'+(offset+data.entries.length):'No hay asientos contabilizados para este período y moneda.';
-      const rows=[];
-      for(const entry of data.entries){
-        const reference=entry.billing_capture_reference||entry.paypal_movement_reference||entry.refund_paypal_reference||entry.fee_paypal_reference||entry.id;
-        const detail=makeNode('details'); detail.open=true;
-        detail.append(makeNode('summary',entry.entry_date+' · '+(entry.opening_batch_id?'Apertura':'Asiento')+' · '+entry.total+' '+entry.currency),
-          makeNode('p','Referencia: '+reference),reportTable(['Cuenta','Debe','Haber'],
-            entry.lines.map(line=>[line.code+' · '+(line.account?.name||''),line.debit,line.credit]),'Líneas del asiento '+entry.id));
-        output.append(detail);
-        for(const line of entry.lines)rows.push([entry.id,entry.entry_date,reference,entry.currency,line.code,line.account?.name||'',line.debit,line.credit]);
-      }
+      const rows=journalPageRows(data.entries);
+      output.append(makeNode('h4','Libro diario · asientos contabilizados'),makeNode('p','Del '+fields.from+' al '+fields.to+' · '+fields.currency),
+        reportMetrics([['Asientos en esta página',data.entries.length],['Líneas contables en esta página',rows.length]]),
+        reportTable(['Fecha','Asiento / referencia','Cuenta','Debe','Haber'],
+          rows.map(r=>[r[1],r[2]===r[0]?r[0]:r[2]+' · '+r[0],r[4]+' · '+r[5],r[6],r[7]]),'Libro diario por partida doble'));
+      if(!rows.length)output.append(makeNode('p','No hay asientos contabilizados para el período y moneda seleccionados.','bc-report-empty'));
       output.append(reportExportButtons({title:'Libro diario',notes:['Entidad: '+entity.display_name,'Período: '+fields.from+' al '+fields.to,'Moneda: '+fields.currency,'Página '+(offset/50+1)+' · Exporta únicamente esta página'],tables:[{title:'Asientos y líneas',headers:['Asiento','Fecha','Referencia','Moneda','Código','Cuenta','Debe','Haber'],rows:rows.map(r=>[...r.slice(0,6),numericCell(r[6]),numericCell(r[7])])}]},'ITBMO-diario-'+fields.from+'-'+fields.currency+'-p'+(offset/50+1)));
       for(const [show,label,next] of [[offset>0,'Página anterior',Math.max(0,offset-50)],[data.more,'Página siguiente',offset+50]]){
         if(show){const b=makeNode('button',label,'g-button');b.type='button';b.addEventListener('click',()=>load(next));output.append(b);}
@@ -3965,7 +3996,7 @@ function renderFullJournal(entity) {
   form.addEventListener('input',()=>{version++;output.replaceChildren();status.textContent='';submit.disabled=false;});
   form.addEventListener('submit',event=>{event.preventDefault();void load();});
   panel.append(makeNode('summary','Libro diario · partida doble'),makeNode('p','Asientos contabilizados y sus líneas de Debe/Haber. No incluye borradores ni movimientos sin contabilizar.'),form,status,output);
-  return panel;
+  panel.loadReport=loadOnce(()=>form.requestSubmit());return panel;
 }
 function renderReportCenter(force = false) {
   const entity = configuredEntities.find(item => item.entity_key === reportsEntity.value);
@@ -3976,11 +4007,12 @@ function renderReportCenter(force = false) {
   const financial = renderFinancialSummary(entity), books = renderAccountingReports(entity);
   byId('informes-estados').replaceChildren(financial);
   byId('informes-libros').replaceChildren(books);
-  const diario=reportPanel('diario');diario.append(renderFullJournal(entity));byId('informes-diario').replaceChildren(diario);
+  reportLoaders.clear();
+  const diario=reportPanel('diario'),journal=renderFullJournal(entity);diario.append(journal);byId('informes-diario').replaceChildren(diario);reportLoaders.set('diario',journal.loadReport);
   byId('informes-auxiliares').replaceChildren();
-  if (entity.entity_key === 'itbmo-cr') { const pagar=reportPanel('pagar'), cobrar=reportPanel('cobrar');pagar.append(renderPayablesReport(entity));cobrar.append(renderReceivablesReport(entity));byId('informes-auxiliares').append(pagar,cobrar); }
+  if (entity.entity_key === 'itbmo-cr') { const pagar=reportPanel('pagar'), cobrar=reportPanel('cobrar'),payables=renderPayablesReport(entity),receivables=renderReceivablesReport(entity);pagar.append(payables);cobrar.append(receivables);byId('informes-auxiliares').append(pagar,cobrar);reportLoaders.set('pagar',payables.loadReport);reportLoaders.set('cobrar',receivables.loadReport); }
   else byId('informes-auxiliares').append(makeNode('p','Auxiliares específicos no configurados para esta entidad.'));
-  financial.loadReport(); books.loadReport();
+  financial.loadReport(); books.loadReport();activateReportView(byId('reports-body').dataset.activeReport);
 }
 async function ensureReports(force = false) {
   if (byId('ledger').hidden) return;

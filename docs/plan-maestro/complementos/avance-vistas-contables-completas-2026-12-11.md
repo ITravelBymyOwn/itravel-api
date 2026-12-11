@@ -1,0 +1,9 @@
+# Vistas completas de los libros y auxiliares contables
+Base: 75131efad2bce8ddcfefe1d7587cb38ff2bc2941. Preview exclusivamente.
+
+- Balance de comprobación: totales visibles primero, tabla completa de cuentas contabilizadas y cuentas postables sin saldo ni movimiento reportado; cuentas históricas conservadas. Las cuentas de agrupación sin saldo devuelto no se agregan, evitando duplicar totales. Los controles de cierre y bloqueo continúan disponibles en su desplegable.
+- Libro mayor: vista inicial de todas las cuentas del período, saldo inicial, Debe, Haber y saldo final, con selector y acceso a movimientos/saldo acumulado por cuenta mediante el RPC original. Exportación de la vista general y del detalle por página. No se supone que el detalle de una cuenta representa toda la entidad.
+- Libro diario: consulta al abrir pestaña y tabla de líneas por partida doble, identificadores y referencias originales, Debe y Haber. Paginación de 50 asientos, exportación de la página, estados vacíos claros.
+- Cuentas por cobrar y por pagar: consulta inicial automática con moneda autorizada (CRC preferida), corte actual, sin filtrar clientes/afiliados/proveedor; totales, conciliación, antigüedad y tablas de movimientos/comprobantes incluso cuando están vacías. No se crean datos ni registros simulados en QA.
+- Las vistas de diario y auxiliares se consultan una vez al activarse. Los filtros y recargas manuales anteriores se conservan. El cambio de entidad reconstruye las vistas, evitando mezclar resultados.
+- Pruebas: seis casos Node de auxiliares de vistas, navegación y formatos; se amplió fixture Playwright para comprobar la apertura automática de las cinco pestañas, consulta CRC, detalle de cuenta y retorno a todas las cuentas. El entorno local no dispone del binario Chromium, por lo que se registra pendiente la ejecución visual autenticada. Sin cambios de API, migraciones, datos reales ni producción.
