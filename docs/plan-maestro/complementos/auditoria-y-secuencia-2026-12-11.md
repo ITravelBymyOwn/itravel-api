@@ -84,3 +84,9 @@ No crear tres sistemas separados. El Business Center muestra la fuente contable/
 Prueba aislada `tests/qa-business-center.py` en Chromium a 1440 y 390 px: ocultación inicial de ledger y admin, apertura de seis áreas, ruta heredada de pago al colaborador, retorno a Inicio, formulario de simulación con ejemplo, conversión exacta a centavos, visualización del resultado y limpieza; sin desbordamiento horizontal medido. Respuesta del servidor simulada solo para la interfaz; el contrato real del endpoint y los estados 401/403/404 se prueban en `commercial-net-api.test.mjs` con transporte simulado. No equivale a aceptación de una sesión real.
 
 [Registro de los 130 requisitos con estados por apartado](matriz-requerimientos.json). Actualizar en cada bloque, sin convertir inventariado en implementado automáticamente.
+
+### Evidencia de despliegue — 11 de diciembre de 2026
+- Commit funcional `2b342afb672164d3e976d2066609c7c41012719d`, Vercel `dpl_6cUvhcCsnzM3NkVTdtyTfcWqMUsi`, estado READY, target Preview. URL: https://itravelbymyown-4lpnp0es0-itravelbymyowns-projects.vercel.app
+- Verificación HTTP 200 del Business Center en /contabilidad, del portal /creator-portal.html?lang=es y del módulo JS de navegación. HTML contiene las nuevas funciones. No se realizó sesión administrativa real en este incremento.
+- Producción sigue READY en `550834b616fd8f69afc9e4b8bd0f86f095ba480d`, despliegue `dpl_AQ19LVRLhPn9mpQm6F3itVSSSDtP`. Sin promoción.
+- [Inicio de verificación de fuentes fiscales 150 y 101](fuentes-fiscales-150-101.md).
