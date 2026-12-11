@@ -1,3 +1,4 @@
+import { reportExportButtons, numericCell, makeCsv } from './itbmo-report-export.mjs';
 import { extractAccountingFile, prepareCameraPhoto } from './itbmo-accounting-extract.mjs';
 
 const byId = id => document.getElementById(id);
@@ -2287,6 +2288,7 @@ function renderPayablesReport(entity) {
           return [name,trace,row.issue_date,String(row.age),due,money(row.amount),money(row.net_paid),money(row.outstanding)];
         }), 'Detalle de cuentas por pagar'));
     } else output.append(makeNode('p', 'Sin comprobantes pendientes para los filtros indicados.'));
+    output.append(reportExportButtons({title:'Cuentas por pagar',notes:['Entidad: '+entity.display_name,'Corte: '+fields.as_of,'Moneda: '+fields.currency,'Página '+(offset/50+1)+' de movimientos · Saldo del filtro: '+report.total],tables:[{title:'Comprobantes',headers:['Proveedor','Referencia','Fecha','Vencimiento','Importe','Pago neto','Saldo'],rows:report.rows.map(r=>[r.issuer,r.reference||r.entry_id,r.issue_date,r.due_date||'Por confirmar',... [r.amount,r.net_paid,r.outstanding].map(numericCell)])}]},'ITBMO-pagar-'+fields.as_of+'-p'+(offset/50+1)));
     pagination.replaceChildren();
     for (const [show, label, next] of [
       [offset>0,'Página anterior',offset-50], [offset+50<report.count && offset<100000,'Página siguiente',offset+50]
@@ -2336,7 +2338,7 @@ function renderPayablesReport(entity) {
   panel.append(makeNode('summary','Cuentas por pagar por proveedor'),
     makeNode('p','Consulta el saldo pendiente a la fecha de corte. La antigüedad se cuenta desde la emisión del comprobante.','hint'),
     form,status,output,pagination);
-  return panel;
+  panel.open=true;return panel;
 }
 
 function renderReceivableItem(row, refreshReport) {
@@ -2519,6 +2521,7 @@ function renderReceivablesReport(entity) {
       output.append(makeNode('h3','Movimientos contabilizados'),
         reportTable(['Fecha','Cuenta','Debe','Haber','Asiento'],rows,'Movimientos de cuentas por cobrar'));
     } else output.append(makeNode('p','Sin movimientos contabilizados para el corte y los filtros indicados.'));
+    output.append(reportExportButtons({title:'Cuentas por cobrar',notes:['Entidad: '+entity.display_name,'Corte: '+fields.as_of,'Moneda: '+fields.currency,'Página '+(offset/50+1)+' de movimientos'],tables:[{title:'Saldos',headers:['Cuenta','Nombre','Saldo','Auxiliar asignado','Diferencia'],rows:report.accounts.map(r=>[r.code,r.name,...[r.balance,r.assigned,r.difference].map(numericCell)])},{title:'Movimientos',headers:['Fecha','Cuenta','Debe','Haber','Asiento'],rows:report.rows.map(r=>[r.date,r.code,numericCell(r.debit),numericCell(r.credit),r.entry_id])}]},'ITBMO-cobrar-'+fields.as_of+'-p'+(offset/50+1)));
     navigation.replaceChildren();
     for (const [visible,label,page] of [
       [offset>0,'Página anterior',offset-50],[offset+50<report.count&&offset<100000,'Página siguiente',offset+50]
@@ -2548,7 +2551,7 @@ function renderReceivablesReport(entity) {
   panel.append(makeNode('summary','Cuentas por cobrar al corte'),
     makeNode('p','Consulta los asientos registrados a clientes y afiliados. Las ventas y comisiones ya cobradas por PayPal se registran en Fondos en PayPal (1110).','hint'),
     form,status,output,navigation);
-  return panel;
+  panel.open=true;return panel;
 }
 
 const historicalIssues = {
@@ -2670,6 +2673,22 @@ function convertCrcForDisplay(amount, rate) {
     (cents % 100n).toString().padStart(2, '0');
 }
 
+function reportPanel(key){
+  const el=makeNode('section','','bc-report-pane');el.id='report-'+key;el.dataset.reportView=key;el.setAttribute('role','tabpanel');el.setAttribute('aria-labelledby','report-tab-'+key);return el;
+}
+function wireTabs(container, select){
+  const buttons=[...container.querySelectorAll('[role=tab]')];
+  function activate(button,focus=false){for(const b of buttons){const active=b===button;b.setAttribute('aria-selected',String(active));b.tabIndex=active?0:-1;}select(button);if(focus)button.focus();}
+  for(const [i,b] of buttons.entries()){b.addEventListener('click',()=>activate(b));b.addEventListener('keydown',e=>{const index=e.key==='ArrowRight'?(i+1)%buttons.length:e.key==='ArrowLeft'?(i+buttons.length-1)%buttons.length:e.key==='Home'?0:e.key==='End'?buttons.length-1:null;if(index!==null){e.preventDefault();activate(buttons[index],true);}});}
+  activate(buttons[0]);return id=>{const b=buttons.find(b=>b.id===id);if(b)activate(b);};
+}
+const selectReport=wireTabs(byId('report-tabs'),b=>{byId('reports-body').dataset.activeReport=b.dataset.reportTab;});
+function selectReportHash(){
+  const key=({'#informes-diario':'diario','#informes-libros':'comprobacion','#informes-auxiliares':'cobrar','#informes-estados':'balance'})[location.hash]||(/^#report-(balance|resultados|patrimonio|fondos|comprobacion|mayor|diario|cobrar|pagar)$/.exec(location.hash)||[])[1];
+  if(key)selectReport('report-tab-'+key);
+}
+window.addEventListener('hashchange',selectReportHash);selectReportHash();
+
 function renderFinancialSummary(entity) {
   const panel = makeNode('details');
   const form = makeNode('form', '', 'filters');
@@ -2687,6 +2706,10 @@ function renderFinancialSummary(entity) {
   const date = { type:'date', min:'1900-01-01', max:'2199-12-31' };
   const from = field('Desde','input',{...date,value:[todayParts.year,todayParts.month,'01'].join('-')});
   const to = field('Hasta','input',{...date,value:[todayParts.year,todayParts.month,todayParts.day].join('-')});
+  const preset = field('Consulta rápida','select');
+  preset.required=false;preset.append(new Option('Personalizado',''),new Option('Mes actual','month'),new Option('Año actual','year'));
+  preset.addEventListener('change',()=>{if(preset.value){from.value=todayParts.year+'-'+(preset.value==='year'?'01':todayParts.month)+'-01';to.value=[todayParts.year,todayParts.month,todayParts.day].join('-');}});
+  from.addEventListener('input',()=>{preset.value='';});to.addEventListener('input',()=>{preset.value='';});
   const currency = field('Moneda de los asientos','select');
   currency.append(new Option('Selecciona una moneda',''));
   const isCostaRica = entity.entity_key === 'itbmo-cr';
@@ -2748,45 +2771,34 @@ function renderFinancialSummary(entity) {
       output.append(makeNode('p','Hay saldo fuera de las clases del estado financiero · '+money(position.other_net),'hint'));
     }
     for (const [name,totals,rows] of groups) {
-      const section = makeNode('section');
-      section.append(makeNode('h4',name),reportTable(['Concepto',...amountHeaders],totals.map(([label,value])=>[label,...amounts(value)]),name));
+      const key= name.startsWith('Estado de situación')?'balance':name==='Estado de resultados'?'resultados':name==='Cambios en el patrimonio'?'patrimonio':'fondos';
+      const section = reportPanel(key);
+      const title=key==='fondos'?'Flujo de efectivo · control de fondos (parcial)':name;
+      const notes=['Entidad: '+entity.display_name,'Período: '+fields.from+' al '+fields.to,'Moneda: '+fields.currency];
+      if(!report.opening_posted)notes.push('BORRADOR · Apertura contable pendiente.');
+      if(key==='fondos')notes.push('Control interno; falta clasificación de operación, inversión y financiación.');
+      if(fxNotice)notes.push(fxNotice);
+      if(quote)notes.push('Equivalente USD de gestión: '+quote.rate+' CRC por USD · BCCR, revisión '+quote.revision+' · '+quote.evidence);
+      const numericAmounts=v=>quote?[numericCell(v),numericCell(equivalentAmount(v))]:[numericCell(v)];
+      const tables=[{title:name,headers:['Concepto',...amountHeaders],rows:totals.map(([label,value])=>[label,...numericAmounts(value)])}];
+      section.append(makeNode('h4',title),reportTable(['Concepto',...amountHeaders],totals.map(([label,value])=>[label,...amounts(value)]),name));
       if (rows.length) {
         const details = makeNode('details');
         details.append(makeNode('summary','Ver detalle por cuenta'),reportTable(['Cuenta','Grupo',...amountHeaders],
           rows.map(row=>[row.code+' · '+row.name,names[row.type],...amounts(row.amount)]),name+' por cuenta'));
         section.append(details);
+        tables.push({title:'Detalle por cuenta',headers:['Código','Cuenta','Grupo',...amountHeaders],rows:rows.map(row=>[row.code,row.name,names[row.type],...numericAmounts(row.amount)])});
       }
-      if (name==='Movimiento de fondos') section.append(makeNode('p',
-        'Control de entradas y salidas de Bancos, PayPal y transferencias en tránsito; aún no clasifica flujos en operación, inversión y financiación.','hint'));
+      if (key==='fondos') section.append(makeNode('p',notes[notes.findIndex(n=>n.startsWith('Control interno'))],'hint'));
+      section.append(reportExportButtons({title,notes,tables},'ITBMO-'+key+'-'+fields.currency+'-'+fields.to));
       output.append(section);
     }
-    const download = makeNode('button','Descargar CSV','g-button');
-    download.type = 'button';
-    download.addEventListener('click',()=>{
-      const columns = ['Estado','Grupo','Código','Concepto','Moneda','Desde','Hasta','Importe'];
-      if (quote) columns.push('Equivalente USD','Fecha tipo de cambio','CRC por USD','Revisión BCCR','Referencia BCCR');
-      const lines = [columns.map(csv).join(',')];
-      for (const [name,totals,rows] of groups) {
-        const values = [...totals.map(([label,amount])=>['Total','',label,amount]),
-          ...rows.map(row=>[names[row.type],row.code,row.name,row.amount])];
-        for (const [group,code,label,amount] of values) {
-          const dateFrom = name==='Estado de situación financiera (balance general)' ? '' : fields.from;
-          const amountCell = /^-?\d+(?:\.\d+)?$/.test(amount) ? amount : csv(amount);
-          const cells = [...[name,group,code,label,fields.currency,dateFrom,fields.to].map(csv),amountCell];
-          if (quote) cells.push(equivalentAmount(amount), ...[fields.to, quote.rate, quote.revision, quote.evidence].map(csv));
-          lines.push(cells.join(','));
-        }
-      }
-      const url = URL.createObjectURL(new Blob(['\uFEFF',lines.join('\r\n')],{type:'text/csv;charset=utf-8'}));
-      const link = makeNode('a');
-      link.href = url;
-      link.download = 'ITBMO-estados-'+fields.currency+(quote ? '-equivalente-USD' : '')+'-'+fields.to+'.csv';
-      document.body.append(link);
-      link.click();
-      link.remove();
-      setTimeout(()=>URL.revokeObjectURL(url),1000);
-    });
-    output.append(download);
+    const all=makeNode('button','CSV consolidado de los estados','g-button');all.type='button';all.addEventListener('click',()=>{
+      const tables=groups.map(([name,totals,rows])=>({title:name,headers:['Grupo','Código','Concepto','Importe '+fields.currency,...(quote?['Equivalente USD']:[])],rows:[...totals.map(([l,v])=>['Total','',l,numericCell(v),...(quote?[numericCell(equivalentAmount(v))]:[])]),...rows.map(r=>[names[r.type],r.code,r.name,numericCell(r.amount),...(quote?[numericCell(equivalentAmount(r.amount))]:[])])]}));
+      const blob=makeCsv({title:'Estados consolidados',notes:['Entidad: '+entity.display_name,'Período: '+fields.from+' al '+fields.to,...(!report.opening_posted?['BORRADOR · Apertura pendiente']:[]),...(quote?['Referencia BCCR: '+quote.rate+' · '+quote.evidence]:[])],tables});const url=URL.createObjectURL(blob);const link=makeNode('a');link.href=url;link.download='ITBMO-estados-'+fields.currency+'-'+fields.to+'.csv';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+    });output.append(all);
+    if(!equity) { const section=reportPanel('patrimonio');section.append(makeNode('p','Estado de cambios en el patrimonio no disponible para esta consulta.'));output.append(section); }
+
   }
 
   let version = 0;
@@ -3173,27 +3185,29 @@ function renderAccountingReports(entity) {
       if (current !== version) return;
       chart = accounts;
       status.textContent = '';
-      renderPeriod(report.history, fields);
-      if (fields.entity_key === 'itbmo-cr') output.append(renderMonthCloseReview(fields));
+      const trial=reportPanel('comprobacion'); output.append(trial);
+      renderPeriod(report.history, fields, trial);
+      if (fields.entity_key === 'itbmo-cr') trial.append(renderMonthCloseReview(fields));
       const { rows } = report;
-      output.append(makeNode('h4', 'Balance de comprobación'),
+      trial.append(makeNode('h4', 'Balance de comprobación'),
         makeNode('p', 'Debe del mes ' + report.debit + ' · Haber del mes ' + report.credit + ' ' + fields.currency),
         makeNode('p', 'Saldos deudores ' + report.closing_debit + ' · Saldos acreedores ' + report.closing_credit + ' ' + fields.currency));
       if (rows.length) {
-        output.append(reportTable(['Cuenta','Saldo inicial','Debe','Haber','Saldo final'],
+        trial.append(reportTable(['Cuenta','Saldo inicial','Debe','Haber','Saldo final'],
           rows.map(row => [row.code + ' · ' + row.name, accountingSide(row.initial), row.debit,
             row.credit, accountingSide(row.closing)]), 'Balance de comprobación por cuenta'));
-      } else output.append(makeNode('p', 'No hay saldos ni movimientos contabilizados para esta moneda y período.'));
+      } else trial.append(makeNode('p', 'No hay saldos ni movimientos contabilizados para esta moneda y período.'));
+      trial.append(reportExportButtons({title:'Balance de comprobación',notes:['Entidad: '+entity.display_name,'Mes: '+fields.month,'Moneda: '+fields.currency],tables:[{title:'Saldos por cuenta',headers:['Código','Cuenta','Saldo inicial','Debe','Haber','Saldo final'],rows:rows.map(r=>[r.code,r.name,...[r.initial,r.debit,r.credit,r.closing].map(numericCell)])}]},'ITBMO-comprobacion-'+fields.month+'-'+fields.currency));
       renderGeneralLedger(fields, accounts, rows);
     } catch (error) {
       if (current === version) status.textContent = error.message;
     }
   }
 
-  function renderPeriod(history, fields) {
+  function renderPeriod(history, fields, target) {
     const last = history[0];
     const blocked = last?.blocked || false;
-    output.append(makeNode('h4', blocked ? 'Período bloqueado' : 'Período abierto'));
+    target.append(makeNode('h4', blocked ? 'Período bloqueado' : 'Período abierto'));
     if (history.length) {
       const details = makeNode('details');
       const items = makeNode('ul');
@@ -3204,7 +3218,7 @@ function renderAccountingReports(entity) {
           date.format(new Date(event.recorded_at)) + (who ? ' · ' + who : '') + ' · ' + event.reason));
       }
       details.append(makeNode('summary', 'Historial reciente del período'), items);
-      output.append(details);
+      target.append(details);
     }
     if (!entity.can_edit) return;
     const edit = makeNode('form', '', 'filters');
@@ -3235,7 +3249,7 @@ function renderAccountingReports(entity) {
         reason.disabled = button.disabled = false;
       }
     });
-    output.append(edit, feedback);
+    target.append(edit, feedback);
   }
 
   function renderGeneralLedger(fields, accounts, trialRows) {
@@ -3278,6 +3292,8 @@ function renderAccountingReports(entity) {
             report.rows.map(row => [row.date, journalTrace(row),
               row.debit,row.credit,accountingSide(row.balance)]), 'Mayor general de la cuenta'));
         } else result.append(makeNode('p', 'Esta cuenta no tiene asientos en el mes seleccionado.'));
+        const exportRows=report.rows.map(r=>[r.date,r.id||'',numericCell(r.debit),numericCell(r.credit),numericCell(r.balance)]);
+        result.append(reportExportButtons({title:'Libro mayor · '+selector.value,notes:['Entidad: '+entity.display_name,'Mes: '+fields.month,'Moneda: '+fields.currency,'Página '+(offset/50+1),'Saldo inicial: '+report.initial+' · Saldo final: '+report.closing],tables:[{title:'Movimientos de la cuenta',headers:['Fecha','Asiento','Debe','Haber','Saldo'],rows:exportRows}]},'ITBMO-mayor-'+selector.value+'-'+fields.month+'-p'+(offset/50+1)));
         for (const [show, text, target] of [[offset>0,'Movimientos anteriores',offset-50],
           [report.more,'Movimientos siguientes',offset+50]]) {
           if (!show) continue;
@@ -3290,7 +3306,7 @@ function renderAccountingReports(entity) {
         if (current === requestVersion) note.textContent = error.message;
       }
     }
-    output.append(makeNode('h4', 'Mayor general'), ledger, note, result);
+    const mayor=reportPanel('mayor');mayor.append(makeNode('h4','Libro mayor general'),ledger,note,result);output.append(mayor);
   }
 
   panel.append(makeNode('summary', 'Períodos y libros contables'),
@@ -3939,15 +3955,7 @@ function renderFullJournal(entity) {
         output.append(detail);
         for(const line of entry.lines)rows.push([entry.id,entry.entry_date,reference,entry.currency,line.code,line.account?.name||'',line.debit,line.credit]);
       }
-      if(rows.length){
-        const download=makeNode('button','Descargar página CSV','g-button');download.type='button';
-        download.addEventListener('click',()=>{
-          const values=[['Asiento','Fecha','Referencia','Moneda','Cuenta','Nombre','Debe','Haber'],...rows];
-          const url=URL.createObjectURL(new Blob(['\uFEFF',values.map(v=>v.map(csv).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
-          const link=makeNode('a');link.href=url;link.download='ITBMO-diario-'+fields.from+'-'+fields.currency+'-p'+(Math.floor(offset/50)+1)+'.csv';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
-        });
-        output.append(download);
-      }
+      output.append(reportExportButtons({title:'Libro diario',notes:['Entidad: '+entity.display_name,'Período: '+fields.from+' al '+fields.to,'Moneda: '+fields.currency,'Página '+(offset/50+1)+' · Exporta únicamente esta página'],tables:[{title:'Asientos y líneas',headers:['Asiento','Fecha','Referencia','Moneda','Código','Cuenta','Debe','Haber'],rows:rows.map(r=>[...r.slice(0,6),numericCell(r[6]),numericCell(r[7])])}]},'ITBMO-diario-'+fields.from+'-'+fields.currency+'-p'+(offset/50+1)));
       for(const [show,label,next] of [[offset>0,'Página anterior',Math.max(0,offset-50)],[data.more,'Página siguiente',offset+50]]){
         if(show){const b=makeNode('button',label,'g-button');b.type='button';b.addEventListener('click',()=>load(next));output.append(b);}
       }
@@ -3968,9 +3976,9 @@ function renderReportCenter(force = false) {
   const financial = renderFinancialSummary(entity), books = renderAccountingReports(entity);
   byId('informes-estados').replaceChildren(financial);
   byId('informes-libros').replaceChildren(books);
-  byId('informes-diario').replaceChildren(renderFullJournal(entity));
+  const diario=reportPanel('diario');diario.append(renderFullJournal(entity));byId('informes-diario').replaceChildren(diario);
   byId('informes-auxiliares').replaceChildren();
-  if (entity.entity_key === 'itbmo-cr') byId('informes-auxiliares').append(renderPayablesReport(entity),renderReceivablesReport(entity));
+  if (entity.entity_key === 'itbmo-cr') { const pagar=reportPanel('pagar'), cobrar=reportPanel('cobrar');pagar.append(renderPayablesReport(entity));cobrar.append(renderReceivablesReport(entity));byId('informes-auxiliares').append(pagar,cobrar); }
   else byId('informes-auxiliares').append(makeNode('p','Auxiliares específicos no configurados para esta entidad.'));
   financial.loadReport(); books.loadReport();
 }
@@ -4065,10 +4073,12 @@ function renderTaxWorksheet(tax) {
       const elements = makeNode('dl','','payables-totals');
       for (const [label,cents] of totals) {
         const item=makeNode('div');
-        item.append(makeNode('dt',label),makeNode('dd',cents+' CRC'));
+        const copy=makeNode('button','Copiar importe interno','g-button');copy.type='button';copy.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(String(cents).replace('.',','));copy.textContent='Copiado';}catch{copy.textContent='No se pudo copiar';}});
+        item.append(makeNode('dt',label),makeNode('dd',cents+' CRC'),copy);
         elements.append(item);
       }
       results.append(elements);
+      results.append(reportExportButtons({title:annual?'101 · Borrador interno de renta':'150 · Borrador interno de IVA',notes:['Período: '+selected,'CRC · No es una declaración oficial.','Casillas OVi pendientes de cotejo; los valores no constituyen un formulario espejo.'],tables:[{title:'Importes calculados',headers:['Concepto interno','CRC'],rows:totals.map(([label,value])=>[label,numericCell(value)])}]},'ITBMO-borrador-'+tax+'-'+selected));
     };
     if (sheet.result) showResult(sheet.result);
     form.addEventListener('input',()=>{
@@ -4138,7 +4148,11 @@ function renderTaxWorksheet(tax) {
     output.replaceChildren();
   });
   picker.addEventListener('submit',event=>{event.preventDefault();void load();});
-  panel.append(makeNode('summary',annual?'Renta anual · Cierre al 31 de diciembre':'IVA mensual'),picker,status,output);
+  panel.append(makeNode('summary',annual?'101 · Impuesto sobre las Utilidades – Persona Física':'150 · Impuesto al Valor Agregado'),picker,status,output);
+  panel.open=true;
+  const official=makeNode('a','Abrir TRIBU-CR (OVi)','admin-inline-link');official.href='https://www.hacienda.go.cr/TRIBU-CR.html';official.target='_blank';official.rel='noopener';panel.insertBefore(official,picker);
+  const annex=makeNode('a','Consultar anexo oficial publicado','admin-inline-link');annex.target='_blank';annex.rel='noopener';annex.href=annual?'https://direccionejecutiva.poder-judicial.go.cr/index.php/servicios/edictos/72-publicados-en-el-diario-oficial-la-gaceta-segun-articulos-81-y-172?download=497%3Adel-14-al-18-de-julio-2025-alcance-95-gaceta-140-del-30-de-julio-2025&start=40#page=115':'https://www.imprentanacional.go.cr/pub/2025/09/02/ALCA113_02_09_2025.pdf#page=49';panel.insertBefore(annex,picker);
+  const notice=makeNode('p',annual?'Referencia oficial: MH-DGT-RES-0020-2025 y reforma MH-DGT-RES-0039-2026; sección profesional aplicable desde ejercicio 2026 cuando corresponda.':'Referencia oficial: MH-DGT-RES-0033-2025 y reforma MH-DGT-RES-0033-2026; proporcionalidad y sección profesional sujetas al período y validación.','hint');panel.append(notice);
   return panel;
 }
 
@@ -4317,4 +4331,5 @@ function renderBccrRate() {
   return panel;
 }
 
-byId('tax-worksheets').append(renderTaxWorksheet('iva'),renderTaxWorksheet('isu'),renderBccrRate());
+byId('tax-iva').append(renderTaxWorksheet('iva'));byId('tax-isu').append(renderTaxWorksheet('isu'));byId('tax-bccr').append(renderBccrRate());
+wireTabs(byId('tax-tabs'),b=>{for(const type of ['iva','isu'])byId('tax-'+type).hidden=b.id!=='tax-tab-'+type;});

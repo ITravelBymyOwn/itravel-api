@@ -45,12 +45,14 @@ import { businessSections, sectionForHash } from '../public/assets/js/itbmo-busi
 test('business navigation retains legacy deep links and section membership',()=>{
   assert.equal(sectionForHash(''),'inicio');
   assert.equal(sectionForHash('#pago-colaborador'),'tesoreria');
-  assert.equal(sectionForHash('#iva-renta'),'tributacion');
+  assert.equal(sectionForHash('#iva-renta'),'declaraciones');
   assert.equal(sectionForHash('#configuracion-contable'),'contabilidad');
   assert.equal(sectionForHash('#bank-subsection','inicio','configuracion-contable'),'contabilidad');
   assert.equal(sectionForHash('#consultas','gastos'),'gastos');
   assert.equal(sectionForHash('#bc-ingresos'),'ingresos');
   assert.equal(sectionForHash('#bc-estados'),'estados');
+  assert.equal(sectionForHash('#report-resultados'),'estados');
+  assert.equal(sectionForHash('#bc-declaraciones'),'declaraciones');
   assert.equal(sectionForHash('#informes-diario','inicio','estados-financieros'),'estados');
-  assert.deepEqual(new Set(Object.values(businessSections).flat()),new Set(['iva-renta','configuracion-contable','fiscal-profile','comprobantes','afiliados','pago-colaborador','consultas','archivo','movimientos','ventas','estados-financieros']));
+  assert.deepEqual(new Set(Object.values(businessSections).flat()),new Set(['iva-renta','configuracion-contable','fiscal-profile','comprobantes','afiliados','pago-colaborador','consultas','archivo','movimientos','ventas','estados-financieros','tipo-cambio']));
 });

@@ -6,18 +6,20 @@ export const businessSections = Object.freeze({
   tesoreria: ['pago-colaborador','consultas','movimientos'],
   contabilidad: ['configuracion-contable','consultas','movimientos'],
   estados: ['estados-financieros'],
-  tributacion: ['iva-renta','fiscal-profile'],
+  declaraciones: ['iva-renta'],
+  tributacion: ['fiscal-profile','tipo-cambio'],
   documentos: ['consultas','archivo']
 });
 const canonicalGroup = Object.freeze({
   afiliados:'ingresos', ventas:'ingresos', comprobantes:'gastos', archivo:'documentos',
   'pago-colaborador':'tesoreria', movimientos:'tesoreria','configuracion-contable':'contabilidad',
-  'iva-renta':'tributacion','fiscal-profile':'tributacion', consultas:'contabilidad', 'estados-financieros':'estados'
+  'iva-renta':'declaraciones','tipo-cambio':'tributacion','fiscal-profile':'tributacion', consultas:'contabilidad', 'estados-financieros':'estados'
 });
 export function sectionForHash(hash, current='inicio', ancestorId=null) {
   const name = String(hash || '').replace(/^#/,'');
   if (name.startsWith('bc-') && Object.hasOwn(businessSections,name.slice(3))) return name.slice(3);
   if (!name) return 'inicio';
+  if (/^report-(balance|resultados|patrimonio|fondos|comprobacion|mayor|diario|cobrar|pagar)$/.test(name)) return 'estados';
   const id = ancestorId || name;
   if (businessSections[current]?.includes(id)) return current;
   return canonicalGroup[id] || current;

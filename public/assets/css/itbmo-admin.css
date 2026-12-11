@@ -158,3 +158,26 @@
 .bc-report-center h4 { color:#123b61;font-size:1rem;margin:1.2rem 0 .5rem; }
 .bc-report-center table td,.bc-report-center table th { padding:.5rem; }
 .bc-report-center .hint { overflow-wrap:anywhere; }
+
+/* Independent report views: shared query controls, one document at a time. */
+.bc-tabs{display:flex;flex-wrap:wrap;gap:.45rem;padding:.65rem;background:#edf6fb;border:1px solid #d4e6f3;border-radius:16px;margin:1rem 0}
+.bc-tabs button[role=tab]{background:#fff;border:1px solid #c6dce9;border-radius:10px;padding:.65rem .85rem;color:#174a6c;font-weight:650;cursor:pointer;font-size:.88rem}
+.bc-tabs button[aria-selected=true]{background:#075b91;border-color:#075b91;color:white;box-shadow:0 3px 8px #075b9120}
+.bc-tabs button:focus-visible{outline:3px solid #f17c4a;outline-offset:2px}
+.bc-report-pane{padding:1rem 0;border-top:1px solid #d7e5ef;min-width:0}
+.bc-report-pane h4{font-size:1.2rem;color:#174a6c;margin-top:0}
+.bc-notice{background:#fff6ed;border-left:4px solid #f17c4a;padding:12px 16px;border-radius:8px}
+.report-export-actions{display:flex;flex-wrap:wrap;gap:.6rem;margin:1rem 0}
+#reports-body:not([data-active-report=balance]):not([data-active-report=resultados]):not([data-active-report=patrimonio]):not([data-active-report=fondos]) [data-report-family=finance],
+#reports-body:not([data-active-report=comprobacion]):not([data-active-report=mayor]) [data-report-family=books],
+#reports-body:not([data-active-report=diario]) [data-report-family=diario],
+#reports-body:not([data-active-report=cobrar]):not([data-active-report=pagar]) [data-report-family=aux]{display:none}
+#reports-body:not([data-active-report=balance]) [data-report-view=balance]{display:none}
+#reports-body:not([data-active-report=resultados]) [data-report-view=resultados]{display:none}
+#reports-body:not([data-active-report=patrimonio]) [data-report-view=patrimonio]{display:none}
+#reports-body:not([data-active-report=fondos]) [data-report-view=fondos]{display:none}
+#reports-body:not([data-active-report=comprobacion]) [data-report-view=comprobacion]{display:none}
+#reports-body:not([data-active-report=mayor]) [data-report-view=mayor]{display:none}
+#reports-body:not([data-active-report=diario]) [data-report-view=diario]{display:none}
+#reports-body:not([data-active-report=cobrar]) [data-report-view=cobrar]{display:none}
+#reports-body:not([data-active-report=pagar]) [data-report-view=pagar]{display:none}
