@@ -82,3 +82,64 @@ test('localized connectivity and insurance copy preserves actual discount and co
     assert.ok(holafly.benefit.includes('5')&&holafly.benefit.includes('ITBMO'));
   }
 });
+
+test('verified Airalo and Holafly Impact campaigns localize all six storefronts and retain discounts', async () => {
+  const links = {airalo:'https://airalo.pxf.io/c/7727455/2071037/15608',holafly:'https://holafly.sjv.io/ZVz6e0'};
+  for (const [lang, air, hola] of [['es','/es-419','/es/'],['en','/','/'],['de','/de','/de/'],['fr','/fr','/fr/'],['it','/it','/it/'],['pt-BR','/pt-BR','/pt/'],['ja','/','/']]) {
+    for (const [slug, expectedPath, code, param, host] of [['airalo',air,'NEWTOAIRALO15','code','www.airalo.com'],['holafly',hola,'ITBMO','discount_code','esim.holafly.com']]) {
+      const original=links[slug]+'?subId1=keep';
+      const result=engine.localizedConnectivityUrl(slug,original,lang);
+      const tracker=new URL(result), destination=new URL(tracker.searchParams.get('u'));
+      assert.equal(tracker.origin+tracker.pathname,links[slug]);
+      assert.equal(tracker.searchParams.get('subId1'),'keep');
+      assert.equal(destination.hostname,host);
+      assert.equal(destination.pathname,expectedPath);
+      assert.equal(destination.searchParams.get(param),code);
+      assert.equal(engine.hasRequiredAttribution(slug,result),true);
+      tracker.searchParams.set('u','https://example.org/');
+      assert.equal(engine.hasRequiredAttribution(slug,tracker.toString()),false);
+    }
+    const airResource=await engine.resolvePublicResourceLink('airalo',lang);
+    assert.equal(new URL(new URL(airResource.url).searchParams.get('u')).pathname,air);
+  }
+  const unknown='https://holafly.sjv.io/unknown-campaign';
+  assert.equal(engine.localizedConnectivityUrl('holafly',unknown,'fr'),unknown);
+  const existing=links.airalo+'?u='+encodeURIComponent('https://www.airalo.com/fr/france-esim');
+  assert.equal(engine.localizedConnectivityUrl('airalo',existing,'fr'),existing);
+});
+
+test('trip connectivity signed offers use the selected UI language, retain actual DB offer IDs and resolve to the exact localized URL', async () => {
+  const crypto=require('node:crypto');
+  const offers=[
+    {id:'offer-air',partner_id:'partner-air',placement:'trip_connectivity',need_type:'connectivity',target_url:'https://airalo.pxf.io/c/7727455/2071037/15608',enabled:true},
+    {id:'offer-hola',partner_id:'partner-hola',placement:'trip_connectivity',need_type:'connectivity',target_url:'https://holafly.sjv.io/ZVz6e0',enabled:true}
+  ];
+  const partners=[{id:'partner-air',slug:'airalo',name:'Airalo',status:'approved',enabled:true},{id:'partner-hola',slug:'holafly',name:'Holafly',status:'approved',enabled:true}];
+  const calls=[];
+  const context=vm.createContext({ process:{env:{PARTNER_CLICK_SIGNING_SECRET:'test-only'}},URL,Buffer,crypto,console,
+    resolveSession:async()=>({id:'session',user_id:'user'}),
+    supabaseFetch:async (route,options)=>{
+      if(route.startsWith('/travel_partners?'))return partners.filter(p=>route.includes('slug=eq.'+p.slug));
+      if(route.startsWith('/partner_offers?'))return offers.filter(o=>route.includes('partner_id=eq.'+o.partner_id));
+      if(route==='/partner_clicks'){calls.push(JSON.parse(options.body));return [];}
+      throw Error(route);
+    }
+  });
+  vm.runInContext(source,context);
+  const publicHolafly=await context.resolvePublicResourceLink('holafly','de');
+  assert.equal(new URL(new URL(publicHolafly.url).searchParams.get('u')).pathname,'/de/');
+  const trip=await context.resolveTripOffers({session_token:'session',trip_id:'trip',language:'en',ui_language:'pt-BR'});
+  for(const offer of trip.offers.filter(o=>['holafly','airalo'].includes(o.partner.slug))){
+    const signed=context.verifyPayload(offer.offer_token);
+    assert.ok(signed);
+    assert.equal(signed.offer_id,offer.id);
+    assert.equal(signed.url,offer.target_url);
+    assert.equal(signed.partner_locale,'pt');
+    assert.equal(new URL(new URL(signed.url).searchParams.get('u')).pathname,offer.partner.slug==='airalo'?'/pt-BR':'/pt/');
+    const click=await context.registerPartnerClick({session_token:'session',trip_id:'trip',offer_id:offer.id,offer_token:offer.offer_token,placement:offer.placement});
+    assert.equal(click.ok,true);
+    assert.equal(calls.at(-1).target_url,signed.url);
+    assert.equal(calls.at(-1).offer_id,offer.id);
+  }
+  assert.equal(calls.length,2);
+});

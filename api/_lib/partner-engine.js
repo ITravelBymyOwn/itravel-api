@@ -159,6 +159,38 @@ function omioCatalogRoute(origin,destination,locale='en'){
 // ITBMO uses, the adapter leaves the provider URL untouched.
 const VIATOR_STOREFRONTS = Object.freeze({ en:'', es:'/es-ES', de:'/de-DE', fr:'/fr-FR', it:'/it-IT', pt:'/pt-BR' });
 const GYG_STOREFRONTS = Object.freeze({ en:'en-gb', es:'es-es', de:'de-de', fr:'fr-fr', it:'it-it', pt:'pt-br' });
+// Exact Impact campaign links tested in Preview against the real landing pages.
+// Keep the original tracking path and explicitly carry the original discount
+// into the provider URL: opting into a deep link replaces the default landing.
+const CONNECTIVITY_TRACKING = Object.freeze({
+  airalo: 'https://airalo.pxf.io/c/7727455/2071037/15608',
+  holafly: 'https://holafly.sjv.io/ZVz6e0'
+});
+const CONNECTIVITY_LANDING = Object.freeze({
+  airalo: Object.freeze({en:'/',es:'/es-419',de:'/de',fr:'/fr',it:'/it',pt:'/pt-BR'}),
+  holafly: Object.freeze({en:'/',es:'/es/',de:'/de/',fr:'/fr/',it:'/it/',pt:'/pt/'})
+});
+function connectivityLandingUrl(slug, language) {
+  if (!Object.hasOwn(CONNECTIVITY_LANDING,slug)) return '';
+  const routes = CONNECTIVITY_LANDING[slug];
+  const lang = normalizeLanguage(language);
+  const path = Object.hasOwn(routes,lang) ? routes[lang] : routes.en;
+  const destination = new URL(path,slug==='airalo'?'https://www.airalo.com':'https://esim.holafly.com');
+  destination.searchParams.set(slug==='airalo'?'code':'discount_code',slug==='airalo'?'NEWTOAIRALO15':'ITBMO');
+  return destination.toString();
+}
+function localizedConnectivityUrl(slug, rawUrl, language) {
+  if (!Object.hasOwn(CONNECTIVITY_TRACKING,slug)) return rawUrl;
+  try {
+    const tracker = new URL(rawUrl);
+    if (tracker.username || tracker.password || tracker.origin+tracker.pathname !== CONNECTIVITY_TRACKING[slug]) return rawUrl;
+    // Do not replace an existing campaign-specific landing page.
+    if (tracker.searchParams.has('u')) return rawUrl;
+    tracker.searchParams.set('u',connectivityLandingUrl(slug,language));
+    return tracker.toString();
+  } catch (_) { return rawUrl; }
+}
+
 
 function viatorStorefront(language) {
   const lang = normalizeLanguage(language);
@@ -177,6 +209,8 @@ const PARTNER_LANGUAGE_CAPABILITIES = Object.freeze({
     applicable: new Set(Object.keys(GYG_STOREFRONTS)),
     strategy: 'localized_path'
   },
+  airalo: { supported: new Set(Object.keys(CONNECTIVITY_LANDING.airalo)), applicable: new Set(Object.keys(CONNECTIVITY_LANDING.airalo)), strategy: 'verified_impact_deeplink' },
+  holafly: { supported: new Set(Object.keys(CONNECTIVITY_LANDING.holafly)), applicable: new Set(Object.keys(CONNECTIVITY_LANDING.holafly)), strategy: 'verified_impact_deeplink' },
   omio: {
     supported: new Set(['en','es','de']),
     applicable: new Set(['en','es']),
@@ -309,6 +343,9 @@ function appendParams(url, params) {
 function hasRequiredAttribution(slug, rawUrl) {
   try {
     const url = new URL(String(rawUrl || ''));
+    if (Object.hasOwn(CONNECTIVITY_TRACKING,slug) && url.origin+url.pathname===CONNECTIVITY_TRACKING[slug] && url.searchParams.has('u')) {
+      return !url.username && !url.password && url.searchParams.getAll('u').length===1 && Object.keys(CONNECTIVITY_LANDING[slug]).some(lang=>connectivityLandingUrl(slug,lang)===url.searchParams.get('u'));
+    }
     if (slug === 'viator') {
       return url.searchParams.get('pid') === VIATOR_PID &&
         url.searchParams.get('mcid') === VIATOR_MCID &&
@@ -394,14 +431,14 @@ export async function resolvePublicResourceLink(slug='',language='es'){
   if(safeSlug==='viator')target=appendParams(viatorStorefront(language)+'/',{pid:VIATOR_PID,mcid:VIATOR_MCID,medium:'link',campaign});
   else if(safeSlug==='getyourguide')target=getYourGuideSearchUrl(language,({es:'tours y actividades',en:'tours and activities',de:'Touren und Aktivitäten',fr:'visites et activités',it:'tour e attività',pt:'passeios e atividades'})[lang],campaign);
   else if(safeSlug==='omio')target=appendParams('https://omio.sjv.io/c/7727455/861892/7385',{u:lang==='es'?'https://www.omio.es/':'https://www.omio.com/'});
-  else if(safeSlug==='airalo')target='https://airalo.pxf.io/c/7727455/2071037/15608';
+  else if(safeSlug==='airalo')target=localizedConnectivityUrl('airalo',CONNECTIVITY_TRACKING.airalo,language);
   else if(safeSlug==='riseandshield')target=appendParams('https://riseandshield.com/',{ref:RISE_SHIELD_REF,tm_source:'itbmo'});
   else if(safeSlug==='discovercars')target=appendParams(discoverCarsUrl(lang),{a_aid:DISCOVERCARS_AID,data1:'itbmo',data2:'resources'});
   else if(safeSlug==='12go')target=appendParams('https://12go.asia/'+lang,{z:TWELVEGO_PARTNER_ID,sub_id:'itbmo'});
   else if(safeSlug==='bookaway')target=appendParams(localizedTransportUrl('bookaway','https://www.bookaway.com/',lang),{offer_id:BOOKAWAY_OFFER_ID,aff_id:BOOKAWAY_AFFILIATE_ID});
   else if(safeSlug==='holafly'){
     const offer=(await getOffer('holafly','trip_connectivity'))||(await getOffer('holafly'));
-    target=clean(offer?.target_url,1400);
+    target=localizedConnectivityUrl('holafly',clean(offer?.target_url,1400),language);
   }
   if(!target||!allowedPartnerUrl(safeSlug,target)||!hasRequiredAttribution(safeSlug,target))return null;
   return {slug:safeSlug,url:target};
@@ -1517,15 +1554,33 @@ export async function resolveOmioWorkspaceRoutes({ session_token, trip_id, city 
   return { session, offers: rankOffers(offers), omio_debug };
 }
 
-export async function resolveTripOffers({ session_token, trip_id }) {
+function localizedTripConnectivityOffer(offer, language) {
+  if (!offer) return null;
+  const slug = offer.partner?.slug;
+  const targetUrl = localizedConnectivityUrl(slug,offer.target_url,language);
+  if (!targetUrl || targetUrl===offer.target_url) return offer;
+  try {
+    const locale = resolvePartnerLocale(slug,language).locale;
+    return {...offer,target_url:targetUrl,offer_token:signResolvedOffer({
+      template:offer,partner:offer.partner,targetUrl,placement:offer.placement,
+      need:{need_type:offer.need_type},resolutionType:'localized_trip_connectivity',partnerLocale:locale
+    })};
+  } catch (error) {
+    // Never suppress an approved existing offer because localization failed.
+    console.warn('[ITBMO CONNECTIVITY LOCALE]',slug,error?.message||error);
+    return offer;
+  }
+}
+
+export async function resolveTripOffers({ session_token, trip_id, language = 'es', ui_language = '' }) {
   const session = await resolveSession(session_token).catch(() => null);
   const offers = [];
   const [holafly, airalo] = await Promise.all([
     getOffer('holafly', 'trip_connectivity'),
     getOffer('airalo', 'trip_connectivity')
   ]);
-  if (holafly) offers.push(holafly);
-  if (airalo) offers.push(airalo);
+  if (holafly) offers.push(localizedTripConnectivityOffer(holafly,ui_language||language));
+  if (airalo) offers.push(localizedTripConnectivityOffer(airalo,ui_language||language));
   const insurance=resolveRiseShieldTripOffer();
   if(insurance) offers.push(insurance);
   return { session, offers: rankOffers(offers) };
