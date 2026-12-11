@@ -8,12 +8,19 @@
   const draftPricing = document.documentElement.hasAttribute('data-preview-pricing-language');
   const draftAbout = document.documentElement.hasAttribute('data-preview-about-language');
   const policyChrome = document.documentElement.hasAttribute('data-preview-policy-chrome');
-  const translationPaths={home:'/english',pricing:'/pricing',about:'/about-itbmo',resources:'/resources',collaborate:'/partner-with-itbmo',support:'/support-contact',refund:'/refund-policy',compliance:'/compliance', destinations:'/destinations', sample:'/sample-itinerary', how:'/how-it-works'};
-  const draftPublic = draftPricing || draftAbout || ['home','resources','collaborate','destinations','sample','how'].some(section=>document.documentElement.hasAttribute('data-preview-'+section+'-language'));
+  const translationPaths={home:'/english',pricing:'/pricing',about:'/about-itbmo',resources:'/resources',collaborate:'/partner-with-itbmo',support:'/support-contact',refund:'/refund-policy',compliance:'/compliance',affiliates:'/advertising-affiliates', destinations:'/destinations', sample:'/sample-itinerary', how:'/how-it-works'};
+  const draftPublic = draftPricing || draftAbout || ['home','resources','collaborate','destinations','destination-detail','sample','how'].some(section=>document.documentElement.hasAttribute('data-preview-'+section+'-language'));
   const lang=draftPublic ? 'en' : (window.ITBMOLocale?.publicLanguage(document.documentElement.lang,'es') ||
     ((document.documentElement.lang||'es').toLowerCase().startsWith('en')?'en':'es'));
   const uiLanguage=draftPublic ? document.documentElement.lang : lang;
   const page=String(document.body?.dataset?.page||'home');
+  if(page==='destination-detail'){
+    const slug=(location.pathname.split('/').pop()||'').replace(/\.html$/,'').replace(/^destino-|^destination-/,'');
+    const esToEn={roma:'rome',egipto:'egypt',estambul:'istanbul',islandia:'iceland'};
+    const englishSlug=esToEn[slug]||slug;
+    if(/^(paris|rome|santorini|iceland|istanbul|rio-de-janeiro|bariloche|egypt|tromso|patagonia)$/.test(englishSlug))translationPaths[page]='/destinations/'+englishSlug;
+  }
+
   const marketingRoutes={
     home:{es:'/',en:'/english'},
     how:{es:'/como-funciona',en:'/how-it-works'},

@@ -57,3 +57,18 @@ test('production keeps its existing English and Spanish templates', async () => 
   assert.equal(res.body, template);
   assert.equal(res.headers['X-Robots-Tag'], undefined);
 });
+
+test('affiliate disclosure retains all ten sections, program names and legal terms in each additional language', async()=>{
+  process.env.VERCEL_ENV='preview';
+  for(const [lang,heading] of Object.entries({de:'Kommerzielle Transparenz',fr:'Transparence commerciale','pt-BR':'Transparência comercial',it:'Trasparenza commerciale'})){
+    const res=await readPage('affiliates-en',lang);assert.equal(res.code,200);assert.ok(res.body.includes(heading));
+    assert.equal((res.body.match(/class="legal-section(?: legal-section--contact)?" id=/g)||[]).length,10);
+    for(const name of ['Airalo','Holafly','Viator','GetYourGuide','Omio','Global Privacy Control (GPC)','CCPA'])assert.ok(res.body.includes(name));
+    assert.ok(res.body.includes(`/advertising-affiliates?lang=${lang}`));
+    assert.ok(res.body.includes(`/planner.html?lang=${lang}`));
+    assert.doesNotMatch(res.body,/How ITBMO Monetizes|An affiliate link contains attribution|Third-Party Purchases and Services/);
+  }
+  process.env.VERCEL_ENV='production';
+  const original=await readFile(new URL('../public/ads-affiliates-en.html',import.meta.url),'utf8');
+  assert.equal((await readPage('affiliates-en','fr')).body,original);
+});

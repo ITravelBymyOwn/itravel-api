@@ -1,5 +1,5 @@
 import locale from '../../public/assets/js/itbmo-locale.js';
-import { localizeAbout, localizeEnglishSample, localizeHome, localizePricing, localizeSupportPolicy, localizeTravelPage, previewPricingLanguage } from './pricing-locales.mjs';
+import { localizeAbout, localizeDestinationDetail, localizeEnglishSample, localizeHome, localizePricing, localizeSupportPolicy, localizeTravelPage, previewPricingLanguage } from './pricing-locales.mjs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { commercePricing } from './promo-engine.js';
@@ -10,9 +10,13 @@ const policyPages = {
   'refund-es': ['refund', 'refund-policy-es'],
   'refund-en': ['refund', 'refund-policy'],
   'compliance-es': ['compliance', 'compliance-es'],
-  'compliance-en': ['compliance', 'compliance']
+  'compliance-en': ['compliance', 'compliance'],
+  'affiliates-es': ['affiliates', 'ads-affiliates'],
+  'affiliates-en': ['affiliates', 'ads-affiliates-en']
 };
+const destinationSlugs = new Set(['paris','rome','santorini','iceland','istanbul','rio-de-janeiro','bariloche','egypt','tromso','patagonia']);
 const pages = {
+  "destination-detail": () => null,
   "auth-confirmed": () => readFile(join(process.cwd(), "public/auth-confirmed.html"), "utf8"),
   planner: () => readFile(join(process.cwd(), "public/planner.html"), "utf8"),
   ...Object.fromEntries(Object.entries(policyPages).map(([key, [,file]]) =>
@@ -48,6 +52,15 @@ export default async function publicPage(req, res) {
   if (!['GET', 'HEAD'].includes(req.method)) {
     res.setHeader('Allow', 'GET, HEAD');
     return res.status(405).end();
+  }
+  if(page==='destination-detail'){
+    const slug=req.query?.destination;
+    if(typeof slug!=='string'||!destinationSlugs.has(slug))return res.status(404).end();
+    const template=await readFile(join(process.cwd(),'public',`destination-${slug}.html`),'utf8');
+    const draft=process.env.VERCEL_ENV==='preview'?previewPricingLanguage(req.query?.lang):null;
+    res.setHeader('Content-Type','text/html; charset=utf-8');
+    if(draft){res.setHeader('X-Robots-Tag','noindex, follow');res.setHeader('Cache-Control','no-store');}
+    return req.method==='HEAD'?res.status(200).end():res.status(200).send(draft?localizeDestinationDetail(template,draft):template);
   }
   let template = await pages[page]();
   if (page === 'planner' || page === 'auth-confirmed') {

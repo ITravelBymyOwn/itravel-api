@@ -1,8 +1,10 @@
 import { renderSampleDocument } from './sample-examples.mjs';
 import how from './how-page-translations.mjs';
+import { detailRows, detailDictionary } from './destination-detail-translations.mjs';
 import { destinations, sample } from './destination-sample-translations.mjs';
 import homeRows from './home-translations.mjs';
 import supportPolicyRows from './support-policy-translations.mjs';
+import disclosureRows from './legal-disclosure-translations.mjs';
 import sectionTranslations from './travel-page-translations.mjs';
 import locale from '../../public/assets/js/itbmo-locale.js';
 
@@ -959,14 +961,15 @@ const travelCopy = Object.fromEntries(Object.entries({ ...sectionTranslations, d
 const supportPolicies = {
   support: { es: '/soporte-contacto', en: '/support-contact' },
   refund: { es: '/reembolsos', en: '/refund-policy' },
-  compliance: { es: '/cumplimiento', en: '/compliance' }
+  compliance: { es: '/cumplimiento', en: '/compliance' },
+  affiliates: { es: '/publicidad-afiliados', en: '/advertising-affiliates' }
 };
 const supportPolicyCopy = Object.fromEntries(Object.keys(supportPolicies).map(section => [
   section, catalogFor([
     ...translations, ...aboutTranslations, ...sharedTravelRows, ...supportPolicyRows.shared,
     ...supportPolicyRows.support.filter(([key]) => ['Compliance','Refund Policy','Terms of Service'].includes(key)),
     ...supportPolicyRows.refund.filter(([key]) => ['Contact and support','On this page'].includes(key)),
-    ...supportPolicyRows[section]
+    ...(section==='affiliates'?[...supportPolicyRows.support,...disclosureRows]:supportPolicyRows[section])
   ])
 ]));
 
@@ -1016,7 +1019,7 @@ function localizePublicCopy(html, lang, messages, section) {
   return html.replace(/(<(?:script|style)\b[^>]*>[\s\S]*?<\/(?:script|style)>)|(<[^>]*>)|([^<]+)/gi,
     (chunk, raw, tag, text) => {
       if (raw) return raw;
-      if (tag) return tag.replace(/(aria-label|content|placeholder|alt|data-title|data-description|data-hint)="([^"]*)"/g, (attr,key,value) => {
+      if (tag) return tag.replace(/(aria-label|content|placeholder|alt|title|data-title|data-description|data-hint)="([^"]*)"/g, (attr,key,value) => {
         const translation = messages.get(normalizedCopy(value));
         return translation ? key+'="'+escapeHtml(translation)+'"' : attr;
       });
@@ -1024,15 +1027,15 @@ function localizePublicCopy(html, lang, messages, section) {
       return translation ? chunk.replace(text.trim(), () => escapeHtml(translation)) : chunk;
     }).replace('<html lang="en">',`<html lang="${lang}" data-preview-${section}-language>`)
       .replace(/(<meta name="robots" content=")[^"]+/, '$1noindex,follow')
-      .replace(/(itbmo-growth\.js\?v=)[\d.]+/, (_, prefix) => prefix+'311')
+      .replace(/(itbmo-growth\.js\?v=)[\d.]+/, (_, prefix) => prefix+'313')
       .replace(/(itbmo-platform\.js\?v=)[\d.]+/, (_, prefix) => prefix+'333')
       .replace(/(href="(?:\.\/|\/)planner\.html\?lang=)en(?=&|")/g, '$1'+lang)
       .replace('class="is-active" type="button" data-site-lang="en"', 'type="button" data-site-lang="en"')
       .replace(/href="\.?\/([a-z-]+)\.html"/g, (attr,key) => {
-        const routes={'preview-home-en':'english','support-contact-en':'support-contact',pricing:'pricing','about-itbmo':'about-itbmo',resources:'resources','partner-with-itbmo':'partner-with-itbmo',destinations:'destinations','sample-itinerary':'sample-itinerary','how-it-works':'how-it-works'};
+        const routes={'preview-home-en':'english','support-contact-en':'support-contact','privacy-cookies-en':'privacy-cookies','terms-en':'terms','ads-affiliates-en':'advertising-affiliates',pricing:'pricing','about-itbmo':'about-itbmo',resources:'resources','partner-with-itbmo':'partner-with-itbmo',destinations:'destinations','sample-itinerary':'sample-itinerary','how-it-works':'how-it-works'};
         return routes[key]?`href="/${routes[key]}?lang=${lang}"`:attr;
       })
-      .replace(/(href="\/(?:english|pricing|about-itbmo|resources|partner-with-itbmo|support-contact|refund-policy|compliance|destinations|sample-itinerary|how-it-works))(?=["#])/g, '$1?lang='+lang);
+      .replace(/(href="\/(?:english|pricing|about-itbmo|resources|partner-with-itbmo|support-contact|refund-policy|compliance|destinations|sample-itinerary|how-it-works|advertising-affiliates|terms|privacy-cookies))(?=["#])/g, '$1?lang='+lang);
 }
 
 function policySelector(section, lang) {
@@ -1054,6 +1057,11 @@ export function localizeSupportPolicy(template, lang, section) {
   if (messages) {
     html = localizePublicCopy(html, lang, messages, section)
       .replace(/class="is-active" type="button" data-site-lang="en"/g, 'type="button" data-site-lang="en"');
+    html=html.replace(/href="\.\/preview-home-en\.html\?open=example#what-you-get"/g,`href="/sample-itinerary?lang=${lang}"`)
+      .replace(/href="\.\/preview-home-en\.html\?open=planner#planner"/g,`href="/planner.html?lang=${lang}&amp;mode=new"`)
+      .replace(/href="\.\/preview-home-en\.html#how-it-works"/g,`href="/how-it-works?lang=${lang}"`)
+      .replace(/href="\.\/preview-home-en\.html#(top|faq)"/g,(_,anchor)=>`href="/english?lang=${lang}#${anchor}"`)
+      .replace(/href="\.\/privacy-cookies-en\.html#cookies"/g,`href="/privacy-cookies?lang=${lang}#cookies"`);
     if (section === 'support') {
       html = html.replace(/(<a\b[^>]*href=")(mailto:[^"?]+)\?subject=[^"]+("[^>]*>)([^<]+)<\/a>/g,
         (_, prefix, address, suffix, label) =>
@@ -1073,7 +1081,8 @@ export function localizeSupportPolicy(template, lang, section) {
   }
   return html.replace('</head>', '<link rel="stylesheet" href="/assets/css/itbmo-language-menu.css?v=1"></head>')
     .replace(/<html(?=\s)/, '<html data-preview-policy-chrome')
-    .replace(/(itbmo-growth\.js\?v=)[\d.]+/, (_, prefix) => prefix+'308');
+    .replace(/(itbmo-growth\.js\?v=)[\d.]+/, (_, prefix) => prefix+'308')
+    .replace(/(itbmo-site\.js\?v=)[\d.]+/,(_,prefix)=>prefix+'6.1');
 }
 
 export function localizeHome(template, lang) {
@@ -1093,6 +1102,22 @@ export function localizeHome(template, lang) {
     .replace(/(itbmo-public-price\.js\?v=)[\d.]+/, (_, prefix) => prefix+'5')
     .replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/,
       '<script type="application/json" id="home-demo-copy">'+JSON.stringify(demoCopy).replace(/</g,'\\u003c')+'</script>');
+}
+
+export function localizeDestinationDetail(template, lang) {
+  if (!draftLanguages.includes(lang)) return template;
+  const hero = template.match(/<h1>([^<]+)<\/h1><p>([^<]+)<\/p>/);
+  const days = template.match(/Suggested stay · ([\d–-]+) days/);
+  const season = template.match(/Best window · ([^<]+)/);
+  if (!hero || !days || !season) throw new Error('DESTINATION_DETAIL_TEMPLATE_MISMATCH');
+  const base = new Map([...homeCopy[lang], ...catalogFor([...destinations,...detailRows])[lang]]);
+  const messages = detailDictionary(base,lang,normalizedCopy(hero[1]),days[1],normalizedCopy(season[1]),normalizedCopy(hero[2]));
+  const jsonCopy = value => {
+    if (Array.isArray(value)) return value.map(jsonCopy);
+    if (value && typeof value==='object') return Object.fromEntries(Object.entries(value).map(([key,data])=>[key,key==='inLanguage'&&data==='en'?lang:jsonCopy(data)]));
+    return typeof value==='string'?(messages.get(value)||value):value;
+  };
+  return localizePublicCopy(template,lang,messages,'destination-detail').replace(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g,(_,raw)=>'<script type="application/ld+json">'+JSON.stringify(jsonCopy(JSON.parse(raw))).replace(/</g,'\\u003c')+'</script>');
 }
 
 export function localizeAbout(html, lang) {
@@ -1156,9 +1181,7 @@ export function localizeTravelPage(html, lang, section) {
         JSON.stringify(playerCopy).replace(/</g,'\\u003c')+'</script></head>');
   }
   if (section === 'destinations') {
-    const note = escapeHtml(messages.get('Destination guides currently open in English.'));
-    result = result.replace(/(<\/h1>[^]*?<\/p>)/, '$1<p lang="'+lang+'">'+note+'</p>')
-      .replace(/href="\/destination-([a-z-]+)\.html"/g, 'href="/destinations/$1" hreflang="en"');
+    result = result.replace(/href="\/destination-([a-z-]+)\.html"/g, 'href="/destinations/$1?lang='+lang+'" hreflang="'+lang+'"');
   }
   if (section === 'sample') {
     const copy = Object.fromEntries(sample.map(([key]) => [key, messages.get(key)]));

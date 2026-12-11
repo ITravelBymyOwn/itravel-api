@@ -18,7 +18,7 @@ test('three public surfaces use localized tutorials and preserve destination and
   for (const [lang, [destinationHeading, sampleHeading, howHeading]] of Object.entries(languages)) {
     const dest = localizeTravelPage(templates.destinations,lang,'destinations');
     assert.ok(dest.includes(destinationHeading));
-    assert.match(dest, /href="\/destinations\/paris" hreflang="en"/);
+    assert.ok(dest.includes(`/destinations/paris?lang=${lang}" hreflang="${lang}"`));
     assert.ok(dest.includes('/pricing?lang='+lang));
 
     const sample = localizeTravelPage(templates.sample,lang,'sample');
@@ -63,5 +63,32 @@ test('three public surfaces use localized tutorials and preserve destination and
       assert.ok(rendered.includes('<html lang="'+lang+'"'));
       assert.match(rendered, /name="robots" content="noindex,follow"/);
     }
+  }
+});
+
+test('all ten destination details have a complete localized guide, FAQ and stable route in all four additional languages', async () => {
+  const {default:publicPage}=await import('../api/_lib/public-page.js');
+  const slugs=['paris','rome','santorini','iceland','istanbul','rio-de-janeiro','bariloche','egypt','tromso','patagonia'];
+  const expected={de:['Häufig gestellte Fragen','Empfohlener Aufenthalt'],fr:['Questions fréquentes','Durée conseillée'],'pt-BR':['Perguntas frequentes','Estadia sugerida'],it:['Domande frequenti','Soggiorno consigliato']};
+  for(const slug of slugs) {
+    const template=await readFile(new URL(`../public/destination-${slug}.html`,import.meta.url),'utf8');
+    const response=async(lang,environment,destination=slug)=>{
+      process.env.VERCEL_ENV=environment;
+      const res={headers:{},setHeader(k,v){this.headers[k]=v},status(c){this.code=c;return this},send(b){this.body=b;return this},end(){return this}};
+      return (await publicPage({method:'GET',query:{page:'destination-detail',destination,lang}},res),res);
+    };
+    for(const [lang,[faq,stay]] of Object.entries(expected)){
+      const res=await response(lang,'preview');assert.equal(res.code,200);assert.equal(res.headers['X-Robots-Tag'],'noindex, follow');
+      const html=res.body;assert.ok(html.includes(`lang="${lang}" data-preview-destination-detail-language`));assert.ok(html.includes(faq));assert.ok(html.includes(stay));
+      assert.match(html,new RegExp(`/planner\\.html\\?lang=${lang}`));
+      assert.ok(html.includes(`/destinations?lang=${lang}`));
+      assert.equal((html.match(/<h3>/g)||[]).length,(template.match(/<h3>/g)||[]).length);
+      assert.doesNotMatch(html, /How many days should I spend|The goal is not to accumulate places|Suggested stay ·|A common window is|ITBMO tip:/);
+      const schema=JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1]);
+      assert.equal(schema['@graph'][0].inLanguage,lang);
+      assert.ok(schema['@graph'][2].mainEntity.every(q=>!q.name.includes('How many days should I')));
+    }
+    assert.equal((await response('de','production')).body,template);
+    assert.equal((await response('de','preview','../terms-en')).code,404);
   }
 });

@@ -82,7 +82,7 @@
   let plannerWarmPromise=null;
   function warmStandalonePlanner(){
     if(plannerWarmPromise)return plannerWarmPromise;
-    const pageLang=document.documentElement.lang?.toLowerCase().startsWith('es')?'es':'en';
+    const pageLang=document.documentElement.hasAttribute('data-preview-policy-chrome') ? document.documentElement.lang : (document.documentElement.lang?.toLowerCase().startsWith('es')?'es':'en');
     const assets=[
       `./planner.html?lang=${pageLang}`,
       './planner.css?v=296',
@@ -509,7 +509,7 @@
 
       /* V295.4.5: never reuse a named Planner window. Reusing it could navigate
          away from an in-flight generation and transfer the wrong recovery pointer. */
-      const pageLang = document.documentElement.lang?.toLowerCase().startsWith('es') ? 'es' : 'en';
+      const pageLang = document.documentElement.hasAttribute('data-preview-policy-chrome') ? document.documentElement.lang : (document.documentElement.lang?.toLowerCase().startsWith('es') ? 'es' : 'en');
       window.ITBMOFoundation?.track('planner_open',{placement:'home_cta',language:pageLang});
       const plannerUrl=`./planner.html?lang=${pageLang}&mode=new`;
       if(trigger.tagName==='A'){
@@ -597,7 +597,7 @@
     trigger.addEventListener('click', (event) => {
       event.preventDefault();
       exitExampleFocus({ immediate:true, restoreScroll:false });
-      const pageLang = document.documentElement.lang?.toLowerCase().startsWith('es') ? 'es' : 'en';
+      const pageLang = document.documentElement.hasAttribute('data-preview-policy-chrome') ? document.documentElement.lang : (document.documentElement.lang?.toLowerCase().startsWith('es') ? 'es' : 'en');
       window.ITBMOFoundation?.track('planner_open',{placement:'example_cta',language:pageLang});
       const plannerWindow=window.open(`./planner.html?lang=${pageLang}&mode=new`,'_blank','noopener');
       if(plannerWindow)plannerWindow.focus();

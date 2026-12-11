@@ -23,9 +23,12 @@
           "public/compliance-es.html",
           "public/how-it-works.html",
           "public/destinations.html",
+          "public/destination-*.html",
           "public/sample-itinerary.html",
           "public/planner.html",
-          "public/auth-confirmed.html"
+          "public/auth-confirmed.html",
+          "public/ads-affiliates.html",
+          "public/ads-affiliates-en.html"
         ]
       }
     },
@@ -319,11 +322,19 @@
     },
     {
       "src": "^/publicidad-afiliados/?$",
-      "dest": "/public/ads-affiliates.html"
+      "dest": "/api/platform.js?endpoint=public-page&page=affiliates-es"
     },
     {
       "src": "^/advertising-affiliates/?$",
-      "dest": "/public/ads-affiliates-en.html"
+      "dest": "/api/platform.js?endpoint=public-page&page=affiliates-en"
+    },
+    {
+      "src": "^/ads-affiliates\\.html$",
+      "dest": "/api/platform.js?endpoint=public-page&page=affiliates-es"
+    },
+    {
+      "src": "^/ads-affiliates-en\\.html$",
+      "dest": "/api/platform.js?endpoint=public-page&page=affiliates-en"
     },
     {
       "src": "^/planner(?:\\.html)?/?$",
@@ -343,7 +354,11 @@
     },
     {
       "src": "^/destinations/(paris|rome|santorini|iceland|istanbul|rio-de-janeiro|bariloche|egypt|tromso|patagonia)/?$",
-      "dest": "/public/destination-$1.html"
+      "dest": "/api/platform.js?endpoint=public-page&page=destination-detail&destination=$1"
+    },
+    {
+      "src": "^/destination-(paris|rome|santorini|iceland|istanbul|rio-de-janeiro|bariloche|egypt|tromso|patagonia)\\.html$",
+      "dest": "/api/platform.js?endpoint=public-page&page=destination-detail&destination=$1"
     },
     {
       "src": "^/sitemap-v297.xml$",
