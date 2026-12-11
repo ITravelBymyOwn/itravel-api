@@ -10,6 +10,7 @@ globalThis.fetch=async(url,opts={})=>{
  u.includes('/accounting_members?')?(member?[{profile_id:payment}]:[]):
  u.includes('/accounting_entity_memberships?')?[{entity_key:'itbmo-cr',can_edit:canEdit}]:
  u.includes('/accounting_creator_accrual_queue?')?[{payment_id:payment,creator_code:'TEST',commission_cents:209}]:
+ u.includes('/accounting_journal_entries?')?Array.from({length:51},(_,i)=>({id:String(i),lines:[]})):
  u.includes('/rpc/itbmo_creator_')?{status:'preview',amount:1045}:(()=>{throw Error('Unexpected fetch '+u)})();
  return new Response(JSON.stringify(data),{status:200});
 };
@@ -40,4 +41,15 @@ test('bank payment uses recorded payment and verified evidence, not client amoun
  assert.equal(r.code,200);
  const rpc=JSON.parse(calls.at(-1)[2]);assert.equal(rpc.p_recorded,recorded);assert.equal(rpc.p_evidence,'QA evidence');
  assert.equal(Object.hasOwn(rpc,'amount'),false);
+});
+
+test('formal journal is read-only, entity scoped, date filtered and paginated',async()=>{
+ member=true;canEdit=false;
+ const body={action:'formal_journal',entity_key:'itbmo-cr',from:'2026-12-01',to:'2026-12-11',currency:'CRC',offset:0};
+ assert.equal((await call({...body,entity_key:'other'})).code,403);
+ assert.equal((await call({...body,from:'2026-12-12'})).code,400);
+ calls=[];const r=await call(body);assert.equal(r.code,200);assert.equal(r.body.entries.length,50);assert.equal(r.body.more,true);
+ const [path,method]=calls.at(-1);const query=new URL(path).searchParams;
+ assert.equal(method,'GET');assert.equal(query.get('entity_key'),'eq.itbmo-cr');assert.deepEqual(query.getAll('entry_date'),['gte.2026-12-01','lte.2026-12-11']);
+ assert.equal(query.get('currency'),'eq.CRC');assert.equal(query.get('limit'),'51');
 });

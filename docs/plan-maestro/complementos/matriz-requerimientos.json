@@ -64,7 +64,7 @@
       "source": "business-center-2026-12-11.md",
       "requirement": "Partida doble exacta, catálogo, diario/mayor/balance comprobación/situación/resultados/flujo, auxiliares CxC/CxP, provisiones, activos/depreciación, aportes/retiros, apertura e históricos, FX, cierre/ajustes/reversiones, conciliación fiscal, comparativos, centros costo, actividad/mercado/canal; sin borrado silencioso ni asientos descuadrados; PDF/Excel; marco aplicable a persona física, arquitectura futura jurídica.",
       "state": "implementado_parcial",
-      "evidence": "Asientos de devengo/reversión y pago bancario de comisión v2, trazabilidad mayor, controles de apertura/periodo y FX verificados en QA. Ver avance-devengos-colaboradores-2026-12-11.md.",
+      "evidence": "Asientos de devengo/reversión y pago bancario de comisión v2, trazabilidad mayor, controles de apertura/periodo y FX verificados en QA. Ver avance-devengos-colaboradores-2026-12-11.md. Sección principal Estados y libros, diario formal paginado, estados/balance/mayor/auxiliares. Falta flujo clasificado y exportaciones completas. Ver avance-centro-estados-2026-12-11.md.",
       "acceptance": "pendiente"
     },
     {

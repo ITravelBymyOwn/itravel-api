@@ -150,3 +150,11 @@
 .bc-icon { display:grid;place-items:center;width:2.2rem;height:2.2rem;border-radius:10px;background:#e1f3fc;color:#087bb6;font-size:1.2rem;font-weight:850; }
 .bc-module-grid small { color:#516d80;line-height:1.45; }
 @media(max-width:520px){.bc-section-nav{gap:.15rem}.bc-section-nav a{font-size:.8rem;padding:.45rem .55rem}.bc-module-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.bc-module-grid a{min-height:9rem;padding:.75rem}.bc-module-grid small{font-size:.8rem}}
+.bc-report-center { min-width:0; }
+.bc-report-center>div[id^="informes-"] { scroll-margin-top:1rem; min-width:0; margin-top:1rem; }
+.bc-report-center>div[id^="informes-"]>details { border:1px solid #d9e8f2;border-radius:15px;padding:.9rem;background:rgba(248,252,255,.76);min-width:0; }
+.bc-report-center summary { font-weight:800;color:#123b61;font-size:1.02rem;cursor:pointer; }
+.bc-report-center section { margin:1.1rem 0;min-width:0; }
+.bc-report-center h4 { color:#123b61;font-size:1rem;margin:1.2rem 0 .5rem; }
+.bc-report-center table td,.bc-report-center table th { padding:.5rem; }
+.bc-report-center .hint { overflow-wrap:anywhere; }

@@ -14,12 +14,25 @@ EXPECTED={'ruleVersion':'NET_COMMERCIAL_V2','paidCents':959,'indirectTaxCents':1
 async def check(browser,width):
  ctx=await browser.new_context(viewport={'width':width,'height':880},locale='es-CR')
  requests=[]
+ authenticated=False
  async def serve(route):
   u=urlsplit(route.request.url)
   if u.netloc!='itbmo.fixture':return await route.abort()
   if u.path.startswith('/api/'):
    try: body=route.request.post_data_json
    except: body={}
+   if authenticated and body and body.get('action')=='list':
+    return await route.fulfill(json={'ok':True,'documents':[],'more':False})
+   if body and body.get('action')=='configuration':
+    return await route.fulfill(json={'ok':True,'entities':[{'entity_key':'itbmo-cr','display_name':'ITBMO QA','legal_form':'individual','home_country':'CR','config_version':1,'can_edit':False,'accounting_entity_currencies':[{'currency':'CRC','usage':'operating'},{'currency':'USD','usage':'operating'}],'accounting_entity_jurisdictions':[],'accounting_entity_providers':[]}]})
+   if body and body.get('action')=='financial_summary':
+    return await route.fulfill(json={'ok':True,'report':{'opening_posted':False,'position':dict.fromkeys(['assets','liabilities','equity','accumulated_result','difference','other_net'],'0.00')|{'rows':[]},'results':dict.fromkeys(['income','costs','expenses','net'],'0.00')|{'rows':[]},'funds':dict.fromkeys(['initial','opening','inflows','outflows','closing','difference'],'0.00'),'equity_changes':dict.fromkeys(['initial','opening','contributed','withdrawn','other','net','closing','difference'],'0.00')|{'rows':[]}}})
+   if body and body.get('action')=='period_report':
+    return await route.fulfill(json={'ok':True,'report':{'history':[],'rows':[],'debit':'0.00','credit':'0.00','closing_debit':'0.00','closing_credit':'0.00'}})
+   if body and body.get('action')=='chart_list':
+    return await route.fulfill(json={'ok':True,'accounts':[{'code':'1100','name':'Bancos','postable':True}]})
+   if body and body.get('action')=='formal_journal':
+    return await route.fulfill(json={'ok':True,'entries':[{'id':'QA-ASIENTO','entry_date':'2026-12-10','currency':'CRC','total':'100.00','lines':[{'code':'1100','debit':'100.00','credit':'0.00','account':{'name':'Bancos'}},{'code':'3100','debit':'0.00','credit':'100.00','account':{'name':'Aportes'}}]}],'more':False})
    if body and body.get('action')=='creator_journal_queue':
     return await route.fulfill(json={'ok':True,'rows':[{'payment_id':'00000000-0000-4000-8000-000000000001','creator_code':'TEST','commission_cents':209,'capture_reference':'QA-TEST','sale_date':'2026-12-10','accrual_id':None,'settlement_review':False}],'more':False,'can_post':True})
    if body and body.get('action')=='creator_journal_action':
@@ -48,6 +61,16 @@ async def check(browser,width):
   assert await page.locator('#business-home').is_hidden()
   assert await page.locator(f'[data-business-section="{section}"]').get_attribute('aria-current')=='page'
   assert await page.evaluate('document.documentElement.scrollWidth<=innerWidth+2')
+ await page.locator('[data-business-section="estados"]').click()
+ await page.get_by_role('heading',name='Estado de situación financiera (balance general)').wait_for()
+ await page.get_by_role('heading',name='Estado de resultados').wait_for()
+ await page.get_by_role('heading',name='Cambios en el patrimonio').wait_for()
+ await page.get_by_role('heading',name='Balance de comprobación').wait_for()
+ assert 'BORRADOR' in await page.locator('#informes-estados').inner_text()
+ assert await page.locator('#configuracion-contable').is_hidden()
+ await page.get_by_role('button',name='Consultar libro diario').click()
+ await page.get_by_text('Referencia: QA-ASIENTO').wait_for()
+ assert await page.evaluate('document.documentElement.scrollWidth<=innerWidth+2')
  await page.evaluate("location.hash='#pago-colaborador'")
  await page.locator('#pago-colaborador').wait_for(state='visible')
  await page.locator('#creator-journal-panel summary').click()
@@ -83,6 +106,15 @@ async def check(browser,width):
  await page.wait_for_function("document.querySelector('#net-review-status').textContent !== 'Consultando ventas…'")
  assert requests[-1]['confirm'] is True
  assert await page.evaluate('document.documentElement.scrollWidth<=innerWidth+2')
+ authenticated=True
+ await page.goto(ORIGIN+'/accounting.html#bc-estados')
+ await page.get_by_role('heading',name='Estado de situación financiera (balance general)').wait_for()
+ assert await page.locator('#ledger').is_visible()
+ assert await page.locator('[data-business-section="estados"]').get_attribute('aria-current')=='page'
+ await page.goto(ORIGIN+'/accounting.html#informes-diario')
+ await page.get_by_role('button',name='Consultar libro diario').wait_for()
+ assert await page.locator('#ledger').is_visible()
+ assert await page.locator('[data-business-section="estados"]').get_attribute('aria-current')=='page'
  await ctx.close()
  print(f'{width}: 6 módulos, enlace heredado, ingreso inicial oculto, simulador y limpieza OK',flush=True)
 async def main():

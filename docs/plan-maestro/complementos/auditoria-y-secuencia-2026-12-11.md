@@ -96,3 +96,6 @@ Ver [evidencia y alcance](avance-comisiones-netas-2026-12-11.md). Dos migracione
 
 ### Incremento 3 — Devengos y pagos conciliados
 Ver [evidencia y alcance](avance-devengos-colaboradores-2026-12-11.md): asientos 5300/2110, reversión total respaldada y pago bancario íntegro de una obligación con diferencia cambiaria y match; 80 pruebas Node más QA SQL rollback y UI simulada. Pendientes asignación agrupada, ajustes parciales, contracargos, fiscalidad y pruebas reales.
+
+### Mejora puntual — Estados financieros y libros visibles
+[Acceso principal y diario formal](avance-centro-estados-2026-12-11.md). Estados y libros desde Inicio/menú, consultas automáticas de estados/balance y diario con líneas. QA sin apertura real. 81 pruebas Node y UI fixture; falta flujo clasificado, exportaciones completas y aceptación real.

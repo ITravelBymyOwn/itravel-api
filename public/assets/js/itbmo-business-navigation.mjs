@@ -5,13 +5,14 @@ export const businessSections = Object.freeze({
   gastos: ['comprobantes','consultas','archivo'],
   tesoreria: ['pago-colaborador','consultas','movimientos'],
   contabilidad: ['configuracion-contable','consultas','movimientos'],
+  estados: ['estados-financieros'],
   tributacion: ['iva-renta','fiscal-profile'],
   documentos: ['consultas','archivo']
 });
 const canonicalGroup = Object.freeze({
   afiliados:'ingresos', ventas:'ingresos', comprobantes:'gastos', archivo:'documentos',
   'pago-colaborador':'tesoreria', movimientos:'tesoreria','configuracion-contable':'contabilidad',
-  'iva-renta':'tributacion','fiscal-profile':'tributacion', consultas:'contabilidad'
+  'iva-renta':'tributacion','fiscal-profile':'tributacion', consultas:'contabilidad', 'estados-financieros':'estados'
 });
 export function sectionForHash(hash, current='inicio', ancestorId=null) {
   const name = String(hash || '').replace(/^#/,'');
@@ -42,6 +43,7 @@ export function mountBusinessNavigation(doc=document, win=window) {
       if(control.dataset.businessSection===current)control.setAttribute('aria-current','page');
       else control.removeAttribute('aria-current');
     }
+    win.dispatchEvent(new CustomEvent('itbmo-business-section',{detail:current}));
     // Deep links into existing details keep their state and scroll after reveal.
     if (id.startsWith('bc-') && !ledger.hidden) win.requestAnimationFrame(()=>nav.scrollIntoView({block:'start'}));
     if(target && ancestor && businessSections[current].includes(ancestor)){

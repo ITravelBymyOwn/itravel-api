@@ -332,7 +332,7 @@ export default async function accounting(req, res, impactPostback = false) {
     const [member] = await rest(`/accounting_members?select=profile_id,profiles!inner(email_verified,account_status)&profile_id=eq.${session.user_id}&enabled=eq.true&profiles.email_verified=eq.true&profiles.account_status=eq.active`);
     if (!member) throw new AccountingError(403, 'ACCOUNTING_FORBIDDEN');
     const body = (typeof req.body === 'string' ? JSON.parse(req.body) : req.body) || {};
-    const scopedActions = ['configuration','configuration_history','configuration_rename','opening_preview','opening_save','opening_list','opening_get','opening_review','opening_post','opening_journal','period_report','period_change','affiliate_journal_preview','affiliate_journal_post','sale_journal_preview','sale_journal_post','sale_fee_preview','sale_fee_post','sale_refund_preview','sale_refund_post','paypal_bank_preview','paypal_bank_post','bank_statement_report','bank_statement_import','bank_statement_check','bank_line_review','expense_document_preview','expense_document_post','expense_movement_inspect','expense_movement_preview','expense_movement_post','payables_report','receivables_report','financial_summary','tax_worksheet','tax_event','bccr_sale_rate','historical_journal_preview','historical_journal_post','payable_document','month_close_review','creator_journal_queue','creator_journal_action','chart_list','rules_list','rules_resolve','rules_create','rules_review','list','download','upload','affiliate_settlement'];
+    const scopedActions = ['configuration','configuration_history','configuration_rename','opening_preview','opening_save','opening_list','opening_get','opening_review','opening_post','opening_journal','period_report','period_change','affiliate_journal_preview','affiliate_journal_post','sale_journal_preview','sale_journal_post','sale_fee_preview','sale_fee_post','sale_refund_preview','sale_refund_post','paypal_bank_preview','paypal_bank_post','bank_statement_report','bank_statement_import','bank_statement_check','bank_line_review','expense_document_preview','expense_document_post','expense_movement_inspect','expense_movement_preview','expense_movement_post','payables_report','receivables_report','financial_summary','formal_journal','tax_worksheet','tax_event','bccr_sale_rate','historical_journal_preview','historical_journal_post','payable_document','month_close_review','creator_journal_queue','creator_journal_action','chart_list','rules_list','rules_resolve','rules_create','rules_review','list','download','upload','affiliate_settlement'];
     const memberships = scopedActions.includes(body.action)
       ? await rest('/accounting_entity_memberships?select=entity_key,can_edit&profile_id=eq.' + session.user_id)
       : [];
@@ -989,6 +989,20 @@ export default async function accounting(req, res, impactPostback = false) {
           throw new AccountingError(502, 'ACCOUNTING_STORAGE_ERROR');
         }
         result = { closing, can_post:member.can_edit };
+        break;
+      }
+      case 'formal_journal': {
+        if (!memberships.some(row=>row.entity_key===body.entity_key)) throw new AccountingError(403,'ACCOUNTING_FORBIDDEN');
+        const offset=body.offset??0;
+        requireValue(typeof body.from==='string' && validDate(body.from) && typeof body.to==='string' && validDate(body.to) &&
+          body.from<=body.to && typeof body.currency==='string' && /^[A-Z]{3}$/.test(body.currency) &&
+          Number.isInteger(offset) && offset>=0 && offset<=100000,'INVALID_FINANCIAL_SUMMARY');
+        const query=new URLSearchParams({entity_key:'eq.'+body.entity_key,currency:'eq.'+body.currency,
+          select:'id,entry_date,currency,total::text,opening_batch_id,billing_capture_reference,paypal_movement_reference,refund_paypal_reference,fee_paypal_reference,lines:accounting_journal_lines(code,debit::text,credit::text,account:accounting_chart_accounts(name))',
+          order:'entry_date.asc,id.asc','lines.order':'code.asc',limit:'51',offset:String(offset)});
+        query.append('entry_date','gte.'+body.from);query.append('entry_date','lte.'+body.to);
+        const entries=await rest('/accounting_journal_entries?'+query);
+        result={entries:entries.slice(0,50),more:entries.length>50};
         break;
       }
       case 'financial_summary': {

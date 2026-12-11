@@ -644,6 +644,7 @@ async function loadArchive(append = false) {
     renderFiscalProfile(data.fiscal_profile);
     renderArchive();
     byId('ledger').hidden = false;
+    if (byId('estados-financieros')?.classList.contains('bc-active')) void ensureReports();
     byId('admin-nav').hidden = false;
     byId('login').hidden = true;
     if (selectedCreator && creatorCode.value === '' && !linkedCreatorLoaded) {
@@ -2696,6 +2697,7 @@ function renderFinancialSummary(entity) {
   const equivalentLabel = makeNode('label', 'Incluir equivalente de gestión en USD');
   const equivalent = Object.assign(document.createElement('input'), { type: 'checkbox' });
   equivalentLabel.prepend(equivalent);
+  if (!isCostaRica && currency.options.length===2) currency.selectedIndex=1;
   if (isCostaRica) {
     if ([...currency.options].some(option => option.value === 'CRC')) currency.value = 'CRC';
     form.append(equivalentLabel);
@@ -2714,7 +2716,7 @@ function renderFinancialSummary(entity) {
     const amountHeaders = quote ? ['Importe CRC', 'Equivalente USD'] : ['Importe'];
     const amounts = value => quote ? [money(value), equivalentAmount(value) + ' USD'] : [money(value)];
     const groups = [
-      ['Situación financiera',[
+      ['Estado de situación financiera (balance general)',[
         ['Activos',position.assets],['Pasivos',position.liabilities],['Patrimonio registrado',position.equity],
         ['Resultado acumulado en cuentas de ingresos y gastos',position.accumulated_result],['Diferencia del balance',position.difference]
       ],position.rows],
@@ -2741,7 +2743,7 @@ function renderFinancialSummary(entity) {
     if (quote) output.append(makeNode('p', 'Referencia de gestión al ' + fields.to + ' · ' + quote.rate +
       ' CRC por USD · BCCR, revisión ' + quote.revision + ' · ' + quote.evidence +
       '. La misma tasa se aplica a cada saldo y resultado. El redondeo por renglón puede generar diferencias de centavos.', 'hint'));
-    if (!report.opening_posted) output.append(makeNode('p','La apertura aún está pendiente para esta moneda y corte.','hint'));
+    if (!report.opening_posted) output.append(makeNode('p','BORRADOR · La apertura contable aún está pendiente para esta moneda y corte. Los saldos no representan estados financieros completos.','hint'));
     if (!/^0(?:\.0+)?$/.test(position.other_net)) {
       output.append(makeNode('p','Hay saldo fuera de las clases del estado financiero · '+money(position.other_net),'hint'));
     }
@@ -2755,7 +2757,7 @@ function renderFinancialSummary(entity) {
         section.append(details);
       }
       if (name==='Movimiento de fondos') section.append(makeNode('p',
-        'Consolida Bancos, PayPal y transferencias en tránsito según el movimiento neto de cada asiento.','hint'));
+        'Control de entradas y salidas de Bancos, PayPal y transferencias en tránsito; aún no clasifica flujos en operación, inversión y financiación.','hint'));
       output.append(section);
     }
     const download = makeNode('button','Descargar CSV','g-button');
@@ -2768,7 +2770,7 @@ function renderFinancialSummary(entity) {
         const values = [...totals.map(([label,amount])=>['Total','',label,amount]),
           ...rows.map(row=>[names[row.type],row.code,row.name,row.amount])];
         for (const [group,code,label,amount] of values) {
-          const dateFrom = name==='Situación financiera' ? '' : fields.from;
+          const dateFrom = name==='Estado de situación financiera (balance general)' ? '' : fields.from;
           const amountCell = /^-?\d+(?:\.\d+)?$/.test(amount) ? amount : csv(amount);
           const cells = [...[name,group,code,label,fields.currency,dateFrom,fields.to].map(csv),amountCell];
           if (quote) cells.push(equivalentAmount(amount), ...[fields.to, quote.rate, quote.revision, quote.evidence].map(csv));
@@ -2819,6 +2821,8 @@ function renderFinancialSummary(entity) {
     finally { if (current===version) submit.disabled=false; }
   });
   panel.append(makeNode('summary','Estados financieros y movimiento de fondos'),form,status,output);
+  panel.open = true;
+  panel.loadReport = () => form.requestSubmit();
   return panel;
 }
 
@@ -3133,6 +3137,8 @@ function renderAccountingReports(entity) {
   currency.required = true;
   currency.append(new Option('Selecciona una moneda', ''));
   for (const row of entity.accounting_entity_currencies) currency.append(new Option(row.currency, row.currency));
+  if ([...currency.options].some(option => option.value === 'CRC')) currency.value = 'CRC';
+  else if (currency.options.length === 2) currency.selectedIndex = 1;
   const monthLabel = makeNode('label', 'Mes contable');
   monthLabel.append(month);
   const currencyLabel = makeNode('label', 'Moneda del reporte');
@@ -3289,6 +3295,8 @@ function renderAccountingReports(entity) {
 
   panel.append(makeNode('summary', 'Períodos y libros contables'),
     makeNode('p', 'Consulta los saldos y movimientos del diario por mes y moneda.'), form, status, output);
+  panel.open = true;
+  panel.loadReport = () => form.requestSubmit();
   return panel;
 }
 
@@ -3832,9 +3840,9 @@ function renderConfiguration() {
   if (entity.can_edit) configurationContent.append(renderEntityEditor(entity));
   const journal = renderOpeningJournal(entity);
   configurationContent.append(renderEntityHistory(entity), renderChartOfAccounts(entity),
-    renderOpeningBalances(entity, journal), journal.panel, renderAccountingReports(entity), renderFinancialSummary(entity), renderEntityRules(entity));
+    renderOpeningBalances(entity, journal), journal.panel, renderEntityRules(entity));
 
-  if (entity.entity_key === 'itbmo-cr') configurationContent.append(renderFxYearEnd(), renderOwnerTransfers(), renderHistoricalJournal(entity), renderPayablesReport(entity), renderReceivablesReport(entity), renderAffiliateJournal(entity), renderPayPalBank(entity), renderBankStatements(entity));
+  if (entity.entity_key === 'itbmo-cr') configurationContent.append(renderFxYearEnd(), renderOwnerTransfers(), renderHistoricalJournal(entity), renderAffiliateJournal(entity), renderPayPalBank(entity), renderBankStatements(entity));
 
   function appendList(title, values) {
     const list = document.createElement('ul');
@@ -3871,6 +3879,7 @@ async function loadConfiguration() {
     configurationStatus.textContent = configuredEntities.length ? '' : 'No hay entidades registradas.';
     renderConfiguration();
     configurationLoaded = true;
+    syncReportEntities();
     return true;
   } catch (error) {
     configurationStatus.textContent = error.message;
@@ -3879,6 +3888,105 @@ async function loadConfiguration() {
     refreshConfiguration.disabled = false;
   }
 }
+
+const reportsEntity = byId('reports-entity');
+const reportsStatus = byId('reports-status');
+let reportsRendered = null;
+function syncReportEntities() {
+  const selected = reportsEntity.value;
+  reportsEntity.replaceChildren(...configuredEntities.map(entity => new Option(entity.display_name, entity.entity_key)));
+  if (configuredEntities.some(entity => entity.entity_key === selected)) reportsEntity.value = selected;
+  else if (configuredEntities.some(entity => entity.entity_key === 'itbmo-cr')) reportsEntity.value = 'itbmo-cr';
+  reportsEntity.disabled = !configuredEntities.length;
+  if (!configuredEntities.length) {
+    reportsRendered=null;
+    for(const id of ['informes-estados','informes-libros','informes-diario','informes-auxiliares']) byId(id).replaceChildren();
+    reportsStatus.textContent = 'No hay entidades autorizadas.';
+  }
+  if (byId('estados-financieros').classList.contains('bc-active')) renderReportCenter();
+}
+function renderFullJournal(entity) {
+  const panel=makeNode('details');panel.open=true;
+  const form=makeNode('form','','filters');
+  const status=makeNode('p');status.setAttribute('role','status');
+  const output=makeNode('div');
+  const field=(name,tag,attrs)=>{
+    const label=makeNode('label',name),input=Object.assign(document.createElement(tag),{required:true,...attrs});
+    label.append(input);form.append(label);return input;
+  };
+  const from=field('Desde','input',{type:'date',value:todayParts.year+'-'+todayParts.month+'-01'});
+  const to=field('Hasta','input',{type:'date',value:[todayParts.year,todayParts.month,todayParts.day].join('-')});
+  const currency=field('Moneda','select',{});
+  for (const c of entity.accounting_entity_currencies) currency.append(new Option(c.currency,c.currency));
+  if ([...currency.options].some(o=>o.value==='CRC')) currency.value='CRC';
+  const submit=makeNode('button','Consultar libro diario','g-button g-button--primary');submit.type='submit';form.append(submit);
+  let version=0;
+  async function load(offset=0){
+    const current=++version;
+    output.replaceChildren();status.textContent='Consultando libro diario…';submit.disabled=true;
+    const fields={entity_key:entity.entity_key,from:from.value,to:to.value,currency:currency.value,offset};
+    try{
+      const data=await request('formal_journal',fields);
+      if(current!==version)return;
+      status.textContent=data.entries.length?'Asientos '+(offset+1)+'–'+(offset+data.entries.length):'No hay asientos contabilizados para este período y moneda.';
+      const rows=[];
+      for(const entry of data.entries){
+        const reference=entry.billing_capture_reference||entry.paypal_movement_reference||entry.refund_paypal_reference||entry.fee_paypal_reference||entry.id;
+        const detail=makeNode('details'); detail.open=true;
+        detail.append(makeNode('summary',entry.entry_date+' · '+(entry.opening_batch_id?'Apertura':'Asiento')+' · '+entry.total+' '+entry.currency),
+          makeNode('p','Referencia: '+reference),reportTable(['Cuenta','Debe','Haber'],
+            entry.lines.map(line=>[line.code+' · '+(line.account?.name||''),line.debit,line.credit]),'Líneas del asiento '+entry.id));
+        output.append(detail);
+        for(const line of entry.lines)rows.push([entry.id,entry.entry_date,reference,entry.currency,line.code,line.account?.name||'',line.debit,line.credit]);
+      }
+      if(rows.length){
+        const download=makeNode('button','Descargar página CSV','g-button');download.type='button';
+        download.addEventListener('click',()=>{
+          const values=[['Asiento','Fecha','Referencia','Moneda','Cuenta','Nombre','Debe','Haber'],...rows];
+          const url=URL.createObjectURL(new Blob(['\uFEFF',values.map(v=>v.map(csv).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
+          const link=makeNode('a');link.href=url;link.download='ITBMO-diario-'+fields.from+'-'+fields.currency+'-p'+(Math.floor(offset/50)+1)+'.csv';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+        });
+        output.append(download);
+      }
+      for(const [show,label,next] of [[offset>0,'Página anterior',Math.max(0,offset-50)],[data.more,'Página siguiente',offset+50]]){
+        if(show){const b=makeNode('button',label,'g-button');b.type='button';b.addEventListener('click',()=>load(next));output.append(b);}
+      }
+    }catch(error){if(current===version)status.textContent=error.message;}
+    finally{if(current===version)submit.disabled=false;}
+  }
+  form.addEventListener('input',()=>{version++;output.replaceChildren();status.textContent='';submit.disabled=false;});
+  form.addEventListener('submit',event=>{event.preventDefault();void load();});
+  panel.append(makeNode('summary','Libro diario · partida doble'),makeNode('p','Asientos contabilizados y sus líneas de Debe/Haber. No incluye borradores ni movimientos sin contabilizar.'),form,status,output);
+  return panel;
+}
+function renderReportCenter(force = false) {
+  const entity = configuredEntities.find(item => item.entity_key === reportsEntity.value);
+  if (!entity) return;
+  if (!force && reportsRendered === entity.entity_key) return;
+  reportsRendered = entity.entity_key;
+  reportsStatus.textContent = 'Informes de ' + entity.display_name + ' · Solo asientos contabilizados.';
+  const financial = renderFinancialSummary(entity), books = renderAccountingReports(entity);
+  byId('informes-estados').replaceChildren(financial);
+  byId('informes-libros').replaceChildren(books);
+  byId('informes-diario').replaceChildren(renderFullJournal(entity));
+  byId('informes-auxiliares').replaceChildren();
+  if (entity.entity_key === 'itbmo-cr') byId('informes-auxiliares').append(renderPayablesReport(entity),renderReceivablesReport(entity));
+  else byId('informes-auxiliares').append(makeNode('p','Auxiliares específicos no configurados para esta entidad.'));
+  financial.loadReport(); books.loadReport();
+}
+async function ensureReports(force = false) {
+  if (byId('ledger').hidden) return;
+  const before = reportsRendered;
+  if (!configurationLoaded || force) {
+    reportsStatus.textContent = 'Consultando entidades autorizadas…';
+    const loaded = await loadConfiguration();
+    if (!loaded) { reportsStatus.textContent = configurationStatus.textContent || 'No fue posible consultar las entidades. Reintenta.'; return; }
+  }
+  renderReportCenter(force && before === reportsRendered);
+}
+reportsEntity.addEventListener('change',()=>renderReportCenter(true));
+byId('reports-refresh').addEventListener('click',()=>ensureReports(true));
+window.addEventListener('itbmo-business-section',event=>{if(event.detail==='estados')void ensureReports();});
 
 byId('affiliate-journal-link').addEventListener('click', () => { configuration.open = true; });
 entitySelector.addEventListener('change', renderConfiguration);

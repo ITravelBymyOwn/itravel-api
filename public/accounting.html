@@ -13,9 +13,9 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&amp;display=swap">
   <link rel="stylesheet" href="/assets/css/itbmo-growth.css?v=297.7">
   <link rel="stylesheet" href="/assets/css/itbmo-accounting.css?v=3">
-  <link rel="stylesheet" href="/assets/css/itbmo-admin.css?v=4">
-  <script type="module" src="/assets/js/itbmo-accounting.mjs?v=39"></script>
-  <script type="module" src="/assets/js/itbmo-business-navigation.mjs?v=1"></script>
+  <link rel="stylesheet" href="/assets/css/itbmo-admin.css?v=5">
+  <script type="module" src="/assets/js/itbmo-accounting.mjs?v=40"></script>
+  <script type="module" src="/assets/js/itbmo-business-navigation.mjs?v=2"></script>
 </head>
 <body>
   <a class="g-skip" href="#contenido">Ir al contenido</a>
@@ -48,6 +48,7 @@
         <a href="#bc-gastos" data-business-section="gastos">Gastos</a>
         <a href="#bc-tesoreria" data-business-section="tesoreria">Tesorería</a>
         <a href="#bc-contabilidad" data-business-section="contabilidad">Contabilidad</a>
+        <a href="#bc-estados" data-business-section="estados">Estados y libros</a>
         <a href="#bc-tributacion" data-business-section="tributacion">Tributación</a>
         <a href="#bc-documentos" data-business-section="documentos">Documentos</a>
       </nav>
@@ -59,7 +60,8 @@
           <a href="#bc-ingresos"><span class="bc-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 7-8"/><path d="M14 7h6v6"/></svg></span><strong>Ingresos y ventas</strong><small>Ventas, ingresos de afiliados y consultas.</small></a>
           <a href="#bc-gastos"><span class="bc-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h3"/></svg></span><strong>Gastos y compras</strong><small>Comprobantes, archivo y revisión.</small></a>
           <a href="#bc-tesoreria"><span class="bc-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16m-4-4 4 4-4 4M20 17H4m4-4-4 4 4 4"/></svg></span><strong>Tesorería</strong><small>Movimientos, PayPal y pagos a colaboradores.</small></a>
-          <a href="#bc-contabilidad"><span class="bc-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 7h8M8 11h8M8 15h3m2 0h3"/></svg></span><strong>Contabilidad</strong><small>Configuración, libros, períodos y estados.</small></a>
+          <a href="#bc-contabilidad"><span class="bc-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 7h8M8 11h8M8 15h3m2 0h3"/></svg></span><strong>Contabilidad</strong><small>Configuración, catálogo, apertura y reglas.</small></a>
+          <a href="#bc-estados"><span class="bc-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 3v18h17M8 16v-5m5 5V7m5 9V4"/></svg></span><strong>Estados financieros y libros</strong><small>Balance general, resultados, patrimonio, fondos, comprobación y diario.</small></a>
           <a href="#bc-tributacion"><span class="bc-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3h8l3 3v15H5V6zM8 11h8M8 15h5"/><path d="m13 7 2 2 4-4"/></svg></span><strong>Tributación</strong><small>IVA, renta, perfil y preparación fiscal.</small></a>
           <a href="#bc-documentos"><span class="bc-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h7l2 2h9v11H3zM3 7V4h8l2 3"/></svg></span><strong>Gestión documental</strong><small>Archivo y respaldo por período.</small></a>
           <a href="/creator-portal.html?lang=es"><span class="bc-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="7" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M16 8h5m-2.5-2.5v5"/></svg></span><strong>Partner Center</strong><small>Convenios, comisiones y colaboradores.</small></a>
@@ -73,6 +75,7 @@
         <a href="#pago-colaborador">Registrar pago a colaborador</a>
         <a href="#iva-renta">IVA y renta</a>
         <a href="#configuracion-contable">Configuración contable</a>
+        <a href="#bc-estados">Ver estados financieros y libros</a>
         <a href="#consultas">Consultar movimientos y ventas</a>
       </nav>
       </section>
@@ -81,8 +84,20 @@
         <p class="hint">Consulta el respaldo contable y prepara tu borrador mensual de IVA o anual de renta.</p>
         <div id="tax-worksheets"></div>
       </section>
+      <section id="estados-financieros" class="card bc-report-center" aria-labelledby="reports-title">
+        <p class="bc-kicker">Información financiera · QA</p>
+        <h2 id="reports-title">Estados financieros y libros contables</h2>
+        <p>Consulta los importes contabilizados por entidad, período y moneda. Los estados se generan a partir del diario de partida doble, no de cifras de ejemplo.</p>
+        <div class="filters"><label>Entidad<select id="reports-entity" disabled></select></label><button class="g-button" id="reports-refresh" type="button">Actualizar informes</button></div>
+        <p id="reports-status" role="status"></p>
+        <nav class="admin-shortcuts" aria-label="Informes contables">
+          <a href="#informes-estados">Estados financieros</a><a href="#informes-libros">Balance de comprobación y mayor</a><a href="#informes-diario">Libro diario</a><a href="#informes-auxiliares">Auxiliares por cobrar y pagar</a>
+        </nav>
+        <div id="informes-estados"></div><div id="informes-libros"></div><div id="informes-diario"></div><div id="informes-auxiliares"></div>
+      </section>
       <details id="configuracion-contable" class="card">
         <summary>Configuración contable</summary>
+        <p><a class="admin-inline-link" href="#bc-estados">Ir a Estados financieros y libros</a></p>
         <p id="configuration-status" role="status"></p>
         <label for="configuration-entity">Entidad</label>
         <select id="configuration-entity" hidden></select>
