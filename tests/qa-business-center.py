@@ -43,6 +43,13 @@ async def check(browser,width):
    if body and body.get('action')=='formal_journal':
     report_requests.append(body)
     return await route.fulfill(json={'ok':True,'entries':[{'id':'QA-ASIENTO','entry_date':'2026-12-10','currency':'CRC','total':'100.00','lines':[{'code':'1100','debit':'100.00','credit':'0.00','account':{'name':'Bancos'}},{'code':'3100','debit':'0.00','credit':'100.00','account':{'name':'Aportes'}}]}],'more':False})
+   if body and body.get('action')=='tax_worksheet':
+    report_requests.append(body)
+    annual=body['tax']=='isu'
+    if body.get('operation')=='calculate':
+     return await route.fulfill(json={'ok':True,'sheet':{'status':'calculated','result':{'payable':'0.00','credit_balance':'0.00'}}})
+    sheet={'status':'detail','starts':'2026-01-01' if annual else body['period']+'-01','ends':'2026-12-31' if annual else body['period']+'-31','supported':True,'revision':1 if annual else 0,'evidence':'QA' if annual else '', 'can_edit':False,'expense_review_count':0,'unposted_sales':0,'accounting':[],'inputs':{'base':'0.00','used_exemption':'0.00','credits':'0.00','payments':'0.00'} if annual else {},'result':{'exemption':'0.00','gross':'0.00','after_credits':'0.00','payable':'0.00','excess_payments':'0.00'} if annual else None}
+    return await route.fulfill(json={'ok':True,'sheet':sheet,'crc':{'status':'ok','entries':0,'missing':0,'rows':[]},'events':{'status':'detail','can_edit':False,'declaration':None,'period_end':sheet['ends'],'payments':[]}})
    if body and body.get('action')=='creator_journal_queue':
     return await route.fulfill(json={'ok':True,'rows':[{'payment_id':'00000000-0000-4000-8000-000000000001','creator_code':'TEST','commission_cents':209,'capture_reference':'QA-TEST','sale_date':'2026-12-10','accrual_id':None,'settlement_review':False}],'more':False,'can_post':True})
    if body and body.get('action')=='creator_journal_action':
@@ -117,8 +124,23 @@ async def check(browser,width):
  await page.locator('[data-business-section=declaraciones]').click()
  await page.locator('#tax-iva').wait_for()
  assert await page.locator('#tax-isu').is_hidden()
+ await page.get_by_role('region',name='Importes del borrador iva').wait_for()
+ await page.get_by_role('region',name='Resultado del borrador iva').wait_for()
+ assert 'Pendiente de cálculo' in await page.locator('#tax-iva').inner_text()
+ assert await page.locator('#tax-iva').get_by_role('button',name='Copiar importe interno').first.is_disabled()
  await page.locator('#tax-tab-isu').click()
+ await page.get_by_role('region',name='Importes del borrador isu').wait_for()
  assert await page.locator('#tax-isu').is_visible() and await page.locator('#tax-iva').is_hidden()
+ assert '0.00 CRC' in await page.get_by_role('region',name='Resultado del borrador isu').inner_text()
+ assert await page.locator('#tax-isu').get_by_role('button',name='Copiar importe interno').first.is_enabled()
+ for tax in ['iva','isu']:
+  assert len([r for r in report_requests if r.get('action')=='tax_worksheet' and r.get('tax')==tax and not r.get('operation')])==1
+ await page.locator('#tax-tab-iva').click()
+ await page.locator('#tax-iva input[type=month]').fill('2026-10')
+ await page.get_by_role('region',name='Importes del borrador iva').wait_for()
+ assert any(r.get('period')=='2026-10' and r.get('tax')=='iva' for r in report_requests)
+ assert await page.evaluate('document.documentElement.scrollWidth<=innerWidth+2')
+
  await page.evaluate("location.hash='#pago-colaborador'")
  await page.locator('#pago-colaborador').wait_for(state='visible')
  await page.locator('#creator-journal-panel summary').click()

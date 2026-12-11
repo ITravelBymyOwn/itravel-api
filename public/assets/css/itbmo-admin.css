@@ -191,3 +191,16 @@
 .bc-report-pane [role=region] table tbody tr:nth-child(even){background:#f7fbfd}
 .bc-report-pane [role=region] table tbody tr:hover{background:#ecf7fd}
 .bc-report-pane [role=region] table .g-button{white-space:nowrap}
+
+/* Full monthly/annual declaration workspaces, without mixing fiscal and official values. */
+#iva-renta [role=tabpanel]{min-width:0}
+#iva-renta .bc-tax-section{padding:1rem 0;border-top:1px solid #d7e5ef;min-width:0}
+#iva-renta .bc-tax-section h4{color:#174a6c;font-size:1.08rem;margin:.5rem 0}
+#iva-renta .bc-tax-section [role=region]{border:1px solid #d9e8f2;border-radius:12px;max-width:100%;overflow:auto;margin:.6rem 0}
+#iva-renta .bc-tax-section table th{background:#eaf4fa;color:#174a6c;text-align:left}
+#iva-renta .bc-tax-section table td{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#iva-renta .bc-tax-section table tbody tr:nth-child(even){background:#f7fbfd}
+#iva-renta .bc-tax-form input{width:min(100%,18rem);min-width:7rem;margin:0}
+#iva-renta .bc-tax-form>button{margin:.6rem 0}
+#iva-renta .bc-tax-section details{margin:.65rem 0}
+#iva-renta .bc-tax-section button:disabled{opacity:.55}

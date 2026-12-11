@@ -1,3 +1,4 @@
+import { taxInputDefinitions, taxResultRows, taxValuePresent } from './itbmo-tax-overview.mjs';
 import { defaultReportCurrency, completeAccountRows, journalPageRows, loadOnce } from './itbmo-report-overview.mjs';
 import { reportExportButtons, numericCell, makeCsv } from './itbmo-report-export.mjs';
 import { extractAccountingFile, prepareCameraPhoto } from './itbmo-accounting-extract.mjs';
@@ -647,6 +648,7 @@ async function loadArchive(append = false) {
     renderArchive();
     byId('ledger').hidden = false;
     if (byId('estados-financieros')?.classList.contains('bc-active')) void ensureReports();
+    if (byId('iva-renta')?.classList.contains('bc-active')) activateTaxView();
     byId('admin-nav').hidden = false;
     byId('login').hidden = true;
     if (selectedCreator && creatorCode.value === '' && !linkedCreatorLoaded) {
@@ -4054,74 +4056,77 @@ function renderTaxWorksheet(tax) {
   let generation=0;
 
   function details(sheet, selected, crc, events) {
-    output.replaceChildren(makeNode('p','Período del '+sheet.starts+' al '+sheet.ends));
-    output.append(makeNode('p','Comprobantes de gasto con tratamiento por revisar · '+sheet.expense_review_count+
-      ' · Ventas PayPal de prueba sin asiento · '+sheet.unposted_sales,'hint'));
-    if (sheet.accounting.length) {
-      output.append(reportTable(['Moneda','Asientos','Importe registrado en el diario'],
+    output.replaceChildren(makeNode('h3',annual?'Impuesto sobre las utilidades · Preparación anual':'Impuesto al valor agregado · Preparación mensual'),
+      makeNode('p','Período del '+sheet.starts+' al '+sheet.ends+' · CRC'));
+    const preparation=sheet.supported?(sheet.revision?'Borrador guardado · revisión '+sheet.revision:'Borrador sin guardar'):'Reglas pendientes de verificación';
+    output.append(reportMetrics([['Preparación',preparation],['Presentación',events.declaration?'Acuse registrado':'Sin acuse registrado'],
+      ['Gastos por revisar',sheet.expense_review_count],['Ventas PayPal de prueba sin asiento',sheet.unposted_sales]]));
+    const accounting=makeNode('section','','bc-tax-section');
+    accounting.append(makeNode('h4','Respaldo contable del período'),
+      reportTable(['Moneda','Asientos','Importe registrado en el diario'],
         sheet.accounting.map(item=>[item.currency,String(item.entries),item.amount]),
         annual?'Resultado antes del impuesto por moneda':'IVA registrado en asientos de ventas y devoluciones'));
-    } else output.append(makeNode('p','El diario carece de asientos de operación para este período.','hint'));
-    output.append(makeNode('p',annual
+    if(!sheet.accounting.length)accounting.append(makeNode('p','El diario carece de asientos de operación para este período.','bc-report-empty'));
+    accounting.append(makeNode('p',annual
       ? 'El resultado contable antes del impuesto es una referencia. Usa la renta neta fiscal en colones, con ajustes y deducciones ya revisados.'
       : 'El diario muestra el IVA de ventas y devoluciones contabilizadas. Usa los importes fiscales conciliados en colones, incluido solo el crédito aplicable.',
       'hint'));
-    output.append(renderFiscalCRCReference(crc),renderTaxEvents(events,tax,selected,sheet.revision,()=>load('Registro actualizado.')));
-    if (!sheet.supported) {
-      output.append(makeNode('p','Los tramos de este ejercicio están pendientes de verificación.'));
-      return;
-    }
-    if (sheet.revision) output.append(makeNode('p','Borrador guardado · Revisión '+sheet.revision+' · Respaldo '+sheet.evidence,'hint'));
-    const form = makeNode('form','','filters');
-    const results = makeNode('div');
-    const definitions = annual ? [
-      ['base','Renta neta fiscal (CRC)'],['used_exemption','Exención usada en salario o pensión (CRC)'],
-      ['credits','Créditos fiscales del impuesto confirmados (CRC)'],['payments','Anticipos y retenciones aplicables confirmados (CRC)']
-    ] : [['debit','Débito fiscal neto (CRC)'],['credit','Crédito fiscal aplicable del mes (CRC)'],
-      ['carry','Saldo anterior aplicable confirmado (CRC)']];
-    const controls = new Map();
-    for (const [key,label] of definitions) {
-      const field = makeNode('label',label);
-      const input = Object.assign(document.createElement('input'),{required:true,inputMode:'decimal',
-        value:sheet.inputs?.[key]??'',maxLength:17,
+    const conversion=renderFiscalCRCReference(crc);conversion.open=true;accounting.append(conversion);
+    output.append(accounting);
+    const draft=makeNode('section','','bc-tax-section');
+    draft.append(makeNode('h4','Importes para preparar el borrador'),makeNode('p','Conceptos internos de cálculo en colones. Ingresa 0 únicamente cuando el concepto no aplique. Los campos sin confirmar quedan pendientes.','hint'));
+    if(!sheet.supported)draft.append(makeNode('p','No se han verificado las reglas de este período. El cálculo y guardado están deshabilitados.','bc-report-empty'));
+    if(sheet.revision)draft.append(makeNode('p','Borrador guardado · Revisión '+sheet.revision+' · Respaldo '+sheet.evidence,'hint'));
+    const form=makeNode('form','','bc-tax-form');
+    const results=makeNode('div');
+    const definitions=taxInputDefinitions(tax),controls=new Map();
+    const inputRows=definitions.map(([key,label])=>{
+      const input=Object.assign(document.createElement('input'),{required:true,inputMode:'decimal',
+        value:sheet.inputs?.[key]??'',maxLength:17,disabled:!sheet.supported,
         pattern:(key==='base'||key==='debit'?'-?':'')+'[0-9]{1,13}([.,][0-9]{1,2})?'});
-      field.append(input);
-      controls.set(key,input);
-      form.append(field);
-    }
-    const calculate = makeNode('button','Calcular borrador','g-button g-button--primary');
-    calculate.type='submit';
-    form.append(calculate);
-    output.append(makeNode('p','Ingresa 0 cuando el concepto no aplique. Usa la documentación del período para confirmar los importes.','hint'),form,results);
+      input.setAttribute('aria-label',label);controls.set(key,input);
+      return [label,input];
+    });
+    form.append(reportTable(['Concepto interno','Importe en CRC'],inputRows,'Importes del borrador '+tax));
+    const calculate=makeNode('button','Calcular borrador','g-button g-button--primary');
+    calculate.type='submit';calculate.disabled=!sheet.supported;form.append(calculate);
+    draft.append(form,results);output.append(draft);
+    const workflow=makeNode('section','','bc-tax-section');
+    const eventsPanel=renderTaxEvents(events,tax,selected,sheet.revision,()=>load('Registro actualizado.'));
+    eventsPanel.open=true;
+    workflow.append(makeNode('h4','Presentación y seguimiento'),eventsPanel);
+    output.append(workflow);
     let requestId=0;
     const values = () => Object.fromEntries([...controls].map(([k,input])=>[k,input.value.trim().replace(',','.')]));
     const showResult = result => {
-      results.replaceChildren();
-      const totals = annual ? [
-        ['Tramo exento disponible',result.exemption],['Impuesto antes de créditos',result.gross],
-        ['Impuesto después de créditos',result.after_credits],['Saldo estimado por pagar',result.payable],
-        ['Exceso de anticipos o retenciones por conciliar',result.excess_payments]
-      ] : [['Saldo estimado por pagar',result.payable],['Saldo estimado a favor',result.credit_balance]];
-      const elements = makeNode('dl','','payables-totals');
-      for (const [label,cents] of totals) {
-        const item=makeNode('div');
-        const copy=makeNode('button','Copiar importe interno','g-button');copy.type='button';copy.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(String(cents).replace('.',','));copy.textContent='Copiado';}catch{copy.textContent='No se pudo copiar';}});
-        item.append(makeNode('dt',label),makeNode('dd',cents+' CRC'),copy);
-        elements.append(item);
-      }
-      results.append(elements);
-      results.append(reportExportButtons({title:annual?'101 · Borrador interno de renta':'150 · Borrador interno de IVA',notes:['Período: '+selected,'CRC · No es una declaración oficial.','Casillas OVi pendientes de cotejo; los valores no constituyen un formulario espejo.'],tables:[{title:'Importes calculados',headers:['Concepto interno','CRC'],rows:totals.map(([label,value])=>[label,numericCell(value)])}]},'ITBMO-borrador-'+tax+'-'+selected));
+      results.replaceChildren(makeNode('h4','Resultado del borrador'));
+      const totals=taxResultRows(tax,result);
+      const rows=totals.map(([label,amount])=>{
+        const present=taxValuePresent(amount);
+        const copy=makeNode('button','Copiar importe interno','g-button');copy.type='button';copy.disabled=!present;
+        copy.addEventListener('click',async()=>{if(!present)return;try{await navigator.clipboard.writeText(String(amount).replace('.',','));copy.textContent='Copiado';}catch{copy.textContent='No se pudo copiar';}});
+        return [label,present?String(amount)+' CRC':'Pendiente de cálculo',copy];
+      });
+      if(!result)results.append(makeNode('p',sheet.supported?'Completa los importes y calcula el borrador para obtener los resultados.':'Resultados pendientes de reglas verificadas.','bc-report-empty'));
+      results.append(reportTable(['Concepto interno','Importe','Acción'],rows,'Resultado del borrador '+tax));
+      const amounts=values();
+      const tables=[
+        {title:'Importes para preparación',headers:['Concepto interno','CRC'],rows:definitions.map(([key,label])=>[label,taxValuePresent(amounts[key])?numericCell(amounts[key]):'Pendiente'])},
+        {title:'Importes calculados',headers:['Concepto interno','CRC'],rows:totals.map(([label,value])=>[label,taxValuePresent(value)?numericCell(value):'Pendiente de cálculo'])},
+        {title:'Respaldo del diario',headers:['Moneda','Asientos','Importe registrado'],rows:sheet.accounting.map(item=>[item.currency,numericCell(item.entries),numericCell(item.amount)])}
+      ];
+      results.append(reportExportButtons({title:annual?'101 · Borrador interno de renta':'150 · Borrador interno de IVA',notes:['Período: '+selected,'CRC · No es una declaración oficial.',result?'Resultado calculado; requiere validación fiscal.':'Hoja sin cálculo completo; contiene conceptos pendientes.','Casillas OVi pendientes de cotejo; los valores no constituyen un formulario espejo.'],tables},'ITBMO-borrador-'+tax+'-'+selected));
     };
-    if (sheet.result) showResult(sheet.result);
+    showResult(sheet.supported?sheet.result:null);
     form.addEventListener('input',()=>{
       requestId++;
-      calculate.disabled=false;
+      calculate.disabled=!sheet.supported;
       status.textContent='';
-      results.replaceChildren();
+      showResult(null);
     });
     form.addEventListener('submit',async event=>{
       event.preventDefault();
-      if (calculate.disabled) return;
+      if (calculate.disabled || !sheet.supported) return;
       const id=++requestId, stamp=generation, amounts=values();
       calculate.disabled=true;
       status.textContent='Calculando…';
@@ -4179,13 +4184,14 @@ function renderTaxWorksheet(tax) {
     status.textContent='';
     output.replaceChildren();
   });
+  period.addEventListener('change',()=>{if(period.validity.valid)void load();});
   picker.addEventListener('submit',event=>{event.preventDefault();void load();});
   panel.append(makeNode('summary',annual?'101 · Impuesto sobre las Utilidades – Persona Física':'150 · Impuesto al Valor Agregado'),picker,status,output);
   panel.open=true;
   const official=makeNode('a','Abrir TRIBU-CR (OVi)','admin-inline-link');official.href='https://www.hacienda.go.cr/TRIBU-CR.html';official.target='_blank';official.rel='noopener';panel.insertBefore(official,picker);
   const annex=makeNode('a','Consultar anexo oficial publicado','admin-inline-link');annex.target='_blank';annex.rel='noopener';annex.href=annual?'https://direccionejecutiva.poder-judicial.go.cr/index.php/servicios/edictos/72-publicados-en-el-diario-oficial-la-gaceta-segun-articulos-81-y-172?download=497%3Adel-14-al-18-de-julio-2025-alcance-95-gaceta-140-del-30-de-julio-2025&start=40#page=115':'https://www.imprentanacional.go.cr/pub/2025/09/02/ALCA113_02_09_2025.pdf#page=49';panel.insertBefore(annex,picker);
   const notice=makeNode('p',annual?'Referencia oficial: MH-DGT-RES-0020-2025 y reforma MH-DGT-RES-0039-2026; sección profesional aplicable desde ejercicio 2026 cuando corresponda.':'Referencia oficial: MH-DGT-RES-0033-2025 y reforma MH-DGT-RES-0033-2026; proporcionalidad y sección profesional sujetas al período y validación.','hint');panel.append(notice);
-  return panel;
+  panel.loadReport=loadOnce(()=>picker.requestSubmit());return panel;
 }
 
 const taxEventMessages = {
@@ -4363,5 +4369,20 @@ function renderBccrRate() {
   return panel;
 }
 
-byId('tax-iva').append(renderTaxWorksheet('iva'));byId('tax-isu').append(renderTaxWorksheet('isu'));byId('tax-bccr').append(renderBccrRate());
-wireTabs(byId('tax-tabs'),b=>{for(const type of ['iva','isu'])byId('tax-'+type).hidden=b.id!=='tax-tab-'+type;});
+const taxPanels=new Map([['iva',renderTaxWorksheet('iva')],['isu',renderTaxWorksheet('isu')]]);
+let activeTax='iva';
+function activateTaxView(){
+  if(!byId('ledger').hidden&&byId('iva-renta').classList.contains('bc-active'))taxPanels.get(activeTax)?.loadReport();
+}
+for(const [tax,panel] of taxPanels)byId('tax-'+tax).append(panel);
+byId('tax-bccr').append(renderBccrRate());
+const selectTax=wireTabs(byId('tax-tabs'),b=>{
+  activeTax=b.id==='tax-tab-isu'?'isu':'iva';
+  for(const type of ['iva','isu'])byId('tax-'+type).hidden=activeTax!==type;
+  activateTaxView();
+});
+function selectTaxHash(){
+  if(location.hash==='#tax-iva'||location.hash==='#tax-isu')selectTax('tax-tab-'+location.hash.slice(5));
+}
+window.addEventListener('hashchange',selectTaxHash);selectTaxHash();
+window.addEventListener('itbmo-business-section',event=>{if(event.detail==='declaraciones')activateTaxView();});
