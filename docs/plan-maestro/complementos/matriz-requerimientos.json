@@ -1,0 +1,1047 @@
+{
+  "date": "2026-12-11",
+  "environment": "preview",
+  "baseline": "d5d15382035c3e9acc5721f6d37345ea74f2a689",
+  "requirements": [
+    {
+      "id": "BC01",
+      "source": "business-center-2026-12-11.md",
+      "requirement": "ERP especializado, sencillo como app bancaria, robusto contable y fiscalmente, asistente inteligente, gestión por excepción. Meta >90% de operaciones recurrentes técnicamente automatizables, medir porcentaje real; no equiparar meta con resultado.",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "BC02",
+      "source": "business-center-2026-12-11.md",
+      "requirement": "Recuperar todo contexto y código, conservar funcionalidades, Preview/QA solamente, no Main, no Webflow, no afectar campañas, Planner, Workspaces o idiomas; no costos/planes sin autorización; administración ES, interacción externa seis idiomas; confidencialidad; avanzar con trabajos independientes, documentación GitHub y estados reales.",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "BC03",
+      "source": "business-center-2026-12-11.md",
+      "requirement": "Auditar ramas accounting, baseline, posteriores, documentación, accounting.html y APIs, migraciones, QA, colaboradores, facturación, CABYS/RUT, seguridad, precios, integraciones; inventario por estado, riesgos, respaldo y rama adecuada; no perder funcionalidades de ramas paralelas.",
+      "state": "auditoria_parcial",
+      "evidence": "Gates, ramas, blobs, esquema y respaldo; falta aceptación autenticada y cotejo semántico.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "BC04",
+      "source": "business-center-2026-12-11.md",
+      "requirement": "Arquitectura modular: Inicio, ventas, gastos, tesorería, contabilidad, tributación, colaboradores, afiliados, servicios/tecnología, activos, personal, planeación, documentos, inteligencia, notificaciones, configuración/seguridad/integraciones. Entidades, monedas, jurisdicciones, actividades y proveedores; fuente única, sin duplicidad.",
+      "state": "en_diseno",
+      "evidence": "Arquitectura integrada documentada; navegación inicial funcional.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "BC05",
+      "source": "business-center-2026-12-11.md",
+      "requirement": "Rediseño UX premium cristal y gradientes azul/cian/coral #F17C4A, Lucide, gráficos, móvil, microanimaciones funcionales, búsqueda global, filtros/períodos, accesos rápidos, ayudas, estados vacíos, cancelar/regresar/pausar/borradores/deshacer, confirmaciones y errores claros. Divulgación progresiva, vistas simple y avanzada, administración en ES.",
+      "state": "implementado_parcial",
+      "evidence": "Primer shell modular de los procesos originales; rediseño completo pendiente.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "BC06",
+      "source": "business-center-2026-12-11.md",
+      "requirement": "Dashboard real: ingresos/gastos, utilidad bruta y operativa, margen, efectivo, bancos/PayPal/MoR pendiente, CxC/CxP, IVA/renta estimados, reservas y créditos, costos tecnología, ventas, afiliados, comisiones, rentabilidad por viaje/mercado/canal, presupuesto, equilibrio y proyección; períodos, tendencias, drill-down a fuente y acciones pendientes.",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "BC07",
+      "source": "business-center-2026-12-11.md",
+      "requirement": "Automatización en orden API/webhook, API incremental, correo, importación estructurada, extracción OCR/IA, manual excepcional. Idempotencia, deduplicación, reintentos, recuperación, conciliación, integridad, estados, alertas, trazabilidad. Una factura/pago/banco no son tres operaciones; IA interpreta, reglas determinísticas calculan.",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "BC08",
+      "source": "business-center-2026-12-11.md",
+      "requirement": "Partida doble exacta, catálogo, diario/mayor/balance comprobación/situación/resultados/flujo, auxiliares CxC/CxP, provisiones, activos/depreciación, aportes/retiros, apertura e históricos, FX, cierre/ajustes/reversiones, conciliación fiscal, comparativos, centros costo, actividad/mercado/canal; sin borrado silencioso ni asientos descuadrados; PDF/Excel; marco aplicable a persona física, arquitectura futura jurídica.",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "BC09",
+      "source": "business-center-2026-12-11.md",
+      "requirement": "Venta única con precio regular, descuento general/código, pago/moneda/FX, impuestos/cargos/comisión, neto/costo generación/rentabilidad, país y evidencia territorial, proveedor, estado de factura/conciliación, IDs venta/viaje/canal. Política global 11.99 USD, descuento 20%, 9.59, comisión 30% (máximo especial 40%, nueva base PC10), regionalización deshabilitada, no alterar sin aprobación.",
+      "state": "implementado_parcial",
+      "evidence": "Oferta QA existente y simulador v2; transacción real aún legacy.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "BC10",
+      "source": "business-center-2026-12-11.md",
+      "requirement": "PayPal CR, MoR aprobado futuro, conciliación afiliados, bancos, devoluciones/contracargos. Paddle rechazado, mantener preparado. No asumir depósito=ingreso o MoR=exención CR: contrato, contraparte, reconocimiento bruto/neto, facturación, exportación, impuestos, fees, retenciones, FX, reservas, liquidaciones. No activar MoR hasta autorización.",
+      "state": "bloqueado_parcial",
+      "evidence": "Paddle rechazado. Mantener adaptador inactivo; continuar PayPal y diseño agnóstico.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "BC11",
+      "source": "business-center-2026-12-11.md",
+      "requirement": "Gastos por XML/PDF/foto/móvil/correo/API/banco/recurrente/manual; original privado, emisor/ID/fecha/número/moneda/FX/líneas/bases/tarifas/impuestos/total/pago/vencimiento; validar aritmética y duplicados, proveedor, cuenta/categoría/centro/tratamiento, aprendizaje trazable, gastos pagados por propietario; separar renta/IVA.",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "BC12",
+      "source": "business-center-2026-12-11.md",
+      "requirement": "Gastos reales predeterminados; catálogo de deducibilidad renta y crédito IVA separados: tecnología, publicidad, comisiones, profesionales, equipos, capacitación, seguros, telecom, servicios de domicilio, transporte, investigación turística, personal, desarrollo, expansión. Porcentaje comercial objetivo y respaldo/titularidad; misión turística objetivos/agendas/presupuesto/evidencia/informe/resultados. Deducible/parcial/no/revisión/falta documento/capitalización. Cada gasto con tratamiento contable, renta, IVA, uso, evidencia, fuente, validación. Alertas de respaldo, créditos, recurrentes, diferencias, depreciación; optimización legal exclusivamente.",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "BC13",
+      "source": "business-center-2026-12-11.md",
+      "requirement": "Centro tributario CR: Ley 6826, 7092, CNPT, resoluciones, TRIBU-CR, calendario, comprobantes, RUT/CABYS, exportación/importación, remesas, municipio, CCSS, PYME, archivo, rectificaciones, compensaciones, intereses/sanciones. Biblioteca normativa versionada oficial; distinguir fuente legal, interpretación, propuesta y validación. Cotejar 6311.0, 7310.0, CABYS 8439200000000 y 8361900000000 sin cambio automático.",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "BC14",
+      "source": "business-center-2026-12-11.md",
+      "requirement": "Prioritario espejo IVA 150 exactamente según oficial vigente MH-DGT-RES-0033-2025 y reformas aplicables (marzo/noviembre 2026 por verificar), cotejar OVi real del período/régimen. Orden, nombres, IDs oficiales, formato, redondeo, dependencias, condicionales, editable/calculado/precargado, validaciones, instrucciones/anexos y navegación. Mapeo casilla→reglas/cuentas/transacciones. Ventas por tarifa, exentas/no sujetas/exportaciones, compras/importaciones/servicios exterior, débito/crédito, proporcionalidad, ajustes, notas, retenciones, saldos/compensación, otros requeridos. Declaración sin actividad y sin ventas con compras. Profesional cuando legalmente aplique. No inventar casillas ni usar ATV. No cerrar sin cotejo completo.",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "BC15",
+      "source": "business-center-2026-12-11.md",
+      "requirement": "Preparación IVA continua: débito/crédito admisible/pendiente, saldo, ajustes, estimado, reserva, fecha/estado. Flujo 18 pasos consolidar, documentos, validar, conciliar, calcular, espejo, excepciones, aprobar, versión borrador, copiar, OVi, cotejo precargados, presentación, declaración/acuse, pago, banco, asiento, expediente/cierre. CSV no sustituye; PDF/Excel interno, avance por casilla, lado a lado si viable, copia formato exacto y diferencias ERP/Hacienda. No presentar ni pagar automáticamente.",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "BC16",
+      "source": "business-center-2026-12-11.md",
+      "requirement": "Prioritario espejo 101 utilidades PF con resolución MH-DGT-RES-0020-2025 y reformas incl. 20/11/26 por verificar, misma exactitud/trazabilidad/copia/versionado que 150. Patrimonio, ingresos/costos/gastos/ajustes, gravable/no gravable, renta neta/deducciones/tramos/créditos/retenciones/pagos parciales/liquidación/profesional, otras secciones oficiales. Preparar 102 PJ inactivo.",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "BC17",
+      "source": "business-center-2026-12-11.md",
+      "requirement": "Asalariado simultáneo: guía oficial Hacienda, ajustar exención anual consumida por salario/jubilación/pensión; no sumar indiscriminadamente salarios ni aplicar exención completa, créditos familiares no duplicados, certificados privados, proyección anual, ejemplos oficiales y validación profesional.",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "BC18",
+      "source": "business-center-2026-12-11.md",
+      "requirement": "Decisión aprobada: gastos reales activo; 25% simulación únicamente, efectivo bloqueado hasta elegibilidad según art.8(s) Ley 7092, Ley 10818 y posteriores. Investigar software automatizado, suscripciones, comisión afiliados, servicios personales, agentes comisionistas, contratación, método por actividad; no inferir elegibilidad. Comparador dinámico bruto, gastos, porcentaje, deducción hipotética, renta/impuesto por método con tramos y salario, ahorro, condiciones/advertencias/evidencia; cambio aprobado y versionado. Preparar consulta art.119 CNPT si aporta, no presentarla. Registrar todos los gastos aun si otro método aplica.",
+      "state": "decision_aprobada",
+      "evidence": "Gastos reales predeterminado, 25% simulación y bloqueo de activación; falta investigación y motor completo.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "BC19",
+      "source": "business-center-2026-12-11.md",
+      "requirement": "Proyección renta y pagos parciales junio/septiembre/diciembre (verificar fechas y reglas, inicio y ajustes), estimado/provisión/reserva/pago/retención/saldo, distinguir renta personal del resultado empresarial, sin doble gasto, recordatorios/pago/conciliación.",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "BC20",
+      "source": "business-center-2026-12-11.md",
+      "requirement": "Cierre anual asistido: IVA períodos aplicables, ingresos fiscales/contables, documentos, activos, auxiliares, retenciones/anticipos, FX, afiliados/MoR, comisiones, deducción parcial, aportes/retiros, apertura/cierre; puente IVA-renta explicado, respaldos y optimización, comparar métodos, formulario 101, acuse/pago/conciliación, rectificaciones versionadas.",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "BC21",
+      "source": "business-center-2026-12-11.md",
+      "requirement": "Motor versionado configurable de formularios/secciones/casillas/IDs/tipo/fórmulas/visibilidad/validaciones/instrucciones/tarifas/tramos/vigencia/fuentes/redondeo/dependencias/jurisdicción/deducción/crédito/método. Declaraciones históricas congeladas; monitor oficial y alertas a ambos admins; revisión antes de activar norma.",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "BC22",
+      "source": "business-center-2026-12-11.md",
+      "requirement": "Calendario obligaciones reales RUT: IVA/utilidades/parciales/retenciones/informativas/municipales/laborales/CCSS/INS/renovaciones; inhábiles/prórrogas, alertas 30/15/7/3/1, enlaces, deduplicar; estados preparación/presentada/pagada/conciliada/vencida/rectificada/no aplica.",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "BC23",
+      "source": "business-center-2026-12-11.md",
+      "requirement": "Facturación electrónica: distinguir OVi y emisión; especificaciones oficiales, factura/tiquete/exportación/notas y otros aplicables, XML, claves/consecutivos, firma, validación, Hacienda, representación, entrega, reintentos/rechazos/conciliación; recepción proveedores, credencial segura, pruebas antes emisión real, modelo directo/MoR diferenciado.",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "BC24",
+      "source": "business-center-2026-12-11.md",
+      "requirement": "Pago impuestos: extraer comprobante tipo/período/fecha/declaración/referencia/principal/intereses/sanción/medio/cuenta; liquidación/presentación/pago no equivalentes, parcial, asiento no duplicado, banco y expediente completo versión/formulario/acuse/pago/asiento/documentos/revisiones.",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "BC25",
+      "source": "business-center-2026-12-11.md",
+      "requirement": "Tesorería CRC/USD/PayPal/MoR; investigar bancos directos, importación alternativa, conciliación moneda/fecha/importe/referencia, transferencias internas neutrales, comisiones, FX, devoluciones/depósitos/pagos/retiros/liquidación, pendientes/reservas/CxC/CxP, proyección y saldo contable vs disponible. FX BCCR con fecha/fuente y original.",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "BC26",
+      "source": "business-center-2026-12-11.md",
+      "requirement": "Centro servicios OpenAI/Vercel/Supabase/GitHub/Namecheap/Brevo/ElevenLabs/Manychat/Canva/PayPal/MoR/facturación/otros: plan, consumo, límites, costos, factura/pago/renovación, presupuesto/proyección/alertas, optimización. IA por modelo/módulo/usuario/viaje; 50/75/90/100%; estimado ≠ factura ≠ pago; no contratar.",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "BC27",
+      "source": "business-center-2026-12-11.md",
+      "requirement": "Colaboradores y afiliados: convenio/código/descuento/comisión/CxP/pago/reversión/historial/rentabilidad/documento, sincronizar portal ERP. Separar comisiones recibidas y pagadas; automatizar programas autorizados (Impact, Viator, GYG, Omio, 12Go, Bookaway, Airalo, Holafly, DiscoverCars y otros); estados generada/pendiente/aprobada/anulada/liquidada/conciliada; no duplicar al liquidar.",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "BC28",
+      "source": "business-center-2026-12-11.md",
+      "requirement": "Activos: adquisición/proveedor/comprobante/costo/ubicación/responsable/uso/vida/depreciación contable y fiscal/mantenimiento/mejora/disposición/residual; tasas CR verificadas. Personal futuro (esposa administradora) sin activar obligaciones antes de contratación; salario, planilla, CCSS, INS, aguinaldo, vacaciones/retención/provisión/liquidación; formalización/deducibilidad no automática.",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "BC29",
+      "source": "business-center-2026-12-11.md",
+      "requirement": "Presupuestos mes/año, escenarios conservador/moderado/ambicioso, precio/descuento/comisión/IVA/CAC/generación/fijos/variables/margen/equilibrio/flujo/reserva/capital/expansión. Objetivo USD100k anual solo escenario, no previsión ni real. GA4/GTM sin datos sensibles.",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "BC30",
+      "source": "business-center-2026-12-11.md",
+      "requirement": "Asistente interno con datos autorizados y respuestas ES: resultados/efectivo/IVA/renta/deducciones/documentos/costo/colaboradores/mercados/equilibrio/servicios/preparación/cierre/casillas/comparación de métodos. IA interpreta, clasifica, anomalías, explica evidencia y sugiere; determinismo en moneda/asientos/impuestos; no inventar ni atribuir CPA, validación humana fiscal. Compartir Intelligence Engine PC34.",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "BC31",
+      "source": "business-center-2026-12-11.md",
+      "requirement": "Expediente digital por operación: original privado, búsqueda, metadata, versiones, dedup, permisos, auditoría, retención, respaldo, año/mes/fecha/proveedor/categoría/tipo. Descargas PDF/Excel/CSV/ZIP y masivas; cada cifra rastreable.",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "BC32",
+      "source": "business-center-2026-12-11.md",
+      "requirement": "Dos admins actuales, autorización servidor/RLS/documentos, sesión desde Planner, no solo ocultar, QA/prod separado, secreto/salario/fiscal no público/logs/analytics, aprobaciones adicionales, aislamiento de colaboradores y finanzas internas.",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "BC33",
+      "source": "business-center-2026-12-11.md",
+      "requirement": "Centro integraciones plataforma/función/método/estado/permisos/última/próxima/procesados/errores/credencial/límite/costo/alternativa. Planner/colaboradores, pagos, Hacienda, bancos, correo, afiliados, IA y todos los servicios BC26, GA4/GTM. Estados preparación/credencial/conectada/probada/operativa/parcial/error/no API/deshabilitada; reintentar y diagnóstico.",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "BC34",
+      "source": "business-center-2026-12-11.md",
+      "requirement": "Centro acciones por excepción: qué/por qué/impacto/acción/plazo/documento/estado; comprobantes/facturas/fiscal/créditos/conciliación/discrepancias/integración/consumo/renovación/CxC/CxP/comisiones/presupuesto/liquidez; correo ambos admins crítico, enlace, agrupación, importancia/frecuencia/dedup.",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "BC35",
+      "source": "business-center-2026-12-11.md",
+      "requirement": "Matriz pruebas unitarias/integración/seguridad/UI/E2E: períodos cero y compras, gravadas/exportación, tarifas, crédito/proporcionalidad, notas/refund/contracargo/saldo/retención/parciales, salario+lucrativa, métodos y bloqueo, gastos (total/parcial/no/falta), pagos/afiliados/colaborador/FX, duplicados/fallo/reintento, rectificación/cierre/versiones, transferencias/aportes/retiros/activos/impuestos/conciliación/permisos; balance, cotejo oficial 150/101/copia, reglas históricas, móvil y regresión, medición automatización.",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "BC36",
+      "source": "business-center-2026-12-11.md",
+      "requirement": "Secuencia A auditoría, B UX/fundación, C contabilidad, D ingresos/gastos/tesorería, E fiscal y espejos, F factura externa, G servicios/activos/personal/planes, H inteligencia/reportes/pruebas. Priorizar núcleo, incremental; bloqueo externo no bloquea resto.",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "BC37",
+      "source": "business-center-2026-12-11.md",
+      "requirement": "Persistencia GitHub arquitectura, plan, requisitos, inventario, reglas, modelo, fuentes, casillas/versiones, decisión gastos reales/25% bloqueado, integraciones/migraciones/pruebas/riesgos/pendientes/manuales/cierres y checkpoints. Sin secretos.",
+      "state": "implementado_parcial",
+      "evidence": "Inventario y documentos persistentes; actualizar por bloque.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "BC38",
+      "source": "business-center-2026-12-11.md",
+      "requirement": "Fuentes oficiales Hacienda/TRIBU-CR/formularios y tramos 2026, guía asalariado+lucrativa, pagos parciales, PGR/SINALEVI, Imprenta, BCCR, leyes 6826/7092/CNPT, resoluciones 0033-2025, 0020-2025, 0002-2026, Ley10818 y Gaceta 19/20-11-26; verificar accesibilidad, versiones y vigencia, no convertir referencias sin cotejo.",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "BC39",
+      "source": "business-center-2026-12-11.md",
+      "requirement": "Solicitar únicamente cuando necesario: RUT, OVi supervisado/capturas, salario, firma/credenciales factura, bancos, contrato MoR, APIs, históricos/saldos/activos/criterio. No contraseñas por chat.",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "BC40",
+      "source": "business-center-2026-12-11.md",
+      "requirement": "Por bloque: preservado/implementado/real/automatización/pruebas/limitaciones/credenciales/validación/decisiones/commits/migraciones/despliegue/Preview. Inventario/matriz final y no dar por terminado sin funcionalidad, trazabilidad y aceptación.",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "BC41",
+      "source": "business-center-2026-12-11.md",
+      "requirement": "Experiencia mensual estado «declaración preparada» solo si ventas/gastos/documentos/conciliación/créditos/cálculo/espejo/excepciones/reserva validados; admin revisa, aprueba, abre OVi, copia, verifica, presenta, paga y concilia. Equivalente anual 101. No presentar ni pagar oficialmente sin permiso.",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "BC42",
+      "source": "business-center-2026-12-11.md",
+      "requirement": "Implementación real, progresiva, Preview exclusivamente. Revisar accesos, auditar, arquitectura, ejecutar, priorizar automatización y pruebas, documentar bloqueos; WOW intuitivo, seguridad, no Main.",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC01",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Objetivo estratégico",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC02",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Integración con el Plan Maestro general",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC03",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Instrucciones generales obligatorias",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC04",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Idiomas",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC05",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Auditoría técnica inicial",
+      "state": "auditoria_parcial",
+      "evidence": "Comparación de ramas y esquema, queda auditoría autenticada y semántica.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC06",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Hallazgos técnicos que deben resolverse",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC07",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Arquitectura integral propuesta",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC08",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Investigación de mejores prácticas del mercado",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC09",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Política comercial de ITBMO",
+      "state": "verificado_parcial",
+      "evidence": "Precio QA 11.99 confirmado. No activar nuevas condiciones con motor legacy.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC10",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Nueva base de cálculo de comisiones",
+      "state": "implementado_parcial",
+      "evidence": "Motor NET_COMMERCIAL_V2 con pruebas; no conectado al trigger de venta.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC11",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Transparencia de comisiones",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC12",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Niveles y convenios especiales",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC13",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Simulador integral de rentabilidad",
+      "state": "implementado_parcial",
+      "evidence": "Simulador autorizado servidor y UI; sin costos reales ERP ni escenarios comparativos persistentes.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC14",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Integración con PayPal y Merchant of Record",
+      "state": "bloqueado_parcial",
+      "evidence": "MoR futuro pendiente de selección expresa; Paddle preservado.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC15",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Motor independiente de liquidaciones",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC16",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "PayPal Payouts como primera opción",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC17",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Investigación de alternativas de pago",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC18",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Política de liquidaciones",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC19",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Flujo automatizado de liquidaciones",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC20",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Registro e incorporación del colaborador",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC21",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Perfil y verificación del colaborador",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC22",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Códigos y convenios",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC23",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Activación y notificaciones",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC24",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Motor de descubrimiento multiplataforma",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC25",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Integración con YouTube",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC26",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Integración con Instagram y Meta",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC27",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Integración con TikTok",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC28",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Descubrimiento mediante búsqueda web",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC29",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Proveedores especializados de descubrimiento",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC30",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Búsqueda autónoma y asistida",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC31",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Estrategia inteligente de búsqueda",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC32",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Consolidación de identidades",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC33",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Expediente 360 del creador",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC34",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "ITBMO Intelligence Engine",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC35",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Recuperación del motor de IA existente",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC36",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Selección inteligente de modelos",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC37",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Evaluación inteligente de prospectos",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC38",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Priorización comercial inteligente",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC39",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "CRM de Outreach",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC40",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Centro de comunicaciones inteligente",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC41",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Análisis inteligente de respuestas",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC42",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Negociación inteligente",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC43",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Automatización de seguimientos",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC44",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Centro de automatización",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC45",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Orquestación técnica de tareas",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC46",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Aprendizaje comercial continuo",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC47",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Control de consumo y costos de IA",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC48",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Factor WOW administrativo",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC49",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Dashboard administrativo inteligente",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC50",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Centro de oportunidades inteligentes",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC51",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Navegación administrativa",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC52",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Directorio y expediente administrativo",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC53",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Factor WOW del portal externo",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC54",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Dashboard del colaborador",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC55",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Navegación del colaborador",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC56",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Enlaces personalizados y códigos QR",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC57",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Motor de atribución",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC58",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Motor determinístico de comisiones",
+      "state": "implementado_parcial",
+      "evidence": "Cálculo determinístico aislado; snapshot y liquidación pendientes.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC59",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Estados de comisiones",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC60",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Devoluciones, contracargos y fraude",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC61",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Rendimiento del colaborador",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC62",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Estudio de contenido del colaborador",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC63",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Kit promocional",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC64",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Asistente inteligente de crecimiento",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC65",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Centro de aprendizaje",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC66",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Página pública del programa",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC67",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Campañas comerciales",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC68",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Conversión de prospectos",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC69",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Desarrollo y fidelización",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC70",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Rentabilidad comercial",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC71",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Integración con ITBMO Business Center",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC72",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Tratamiento fiscal y contractual",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC73",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Privacidad y cumplimiento de plataformas",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC74",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "GA4 y GTM",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC75",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Centro de notificaciones",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC76",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Asistente inteligente administrativo",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC77",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Inteligencia integrada en otros módulos",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC78",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Seguridad",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC79",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Centro de integraciones",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC80",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Pruebas integrales",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC81",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Evaluaciones específicas de IA",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC82",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Secuencia de implementación",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC83",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Documentación persistente",
+      "state": "implementado_parcial",
+      "evidence": "Inventario y documentos persistentes; actualizar por bloque.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC84",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Fuentes iniciales de investigación",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC85",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Entregables",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC86",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Experiencia final esperada de los administradores",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC87",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Experiencia final esperada de los colaboradores",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    },
+    {
+      "id": "PC88",
+      "source": "partner-center-intelligence-2026-12-11.md",
+      "requirement": "Instrucción final de ejecución",
+      "state": "inventariado",
+      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "acceptance": "pendiente"
+    }
+  ]
+}

@@ -16,7 +16,7 @@
 <link rel="stylesheet" href="/assets/css/itbmo-language-menu.css?v=1">
 <script src="/assets/js/itbmo-locale.js?v=4" defer></script>
 <script src="/assets/js/itbmo-creator-locales.js?v=1" defer></script>
-<script src="/assets/js/itbmo-creator-portal.js?v=22" defer></script>
+<script src="/assets/js/itbmo-creator-portal.js?v=23" defer></script>
 <style>#language[hidden]{display:none!important}</style>
 </head>
 <body>
@@ -124,6 +124,7 @@
   <nav id="admin-shortcuts" class="admin-section-links" aria-label="Tareas de Colaboradores">
     <a id="directory-jump" href="#directorio">Directorio y saldos</a>
     <a id="agreement-jump" href="#convenios">Convenios</a>
+    <a href="#simulador-rentabilidad">Simular rentabilidad</a>
     <a id="offer-jump" href="#promocion">Promoción web</a>
   </nav>
 </header>
@@ -171,6 +172,42 @@
 <button id="save" type="submit" class="g-button g-button--primary">Publicar convenio</button>
 </form>
 <p id="admin-result" role="status"></p>
+</section>
+<section class="card" id="simulador-rentabilidad" aria-labelledby="net-simulation-title">
+  <h2 id="net-simulation-title">Simulador de rentabilidad · nueva base comercial</h2>
+  <p>Evalúa un convenio en USD con impuestos y cargos directos. Esta simulación no modifica precios, comisiones, convenios ni pagos; no representa datos reales.</p>
+  <p class="admin-code-state">La publicación de convenios y el cálculo histórico permanecen en el motor QA anterior hasta completar la migración y la conciliación de cargos.</p>
+  <details>
+    <summary>Calcular escenario</summary>
+    <form id="net-simulation-form">
+      <div class="admin-deal-fields">
+        <fieldset><legend>Venta y condiciones</legend>
+          <label>Precio regular (USD)<input name="regularPriceCents" type="number" min="0.01" max="10000" step="0.01" value="11.99" required></label>
+          <label>Descuento en<select name="discountMode"><option value="percentage">Porcentaje</option><option value="fixed">USD</option></select></label>
+          <label>Descuento (% o USD)<input name="discountValue" type="number" min="0" max="10000" step="0.01" value="20" required></label>
+          <label>Comisión en<select name="commissionMode"><option value="percentage">Porcentaje</option><option value="fixed">USD</option></select></label>
+          <label>Comisión (% o USD)<input name="commissionValue" type="number" min="0" max="10000" step="0.01" value="30" required></label>
+          <label>Impuesto indirecto incluido (USD, 0 si no aplica)<input name="indirectTaxCents" type="number" min="0" max="10000" step="0.01" required></label>
+          <label>Cargo directo de procesamiento (USD)<input name="processingFeeCents" type="number" min="0" max="10000" step="0.01" required></label>
+          <label>Cargo directo MoR adicional, sin duplicar procesamiento (USD)<input name="morFeeCents" type="number" min="0" max="10000" step="0.01" required></label>
+        </fieldset>
+        <fieldset><legend>Costos y proyección</legend>
+          <label>Generación por venta (USD)<input name="generationCostCents" type="number" min="0" max="10000" step="0.01" required></label>
+          <label>Otros costos variables por venta (USD)<input name="otherVariableCostCents" type="number" min="0" max="10000" step="0.01" required></label>
+          <label>Costo de liquidación por venta no devuelta (USD)<input name="payoutCostCents" type="number" min="0" max="10000" step="0.01" required></label>
+          <label>Ventas mensuales estimadas<input name="monthlyVolume" type="number" min="0" max="100000" step="1" value="100" required></label>
+          <label>Devoluciones totales estimadas (%)<input name="refundBps" type="number" min="0" max="100" step="0.01" required></label>
+          <label>Costos fijos mensuales (USD)<input name="monthlyFixedCostCents" type="number" min="0" max="1000000" step="0.01" required></label>
+        </fieldset>
+      </div>
+      <p>Ingresa expresamente 0 cuando un impuesto o costo no aplique. No se supone ninguna tarifa de proveedor. Los costos operativos no reducen la base de comisión.</p>
+      <button class="g-button g-button--primary" type="submit">Simular sin guardar</button>
+      <button class="g-button g-button--ghost" type="button" id="net-simulation-example">Cargar ejemplo ilustrativo</button>
+      <button class="g-button g-button--ghost" type="reset">Limpiar</button>
+      <p role="status" id="net-simulation-status"></p>
+      <dl class="admin-deal-preview" id="net-simulation-results" hidden></dl>
+    </form>
+  </details>
 </section>
 <section class="card" id="promocion" aria-labelledby="web-offer-title">
 <h2 id="web-offer-title">Promoción de la web</h2>

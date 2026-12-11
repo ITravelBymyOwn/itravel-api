@@ -758,6 +758,55 @@
     el('preview-commission').textContent = final > earnings ? usd(earnings) : '—';
   }
 
+  const netForm = el('net-simulation-form');
+  if (netForm) {
+    const resultList = el('net-simulation-results');
+    const status = el('net-simulation-status');
+    const clear = () => { resultList.replaceChildren(); resultList.hidden = true; status.textContent = ''; };
+    const moneyInput = value => {
+      if (typeof value !== 'string' || !/^\d+(?:\.\d{1,2})?$/.test(value)) throw new Error('Importe inválido');
+      const [whole, fraction=''] = value.split('.');
+      return Number(whole) * 100 + Number(fraction.padEnd(2,'0'));
+    };
+    el('net-simulation-example').addEventListener('click', () => {
+      const example = {regularPriceCents:'11.99',discountMode:'percentage',discountValue:'20',commissionMode:'percentage',
+        commissionValue:'30',indirectTaxCents:'1.66',processingFeeCents:'0',morFeeCents:'0.98',generationCostCents:'0.30',
+        otherVariableCostCents:'0',payoutCostCents:'0',monthlyVolume:'100',refundBps:'0',monthlyFixedCostCents:'45.60'};
+      for (const [key,value] of Object.entries(example)) netForm.elements[key].value=value;
+      clear(); status.textContent='Ejemplo hipotético, no son tarifas contratadas ni ventas reales.';
+    });
+    netForm.addEventListener('reset',clear);
+    netForm.addEventListener('input',clear);
+    netForm.addEventListener('submit',async event => {
+      event.preventDefault();clear();
+      const data=Object.fromEntries(new FormData(netForm));
+      const controls=Array.from(netForm.elements).filter(item=>item.tagName!=='FIELDSET');
+      controls.forEach(item=>item.disabled=true);
+      status.textContent='Calculando en el servidor…';
+      try {
+        const scenario={currency:'USD',discountMode:data.discountMode,commissionMode:data.commissionMode,
+          monthlyVolume:Number(data.monthlyVolume)};
+        for(const key of ['regularPriceCents','indirectTaxCents','processingFeeCents','morFeeCents','generationCostCents',
+          'otherVariableCostCents','payoutCostCents','monthlyFixedCostCents','refundBps'])scenario[key]=moneyInput(data[key]);
+        scenario[data.discountMode==='percentage'?'discountBps':'discountCents']=moneyInput(data.discountValue);
+        scenario[data.commissionMode==='percentage'?'commissionBps':'fixedCommissionCents']=moneyInput(data.commissionValue);
+        const response=await request('creator_quote_net',{scenario});
+        if(!response.ok)throw new Error('Escenario inválido');
+        const q=response.quote;
+        const labels=[['Importe pagado',usd(q.paidCents)],['Impuesto indirecto',usd(q.indirectTaxCents)],
+          ['Cargos directos',usd(q.directFeeCents)],['Base comercial neta',usd(q.netCommercialBaseCents)],
+          ['Comisión estimada',usd(q.commissionCents)],['Ingreso comercial restante',usd(q.remainingCommercialCents)],
+          ['Contribución por venta',usd(q.unitContributionCents)],['Margen sobre el importe pagado',q.marginBps===null?'No aplica':(q.marginBps/100).toFixed(2)+'%'],
+          ['Resultado mensual después de fijos',usd(q.monthlyAfterFixedCents)],['Proyección anual después de fijos',usd(q.annualAfterFixedCents)],
+          ['Punto de equilibrio (ventas/mes)',q.breakEvenVolume===null?'No alcanzable':count(q.breakEvenVolume)]];
+        for(const [label,value] of labels){const group=document.createElement('div'),dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=label;dd.textContent=value;group.append(dt,dd);resultList.append(group);}
+        resultList.hidden=false;
+        status.textContent=(q.agreementViable?'Escenario con contribución positiva.':'Requiere revisión de rentabilidad; no aprobar automáticamente.')+' Simulación, no liquidable. '+q.assumption;
+      }catch{status.textContent='No se pudo calcular. Revisa los importes, descuentos y comisión (máximo 40% cuando es porcentual).';}
+      finally{controls.forEach(item=>item.disabled=false);}
+    });
+  }
+
   creatorForm.addEventListener('input', () => {
     el('save').textContent = t('Publicar convenio', 'Publish agreement');
     el('admin-result').textContent = '';

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
   <meta name="referrer" content="no-referrer">
-  <title>Contabilidad privada · ITBMO</title>
+  <title>ITBMO Business Center · Administración privada</title>
   <link rel="icon" href="/assets/img/favicon-32.png">
   <meta name="theme-color" content="#087ff2">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -13,8 +13,9 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&amp;display=swap">
   <link rel="stylesheet" href="/assets/css/itbmo-growth.css?v=297.7">
   <link rel="stylesheet" href="/assets/css/itbmo-accounting.css?v=3">
-  <link rel="stylesheet" href="/assets/css/itbmo-admin.css?v=1">
+  <link rel="stylesheet" href="/assets/css/itbmo-admin.css?v=4">
   <script type="module" src="/assets/js/itbmo-accounting.mjs?v=37"></script>
+  <script type="module" src="/assets/js/itbmo-business-navigation.mjs?v=1"></script>
 </head>
 <body>
   <a class="g-skip" href="#contenido">Ir al contenido</a>
@@ -31,8 +32,8 @@
   <a id="admin-planner-link" href="/planner.html?lang=es">Volver al Planner</a>
 </nav>
     <header class="top">
-      <h1>Contabilidad</h1>
-      <p>Comprobantes, movimientos y comisiones de ITBMO.</p>
+      <h1>ITBMO Business Center</h1>
+      <p>Centro administrativo · entorno de pruebas. Selecciona el área que deseas gestionar.</p>
     </header>
     <p id="status" role="status">Verificando acceso…</p>
     <section id="login" class="card" hidden>
@@ -41,6 +42,31 @@
       <button id="retry" type="button">Volver a verificar</button>
     </section>
     <div id="ledger" hidden>
+      <nav id="business-navigation" class="bc-section-nav" aria-label="Áreas del Business Center">
+        <a href="#bc-inicio" data-business-section="inicio">Inicio</a>
+        <a href="#bc-ingresos" data-business-section="ingresos">Ingresos</a>
+        <a href="#bc-gastos" data-business-section="gastos">Gastos</a>
+        <a href="#bc-tesoreria" data-business-section="tesoreria">Tesorería</a>
+        <a href="#bc-contabilidad" data-business-section="contabilidad">Contabilidad</a>
+        <a href="#bc-tributacion" data-business-section="tributacion">Tributación</a>
+        <a href="#bc-documentos" data-business-section="documentos">Documentos</a>
+      </nav>
+      <section id="business-home" class="card bc-home">
+        <p class="bc-kicker">Administración ITBMO · Preview</p>
+        <h2>Tu centro de gestión</h2>
+        <p>Accede a los procesos existentes sin recorrer todos los formularios. Los indicadores ejecutivos se incorporarán cuando estén conectados a sus fuentes verificadas.</p>
+        <div class="bc-module-grid">
+          <a href="#bc-ingresos"><span class="bc-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 7-8"/><path d="M14 7h6v6"/></svg></span><strong>Ingresos y ventas</strong><small>Ventas, ingresos de afiliados y consultas.</small></a>
+          <a href="#bc-gastos"><span class="bc-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h3"/></svg></span><strong>Gastos y compras</strong><small>Comprobantes, archivo y revisión.</small></a>
+          <a href="#bc-tesoreria"><span class="bc-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16m-4-4 4 4-4 4M20 17H4m4-4-4 4 4 4"/></svg></span><strong>Tesorería</strong><small>Movimientos, PayPal y pagos a colaboradores.</small></a>
+          <a href="#bc-contabilidad"><span class="bc-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 7h8M8 11h8M8 15h3m2 0h3"/></svg></span><strong>Contabilidad</strong><small>Configuración, libros, períodos y estados.</small></a>
+          <a href="#bc-tributacion"><span class="bc-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3h8l3 3v15H5V6zM8 11h8M8 15h5"/><path d="m13 7 2 2 4-4"/></svg></span><strong>Tributación</strong><small>IVA, renta, perfil y preparación fiscal.</small></a>
+          <a href="#bc-documentos"><span class="bc-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h7l2 2h9v11H3zM3 7V4h8l2 3"/></svg></span><strong>Gestión documental</strong><small>Archivo y respaldo por período.</small></a>
+          <a href="/creator-portal.html?lang=es"><span class="bc-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="7" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M16 8h5m-2.5-2.5v5"/></svg></span><strong>Partner Center</strong><small>Convenios, comisiones y colaboradores.</small></a>
+          <a href="/outreach"><span class="bc-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m16 16 5 5M8 11h6m-3-3v6"/></svg></span><strong>Outreach</strong><small>Prospectos, comunicaciones y campañas.</small></a>
+        </div>
+        <h3>Acciones rápidas</h3>
+        <p class="hint">Estas acciones abren los formularios originales. Ninguna operación se registra automáticamente al abrirlas.</p>
       <nav class="admin-shortcuts" aria-label="Tareas de Contabilidad">
         <a href="#comprobantes">Cargar comprobante</a>
         <a href="#afiliados">Registrar ingreso de afiliados</a>
@@ -49,6 +75,7 @@
         <a href="#configuracion-contable">Configuración contable</a>
         <a href="#consultas">Consultar movimientos y ventas</a>
       </nav>
+      </section>
       <section id="iva-renta" class="card" aria-labelledby="iva-renta-title">
         <h2 id="iva-renta-title">IVA y renta</h2>
         <p class="hint">Consulta el respaldo contable y prepara tu borrador mensual de IVA o anual de renta.</p>

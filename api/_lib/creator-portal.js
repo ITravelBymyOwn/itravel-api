@@ -1,3 +1,4 @@
+import { simulateNetAgreement } from './commercial-net.mjs';
 import locale from '../../public/assets/js/itbmo-locale.js';
 import creatorLocales from '../../public/assets/js/itbmo-creator-locales.js';
 import { sendBrevo } from '../email.js';
@@ -97,7 +98,7 @@ export async function creatorPortal(req, res, body) {
     return res.status(401).json({ ok: false, code: 'REGISTERED_SESSION_REQUIRED' });
   }
 
-  const isAdmin = ['creator_summary', 'creator_create', 'creator_web_offer', 'creator_directory', 'creator_agreement_tasks', 'creator_agreement_retry'].includes(body.action) &&
+  const isAdmin = ['creator_summary', 'creator_create', 'creator_web_offer', 'creator_directory', 'creator_agreement_tasks', 'creator_agreement_retry', 'creator_quote_net'].includes(body.action) &&
     await supabaseFetch('/rpc/itbmo_accounting_admin', {
       method: 'POST', body: JSON.stringify({ p_profile: session.user_id })
     }) === true;
@@ -147,6 +148,16 @@ export async function creatorPortal(req, res, body) {
 
   if (!isAdmin) {
     return res.status(403).json({ ok: false, code: 'ADMIN_ACCESS_REQUIRED' });
+  }
+
+  if (body.action === 'creator_quote_net') {
+    try {
+      const quote = simulateNetAgreement(body.scenario);
+      return res.status(200).json({ ok: true, quote });
+    } catch (error) {
+      if (!(error instanceof RangeError || error instanceof TypeError)) throw error;
+      return res.status(400).json({ ok: false, code: 'INVALID_COMMERCIAL_SCENARIO' });
+    }
   }
 
   if (body.action === 'creator_agreement_tasks') {
