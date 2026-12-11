@@ -72,7 +72,7 @@
       "source": "business-center-2026-12-11.md",
       "requirement": "Venta única con precio regular, descuento general/código, pago/moneda/FX, impuestos/cargos/comisión, neto/costo generación/rentabilidad, país y evidencia territorial, proveedor, estado de factura/conciliación, IDs venta/viaje/canal. Política global 11.99 USD, descuento 20%, 9.59, comisión 30% (máximo especial 40%, nueva base PC10), regionalización deshabilitada, no alterar sin aprobación.",
       "state": "implementado_parcial",
-      "evidence": "Oferta QA existente y simulador v2; transacción real aún legacy.",
+      "evidence": "Desglose de venta conciliada v2 en ERP; falta costo individual y atribución completa. Ver avance-comisiones-netas-2026-12-11.md.",
       "acceptance": "pendiente"
     },
     {
@@ -215,8 +215,8 @@
       "id": "BC27",
       "source": "business-center-2026-12-11.md",
       "requirement": "Colaboradores y afiliados: convenio/código/descuento/comisión/CxP/pago/reversión/historial/rentabilidad/documento, sincronizar portal ERP. Separar comisiones recibidas y pagadas; automatizar programas autorizados (Impact, Viator, GYG, Omio, 12Go, Bookaway, Airalo, Holafly, DiscoverCars y otros); estados generada/pendiente/aprobada/anulada/liquidada/conciliada; no duplicar al liquidar.",
-      "state": "inventariado",
-      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "state": "implementado_parcial",
+      "evidence": "Ledger único y saldo común v2 en QA; falta devengo contable, ajustes parciales y afiliados. Ver avance-comisiones-netas-2026-12-11.md.",
       "acceptance": "pendiente"
     },
     {
@@ -416,15 +416,15 @@
       "source": "partner-center-intelligence-2026-12-11.md",
       "requirement": "Nueva base de cálculo de comisiones",
       "state": "implementado_parcial",
-      "evidence": "Motor NET_COMMERCIAL_V2 con pruebas; no conectado al trigger de venta.",
+      "evidence": "Snapshot versionado e instancia real de conciliación PayPal Sandbox, validada con fixture SQL rollback. Ver avance-comisiones-netas-2026-12-11.md.",
       "acceptance": "pendiente"
     },
     {
       "id": "PC11",
       "source": "partner-center-intelligence-2026-12-11.md",
       "requirement": "Transparencia de comisiones",
-      "state": "inventariado",
-      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "state": "implementado_parcial",
+      "evidence": "Contabilidad muestra base/cargo/impuesto/comisión; portal muestra estado pendiente; falta detalle integral y aceptación autenticada. Ver avance-comisiones-netas-2026-12-11.md.",
       "acceptance": "pendiente"
     },
     {
@@ -800,23 +800,23 @@
       "source": "partner-center-intelligence-2026-12-11.md",
       "requirement": "Motor determinístico de comisiones",
       "state": "implementado_parcial",
-      "evidence": "Cálculo determinístico aislado; snapshot y liquidación pendientes.",
+      "evidence": "Motor SQL determinístico y snapshot verificado, conectado a ledger. Proveedor no probado en vivo. Ver avance-comisiones-netas-2026-12-11.md.",
       "acceptance": "pendiente"
     },
     {
       "id": "PC59",
       "source": "partner-center-intelligence-2026-12-11.md",
       "requirement": "Estados de comisiones",
-      "state": "inventariado",
-      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "state": "implementado_parcial",
+      "evidence": "Estados fiscal/cargo/conciliada/reembolso/retención integrados; falta completar ciclo de liquidación. Ver avance-comisiones-netas-2026-12-11.md.",
       "acceptance": "pendiente"
     },
     {
       "id": "PC60",
       "source": "partner-center-intelligence-2026-12-11.md",
       "requirement": "Devoluciones, contracargos y fraude",
-      "state": "inventariado",
-      "evidence": "Pendiente de evaluación detallada o implementación contra requisitos; ver matriz de dominios.",
+      "state": "implementado_parcial",
+      "evidence": "Bloqueo de parcial y reversión de total; pendiente recalcular parcial, contracargos y recuperación. Ver avance-comisiones-netas-2026-12-11.md.",
       "acceptance": "pendiente"
     },
     {

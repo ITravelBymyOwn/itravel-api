@@ -1121,8 +1121,20 @@ async function loadBillingSales(append = false) {
           figures.push(['Código', row.promotion_code]);
           if (Number(row.code_discount) > 0) figures.push(['Descuento por código', row.code_discount]);
         }
-        figures.push(['Facturado', row.gross_amount], ['Comisión', row.creator_commission],
-          ['ITBMO antes de cargos e impuestos', row.itbmo_share]);
+        figures.push(['Facturado', row.gross_amount]);
+        if (row.commercial_state) {
+          const states={fiscal_pending:'Revisión fiscal pendiente',fee_pending:'Falta movimiento PayPal',review_ready:'Pendiente de conciliación',refund_review:'Reembolso en revisión',reconciled:'Conciliada',zero_resolved:'Sin comisión'};
+          detail.append(makeNode('p','Comisión neta · '+(states[row.commercial_state]||'Revisión requerida'),'metadata'));
+          if (['reconciled','zero_resolved'].includes(row.commercial_state)) {
+            figures.push(['IVA',row.vat_amount],['Cargo PayPal',row.commercial_processing_fee],
+              ['Base comercial neta',row.commercial_net_base],['Comisión conciliada',row.creator_commission],
+              ['ITBMO antes de costos operativos',row.commercial_remaining]);
+          } else if (row.commercial_state==='refund_review' && row.commercial_net_base!=null) {
+            figures.push(['Comisión original (en revisión)',row.creator_commission]);
+          }
+        } else {
+          figures.push(['Comisión', row.creator_commission], ['ITBMO antes de cargos e impuestos', row.itbmo_share]);
+        }
         if (Number(row.refund_amount) > 0) figures.push(['Reembolso', row.refund_amount]);
         if (Number(row.creator_commission_reversed) > 0) figures.push(['Comisión revertida', row.creator_commission_reversed]);
         const breakdown = makeNode('dl');

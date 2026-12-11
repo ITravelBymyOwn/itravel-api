@@ -276,6 +276,12 @@
       try { await init(); }
       finally { reload.disabled = false; }
     });
+    if (Number.isInteger(summary.pending_net_sales)) {
+      const item=document.createElement('div'), amount=document.createElement('strong');
+      amount.textContent=String(summary.pending_net_sales)+(summary.pending_net_more?'+':'');
+      item.append(t('Ventas pendientes de conciliación','Sales awaiting reconciliation'),amount);
+      stats.append(item);
+    }
     balance.append(stats, reload);
     const shareCode = summary.codes.find(code => code.active);
     if (shareCode) sharePanel(shareCode.code);
@@ -301,7 +307,7 @@
       t('Ajuste', 'Adjustment'), t('Elegible desde', 'Eligible from')
     ], summary.sales.map(sale => [
       date(sale.created_at), sale.code, usd(sale.sale_cents), usd(sale.commission_cents),
-      usd(-sale.reversed_cents), date(sale.eligible_at)
+      usd(-sale.reversed_cents), sale.net_review_state==='refund_review' ? t('Reembolso en revisión','Refund under review') : date(sale.eligible_at)
     ]));
 
     const labels = {
@@ -405,6 +411,7 @@
         if (openLinkedTask) directorySearch.value = taskLinkCode;
         void loadDirectory();
         void loadAgreementTasks();
+        void loadNetReview();
         const section = document.getElementById(location.hash.slice(1));
         if (section && el('admin').contains(section)) section.scrollIntoView();
       }
@@ -680,10 +687,10 @@
         if (el('save').disabled) return;
         const fields = creatorForm.elements;
         fields.code.value = row.code;
-        fields.discount_mode.value = row.agreement.type;
-        fields.discount.value = row.status === 'draft' ? '' : row.agreement.discount;
-        fields.commission_mode.value = row.commission_type || 'fixed';
-        fields.commission.value = row.commission_value ?? '';
+        fields.discount_mode.value = row.status === 'draft' ? 'percentage' : row.agreement.type;
+        fields.discount.value = row.status === 'draft' ? '20' : row.agreement.discount;
+        fields.commission_mode.value = row.commission_type || 'percentage';
+        fields.commission.value = row.commission_value ?? '30';
         el('save').textContent = t('Publicar convenio', 'Publish agreement');
         el('code-help').hidden = true;
         el('admin-result').textContent = '';
@@ -758,6 +765,48 @@
     el('preview-commission').textContent = final > earnings ? usd(earnings) : '—';
   }
 
+  const reviewLabels = {fiscal_pending:'Revisión fiscal pendiente',fee_pending:'Falta movimiento PayPal',
+    review_ready:'Verificar evidencia',refund_review:'Reembolso: revisión requerida',fee_mismatch:'Movimiento no coincide',
+    margin_review:'Margen insuficiente',capture_not_verified:'Captura no verificada',agreement_not_verified:'Convenio no verificado',
+    conflict:'Conflicto de referencia',forbidden:'Acceso no autorizado',reconciled:'Conciliada',zero_resolved:'Sin comisión'};
+  async function loadNetReview() {
+    const list=el('net-review-list'), status=el('net-review-status');
+    if (!list) return;
+    status.textContent='Consultando ventas…';
+    try {
+      const response=await request('creator_net_queue');
+      if (!response.ok) throw Error('queue');
+      list.replaceChildren();
+      status.textContent=response.sales.length ? (response.more?'Primeras 50 ventas pendientes.':'Ventas pendientes: '+response.sales.length) : 'No hay ventas pendientes de conciliación.';
+      for (const sale of response.sales) {
+        const card=document.createElement('article');card.className='card';
+        const heading=document.createElement('h3');heading.textContent=sale.code+' · '+date(sale.paid_at);
+        const detail=document.createElement('p');detail.textContent='Venta '+usd(Math.round(Number(sale.paid_amount)*100))+' · '+(reviewLabels[sale.review_state]||'Revisión requerida');
+        const preview=document.createElement('button');preview.type='button';preview.className='g-button g-button--ghost g-button--compact';preview.textContent='Verificar y calcular';
+        const result=document.createElement('p');result.setAttribute('role','status');
+        const confirm=document.createElement('button');confirm.type='button';confirm.hidden=true;confirm.className='g-button g-button--primary g-button--compact';confirm.textContent='Confirmar conciliación';
+        const run=async confirmed=>{
+          preview.disabled=true;confirm.disabled=true;confirm.hidden=true;
+          try {
+            const data=await request('creator_net_reconcile',{payment_id:sale.payment_id,confirm:confirmed});
+            const report=data.result||{}; const evidence=report.evidence;
+            if (report.status==='preview' && evidence) {
+              result.textContent='Venta '+usd(evidence.gross_cents)+' · IVA '+usd(evidence.tax_cents)+' · Cargo PayPal '+usd(evidence.fee_cents)+' · Base neta '+usd(evidence.base_cents)+' · Comisión '+usd(evidence.commission_cents)+' · Disponible desde '+date(evidence.eligible_at)+'.';
+              confirm.hidden=false;
+            } else {
+              result.textContent=reviewLabels[report.status]||'No se pudo verificar la venta.';
+              if (['reconciled','zero_resolved'].includes(report.status)) {await loadNetReview();void loadDirectory();}
+            }
+          } catch {result.textContent='No fue posible verificar la evidencia. Intenta nuevamente.';}
+          finally {preview.disabled=false;confirm.disabled=false;}
+        };
+        preview.addEventListener('click',()=>run(false));confirm.addEventListener('click',()=>run(true));
+        card.append(heading,detail,preview,result,confirm);list.append(card);
+      }
+    } catch {status.textContent='No fue posible obtener las ventas pendientes.';}
+  }
+  el('net-review-refresh')?.addEventListener('click',loadNetReview);
+
   const netForm = el('net-simulation-form');
   if (netForm) {
     const resultList = el('net-simulation-results');
@@ -825,7 +874,7 @@
       status.textContent = result.ok
         ? t('Activo en checkout', 'Active at checkout') + ' · ' + result.code + ' · ' +
           t('Precio con código', 'Code price') + ' ' + usd(result.final_cents) + ' · ' +
-          t('Comisión estimada', 'Estimated commission') + ' ' + usd(result.commission_cents) + '. ' +
+          'Comisión máxima antes de impuestos y cargos ' + usd(result.commission_cents) + '. ' +
           (result.notification === 'sent'
             ? t('Correo enviado.', 'Email sent.')
             : t('Correo pendiente. Pulsa Reintentar correo para reenviarlo.', 'Email pending. Select Retry email to try again.'))

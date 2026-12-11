@@ -22,6 +22,11 @@ async def check(browser,width):
    except: body={}
    if body and body.get('action')=='creator_quote_net':
     requests.append(body['scenario']);return await route.fulfill(json={'ok':True,'quote':EXPECTED})
+   if body and body.get('action')=='creator_net_queue':
+    return await route.fulfill(json={'ok':True,'sales':[{'payment_id':'00000000-0000-4000-8000-000000000001','code':'TEST','paid_at':'2026-12-10T10:00:00Z','paid_amount':9.59,'review_state':'review_ready'}],'more':False})
+   if body and body.get('action')=='creator_net_reconcile':
+    requests.append(body)
+    return await route.fulfill(json={'ok':True,'result':{'status':'reconciled' if body['confirm'] else 'preview','evidence':{'gross_cents':959,'tax_cents':166,'fee_cents':98,'base_cents':695,'commission_cents':209,'eligible_at':'2026-12-11T12:00:00Z'}}})
    return await route.fulfill(json={'ok':False,'code':'SESSION_REQUIRED'})
   path=PUBLIC/u.path.lstrip('/')
   if path.is_file():return await route.fulfill(path=str(path),content_type=mimetypes.guess_type(path.name)[0] or 'application/octet-stream')
@@ -57,6 +62,15 @@ async def check(browser,width):
  assert await page.evaluate('document.documentElement.scrollWidth<=innerWidth+2')
  await page.locator('#net-simulation-form button[type=reset]').click()
  assert await page.locator('#net-simulation-results').is_hidden()
+ await page.locator('#net-review-refresh').click()
+ await page.get_by_role('button',name='Verificar y calcular').click()
+ await page.get_by_role('button',name='Confirmar conciliación').wait_for(state='visible')
+ assert 'Base neta' in await page.locator('#net-review-list').inner_text()
+ assert requests[-1]['confirm'] is False
+ await page.get_by_role('button',name='Confirmar conciliación').click()
+ await page.wait_for_function("document.querySelector('#net-review-status').textContent !== 'Consultando ventas…'")
+ assert requests[-1]['confirm'] is True
+ assert await page.evaluate('document.documentElement.scrollWidth<=innerWidth+2')
  await ctx.close()
  print(f'{width}: 6 módulos, enlace heredado, ingreso inicial oculto, simulador y limpieza OK',flush=True)
 async def main():

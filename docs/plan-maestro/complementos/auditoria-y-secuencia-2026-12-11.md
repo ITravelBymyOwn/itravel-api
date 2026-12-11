@@ -90,3 +90,6 @@ Prueba aislada `tests/qa-business-center.py` en Chromium a 1440 y 390 px: oculta
 - Verificación HTTP 200 del Business Center en /contabilidad, del portal /creator-portal.html?lang=es y del módulo JS de navegación. HTML contiene las nuevas funciones. No se realizó sesión administrativa real en este incremento.
 - Producción sigue READY en `550834b616fd8f69afc9e4b8bd0f86f095ba480d`, despliegue `dpl_AQ19LVRLhPn9mpQm6F3itVSSSDtP`. Sin promoción.
 - [Inicio de verificación de fuentes fiscales 150 y 101](fuentes-fiscales-150-101.md).
+
+### Incremento 2 — Comisiones netas integradas
+Ver [evidencia y alcance](avance-comisiones-netas-2026-12-11.md). Dos migraciones QA aplicadas y pruebas transaccionales con rollback; conciliación versionada y vista ERP conectadas. Pendiente devengo contable/ajustes/refunds parciales/aceptación de sesión real.

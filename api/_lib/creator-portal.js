@@ -37,7 +37,7 @@ async function notifyCreator(result, agreement) {
     t('Código', 'Code') + ': ' + result.code,
     t('Descuento para tu audiencia', 'Customer discount') + ': ' + discount,
     t('Comisión por compra elegible', 'Commission per eligible purchase') + ': ' + commission,
-    t('La comisión porcentual se calcula sobre el importe después del descuento.', 'Percentage commissions are based on the price after the code discount.'),
+    t('La comisión porcentual se calcula sobre el ingreso neto de impuestos indirectos y cargos directos. La liquidación requiere conciliación.', 'Percentage commissions are based on revenue net of indirect taxes and direct fees. Settlement requires reconciliation.'),
     t('Abre tu portal', 'Open your portal') + ': ' + link
   ];
   try {
@@ -98,7 +98,7 @@ export async function creatorPortal(req, res, body) {
     return res.status(401).json({ ok: false, code: 'REGISTERED_SESSION_REQUIRED' });
   }
 
-  const isAdmin = ['creator_summary', 'creator_create', 'creator_web_offer', 'creator_directory', 'creator_agreement_tasks', 'creator_agreement_retry', 'creator_quote_net'].includes(body.action) &&
+  const isAdmin = ['creator_summary', 'creator_create', 'creator_web_offer', 'creator_directory', 'creator_agreement_tasks', 'creator_agreement_retry', 'creator_quote_net', 'creator_net_queue', 'creator_net_reconcile'].includes(body.action) &&
     await supabaseFetch('/rpc/itbmo_accounting_admin', {
       method: 'POST', body: JSON.stringify({ p_profile: session.user_id })
     }) === true;
@@ -110,6 +110,14 @@ export async function creatorPortal(req, res, body) {
     const webOffer = isAdmin ? await supabaseFetch('/rpc/itbmo_admin_web_offer', {
       method: 'POST', body: JSON.stringify({ p_profile: session.user_id })
     }) : null;
+    if (summary) {
+      const codes = (summary.codes || []).map(c => c.code).filter(c => codePattern.test(c));
+      const pending = codes.length ? await supabaseFetch('/creator_net_review_queue?select=payment_id,redemption_id,review_state&code=in.(' + codes.join(',') + ')&review_state=in.(fiscal_pending,fee_pending,review_ready,refund_review)&limit=101') : [];
+      summary.pending_net_sales = Math.min(pending.length, 100);
+      summary.pending_net_more = pending.length > 100;
+      const reviewByRedemption = new Map(pending.map(p => [p.redemption_id,p.review_state]));
+      for (const sale of summary.sales || []) if (reviewByRedemption.get(sale.reference)==='refund_review') sale.net_review_state='refund_review';
+    }
     return res.status(200).json({ ok: true, summary, is_admin: isAdmin, web_offer: webOffer });
   }
 
@@ -148,6 +156,19 @@ export async function creatorPortal(req, res, body) {
 
   if (!isAdmin) {
     return res.status(403).json({ ok: false, code: 'ADMIN_ACCESS_REQUIRED' });
+  }
+
+  if (body.action === 'creator_net_queue') {
+    const rows = await supabaseFetch('/creator_net_review_queue?select=payment_id,code,paid_at,paid_amount,upper_bound_cents,review_state,commission_cents&review_state=not.in.(reconciled,zero_resolved)&order=paid_at.asc,payment_id.asc&limit=51');
+    return res.status(200).json({ ok: true, sales: rows.slice(0,50), more: rows.length>50 });
+  }
+  if (body.action === 'creator_net_reconcile') {
+    if (typeof body.payment_id !== 'string' || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(body.payment_id) || typeof body.confirm !== 'boolean')
+      return res.status(400).json({ok:false,code:'INVALID_COMMERCIAL_SCENARIO'});
+    const result = await supabaseFetch('/rpc/itbmo_reconcile_creator_net', {
+      method:'POST', body:JSON.stringify({p_admin:session.user_id,p_payment:body.payment_id,p_confirm:body.confirm})
+    });
+    return res.status(result?.status==='forbidden'?403:200).json({ok:result?.status!=='forbidden',result});
   }
 
   if (body.action === 'creator_quote_net') {
@@ -240,7 +261,7 @@ export async function creatorPortal(req, res, body) {
     p_admin: session.user_id, p_code: code, p_mode: mode, p_discount: discount,
     p_commission_mode: commissionMode, p_commission: commission
   };
-  const result = await supabaseFetch('/rpc/itbmo_publish_creator_deal', {
+  const result = await supabaseFetch('/rpc/itbmo_publish_creator_deal_v2', {
     method: 'POST', body: JSON.stringify(agreement)
   });
   if (result?.outcome === 'saved') {

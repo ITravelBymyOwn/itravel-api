@@ -15,8 +15,8 @@
 <link rel="stylesheet" href="/assets/css/itbmo-admin.css?v=3">
 <link rel="stylesheet" href="/assets/css/itbmo-language-menu.css?v=1">
 <script src="/assets/js/itbmo-locale.js?v=4" defer></script>
-<script src="/assets/js/itbmo-creator-locales.js?v=1" defer></script>
-<script src="/assets/js/itbmo-creator-portal.js?v=23" defer></script>
+<script src="/assets/js/itbmo-creator-locales.js?v=2" defer></script>
+<script src="/assets/js/itbmo-creator-portal.js?v=24" defer></script>
 <style>#language[hidden]{display:none!important}</style>
 </head>
 <body>
@@ -124,7 +124,7 @@
   <nav id="admin-shortcuts" class="admin-section-links" aria-label="Tareas de Colaboradores">
     <a id="directory-jump" href="#directorio">Directorio y saldos</a>
     <a id="agreement-jump" href="#convenios">Convenios</a>
-    <a href="#simulador-rentabilidad">Simular rentabilidad</a>
+    <a href="#simulador-rentabilidad">Simular rentabilidad</a><a href="#conciliar-comisiones">Conciliar comisiones</a>
     <a id="offer-jump" href="#promocion">Promoción web</a>
   </nav>
 </header>
@@ -163,20 +163,28 @@
 <label><span data-field="commission">Valor de la comisión</span><input name="commission" type="number" min="0" max="999999.99" step="0.01" required></label>
 </fieldset>
 </div>
-<p id="commission-help">Si eliges %, se calcula sobre el precio después del descuento.</p>
+<p id="commission-help">La comisión porcentual usa el ingreso neto de impuestos indirectos y cargos directos. El máximo autorizado es 40 %. La cifra previa es un límite superior, no una comisión ganada.</p>
 <dl id="agreement-preview" class="admin-deal-preview" hidden>
   <div><dt id="preview-base-label">Precio base vigente</dt><dd id="preview-base"></dd></div>
   <div><dt id="preview-final-label">Paga el cliente</dt><dd id="preview-final"></dd></div>
-  <div><dt id="preview-commission-label">Comisión estimada</dt><dd id="preview-commission"></dd></div>
+  <div><dt id="preview-commission-label">Comisión máxima antes de IVA y cargos</dt><dd id="preview-commission"></dd></div>
 </dl>
 <button id="save" type="submit" class="g-button g-button--primary">Publicar convenio</button>
 </form>
 <p id="admin-result" role="status"></p>
 </section>
+<section class="card" id="conciliar-comisiones" aria-labelledby="net-review-title">
+  <h2 id="net-review-title">Comisiones por conciliar</h2>
+  <p>Verifica la venta, el tratamiento fiscal y el movimiento PayPal importado desde Contabilidad. Confirmar registra la comisión; no ejecuta ningún pago.</p>
+  <a href="/contabilidad">Abrir Business Center</a>
+  <button type="button" class="g-button g-button--ghost g-button--compact" id="net-review-refresh">Actualizar pendientes</button>
+  <p id="net-review-status" role="status"></p>
+  <div id="net-review-list" class="admin-directory"></div>
+</section>
 <section class="card" id="simulador-rentabilidad" aria-labelledby="net-simulation-title">
   <h2 id="net-simulation-title">Simulador de rentabilidad · nueva base comercial</h2>
   <p>Evalúa un convenio en USD con impuestos y cargos directos. Esta simulación no modifica precios, comisiones, convenios ni pagos; no representa datos reales.</p>
-  <p class="admin-code-state">La publicación de convenios y el cálculo histórico permanecen en el motor QA anterior hasta completar la migración y la conciliación de cargos.</p>
+  <p class="admin-code-state">Los convenios publicados desde esta versión usan el motor neto. Las reservas históricas conservan su regla; las nuevas comisiones no se liquidan hasta conciliar la venta.</p>
   <details>
     <summary>Calcular escenario</summary>
     <form id="net-simulation-form">
