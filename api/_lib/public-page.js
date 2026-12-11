@@ -12,7 +12,12 @@ const policyPages = {
   'compliance-es': ['compliance', 'compliance-es'],
   'compliance-en': ['compliance', 'compliance'],
   'affiliates-es': ['affiliates', 'ads-affiliates'],
-  'affiliates-en': ['affiliates', 'ads-affiliates-en']
+  'affiliates-en': ['affiliates', 'ads-affiliates-en'],
+  'terms-es': ['terms', 'terms'],
+  'terms-en': ['terms', 'terms-en'],
+  'terms': ['terms','terms'],
+  'privacy-es': ['privacy', 'privacy-cookies'],
+  'privacy-en': ['privacy', 'privacy-cookies-en']
 };
 const destinationSlugs = new Set(['paris','rome','santorini','iceland','istanbul','rio-de-janeiro','bariloche','egypt','tromso','patagonia']);
 const pages = {
@@ -73,7 +78,7 @@ export default async function publicPage(req, res) {
     return req.method === 'HEAD' ? res.status(200).end() : res.status(200).send(template);
   }
   if (Object.hasOwn(policyPages, page)) {
-    const lang = page.endsWith('-es') ? 'es' : 'en';
+    const lang = page.endsWith('-es') || page==='terms' ? 'es' : 'en';
     if (process.env.VERCEL_ENV === 'preview') {
       const draft = lang === 'en' ? previewPricingLanguage(req.query?.lang) : null;
       template = localizeSupportPolicy(template, draft || lang, policyPages[page][0]);
@@ -81,7 +86,14 @@ export default async function publicPage(req, res) {
     }
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.setHeader('Cache-Control', 'no-store');
-    return req.method === 'HEAD' ? res.status(200).end() : res.status(200).send(template);
+    if(req.method==='HEAD')return res.status(200).end();
+    if(policyPages[page][0]==='terms'){
+      let offer;
+      try{offer=await commercePricing();}catch(error){console.warn('Public pricing unavailable',error?.name);}
+      const draft=lang==='en'&&process.env.VERCEL_ENV==='preview'?previewPricingLanguage(req.query?.lang):null;
+      template=renderPublicPrice(template,offer,lang==='es',draft);
+    }
+    return res.status(200).send(template);
   }
   if (['about','resources','collaborate','destinations','how'].includes(page)) {
     const draft = process.env.VERCEL_ENV === 'preview' ? previewPricingLanguage(req.query?.lang) : null;

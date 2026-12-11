@@ -2,7 +2,7 @@
   const locale=window.ITBMOLocale;
   if(!locale)return;
 
-  const localizedPage = ['pricing','home','planner'].some(section =>
+  const localizedPage = ['pricing','home','planner','sample','terms','resources','how','destinations','destination-detail','about','collaborate'].some(section =>
     document.documentElement.hasAttribute('data-preview-'+section+'-language'));
 
   function render(element,offer,lang) {

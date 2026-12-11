@@ -28,7 +28,9 @@
           "public/planner.html",
           "public/auth-confirmed.html",
           "public/ads-affiliates.html",
-          "public/ads-affiliates-en.html"
+          "public/ads-affiliates-en.html",
+          "public/privacy-cookies.html",
+          "public/privacy-cookies-en.html"
         ]
       }
     },
@@ -266,11 +268,11 @@
     },
     {
       "src": "^/privacidad-cookies/?$",
-      "dest": "/public/privacy-cookies.html"
+      "dest": "/api/platform.js?endpoint=public-page&page=privacy-es"
     },
     {
       "src": "^/privacy-cookies/?$",
-      "dest": "/public/privacy-cookies-en.html"
+      "dest": "/api/platform.js?endpoint=public-page&page=privacy-en"
     },
     {
       "src": "^/terminos/?$",
@@ -327,6 +329,14 @@
     {
       "src": "^/advertising-affiliates/?$",
       "dest": "/api/platform.js?endpoint=public-page&page=affiliates-en"
+    },
+    {
+      "src": "^/privacy-cookies\\.html$",
+      "dest": "/api/platform.js?endpoint=public-page&page=privacy-es"
+    },
+    {
+      "src": "^/privacy-cookies-en\\.html$",
+      "dest": "/api/platform.js?endpoint=public-page&page=privacy-en"
     },
     {
       "src": "^/ads-affiliates\\.html$",

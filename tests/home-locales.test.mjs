@@ -60,3 +60,14 @@ test('localized Home renders a usable mobile nav and all planner launch links pr
     assert.match(nav,new RegExp(`/planner\\.html\\?lang=${lang}(?:&|&amp;)mode=new`));
   }
 });
+
+test('all localized surfaces with prices load locale runtime and preserve the language on refresh', async()=>{
+  const {localizeSupportPolicy,localizeTravelPage}=await import('../api/_lib/pricing-locales.mjs');
+  const terms=await readFile(new URL('../public/terms-en.html',import.meta.url),'utf8');
+  const sample=await readFile(new URL('../public/sample-itinerary.html',import.meta.url),'utf8');
+  for(const lang of Object.keys(samples))for(const html of [localizeHome(previewHome,lang),localizeSupportPolicy(terms,lang,'terms'),localizeTravelPage(sample,lang,'sample')]){
+    assert.match(html,/itbmo-locale\.js\?v=4/);assert.match(html,/itbmo-public-price\.js\?v=7/);
+  }
+  const client=await readFile(new URL('../public/assets/js/itbmo-public-price.js',import.meta.url),'utf8');
+  assert.match(client,/'sample','terms'/);
+});

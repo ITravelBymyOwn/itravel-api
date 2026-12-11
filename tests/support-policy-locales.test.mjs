@@ -72,3 +72,23 @@ test('affiliate disclosure retains all ten sections, program names and legal ter
   const original=await readFile(new URL('../public/ads-affiliates-en.html',import.meta.url),'utf8');
   assert.equal((await readPage('affiliates-en','fr')).body,original);
 });
+
+test('localized terms and privacy preserve all sections, legal identifiers, notices and cross-language links', async()=>{
+  process.env.VERCEL_ENV='preview';
+  const titles={de:['Annahme der Bedingungen','Deine Rechte'],fr:['Acceptation des Conditions','Vos droits'],'pt-BR':['Aceitação dos Termos','Seus direitos'],it:['Accettazione delle Condizioni','I tuoi diritti']};
+  for(const [lang,[termsTitle,privacyTitle]] of Object.entries(titles)){
+    const [terms,privacy]=await Promise.all([readPage('terms-en',lang),readPage('privacy-en',lang)]);
+    for(const [page,html,sections,title] of [['terms',terms.body,18,termsTitle],['privacy',privacy.body,16,privacyTitle]]){
+      assert.ok(html.includes(`lang="${lang}" data-preview-${page}-language`));
+      assert.equal((html.match(/class="legal-section(?: legal-section--contact)?" id=/g)||[]).length,sections);
+      assert.ok(html.includes(title));
+      assert.ok(html.includes(`/planner.html?lang=${lang}`));
+      for(const href of ['/terms','/privacy-cookies','/advertising-affiliates','/compliance','/refund-policy'])assert.ok(html.includes(`${href}?lang=${lang}`),`${page} ${lang} ${href}`);
+      assert.ok(html.includes('PayPal'));
+      assert.ok(html.includes('Esteban Rojas Abarca'));
+      assert.doesNotMatch(html,/The rules governing the use|The Planner shows the amount due|How We Use Your Data|ITBMO checkout is processed/);
+    }
+    assert.ok(privacy.body.includes('8968'));assert.ok(privacy.body.includes('CCPA'));assert.ok(privacy.body.includes('Global Privacy Control (GPC)'));
+    assert.ok(terms.body.includes('30'));assert.ok(terms.body.includes('10'));assert.ok(terms.body.includes('GeoNames'));
+  }
+});

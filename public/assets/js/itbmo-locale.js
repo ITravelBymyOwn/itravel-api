@@ -377,7 +377,7 @@
     if (!Object.hasOwn(policies, key)) return null;
     const active = includeDraft ? (language(lang) || 'en') : publicLanguage(lang);
     const routeLanguage = Object.hasOwn(policies[key], active) ? active : 'en';
-    const translated = includeDraft && active !== routeLanguage && ['refund','compliance','support'].includes(key);
+    const translated = includeDraft && active !== routeLanguage && ['refund','compliance','support','terms','privacy'].includes(key);
     const path = policies[key][routeLanguage];
     return { href: translated ? path+'?lang='+active : path, label: policyLabels[active][key] };
   }

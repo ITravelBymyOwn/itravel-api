@@ -52,7 +52,8 @@ test('localized account text and document translations are available to their co
     assert.ok(auth.text(lang,'welcome',['Alex']).includes('Alex'));
     assert.ok(auth.text(lang,'promoTotal',['2.99']).includes('US$2.99'));
     assert.equal(locales.policyLink('refund',lang,{includeDraft:true}).href,'/refund-policy?lang='+lang);
-    assert.equal(locales.policyLink('terms',lang,{includeDraft:true}).href,'/terms');
+    assert.equal(locales.policyLink('terms',lang,{includeDraft:true}).href,'/terms?lang='+lang);
+    assert.equal(locales.policyLink('privacy',lang,{includeDraft:true}).href,'/privacy-cookies?lang='+lang);
     for (const key of ['tagline','departure','day','roundtrip','auroraNote','footer','mailSubject','mailClosing']) assert.ok(documentCopy.text(lang,key));
   }
   assert.equal(auth.text('en','title'),undefined);

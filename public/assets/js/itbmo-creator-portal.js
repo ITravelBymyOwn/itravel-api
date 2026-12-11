@@ -59,10 +59,10 @@
       pickerSummary.focus();
     }
   });
-  const policyLanguage = locale.publicLanguage(lang);
+  const policyLanguage = lang;
   for (const [id, policy] of [['registration-terms', 'terms'], ['registration-privacy', 'privacy']]) {
     const link = el(id);
-    link.href = 'https://itravelbymyown.com' + locale.policyLink(policy, policyLanguage).href;
+    link.href = locale.policyLink(policy, policyLanguage, {includeDraft:true}).href;
     link.hreflang = policyLanguage;
   }
   if (lang !== 'es') {

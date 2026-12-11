@@ -5,6 +5,8 @@ import { destinations, sample } from './destination-sample-translations.mjs';
 import homeRows from './home-translations.mjs';
 import supportPolicyRows from './support-policy-translations.mjs';
 import disclosureRows from './legal-disclosure-translations.mjs';
+import termsRows from './legal-terms-translations.mjs';
+import privacyRows from './legal-privacy-translations.mjs';
 import sectionTranslations from './travel-page-translations.mjs';
 import locale from '../../public/assets/js/itbmo-locale.js';
 
@@ -962,14 +964,16 @@ const supportPolicies = {
   support: { es: '/soporte-contacto', en: '/support-contact' },
   refund: { es: '/reembolsos', en: '/refund-policy' },
   compliance: { es: '/cumplimiento', en: '/compliance' },
-  affiliates: { es: '/publicidad-afiliados', en: '/advertising-affiliates' }
+  affiliates: { es: '/publicidad-afiliados', en: '/advertising-affiliates' },
+  terms: { es: '/terminos', en: '/terms' },
+  privacy: { es: '/privacidad-cookies', en: '/privacy-cookies' }
 };
 const supportPolicyCopy = Object.fromEntries(Object.keys(supportPolicies).map(section => [
   section, catalogFor([
     ...translations, ...aboutTranslations, ...sharedTravelRows, ...supportPolicyRows.shared,
     ...supportPolicyRows.support.filter(([key]) => ['Compliance','Refund Policy','Terms of Service'].includes(key)),
     ...supportPolicyRows.refund.filter(([key]) => ['Contact and support','On this page'].includes(key)),
-    ...(section==='affiliates'?[...supportPolicyRows.support,...disclosureRows]:supportPolicyRows[section])
+    ...(section==='affiliates'?[...supportPolicyRows.support,...disclosureRows]:section==='terms'?[...supportPolicyRows.support,...disclosureRows,...termsRows]:section==='privacy'?[...supportPolicyRows.support,...disclosureRows,...privacyRows]:supportPolicyRows[section])
   ])
 ]));
 
@@ -1004,7 +1008,7 @@ export function localizePricing(template, lang) {
     html = localizePublicCopy(html,lang,messages,'pricing');
   }
   const label = lang==='es'?'Idioma':translate('Language');
-  const notice = messages ? `<p>${escapeHtml(translate('Terms and privacy policy currently open in English.'))}</p>` : '';
+  const notice = '';
   return html.replace(/(<main\b[^>]*>[\s\S]*?class="g-breadcrumb">[\s\S]*?<\/div>)/,
     '$1'+`<details class="g-pricing-languages"><summary class="g-button g-button--ghost g-button--compact">${label} · ${locale.catalog[lang].name}</summary><nav aria-label="${label}">${nav}</nav></details>${notice}`);
 }
@@ -1016,6 +1020,7 @@ function normalizedCopy(text) {
 }
 
 function localizePublicCopy(html, lang, messages, section) {
+  if(html.includes('data-itbmo-price')&&!html.includes('itbmo-locale.js'))html=html.replace('</head>','<script src="/assets/js/itbmo-locale.js?v=4"></script></head>');
   return html.replace(/(<(?:script|style)\b[^>]*>[\s\S]*?<\/(?:script|style)>)|(<[^>]*>)|([^<]+)/gi,
     (chunk, raw, tag, text) => {
       if (raw) return raw;
@@ -1027,8 +1032,10 @@ function localizePublicCopy(html, lang, messages, section) {
       return translation ? chunk.replace(text.trim(), () => escapeHtml(translation)) : chunk;
     }).replace('<html lang="en">',`<html lang="${lang}" data-preview-${section}-language>`)
       .replace(/(<meta name="robots" content=")[^"]+/, '$1noindex,follow')
-      .replace(/(itbmo-growth\.js\?v=)[\d.]+/, (_, prefix) => prefix+'313')
+      .replace(/(itbmo-growth\.js\?v=)[\d.]+/, (_, prefix) => prefix+'314')
       .replace(/(itbmo-platform\.js\?v=)[\d.]+/, (_, prefix) => prefix+'333')
+      .replace(/(itbmo-public-price\.js\?v=)[\d.]+/,(_,prefix)=>prefix+'7')
+      .replace(/(itbmo-locale\.js\?v=)[\d.]+/,(_,prefix)=>prefix+'4')
       .replace(/(href="(?:\.\/|\/)planner\.html\?lang=)en(?=&|")/g, '$1'+lang)
       .replace('class="is-active" type="button" data-site-lang="en"', 'type="button" data-site-lang="en"')
       .replace(/href="\.?\/([a-z-]+)\.html"/g, (attr,key) => {
@@ -1099,7 +1106,7 @@ export function localizeHome(template, lang) {
   const withMobileNav = localized.includes('data-mobile-nav') ? localized : localized.replace('</header>', '</header>'+mobile);
   return withMobileNav
     .replace(/(itbmo-showcase\.js\?v=)[\d.]+/, (_, prefix) => prefix+'309')
-    .replace(/(itbmo-public-price\.js\?v=)[\d.]+/, (_, prefix) => prefix+'5')
+    .replace(/(itbmo-public-price\.js\?v=)[\d.]+/, (_, prefix) => prefix+'7')
     .replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/,
       '<script type="application/json" id="home-demo-copy">'+JSON.stringify(demoCopy).replace(/</g,'\\u003c')+'</script>');
 }

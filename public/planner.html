@@ -311,9 +311,9 @@
               <input id="account-legal-consent" type="checkbox" />
               <span id="account-legal-copy">
                 I agree to the
-                <a id="account-terms-link" href="https://itravelbymyown.com/terminos" target="_blank" rel="noopener noreferrer">Terms of Use</a>
+                <a id="account-terms-link" data-policy-link="terms" href="https://itravelbymyown.com/terminos" target="_blank" rel="noopener noreferrer">Terms of Use</a>
                 and acknowledge the
-                <a id="account-privacy-link" href="https://itravelbymyown.com/privacidad-cookies" target="_blank" rel="noopener noreferrer">Privacy Policy</a>.
+                <a id="account-privacy-link" data-policy-link="privacy" href="https://itravelbymyown.com/privacidad-cookies" target="_blank" rel="noopener noreferrer">Privacy Policy</a>.
               </span>
             </label>
 
@@ -370,9 +370,9 @@
               <input id="account-guest-legal-consent" type="checkbox" />
               <span id="account-guest-legal-copy">
                 I agree to the
-                <a id="account-guest-terms-link" href="https://itravelbymyown.com/terminos" target="_blank" rel="noopener noreferrer">Terms of Use</a>
+                <a id="account-guest-terms-link" data-policy-link="terms" href="https://itravelbymyown.com/terminos" target="_blank" rel="noopener noreferrer">Terms of Use</a>
                 and acknowledge the
-                <a id="account-guest-privacy-link" href="https://itravelbymyown.com/privacidad-cookies" target="_blank" rel="noopener noreferrer">Privacy Policy</a>.
+                <a id="account-guest-privacy-link" data-policy-link="privacy" href="https://itravelbymyown.com/privacidad-cookies" target="_blank" rel="noopener noreferrer">Privacy Policy</a>.
               </span>
             </label>
 
@@ -996,7 +996,7 @@
     <span></span><span></span><span></span>
   </div>
 
-<script src="/assets/js/itbmo-locale.js?v=3"></script>
+<script src="/assets/js/itbmo-locale.js?v=4"></script>
 <script src="/assets/js/itbmo-planner-copy.js?v=15"></script>
 <script src="/assets/js/itbmo-document-copy.js?v=4"></script>
   <script>
@@ -1270,7 +1270,7 @@
     const policy = window.ITBMOLocale?.policyLink(link.dataset.policyLink, window.ITBMO_LANG, {includeDraft:document.documentElement.hasAttribute("data-preview-planner-language")});
     if (!policy) continue;
     link.href = policy.href;
-    link.textContent = policy.label;
+    if (!link.id.startsWith("account-")) link.textContent = policy.label;
   }
 })();
 </script>

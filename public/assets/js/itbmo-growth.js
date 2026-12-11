@@ -8,7 +8,7 @@
   const draftPricing = document.documentElement.hasAttribute('data-preview-pricing-language');
   const draftAbout = document.documentElement.hasAttribute('data-preview-about-language');
   const policyChrome = document.documentElement.hasAttribute('data-preview-policy-chrome');
-  const translationPaths={home:'/english',pricing:'/pricing',about:'/about-itbmo',resources:'/resources',collaborate:'/partner-with-itbmo',support:'/support-contact',refund:'/refund-policy',compliance:'/compliance',affiliates:'/advertising-affiliates', destinations:'/destinations', sample:'/sample-itinerary', how:'/how-it-works'};
+  const translationPaths={home:'/english',pricing:'/pricing',about:'/about-itbmo',resources:'/resources',collaborate:'/partner-with-itbmo',support:'/support-contact',refund:'/refund-policy',compliance:'/compliance',affiliates:'/advertising-affiliates',terms:'/terms',privacy:'/privacy-cookies', destinations:'/destinations', sample:'/sample-itinerary', how:'/how-it-works'};
   const draftPublic = draftPricing || draftAbout || ['home','resources','collaborate','destinations','destination-detail','sample','how'].some(section=>document.documentElement.hasAttribute('data-preview-'+section+'-language'));
   const lang=draftPublic ? 'en' : (window.ITBMOLocale?.publicLanguage(document.documentElement.lang,'es') ||
     ((document.documentElement.lang||'es').toLowerCase().startsWith('en')?'en':'es'));
