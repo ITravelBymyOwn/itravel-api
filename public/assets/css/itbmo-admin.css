@@ -204,3 +204,5 @@
 #iva-renta .bc-tax-form>button{margin:.6rem 0}
 #iva-renta .bc-tax-section details{margin:.65rem 0}
 #iva-renta .bc-tax-section button:disabled{opacity:.55}
+#iva-renta .bc-tax-section table td .hint{max-width:29rem;overflow-wrap:anywhere}
+#iva-renta .bc-tax-section table td .hint button{display:block;margin-top:.35rem}

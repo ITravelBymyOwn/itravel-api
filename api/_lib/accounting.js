@@ -1,3 +1,4 @@
+import { collectTaxSources } from './accounting-tax-sources.js';
 import { createHash } from 'node:crypto';
 import { resolveSession } from './itbmo-foundation.js';
 import { accountingFiscalProfile, accountingFiscalReadiness } from './accounting-fiscal.js';
@@ -956,13 +957,16 @@ export default async function accounting(req, res, impactPostback = false) {
         if (sheet?.status === 'invalid') throw new AccountingError(400,'INVALID_TAX_WORKSHEET');
         if (!['detail','calculated','saved','conflict','unsupported_period'].includes(sheet?.status))
           throw new AccountingError(502,'ACCOUNTING_STORAGE_ERROR');
-        let crc=null,events=null;
+        let crc=null,events=null,sources=null;
         if(operation==='read') {
           const payload={method:'POST',body:JSON.stringify({p_entity:DOCUMENT_ENTITY,p_profile:session.user_id,p_tax:tax,p_period:period})};
           [crc,events]=await Promise.all([rest('/rpc/itbmo_fiscal_crc_reference',payload),rest('/rpc/itbmo_tax_event',payload)]);
           if(crc?.status!=='ok' || events?.status!=='detail') throw new AccountingError(502,'ACCOUNTING_STORAGE_ERROR');
+          // The existing internal worksheet remains available if the additional references fail.
+          try { sources=await collectTaxSources(rest,{entity:DOCUMENT_ENTITY,profile:session.user_id,from:sheet.starts,to:sheet.ends}); }
+          catch { sources={status:'unavailable'}; }
         }
-        result = { sheet, crc, events };
+        result = { sheet, crc, events, sources };
         break;
       }
       case 'fx_year_end': {

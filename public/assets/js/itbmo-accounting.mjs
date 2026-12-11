@@ -1,3 +1,4 @@
+import { buildTaxReferences } from './itbmo-tax-mapping.mjs';
 import { taxInputDefinitions, taxResultRows, taxValuePresent } from './itbmo-tax-overview.mjs';
 import { defaultReportCurrency, completeAccountRows, journalPageRows, loadOnce } from './itbmo-report-overview.mjs';
 import { reportExportButtons, numericCell, makeCsv } from './itbmo-report-export.mjs';
@@ -4037,6 +4038,27 @@ configuration.addEventListener('toggle', () => {
   if (configuration.open && !configurationLoaded) void loadConfiguration();
 });
 
+function renderPublishedTaxForm(tax,period,reference){
+  const pane=makeNode('section','','bc-tax-section');
+  pane.append(makeNode('h4',tax==='iva'?'150 · Casillas del anexo oficial publicado':'101 · Casillas del anexo oficial publicado'),
+    makeNode('p','Orden y nombres del anexo normativo. La visualización en OVi, los campos condicionales y las casillas calculadas/prellenadas siguen pendientes de cotejo para este RUT.','bc-notice'));
+  for(const note of reference.warnings)pane.append(makeNode('p',note,'hint'));
+  const summary=makeNode('p','Casillas con referencia contable: '+reference.sections.reduce((n,s)=>n+s.fields.filter(f=>f.reference).length,0)+' · Las restantes requieren conciliación o información adicional.');
+  pane.append(summary);
+  const tableExports=[];
+  for(const group of reference.sections){
+    if(!group.fields.length){pane.append(makeNode('h4',group.title));continue;}
+    const detail=makeNode('details');detail.open=true;
+    detail.append(makeNode('summary',group.title));
+    const rows=group.fields.map(f=>[f.label,f.reference?.value??'Pendiente',f.reference?.source??(f.kind==='amount'?'Sin mapeo fiscal confirmado':'Completar/verificar en OVi'),f.reference?'Referencia · revisar':'Pendiente de validación']);
+    detail.append(reportTable(['Casilla publicada','Referencia en CRC / dato','Origen','Estado'],rows,group.title));
+    pane.append(detail);
+    tableExports.push({title:group.title,headers:['Casilla publicada','Referencia','Origen','Estado'],rows:rows.map(r=>[r[0],numericCell(r[1]),r[2],r[3]])});
+  }
+  pane.append(reportExportButtons({title:'Catálogo normativo · '+(tax==='iva'?'150':'101'),notes:['Período: '+period,'Documento interno de preparación; no es una declaración oficial.','Casillas y formato OVi aún pendientes de cotejo. Las referencias no son importes fiscales aprobados.',...reference.warnings],tables:tableExports},'ITBMO-casillas-'+tax+'-'+period));
+  return pane;
+}
+
 function renderTaxWorksheet(tax) {
   const annual = tax === 'isu';
   const panel = makeNode('details');
@@ -4055,9 +4077,10 @@ function renderTaxWorksheet(tax) {
   picker.append(periodLabel,consult);
   let generation=0;
 
-  function details(sheet, selected, crc, events) {
+  function details(sheet, selected, crc, events, sources) {
     output.replaceChildren(makeNode('h3',annual?'Impuesto sobre las utilidades · Preparación anual':'Impuesto al valor agregado · Preparación mensual'),
       makeNode('p','Período del '+sheet.starts+' al '+sheet.ends+' · CRC'));
+    const reference=buildTaxReferences(tax,selected,sheet,crc,sources);
     const preparation=sheet.supported?(sheet.revision?'Borrador guardado · revisión '+sheet.revision:'Borrador sin guardar'):'Reglas pendientes de verificación';
     output.append(reportMetrics([['Preparación',preparation],['Presentación',events.declaration?'Acuse registrado':'Sin acuse registrado'],
       ['Gastos por revisar',sheet.expense_review_count],['Ventas PayPal de prueba sin asiento',sheet.unposted_sales]]));
@@ -4085,12 +4108,15 @@ function renderTaxWorksheet(tax) {
         value:sheet.inputs?.[key]??'',maxLength:17,disabled:!sheet.supported,
         pattern:(key==='base'||key==='debit'?'-?':'')+'[0-9]{1,13}([.,][0-9]{1,2})?'});
       input.setAttribute('aria-label',label);controls.set(key,input);
-      return [label,input];
+      const proposal=reference.proposals[key];
+      const note=makeNode('div',proposal?proposal.value+' CRC · '+proposal.source:'Pendiente de respaldo fiscal','hint');
+      if(proposal&&sheet.supported){const use=makeNode('button','Usar referencia','g-button');use.type='button';use.addEventListener('click',()=>{input.value=proposal.value;input.dispatchEvent(new Event('input',{bubbles:true}));});note.append(use);}
+      return [label,input,note];
     });
-    form.append(reportTable(['Concepto interno','Importe en CRC'],inputRows,'Importes del borrador '+tax));
+    form.append(reportTable(['Concepto interno','Importe en CRC','Referencia automática'],inputRows,'Importes del borrador '+tax));
     const calculate=makeNode('button','Calcular borrador','g-button g-button--primary');
     calculate.type='submit';calculate.disabled=!sheet.supported;form.append(calculate);
-    draft.append(form,results);output.append(draft);
+    draft.append(form,results);output.append(draft,renderPublishedTaxForm(tax,selected,reference));
     const workflow=makeNode('section','','bc-tax-section');
     const eventsPanel=renderTaxEvents(events,tax,selected,sheet.revision,()=>load('Registro actualizado.'));
     eventsPanel.open=true;
@@ -4170,9 +4196,9 @@ function renderTaxWorksheet(tax) {
     consult.disabled=true;
     output.replaceChildren();
     try {
-      const { sheet,crc,events } = await request('tax_worksheet',{tax,period:selected});
+      const { sheet,crc,events,sources } = await request('tax_worksheet',{tax,period:selected});
       if(stamp!==generation) return;
-      details(sheet,selected,crc,events);
+      details(sheet,selected,crc,events,sources);
       status.textContent=success;
     } catch(error){if(stamp===generation)status.textContent=error.message;}
     finally{if(stamp===generation)consult.disabled=false;}
