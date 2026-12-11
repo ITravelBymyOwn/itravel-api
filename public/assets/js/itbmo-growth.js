@@ -12,6 +12,7 @@
   const draftPublic = draftPricing || draftAbout || ['home','resources','collaborate','destinations','sample','how'].some(section=>document.documentElement.hasAttribute('data-preview-'+section+'-language'));
   const lang=draftPublic ? 'en' : (window.ITBMOLocale?.publicLanguage(document.documentElement.lang,'es') ||
     ((document.documentElement.lang||'es').toLowerCase().startsWith('en')?'en':'es'));
+  const uiLanguage=draftPublic ? document.documentElement.lang : lang;
   const page=String(document.body?.dataset?.page||'home');
   const marketingRoutes={
     home:{es:'/',en:'/english'},
@@ -183,10 +184,10 @@
   mobileNav?.addEventListener('click',event=>{if(event.target.closest('a'))setMenu(false);});
   document.addEventListener('keydown',event=>{if(event.key==='Escape')setMenu(false);});
 
-  const plannerUrl=(mode='new')=>`/planner.html?lang=${lang}&mode=${mode}`;
+  const plannerUrl=(mode='new')=>`/planner.html?lang=${uiLanguage}&mode=${mode}`;
   function openPlanner(trigger,mode='new'){
     const placement=String(trigger?.dataset?.placement||'unknown');
-    window.ITBMOFoundation?.track('planner_open',{placement,language:lang});
+    window.ITBMOFoundation?.track('planner_open',{placement,language:uiLanguage});
     const url=plannerUrl(mode);
     if(trigger?.tagName==='A'){
       trigger.href=url;trigger.target='_blank';trigger.rel='noopener';return;
@@ -260,12 +261,12 @@
       button.disabled=true;
       if(status){status.className='g-form-status';status.textContent=partnerForm.dataset.feedbackPending || (lang==='es'?'Enviando…':'Sending…');}
       try{
-        const response=await fetch('/api/email',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({action:'partner_interest',lang,...data})});
+        const response=await fetch('/api/email',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({action:'partner_interest',lang:uiLanguage,...data})});
         const result=await response.json().catch(()=>({}));
         if(!response.ok||!result.ok)throw new Error(result.code||'SEND_FAILED');
         partnerForm.reset();
         if(status){status.className='g-form-status is-success';status.textContent=partnerForm.dataset.feedbackSent || (lang==='es'?'Gracias. Recibimos tu propuesta y la revisaremos personalmente.':'Thank you. We received your proposal and will review it personally.');}
-        window.ITBMOFoundation?.track('partner_interest_submit',{placement:'collaboration_page',language:lang});
+        window.ITBMOFoundation?.track('partner_interest_submit',{placement:'collaboration_page',language:uiLanguage});
       }catch(_){
         if(status){status.className='g-form-status is-error';if(partnerForm.dataset.feedbackError){const contact=document.createElement('a');contact.href='mailto:affiliates@itravelbymyown.com';contact.textContent='affiliates@itravelbymyown.com';status.replaceChildren(partnerForm.dataset.feedbackError+' ',contact);}else status.innerHTML=lang==='es'?'No pudimos enviarlo. Escríbenos a <a href="mailto:affiliates@itravelbymyown.com">affiliates@itravelbymyown.com</a>.':'We could not send it. Email us at <a href="mailto:affiliates@itravelbymyown.com">affiliates@itravelbymyown.com</a>.';}
       }finally{button.disabled=false;}
@@ -404,7 +405,7 @@
       tabs.forEach(item=>{const active=item===activeTab;item.classList.toggle('is-active',active);item.setAttribute('aria-selected',String(active));});
       const step=demo.querySelector('[data-workspace-step]'),index=tabs.indexOf(activeTab)+1;
       if(step)step.textContent=`${index} ${lang==='es'?'de':'of'} ${tabs.length} · ${labels[key]||''}`;
-      window.ITBMOFoundation?.track('workspace_preview_opened',{section:key,language:lang});
+      window.ITBMOFoundation?.track('workspace_preview_opened',{section:key,language:uiLanguage});
     };
     tabs.forEach(tab=>tab.addEventListener('click',()=>open(tab.dataset.workspaceTab)));
     demo.addEventListener('click',event=>{const trigger=event.target.closest('[data-workspace-jump]');if(trigger)open(trigger.dataset.workspaceJump);});
@@ -441,6 +442,6 @@
   const conversionCopy=document.querySelector('.hc-conversion>.g-shell>div:first-child>p');
   if(conversionCopy&&!draftPublic&&(page==='home'||page==='sample'))conversionCopy.textContent=lang==='es'?'Completa los datos de tu viaje, revisa el precio y genera sólo cuando estés listo.':'Complete your trip details, review the price and generate only when you are ready.';
 
-  window.ITBMOFoundation?.track('view_home',{placement:page,language:lang});
+  window.ITBMOFoundation?.track('view_home',{placement:page,language:uiLanguage});
 })();
 

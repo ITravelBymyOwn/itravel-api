@@ -46,3 +46,17 @@ test('localized home and its interactive trip example use the same locale', () =
     assert.equal((demo.innerHTML.match(/data-workspace-tab="/g) || []).length, 5);
   }
 });
+
+test('localized Home renders a usable mobile nav and all planner launch links preserve language', async () => {
+  const growth=await readFile(new URL('../public/assets/js/itbmo-growth.js',import.meta.url),'utf8');
+  assert.match(growth,/const uiLanguage=draftPublic \? document\.documentElement\.lang : lang/);
+  assert.match(growth,/planner\.html\?lang=\$\{uiLanguage\}&mode=\$\{mode\}/);
+  for (const lang of Object.keys(samples)) {
+    const html=localizeHome(previewHome,lang);
+    const nav=html.match(/<nav class="g-mobile-nav"[^>]*data-mobile-nav[^>]*>([\s\S]*?)<\/nav>/)?.[1];
+    assert.ok(nav);
+    for (const link of ['/english','/how-it-works','/sample-itinerary','/destinations','/resources','/pricing']) assert.ok(nav.includes(`href="${link}?lang=${lang}"`));
+    assert.ok(nav.includes(`/planner.html?lang=${lang}&mode=access`));
+    assert.match(nav,new RegExp(`/planner\\.html\\?lang=${lang}(?:&|&amp;)mode=new`));
+  }
+});

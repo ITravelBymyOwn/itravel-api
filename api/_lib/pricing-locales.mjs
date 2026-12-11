@@ -562,11 +562,11 @@ const translations = [
     "Lingua"
   ],
   [
-    "The Planner, terms and privacy policy currently open in English.",
-    "Der Reiseplaner, die Nutzungsbedingungen und die Datenschutzerklärung öffnen sich derzeit auf Englisch.",
-    "Le planificateur, les conditions d’utilisation et la politique de confidentialité s’ouvrent actuellement en anglais.",
-    "O planejador, os termos de uso e a política de privacidade abrem em inglês por enquanto.",
-    "Il pianificatore, le condizioni d’uso e l’informativa sulla privacy si aprono attualmente in inglese."
+    "Terms and privacy policy currently open in English.",
+    "Die Nutzungsbedingungen und die Datenschutzerklärung sind derzeit auf Englisch verfügbar.",
+    "Les conditions d’utilisation et la politique de confidentialité sont actuellement disponibles en anglais.",
+    "Os termos de uso e a política de privacidade estão disponíveis em inglês por enquanto.",
+    "Le condizioni d’uso e l’informativa sulla privacy sono attualmente disponibili in inglese."
   ]
 ];
 const aboutTranslations = [
@@ -1001,7 +1001,7 @@ export function localizePricing(template, lang) {
     html = localizePublicCopy(html,lang,messages,'pricing');
   }
   const label = lang==='es'?'Idioma':translate('Language');
-  const notice = messages ? `<p>${escapeHtml(translate('The Planner, terms and privacy policy currently open in English.'))}</p>` : '';
+  const notice = messages ? `<p>${escapeHtml(translate('Terms and privacy policy currently open in English.'))}</p>` : '';
   return html.replace(/(<main\b[^>]*>[\s\S]*?class="g-breadcrumb">[\s\S]*?<\/div>)/,
     '$1'+`<details class="g-pricing-languages"><summary class="g-button g-button--ghost g-button--compact">${label} · ${locale.catalog[lang].name}</summary><nav aria-label="${label}">${nav}</nav></details>${notice}`);
 }
@@ -1024,10 +1024,14 @@ function localizePublicCopy(html, lang, messages, section) {
       return translation ? chunk.replace(text.trim(), () => escapeHtml(translation)) : chunk;
     }).replace('<html lang="en">',`<html lang="${lang}" data-preview-${section}-language>`)
       .replace(/(<meta name="robots" content=")[^"]+/, '$1noindex,follow')
-      .replace(/(itbmo-growth\.js\?v=)[\d.]+/, (_, prefix) => prefix+'310')
+      .replace(/(itbmo-growth\.js\?v=)[\d.]+/, (_, prefix) => prefix+'311')
       .replace(/(itbmo-platform\.js\?v=)[\d.]+/, (_, prefix) => prefix+'333')
       .replace(/(href="(?:\.\/|\/)planner\.html\?lang=)en(?=&|")/g, '$1'+lang)
       .replace('class="is-active" type="button" data-site-lang="en"', 'type="button" data-site-lang="en"')
+      .replace(/href="\.?\/([a-z-]+)\.html"/g, (attr,key) => {
+        const routes={'preview-home-en':'english','support-contact-en':'support-contact',pricing:'pricing','about-itbmo':'about-itbmo',resources:'resources','partner-with-itbmo':'partner-with-itbmo',destinations:'destinations','sample-itinerary':'sample-itinerary','how-it-works':'how-it-works'};
+        return routes[key]?`href="/${routes[key]}?lang=${lang}"`:attr;
+      })
       .replace(/(href="\/(?:english|pricing|about-itbmo|resources|partner-with-itbmo|support-contact|refund-policy|compliance|destinations|sample-itinerary|how-it-works))(?=["#])/g, '$1?lang='+lang);
 }
 
@@ -1076,7 +1080,15 @@ export function localizeHome(template, lang) {
   const messages = homeCopy[lang];
   if (!messages) return template;
   const demoCopy = Object.fromEntries(homeRows.map(([key]) => [key, messages.get(key)]));
-  return localizePublicCopy(template, lang, messages, 'home')
+  // The source Home template has only a desktop nav. The ES/EN runtime rebuilds
+  // mobile chrome, but localized server-rendered Home deliberately skips that
+  // rebuild to preserve its translations. Reuse the translated header links.
+  const localized = localizePublicCopy(template, lang, messages, 'home');
+  const desktop = localized.match(/<nav class="g-nav"[^>]*>([\s\S]*?)<\/nav>/)?.[1] || '';
+  const actions = localized.match(/<div class="g-header__actions">([\s\S]*?)<\/div>/)?.[1] || '';
+  const mobile = `<nav class="g-mobile-nav" id="g-mobile-nav" data-mobile-nav hidden>${desktop}${actions}</nav>`;
+  const withMobileNav = localized.includes('data-mobile-nav') ? localized : localized.replace('</header>', '</header>'+mobile);
+  return withMobileNav
     .replace(/(itbmo-showcase\.js\?v=)[\d.]+/, (_, prefix) => prefix+'309')
     .replace(/(itbmo-public-price\.js\?v=)[\d.]+/, (_, prefix) => prefix+'5')
     .replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/,
