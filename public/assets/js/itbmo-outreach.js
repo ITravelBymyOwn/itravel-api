@@ -461,63 +461,106 @@
   });
   el('campaign-manager').addEventListener('toggle',()=>{if(el('campaign-manager').open) void loadCampaigns();});
 
-  function conversionPanel(row) {
+  function collaboratorState(state) {
+    if (state==='draft') return 'Convenio pendiente';
+    if (state==='active') return 'Colaborador activo';
+    return 'Revisar estado en Colaboradores';
+  }
+
+  function collaboratorAgreement(code,state) {
+    const url=new URL('/creator-portal.html',location.origin);
+    url.searchParams.set('lang','es');
+    url.searchParams.set('convenio',code);
+    url.hash='convenios';
+    return openLink(state==='draft'?'Configurar convenio':'Ver convenio en Colaboradores',url);
+  }
+
+  function conversionPanel(row,expanded=false) {
     const panel=node('details');
     const status=node('p');
     status.setAttribute('role','status');
     const records=node('ul');
     const form=node('form');
     form.className='admin-deal-fields';
+    form.hidden=true;
     const code=field(form,'Código existente de Colaboradores','code',{required:true,minLength:2,maxLength:60});
     const preview=button('Comprobar código','submit');
     const review=node('div');
     const base={id:row.id,version:row.version};
     form.append(preview);
-    code.addEventListener('input',()=>review.replaceChildren());
-    async function update(action,fields) {
-      try {await request(action,{...base,...fields});await load('Vínculo actualizado.');}
-      catch(error) {status.textContent=error.message;}
+
+    function clearReview() {
+      review.replaceChildren();
+      status.textContent='';
     }
+
+    code.addEventListener('input',clearReview);
+    async function update(action,fields) {
+      try {
+        await request(action,{...base,...fields});
+        const message=action==='conversion_link'?'Colaborador vinculado.':'Vínculo retirado.';
+        await load(message,row.id);
+        if (el('campaign-manager').open) await loadCampaigns();
+      } catch(error) {
+        status.textContent=error.message;
+      }
+    }
+
     form.addEventListener('submit',async event=>{
       event.preventDefault();
-      if(preview.disabled) return;
+      if (preview.disabled) return;
       const selected=code.value.trim().toUpperCase();
-      review.replaceChildren();
+      clearReview();
       preview.disabled=true;
       try {
         const result=await request('conversion_match',{id:row.id,code:selected});
-        if(code.value.trim().toUpperCase()!==selected) return;
+        if (code.value.trim().toUpperCase()!==selected) return;
         const confirm=button('Confirmar vínculo');
         confirm.addEventListener('click',async ()=>{
           confirm.disabled=true;
           try {await update('conversion_link',{code:result.code});}
           finally {confirm.disabled=false;}
         });
-        review.append(node('p',result.partner_name+' · '+result.code),confirm);
-      } catch(error) {status.textContent=error.message;}
-      finally {preview.disabled=false;}
+        review.append(node('p',[result.partner_name,result.code,collaboratorState(result.partner_status)].join(' · ')),confirm);
+      } catch(error) {
+        status.textContent=error.message;
+      } finally {
+        preview.disabled=false;
+      }
     });
+
     panel.addEventListener('toggle',async ()=>{
-      if(!panel.open) return;
+      if (!panel.open) return;
       try {
         const {rows}=await request('conversion_read',{id:row.id});
+        form.hidden=rows.some(item=>!item.revoked_at);
         records.replaceChildren(...rows.map(item=>{
-          const record=node('li',item.display_name+' · '+item.creator_code+(item.revoked_at?' · Vínculo retirado':''));
-          if(!item.revoked_at) {
-            const remove=button('Retirar vínculo');
-            remove.addEventListener('click',async ()=>{
-              if(remove.disabled||!window.confirm('¿Retirar el vínculo de Outreach?')) return;
-              remove.disabled=true;
-              try {await update('conversion_revoke',{conversion_id:item.id});}
-              finally {remove.disabled=false;}
-            });
-            record.append(remove);
+          const state=item.revoked_at?'Vínculo retirado':collaboratorState(item.partner_status);
+          const record=node('li');
+          record.append(node('p',[item.display_name,item.creator_code,state].join(' · ')));
+          if (item.revoked_at) return record;
+          const actions=node('div');
+          actions.className='admin-section-links';
+          const remove=button('Retirar vínculo');
+          remove.addEventListener('click',async ()=>{
+            if (remove.disabled||!window.confirm('¿Retirar el vínculo de Outreach?')) return;
+            remove.disabled=true;
+            try {await update('conversion_revoke',{conversion_id:item.id});}
+            finally {remove.disabled=false;}
+          });
+          actions.append(collaboratorAgreement(item.creator_code,item.partner_status),remove);
+          record.append(actions);
+          if (item.partner_status==='active') {
+            record.append(node('p','Gestiona la atribución del código en Ventas y margen de la campaña.'));
           }
           return record;
         }));
-      } catch(error) {status.textContent=error.message;}
+      } catch(error) {
+        status.textContent=error.message;
+      }
     });
     panel.append(node('summary','Vincular con Colaboradores'),form,review,status,records);
+    panel.open=expanded;
     return panel;
   }
 
@@ -707,7 +750,7 @@
     return panel;
   }
 
-  function card(row) {
+  function card(row,expandedConversionId) {
     const article=node('article');
     const link=node('a','Abrir perfil público');
     Object.assign(link,{href:row.source_url,target:'_blank',rel:'noopener noreferrer',className:'admin-inline-link'});
@@ -751,10 +794,10 @@
       } catch(error) {message.textContent=error.message;}
       finally {historyButton.disabled=false;}
     });
-    article.append(affinityPanel(row),profilesPanel(row),mergePanel(row),activityPanel(row),conversionPanel(row),details);
+    article.append(affinityPanel(row),profilesPanel(row),mergePanel(row),activityPanel(row),conversionPanel(row,row.id===expandedConversionId),details);
     return article;
   }
-  async function load(message='') {
+  async function load(message='',expandedConversionId) {
     const version=++requestVersion;
     el('list-status').textContent='Consultando…';
     try {
@@ -764,7 +807,7 @@
       el('session-status').hidden=true;
       el('login').hidden=true;
       el('list-status').textContent=message || (rows.length?'':'No hay prospectos para estos filtros.');
-      el('rows').replaceChildren(...rows.slice(0,size).map(card));
+      el('rows').replaceChildren(...rows.slice(0,size).map(row=>card(row,expandedConversionId)));
       const pages=el('pages');
       pages.replaceChildren();
       for(const [available,caption,step] of [[offset>0,'Anterior',-size],[rows.length>size,'Siguiente',size]]) {
