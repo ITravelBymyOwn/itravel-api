@@ -51,3 +51,14 @@ test('accepted posted checkout subset produces 13% reference, refunds block allo
  let r=await collectTaxSources(rest,args);assert.equal(r.sales.domestic_13_base,'100.00');assert.equal(r.sales.domestic_13_tax,'13.00');
  refund=true;r=await collectTaxSources(rest,args);assert.equal(r.sales.domestic_13_base,null);
 });
+
+test('same label in month, prior year and annual close never inherits monthly reference',()=>{
+ const r=buildTaxReferences('iva','2026-12',{},{entries:1,missing:0,amount_crc:'13.00'},{status:'reference',reports:[],sales:{domestic_13_base:'100.00',domestic_13_tax:'13.00'},documents:{eligible_crc_tax:'4.00'}});
+ const monthly=r.sections[2].fields.find(x=>x.label==='Total ventas a 13%');
+ assert.equal(monthly.reference.value,'100.00');
+ for(const section of [7,15])assert.equal(r.sections[section].fields.find(x=>x.label==='Total ventas a 13%').reference,null);
+ assert.equal(r.sections[17].fields.find(x=>x.label==='Monto del impuesto ventas generales').reference,null);
+ assert.equal(r.sections[9].fields.find(x=>x.label==='Total impuesto soportado').reference.value,'4.00');
+ assert.equal(r.sections[11].fields.find(x=>x.label==='Total impuesto soportado').reference,null);
+ assert.equal(new Set(r.sections.flatMap(x=>x.fields.map(f=>f.key))).size,270);
+});

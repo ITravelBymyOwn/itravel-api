@@ -1,4 +1,5 @@
 import { buildTaxReferences } from './itbmo-tax-mapping.mjs';
+import { taxAnnexSources, matrixVariants, normalizeAmount, formatAmount, computeAnnexFields } from './itbmo-tax-form-rules.mjs';
 import { taxInputDefinitions, taxResultRows, taxValuePresent } from './itbmo-tax-overview.mjs';
 import { defaultReportCurrency, completeAccountRows, journalPageRows, loadOnce } from './itbmo-report-overview.mjs';
 import { reportExportButtons, numericCell, makeCsv } from './itbmo-report-export.mjs';
@@ -4040,22 +4041,91 @@ configuration.addEventListener('toggle', () => {
 
 function renderPublishedTaxForm(tax,period,reference){
   const pane=makeNode('section','','bc-tax-section');
-  pane.append(makeNode('h4',tax==='iva'?'150 · Casillas del anexo oficial publicado':'101 · Casillas del anexo oficial publicado'),
-    makeNode('p','Orden y nombres del anexo normativo. La visualización en OVi, los campos condicionales y las casillas calculadas/prellenadas siguen pendientes de cotejo para este RUT.','bc-notice'));
-  for(const note of reference.warnings)pane.append(makeNode('p',note,'hint'));
-  const summary=makeNode('p','Casillas con referencia contable: '+reference.sections.reduce((n,s)=>n+s.fields.filter(f=>f.reference).length,0)+' · Las restantes requieren conciliación o información adicional.');
-  pane.append(summary);
-  const tableExports=[];
-  for(const group of reference.sections){
-    if(!group.fields.length){pane.append(makeNode('h4',group.title));continue;}
-    const detail=makeNode('details');detail.open=true;
-    detail.append(makeNode('summary',group.title));
-    const rows=group.fields.map(f=>[f.label,f.reference?.value??'Pendiente',f.reference?.source??(f.kind==='amount'?'Sin mapeo fiscal confirmado':'Completar/verificar en OVi'),f.reference?'Referencia · revisar':'Pendiente de validación']);
-    detail.append(reportTable(['Casilla publicada','Referencia en CRC / dato','Origen','Estado'],rows,group.title));
-    pane.append(detail);
-    tableExports.push({title:group.title,headers:['Casilla publicada','Referencia','Origen','Estado'],rows:rows.map(r=>[r[0],numericCell(r[1]),r[2],r[3]])});
+  const number=tax==='iva'?'150':'101';
+  pane.append(makeNode('h4',number+' · Formulario de preparación según anexo oficial'),
+    makeNode('p','Orden y nombres publicados por Hacienda. El formulario es un papel de trabajo interno: los campos condicionales, la navegación y formatos de la OVi real todavía requieren cotejo.','bc-notice'));
+  const links=makeNode('div','','actions');
+  for(const [label,url] of [['Anexo oficial',taxAnnexSources[tax].base],['Reforma noviembre 2026',taxAnnexSources[tax].reform],['Abrir OVi','https://ovitribucr.hacienda.go.cr/']]){
+    const link=makeNode('a',label,'g-button');link.href=url;link.target='_blank';link.rel='noopener noreferrer';links.append(link);
   }
-  pane.append(reportExportButtons({title:'Catálogo normativo · '+(tax==='iva'?'150':'101'),notes:['Período: '+period,'Documento interno de preparación; no es una declaración oficial.','Casillas y formato OVi aún pendientes de cotejo. Las referencias no son importes fiscales aprobados.',...reference.warnings],tables:tableExports},'ITBMO-casillas-'+tax+'-'+period));
+  pane.append(links);
+  if(tax==='iva')pane.append(makeNode('p','Sin ventas pero con compras: registra las compras según la tarifa y verifica en Cálculo del impuesto la opción habilitada por Hacienda para reconocer el crédito fiscal. No agregues ventas ficticias. Las matrices por tarifa son variantes derivadas de las instrucciones, no casillas verificadas en OVi.','hint'));
+  for(const note of reference.warnings)pane.append(makeNode('p',note,'hint'));
+  pane.append(makeNode('p','Las referencias se cargan desde contabilidad y se distinguen de los importes revisados. Los cambios de este papel de trabajo son temporales: descarga el Excel o PDF antes de cambiar de período. El borrador fiscal guardado por el sistema se conserva por separado.','hint'));
+  const status=makeNode('p','','hint');status.setAttribute('role','status');pane.append(status);
+  const values=new Map(),reviewed=new Set(),widgets=new Map(),tables=[];
+  const roles={input:'Traslado manual',conditional:'Condicional · cotejar OVi',calculated:'Calcula Hacienda',prefilled:'Dato de Hacienda',period:'Período seleccionado',blocked:'Método no autorizado',unverified:'Control por verificar'};
+  function addGroup(title,fields,{derived=false,open=false}={}){
+    if(!fields.length){pane.append(makeNode('h4',title));return;}
+    const detail=makeNode('details');detail.open=open;
+    detail.append(makeNode('summary',title+(derived?' · plantilla derivada':'')));
+    const exportTable={title,headers:['Casilla','Valor de trabajo','Tipo','Origen contable','Revisión'],rows:[]};tables.push(exportTable);
+    const rows=fields.map(f=>{
+      const key=f.key;
+      const initial=f.role==='period'?period:f.role==='blocked'?'0,00':f.reference?.value??'';
+      const money=f.kind==='amount'||f.kind==='percent';
+      const editable=['input','conditional','unverified'].includes(f.role);
+      const control=makeNode(f.kind==='choice'?'select':'input');
+      if(f.kind==='choice'){for(const option of ['','SI','NO']){const node=makeNode('option',option||'Selecciona');node.value=option;control.append(node);}}
+      else control.type='text';
+      control.value=money&&normalizeAmount(initial)!==null?formatAmount(normalizeAmount(initial)):initial;
+      control.inputMode=money?'decimal':'text';control.maxLength=money?18:150;
+      control.setAttribute('aria-label',f.label+' · '+title);
+      control.readOnly=!editable;if(f.kind==='choice')control.disabled=!editable;control.placeholder=f.role==='prefilled'?'Precargado en OVi':'Pendiente';
+      if(initial!=='')values.set(key,control.value);
+      const review=makeNode('input');review.type='checkbox';review.setAttribute('aria-label','Confirmar revisión de '+f.label+' · '+title);
+      const reviewLabel=makeNode('label','Revisado');reviewLabel.prepend(review);
+      const copy=makeNode('button','Copiar para cotejo','g-button');copy.type='button';copy.disabled=true;
+      const isProfessional=title.includes('Profesional que elaboró');
+      const choiceKey=fields.find(v=>v.label==='SI: NO:')?.key;
+      const applies=()=>!isProfessional||f.kind==='choice'||values.get(choiceKey)==='SI';
+      const valid=()=>['input','conditional'].includes(f.role)&&applies()&&control.value.trim()!==''&&(!money||normalizeAmount(control.value)!==null);
+      // Copy is an explicit action on an individually reviewed, manually entered value only.
+      review.disabled=!valid();
+      copy.addEventListener('click',async()=>{
+        if(!reviewed.has(key)||!valid())return;
+        const v=money?formatAmount(normalizeAmount(control.value)):control.value.trim();
+        try{await navigator.clipboard.writeText(v);copy.textContent='Copiado';}catch{copy.textContent='No se pudo copiar';}
+      });
+      control.addEventListener('input',()=>{values.set(key,control.value);review.checked=false;reviewed.delete(key);review.disabled=!valid();copy.disabled=true;copy.textContent='Copiar para cotejo';refresh();});
+      review.addEventListener('change',()=>{if(review.checked&&valid())reviewed.add(key);else reviewed.delete(key);copy.disabled=!reviewed.has(key);refresh();});
+      const action=makeNode('div');if(['input','conditional'].includes(f.role))action.append(reviewLabel,copy);else action.append(makeNode('span',roles[f.role],'hint'));
+      const source=makeNode('div',f.reference?.source??(f.role==='prefilled'?'Verificar directamente en OVi':f.role==='blocked'?'Gastos reales: activo; 25% bloqueado':'Sin referencia automática confirmada'),'hint');
+      const exportRow=[f.label,'',roles[f.role],f.reference?.source??'', 'Pendiente'];
+      exportTable.rows.push(exportRow);
+      widgets.set(key,{field:f,control,exportRow,money,editable,applies,valid,review,copy});
+      return [f.label,control,roles[f.role]+(derived?' · variante':''),source,action];
+    });
+    detail.append(reportTable(['Casilla publicada','Valor de trabajo','Tipo de casilla','Origen','Revisión'],rows,title));
+    pane.append(detail);
+  }
+  function refresh(){
+    const computed=computeAnnexFields(tax,reference.sections,values);
+    let refCount=0,calculated=0;
+    for(const [key,w] of widgets){
+      if(w.field.reference)refCount++;
+      if(w.editable&&!w.applies()){w.control.disabled=true;w.review.checked=false;reviewed.delete(key);w.copy.disabled=true;w.review.disabled=true;}else if(w.editable){w.control.disabled=false;w.review.disabled=!w.valid();w.copy.disabled=!reviewed.has(key)||!w.valid();}
+      if(w.field.role==='calculated'){
+        if(computed.has(key)){w.control.value=computed.get(key);calculated++;}
+        else w.control.value=w.field.reference?.value??'';
+      }
+      const value=w.applies()?w.control.value:'';
+      w.exportRow[1]=w.money&&normalizeAmount(value)!==null?numericCell(formatAmount(normalizeAmount(value)).replace(',','.')):value||'Pendiente';
+      w.exportRow[4]=!w.applies()?'No aplica':w.field.role==='blocked'?'No aplicable por método aprobado':reviewed.has(key)?'Revisado para cotejo':computed.has(key)?'Cálculo interno · cotejar':w.field.reference?'Referencia · revisar':'Pendiente';
+    }
+    status.textContent='Referencias contables: '+refCount+' · Cálculos internos: '+calculated+' · Casillas revisadas: '+reviewed.size+' · No constituye una declaración oficial.';
+  }
+  for(const [i,group] of reference.sections.entries()){
+    addGroup(group.title,group.fields,{open:i===0||i===2});
+    if(tax==='iva'&&[12,13,15].includes(i)){
+      for(const rate of ['0,5','1','3','4','13']){
+        const fields=matrixVariants(group.fields,rate,i);
+        addGroup(group.title+' · compras '+rate+'%',fields,{derived:true});
+      }
+    }
+  }
+  refresh();
+  pane.append(reportExportButtons({title:number+' · Papel de trabajo según anexo oficial',notes:['Período: '+period,'Documento interno de preparación; no es una declaración oficial.','Casillas y formato OVi aún pendientes de cotejo. Las referencias no son importes fiscales aprobados. Las variantes de matriz derivadas de las instrucciones no son verificaciones de OVi.',...reference.warnings],tables},'ITBMO-casillas-'+tax+'-'+period));
   return pane;
 }
 
