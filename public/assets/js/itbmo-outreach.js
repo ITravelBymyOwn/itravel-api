@@ -290,24 +290,127 @@
   field(campaignForm,'Nombre de la campaña','name',{required:true,minLength:2,maxLength:100});
   field(campaignForm,'Objetivo','goal',{maxLength:300});
   campaignForm.append(button('Crear campaña','submit'));
+  function attributionForm(campaign,{initialCode='',onAssigned}={}) {
+    const form=node('form');
+    form.className='admin-deal-fields';
+    const code=field(form,'Código vinculado a un prospecto de esta campaña','code',{required:true,minLength:2,maxLength:60});
+    code.value=initialCode;
+    const check=button('Comprobar código','submit');
+    const review=node('div');
+    const status=node('p');
+    status.setAttribute('role','status');
+    const base={id:campaign.id};
+    let assigning=false;
+    code.addEventListener('input',()=>{
+      review.replaceChildren();
+      status.textContent='';
+    });
+
+    form.addEventListener('submit',async event=>{
+      event.preventDefault();
+      if (check.disabled || assigning) return;
+      const selected=code.value.trim().toUpperCase();
+      review.replaceChildren();
+      status.textContent='';
+      check.disabled=true;
+      try {
+        const match=await request('finance_match',{...base,code:selected});
+        if (code.value.trim().toUpperCase()!==selected) return;
+        const confirm=button('Atribuir ventas futuras');
+        confirm.addEventListener('click',async ()=>{
+          if (assigning || code.value.trim().toUpperCase()!==selected) return;
+          assigning=true;
+          confirm.disabled=check.disabled=code.disabled=true;
+          try {
+            await request('finance_assign',{...base,code:match.code});
+            review.replaceChildren();
+            form.reset();
+            status.textContent='Atribución guardada en '+campaign.name+'.';
+            if (onAssigned) await onAssigned();
+          } catch(error) {
+            status.textContent=error.message;
+          } finally {
+            assigning=false;
+            confirm.disabled=check.disabled=code.disabled=false;
+          }
+        });
+        review.append(node('p',[match.name,match.code,campaign.name].join(' · ')),confirm);
+      } catch(error) {
+        status.textContent=error.message;
+      } finally {
+        check.disabled=false;
+      }
+    });
+    form.append(check,review,status);
+    return form;
+  }
+
+  function prospectAttribution(prospectId,creatorCode) {
+    const panel=node('details');
+    const status=node('p');
+    status.setAttribute('role','status');
+    const result=node('div');
+    let loaded=false;
+    panel.append(node('summary','Atribuir a una campaña'),status,result);
+    panel.addEventListener('toggle',async ()=>{
+      if (!panel.open || loaded) return;
+      loaded=true;
+      status.textContent='Consultando campañas del expediente…';
+      try {
+        const {rows:activities}=await request('activity_list',{id:prospectId});
+        const names=new Set(activities.map(item=>item.campaign?.trim().toLowerCase()).filter(Boolean));
+        if (!names.size) {
+          status.textContent='Registra una actividad con la campaña correspondiente en Contacto y campañas.';
+          return;
+        }
+
+        const choices=[];
+        const pageSize=50;
+        const maxPages=10;
+        for (let page=0;page<maxPages && names.size;page++) {
+          const {rows}=await request('campaign_list',{offset:page*pageSize});
+          for (const campaign of rows.slice(0,pageSize)) {
+            if (!names.delete(campaign.name.trim().toLowerCase())) continue;
+            if (campaign.state==='active') choices.push(campaign);
+          }
+          if (rows.length<=pageSize) break;
+        }
+        if (!choices.length) {
+          status.textContent='No hay campañas activas entre las actividades recientes. Revisa Gestionar campañas.';
+          return;
+        }
+
+        const picker=field(result,'Campaña','campaign',{required:true},Object.fromEntries(choices.map(item=>[item.id,item.name])));
+        const formSlot=node('div');
+        result.append(formSlot);
+        function openForm() {
+          const selected=choices.find(item=>item.id===picker.value);
+          formSlot.replaceChildren(...(selected?[attributionForm(selected,{initialCode:creatorCode})]:[]));
+        }
+        picker.addEventListener('change',openForm);
+        if (choices.length===1) picker.value=choices[0].id;
+        openForm();
+        status.textContent='Elige una campaña activa vinculada a tus actividades recientes.';
+      } catch(error) {
+        status.textContent=error.message;
+        loaded=false;
+      }
+    });
+    return panel;
+  }
+
   function campaignFinance(campaign) {
     const panel=node('details');
     const status=node('p');
     status.setAttribute('role','status');
     const report=node('div');
     const history=node('div');
-    const assign=node('form');
-    assign.className='admin-deal-fields';
-    const code=field(assign,'Código vinculado a un prospecto de esta campaña','code',{required:true,minLength:2,maxLength:60});
-    const assignReview=node('div');
     const record=node('form');
     record.className='admin-deal-fields';
     field(record,'Referencia del costo','reference',{required:true,minLength:3,maxLength:100});
     field(record,'Costo directo en USD','amount',{required:true,inputMode:'decimal',maxLength:10});
     field(record,'Respaldo del costo','evidence',{required:true,minLength:5,maxLength:500});
-    const caption=button('Comprobar código','submit');
     const saveCost=button('Registrar costo','submit');
-    assign.append(caption);
     record.append(saveCost);
     const base={id:campaign.id};
     const money=new Intl.NumberFormat('es-CR',{style:'currency',currency:'USD'});
@@ -369,30 +472,12 @@
       }
       history.replaceChildren(node('h4','Códigos atribuidos'),assignments,node('h4','Costos directos'),costs);
     }
-    code.addEventListener('input',()=>assignReview.replaceChildren());
-    assign.addEventListener('submit',event=>{
-      event.preventDefault();
-      void run(async()=>{
-        const selected=code.value.trim().toUpperCase();
-        assignReview.replaceChildren();
-        const p=await request('finance_match',{...base,code:selected});
-        if(code.value.trim().toUpperCase()!==selected)return;
-        const confirm=button('Atribuir ventas futuras');
-        confirm.addEventListener('click',()=>void run(async()=>{
-          await request('finance_assign',{...base,code:p.code});
-          assignReview.replaceChildren();
-          assign.reset();
-          await refresh();
-        }));
-        assignReview.append(node('p',p.name+' · '+p.code),confirm);
-      });
-    });
     record.addEventListener('submit',event=>{
       event.preventDefault();
       void run(async()=>{await request('finance_cost_add',{...base,...values(record)});record.reset();await refresh();});
     });
     panel.addEventListener('toggle',()=>{if(panel.open)void run(refresh);});
-    panel.append(node('summary','Ventas y margen'),node('p','Importes de pruebas en USD. Incluye ventas posteriores a la asignación del código. Registra aquí solo los costos directos de la campaña.'),status,report,assign,assignReview,record,history);
+    panel.append(node('summary','Ventas y margen'),node('p','Importes de pruebas en USD. Incluye ventas posteriores a la asignación del código. Registra aquí solo los costos directos de la campaña.'),status,report,attributionForm(campaign,{onAssigned:refresh}),record,history);
     return panel;
   }
 
@@ -551,7 +636,7 @@
           actions.append(collaboratorAgreement(item.creator_code,item.partner_status),remove);
           record.append(actions);
           if (item.partner_status==='active') {
-            record.append(node('p','Gestiona la atribución del código en Ventas y margen de la campaña.'));
+            record.append(prospectAttribution(row.id,item.creator_code));
           }
           return record;
         }));
