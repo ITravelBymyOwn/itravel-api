@@ -58,9 +58,9 @@ function payload(body, action) {
     }
     case 'ai_status': return {};
     case 'ai_suggest': {
-      const purpose=choice(body.purpose,['affinity','draft'],true);
+      const purpose=choice(body.purpose,['affinity','draft','reply'],true);
       const evidence=field(body.evidence,1200,10);
-      return purpose==='affinity'?{purpose,evidence}:{purpose,evidence,
+      return purpose!=='draft'?{purpose,evidence}:{purpose,evidence,
         medium:choice(body.medium,['email','instagram','tiktok','youtube','other'],true),
         locale:choice(body.locale,languages.filter(lang=>lang!=='other'),true)};
     }

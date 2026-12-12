@@ -85,7 +85,7 @@
     instagram:['Instagram / Meta','Búsqueda asistida de perfiles públicos. Business Discovery requiere acceso de Meta.'],
     tiktok:['TikTok','Búsqueda asistida. La conexión comercial requiere acceso autorizado de TikTok One.'],
     web:['Búsqueda web','Enlaces para revisar blogs y perfiles indexados.'],
-    ai:['IA de Outreach','Sugerencias de afinidad y borradores, con límite mensual.'],
+    ai:['IA de Outreach','Afinidad, borradores y análisis de respuestas, con límite mensual.'],
     mail_send:['Brevo · Envío','Solo destinatarios autorizados de QA y borradores aprobados.'],
     mail_receive:['Brevo · Recepción','Recepción y registro de respuestas por webhook.']
   };
@@ -240,6 +240,36 @@
 
   const aiMessages={not_configured:'La asistencia de IA requiere una clave y un límite mensual propios.',
     limit:'Se alcanzó el límite mensual de IA de Outreach.',provider_error:'La IA no devolvió una sugerencia utilizable.'};
+  function replyAnalysisPanel() {
+    const panel=node('details');
+    const form=node('form');
+    form.className='admin-deal-fields';
+    const evidence=field(form,'Fragmento de la respuesta','evidence',{multiline:true,maxLength:1200,minLength:10});
+    form.addEventListener('submit',event=>event.preventDefault());
+    const intents={interested:'Interés',question:'Consulta',negotiation:'Negociación',declined:'Rechazo',
+      unsubscribe:'Solicitud de no contacto',unclear:'Intención no concluyente'};
+    const analysis=aiControl(form,'Analizar fragmento con IA',quiet=>{
+      const value=evidence.value.trim();
+      if (value.length>=10 && value.length<=1200) return {purpose:'reply',evidence:value};
+      if (!quiet) evidence.reportValidity();
+      return null;
+    },(data,result)=>{
+      const fields=node('dl');
+      for (const [label,value] of [['Intención sugerida',intents[data.intent]],['Resumen',data.summary],['Próximo paso sugerido',data.next_step]]) {
+        fields.append(node('dt',label),node('dd',value));
+      }
+      result.append(fields);
+      if (data.objections.length) {
+        const list=node('ul');
+        for (const objection of data.objections) list.append(node('li',objection));
+        result.append(node('p','Preguntas u objeciones'),list);
+      }
+    });
+    panel.append(node('summary','Analizar respuesta'),node('p','Copia solo el fragmento necesario y omite los datos personales. La sugerencia se muestra para revisión.'),form,analysis);
+    evidence.required=true;
+    return panel;
+  }
+
   function aiControl(form,caption,build,apply) {
     const area=node('div');
     const generate=button(caption);
@@ -843,6 +873,7 @@
           detail.append(node('summary',[kinds[item.kind],item.campaign,item.prospect_name].filter(Boolean).join(' · ')),
             node('p',[new Date(item.logged_at).toLocaleString('es-CR',{timeZone:'America/Costa_Rica'}),media[item.medium],languages[item.locale]].join(' · ')),
             Object.assign(node('p',item.body),{style:'white-space: pre-wrap; overflow-wrap: anywhere'}));
+          if (item.kind==='reply') detail.append(replyAnalysisPanel());
           if(item.kind==='draft' && item.approved_at) {
             detail.append(node('p','Borrador aprobado.'));
             if(item.medium==='email') detail.append(mailPanel(item));
