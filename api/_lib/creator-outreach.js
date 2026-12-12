@@ -64,6 +64,7 @@ function payload(body, action) {
         medium:choice(body.medium,['email','instagram','tiktok','youtube','other'],true),
         locale:choice(body.locale,languages.filter(lang=>lang!=='other'),true)};
     }
+    case 'integrations_status': return {};
     case 'discover': return { query:field(body.query,100,2), language:choice(body.language,languages) };
     case 'list': return { search:field(body.search,120), stage:choice(body.stage,stages), channel:choice(body.channel,channels),
       country:country(body.country), language:choice(body.language,languages), minimum:count(body.minimum,1e10), offset:count(body.offset,100000),
@@ -161,32 +162,89 @@ function payload(body, action) {
     default: throw new Error('invalid');
   }
 }
-async function discoverYouTube({query,language},key) {
-  const url = new URL('https://www.googleapis.com/youtube/v3/search');
-  url.search = new URLSearchParams({
-    part:'snippet',type:'channel',q:query,maxResults:'10',safeSearch:'strict',
-    fields:'items(id/channelId,snippet/title)'
-  });
-  if (language && language !== 'other') url.searchParams.set('relevanceLanguage',language.split('-')[0]);
+const channelIdPattern=/^UC[A-Za-z0-9_-]{22}$/;
+
+async function youtubeList(resource,params,key,fetcher) {
+  const url=new URL('https://www.googleapis.com/youtube/v3/'+resource);
+  url.search=new URLSearchParams(params);
   try {
-    const response = await fetch(url,{headers:{'X-Goog-Api-Key':key},signal:AbortSignal.timeout(6500),redirect:'error'});
-    if (!response.ok) return {status:response.status===429 ? 'quota' : 'unavailable'};
-    const data = await response.json();
-    if (!Array.isArray(data.items)) return {status:'unavailable'};
-    const rows = [];
-    const seen = new Set();
-    for (const item of data.items) {
-      const id = item?.id?.channelId;
-      const title = item?.snippet?.title;
-      if (typeof id !== 'string' || !/^UC[A-Za-z0-9_-]{22}$/.test(id) ||
-          typeof title !== 'string' || !title.trim() || seen.has(id)) continue;
-      seen.add(id);
-      rows.push({title:title.slice(0,150),url:'https://www.youtube.com/channel/'+id});
+    const response=await fetcher(url,{
+      headers:{'X-Goog-Api-Key':key},
+      signal:AbortSignal.timeout(4500),
+      redirect:'error'
+    });
+    if (!response.ok) {
+      const error=await response.json().catch(()=>null);
+      const reasons=error?.error?.errors;
+      const quota=Array.isArray(reasons)&&reasons.some(item=>['quotaExceeded','dailyLimitExceeded','rateLimitExceeded'].includes(item?.reason));
+      return {status:response.status===429||quota?'quota':'unavailable'};
     }
-    return {status:'ok',rows};
+    const data=await response.json();
+    return Array.isArray(data.items)?{status:'ok',items:data.items}:{status:'unavailable'};
   } catch {
     return {status:'unavailable'};
   }
+}
+
+function publicCount(value) {
+  return typeof value==='string'&&/^\d{1,20}$/.test(value)?value:null;
+}
+
+export async function discoverYouTube({query,language},key,fetcher=fetch) {
+  const searchParams={
+    part:'snippet',type:'channel',q:query,maxResults:'10',safeSearch:'strict',
+    fields:'items(id/channelId,snippet/title)'
+  };
+  if (language&&language!=='other') searchParams.relevanceLanguage=language.split('-')[0];
+  const search=await youtubeList('search',searchParams,key,fetcher);
+  if (search.status!=='ok') return {status:search.status};
+
+  const found=new Map();
+  for (const item of search.items) {
+    const id=item?.id?.channelId;
+    const title=item?.snippet?.title;
+    if (typeof id!=='string'||!channelIdPattern.test(id)||typeof title!=='string'||!title.trim()||found.has(id)) continue;
+    found.set(id,{title:title.trim().slice(0,150),url:'https://www.youtube.com/channel/'+id});
+    if (found.size>=10) break;
+  }
+  if (!found.size) return {status:'ok',rows:[],details_status:'ok'};
+
+  const details=await youtubeList('channels',{
+    part:'snippet,statistics',
+    id:[...found.keys()].join(','),
+    maxResults:'10',
+    fields:'items(id,snippet(description,country,defaultLanguage),statistics(subscriberCount,hiddenSubscriberCount,videoCount))'
+  },key,fetcher);
+  for (const item of details.items??[]) {
+    const row=found.get(item?.id);
+    if (!row) continue;
+    const snippet=item.snippet;
+    const stats=item.statistics;
+    row.public_details={
+      description:typeof snippet?.description==='string'?snippet.description.trim().slice(0,500):'',
+      country:typeof snippet?.country==='string'&&/^[A-Z]{2}$/.test(snippet.country)?snippet.country:null,
+      language:typeof snippet?.defaultLanguage==='string'&&/^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(snippet.defaultLanguage)?snippet.defaultLanguage:null,
+      subscribers:stats?.hiddenSubscriberCount===false?publicCount(stats.subscriberCount):null,
+      subscribers_hidden:stats?.hiddenSubscriberCount===true,
+      videos:publicCount(stats?.videoCount)
+    };
+  }
+  return {status:'ok',rows:[...found.values()],details_status:details.status};
+}
+
+// Readiness reports runtime configuration, never credential values or successful provider authentication.
+function integrationReadiness(env) {
+  const configured=(...names)=>names.every(name=>Boolean(env[name]?.trim()));
+  const tokenLimit=env.OUTREACH_AI_MONTHLY_TOKENS?.trim()??'';
+  return [
+    {id:'youtube',state:configured('YOUTUBE_OUTREACH_API_KEY')?'configured':'missing'},
+    {id:'instagram',state:'assisted'},
+    {id:'tiktok',state:'assisted'},
+    {id:'web',state:'assisted'},
+    {id:'ai',state:configured('OUTREACH_OPENAI_API_KEY')&&/^\d{1,8}$/.test(tokenLimit)&&Number(tokenLimit)>0?'configured':'missing'},
+    {id:'mail_send',state:configured('BREVO_API_KEY','OUTREACH_BREVO_SENDER_EMAIL','OUTREACH_BREVO_REPLY_EMAIL','OUTREACH_BREVO_QA_RECIPIENTS')?'configured':'missing'},
+    {id:'mail_receive',state:configured('OUTREACH_BREVO_INBOUND_TOKEN')?'configured':'missing'}
+  ];
 }
 
 export default async function creatorOutreach(req,res) {
@@ -224,10 +282,11 @@ export default async function creatorOutreach(req,res) {
       if (!['ok','not_configured','limit','provider_error'].includes(result?.status)) return res.status(502).json({code:'STORAGE'});
       return res.status(200).json(result);
     }
-    if (body.action === 'discover') {
+    if (['discover','integrations_status'].includes(body.action)) {
       const admin = await supabaseFetch('/rpc/itbmo_accounting_admin',{method:'POST',
         body:JSON.stringify({p_profile:session.user_id})});
       if (admin !== true) return res.status(403).json({code:'FORBIDDEN'});
+      if (body.action==='integrations_status') return res.status(200).json({status:'ok',rows:integrationReadiness(process.env)});
       const key = process.env.YOUTUBE_OUTREACH_API_KEY?.trim();
       if (!key) return res.status(200).json({status:'not_configured'});
       return res.status(200).json(await discoverYouTube(data,key));

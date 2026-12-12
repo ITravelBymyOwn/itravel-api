@@ -79,6 +79,54 @@
   function openLink(title,url) {
     return Object.assign(node('a',title),{href:url.href,target:'_blank',rel:'noopener noreferrer'});
   }
+  const sourcesPanel=el('outreach-integrations');
+  const sourceLabels={
+    youtube:['YouTube Data API','Búsqueda y datos públicos de canales.'],
+    instagram:['Instagram / Meta','Búsqueda asistida de perfiles públicos. Business Discovery requiere acceso de Meta.'],
+    tiktok:['TikTok','Búsqueda asistida. La conexión comercial requiere acceso autorizado de TikTok One.'],
+    web:['Búsqueda web','Enlaces para revisar blogs y perfiles indexados.'],
+    ai:['IA de Outreach','Sugerencias de afinidad y borradores, con límite mensual.'],
+    mail_send:['Brevo · Envío','Solo destinatarios autorizados de QA y borradores aprobados.'],
+    mail_receive:['Brevo · Recepción','Recepción y registro de respuestas por webhook.']
+  };
+  sourcesPanel.addEventListener('toggle',async ()=>{
+    if (!sourcesPanel.open) return;
+    const status=el('outreach-integrations-status');
+    const list=el('outreach-integrations-list');
+    status.textContent='Consultando configuración…';
+    list.replaceChildren();
+    try {
+      const {rows}=await request('integrations_status');
+      const states={configured:'Configuración presente',missing:'Configuración pendiente',assisted:'Búsqueda asistida'};
+      for (const {id,state} of rows) {
+        if (!Object.hasOwn(sourceLabels,id)||!Object.hasOwn(states,state)) continue;
+        const [label,description]=sourceLabels[id];
+        list.append(node('dt',label),node('dd',states[state]+' · '+description));
+      }
+      status.textContent='La prueba de cada proveedor se realiza por separado.';
+    } catch(error) {
+      status.textContent=error.message;
+    }
+  });
+
+  function renderYouTubeDetails(card,details) {
+    if (!details) return;
+    const number=new Intl.NumberFormat('es-CR');
+    const facts=node('dl');
+    const subscribers=details.subscribers_hidden?'Ocultos por el canal':
+      details.subscribers!=null?number.format(BigInt(details.subscribers))+' (aprox.)':'Sin dato público';
+    for (const [label,value] of [
+      ['Suscriptores',subscribers],
+      ['Videos públicos',details.videos!=null?number.format(BigInt(details.videos)):'Sin dato público'],
+      ['País indicado en el canal',details.country],
+      ['Idioma indicado en el canal',details.language]
+    ]) {
+      if (value) facts.append(node('dt',label),node('dd',value));
+    }
+    card.append(node('p','Datos públicos de YouTube'),facts);
+    if (details.description) card.append(node('p',details.description));
+  }
+
   function publicSearchLinks(query,languageCode) {
     const youtube=new URL('https://www.youtube.com/results');
     youtube.searchParams.set('search_query',query);
@@ -110,12 +158,15 @@
       if (data.status!=='ok') {
         discoveryStatus.textContent=data.status==='not_configured'
           ? 'Puedes usar las búsquedas públicas. La conexión directa de YouTube requiere configuración.'
-          : 'YouTube no está disponible en este momento. Puedes usar las búsquedas públicas.';
+          : data.status==='quota'
+            ? 'Se alcanzó el límite de consultas de YouTube. Puedes usar las búsquedas públicas.'
+            : 'YouTube no está disponible en este momento. Puedes usar las búsquedas públicas.';
         return;
       }
       discoveryStatus.textContent=data.rows.length
         ? 'Resultados de YouTube. Confirma el perfil, su país y su audiencia antes de registrarlo.'
         : 'YouTube no devolvió canales para esta búsqueda.';
+      if (data.rows.length&&data.details_status!=='ok') discoveryStatus.textContent+=' Las métricas públicas no están disponibles en esta consulta.';
       for (const result of data.rows) {
         const url=new URL(result.url);
         const card=node('article');
@@ -135,6 +186,7 @@
         actions.className='admin-section-links';
         actions.append(link,use);
         card.append(node('h3',result.title),actions);
+        renderYouTubeDetails(card,result.public_details);
         discoveryResults.append(card);
       }
     } catch(error) {discoveryStatus.textContent=error.message;}
