@@ -66,7 +66,7 @@ function payload(body, action) {
     }
     case 'integrations_status': return {};
     case 'discover': return { query:field(body.query,100,2), language:choice(body.language,languages) };
-    case 'list': return { search:field(body.search,120), stage:choice(body.stage,stages), channel:choice(body.channel,channels),
+    case 'list': return { followup:choice(body.followup,['due','overdue','today','upcoming','unscheduled']), search:field(body.search,120), stage:choice(body.stage,stages), channel:choice(body.channel,channels),
       country:country(body.country), language:choice(body.language,languages), minimum:count(body.minimum,1e10), offset:count(body.offset,100000),
       campaign:field(body.campaign,100), min_affinity:count(body.min_affinity,12), order:choice(body.order,['recent','affinity']) };
     case 'add': return { name:field(body.name,100,2), channel:choice(body.channel,channels,true), source_url:source(body.source_url),

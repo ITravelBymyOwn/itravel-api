@@ -12,6 +12,7 @@
   Object.assign(errors,{partner_missing:'No se encontró una cuenta de colaborador registrada con ese código.',
     conversion_exists:'La ficha o la cuenta de Colaboradores ya tiene un vínculo activo.',campaign_missing:'Crea primero la campaña en Gestionar campañas.'});
   let offset = 0, requestVersion = 0;
+  const followupLabels={overdue:'Vencido',today:'Hoy',upcoming:'Programado',unscheduled:'Sin fecha'};
   function node(tag,text) {
     const item = document.createElement(tag);
     if (text) item.textContent = text;
@@ -62,6 +63,18 @@
   field(filter,'Audiencia mínima','minimum',{type:'number',min:0,max:10000000000,step:1});
   const order=field(filter,'Orden','order',{}, {recent:'Actividad reciente',affinity:'Mayor afinidad'});
   order.value='recent';
+  order.options[1].defaultSelected=true;
+  const followupFilter=field(filter,'Seguimiento','followup',{},{
+    due:'Vencidos y de hoy',overdue:'Vencidos',today:'Para hoy',upcoming:'Programados',unscheduled:'Sin fecha'
+  });
+  const dueShortcut=el('outreach-followup-due');
+  dueShortcut.addEventListener('click',()=>{
+    filter.reset();
+    followupFilter.value='due';
+    offset=0;
+    void load();
+    followupFilter.focus();
+  });
   field(filter,'Afinidad mínima sobre 12','min_affinity',{type:'number',min:0,max:12,step:1});
   field(filter,'Campaña (nombre exacto)','campaign',{maxLength:100});
   filter.append(button('Aplicar filtros','submit'));
@@ -924,7 +937,7 @@
     Object.assign(link,{href:row.source_url,target:'_blank',rel:'noopener noreferrer',className:'admin-inline-link'});
     article.append(node('h3',row.name),node('p',[channels[row.channel],row.country,languages[row.language],row.topic,
       row.audience == null ? null : new Intl.NumberFormat('es-CR').format(row.audience)+' de audiencia'].filter(Boolean).join(' · ')),
-      node('p',stages[row.stage]+(row.next_on?' · Seguimiento '+row.next_on:'')),link);
+      node('p',[stages[row.stage],followupLabels[row.followup_state],row.next_on].filter(Boolean).join(' · ')),link);
     const details=node('details');
     const form=node('form');
     form.className='admin-deal-fields';
@@ -971,10 +984,14 @@
     try {
       const {rows}=await request('list',{...values(filter),offset});
       if (version!==requestVersion) return;
+      if (!rows.length && offset>0) {
+        offset-=size;
+        return load(message,expandedConversionId);
+      }
       el('workspace').hidden=false;
       el('session-status').hidden=true;
       el('login').hidden=true;
-      el('list-status').textContent=message || (rows.length?'':'No hay prospectos para estos filtros.');
+      el('list-status').textContent=message || (rows.length?'':(followupFilter.value?'No hay prospectos con ese estado de seguimiento.':'No hay prospectos para estos filtros.'));
       el('rows').replaceChildren(...rows.slice(0,size).map(row=>card(row,expandedConversionId)));
       const pages=el('pages');
       pages.replaceChildren();
