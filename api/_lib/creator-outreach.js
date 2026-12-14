@@ -1,4 +1,4 @@
-import { outreachAddress, outreachInbound, outreachMail } from './creator-outreach-mail.js';
+import { outreachAddress, outreachInbound, outreachMail, outreachMailConfig } from './creator-outreach-mail.js';
 import { outreachAi } from './creator-outreach-ai.js';
 import { isCreatorQaDatabase } from './creator-portal.js';
 import { resolveSession, supabaseFetch } from './itbmo-foundation.js';
@@ -242,7 +242,7 @@ function integrationReadiness(env) {
     {id:'tiktok',state:'assisted'},
     {id:'web',state:'assisted'},
     {id:'ai',state:configured('OUTREACH_OPENAI_API_KEY')&&/^\d{1,8}$/.test(tokenLimit)&&Number(tokenLimit)>0?'configured':'missing'},
-    {id:'mail_send',state:configured('BREVO_API_KEY','OUTREACH_BREVO_SENDER_EMAIL','OUTREACH_BREVO_REPLY_EMAIL','OUTREACH_BREVO_QA_RECIPIENTS')?'configured':'missing'},
+    {id:'mail_send',state:outreachMailConfig(env).enabled?'configured':'missing'},
     {id:'mail_receive',state:configured('OUTREACH_BREVO_INBOUND_TOKEN')?'configured':'missing'}
   ];
 }
