@@ -1,6 +1,6 @@
 import { supabaseFetch } from './itbmo-foundation.js';
 
-const model='gpt-4.1-mini';
+const model='gpt-6-luna';
 const outputLimit=650;
 const ratingKeys=['topic_fit','audience_fit','content_quality','integration_fit'];
 const replyIntents=['interested','question','negotiation','declined','unsubscribe','unclear'];
@@ -9,6 +9,27 @@ const prompts={
   affinity:'Evalúa la evidencia aportada por el administrador. Puntúa cada criterio de 0 a 3: afinidad con viajes autogestionados, audiencia, calidad del contenido y posibilidad de integrar ITBMO. Devuelve los campos topic_fit, audience_fit, content_quality, integration_fit y rationale en español. Si no hay base suficiente para cualquiera de los criterios, devuelve null en ese criterio. Justifica los límites. No inventes hechos.',
   draft:'Escribe un borrador breve para el canal y el idioma indicados. ITBMO permite crear itinerarios personalizados. Trabaja solo con lo observado por el administrador. No prometas ganancias, pagos, ofertas, descuentos ni disponibilidad. Devuelve un objeto con el campo draft.'
 };
+const outputProperties={
+  affinity:{
+    ...Object.fromEntries(ratingKeys.map(key=>[key,{type:['integer','null'],enum:[0,1,2,3,null]}])),
+    rationale:{type:'string'}
+  },
+  draft:{draft:{type:'string'}},
+  reply:{
+    intent:{type:'string',enum:replyIntents},
+    summary:{type:'string'},
+    objections:{type:'array',items:{type:'string'}},
+    next_step:{type:'string'}
+  }
+};
+
+function outputFormat(purpose) {
+  const properties=outputProperties[purpose];
+  return {type:'json_schema',name:'outreach_'+purpose,strict:true,schema:{
+    type:'object',properties,required:Object.keys(properties),additionalProperties:false
+  }};
+}
+
 function tokenLimit() {
   const configured=process.env.OUTREACH_AI_MONTHLY_TOKENS?.trim();
   return configured && /^\d{1,8}$/.test(configured) ? Math.min(Number(configured),10000000) : 0;
@@ -66,7 +87,7 @@ export async function outreachAi(actor,action,data) {
       headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},
       redirect:'error',signal:AbortSignal.timeout(18000),body:JSON.stringify({
         model,instructions,input,max_output_tokens:outputLimit,store:false,
-        text:{format:{type:'json_object'}}
+        reasoning:{effort:'none'},text:{format:outputFormat(data.purpose)}
       })});
     if (!response.ok) return {status:'provider_error'};
     const result=await response.json();
