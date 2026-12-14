@@ -307,22 +307,38 @@
         status.textContent='Revisa la sugerencia antes de aplicarla.';
         apply(data.suggestion,result,status);
       } catch(error) {status.textContent=error.message;}
-      finally {generate.disabled=false;}
+      finally {
+        generate.disabled=false;
+        if (budgetPanel.open) void loadAiBudget();
+      }
     });
     return area;
   }
   const budgetPanel=el('outreach-budget');
-  budgetPanel.addEventListener('toggle',async ()=>{
-    if(!budgetPanel.open)return;
+  let budgetRequest=0;
+  async function loadAiBudget() {
+    const version=++budgetRequest;
     const status=el('outreach-budget-status');
     status.textContent='Consultando consumo…';
     try {
       const data=await request('ai_status');
-      const amount=new Intl.NumberFormat('es-CR');
-      status.textContent=data.enabled
-        ? amount.format(data.used)+' de '+amount.format(data.limit)+' tokens contabilizados o reservados en '+data.period.slice(0,7)+'.'
-        : 'IA desactivada. Falta configurar una clave o un límite mensual de Outreach.';
-    } catch(error) {status.textContent=error.message;}
+      if (version!==budgetRequest) return;
+      const number=new Intl.NumberFormat('es-CR');
+      const n=value=>number.format(value);
+      const period=data.period?.slice(0,7);
+      if (!data.enabled) {
+        status.textContent='IA desactivada. Falta configurar una clave o un límite mensual de Outreach.';
+      } else if (Number.isInteger(data.consumed)) {
+        status.textContent=`${period} · ${n(data.consumed)} tokens consumidos · ${n(data.reserved)} reservados · ${n(data.available)} disponibles · Límite mensual ${n(data.limit)}.`;
+      } else {
+        status.textContent=`${n(data.used)} de ${n(data.limit)} tokens contabilizados o reservados en ${period}.`;
+      }
+    } catch(error) {
+      if (version===budgetRequest) status.textContent=error.message;
+    }
+  }
+  budgetPanel.addEventListener('toggle',()=>{
+    if (budgetPanel.open) void loadAiBudget();
   });
 
   function affinityPanel(row) {

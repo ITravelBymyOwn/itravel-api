@@ -2,6 +2,7 @@ import { supabaseFetch } from './itbmo-foundation.js';
 
 const model='gpt-6-luna';
 const outputLimit=650;
+const preExecutionRejections=new Set([400,401,403,404,422,429]);
 const ratingKeys=['topic_fit','audience_fit','content_quality','integration_fit'];
 const replyIntents=['interested','question','negotiation','declined','unsubscribe','unclear'];
 const prompts={
@@ -79,7 +80,8 @@ export async function outreachAi(actor,action,data) {
     ? data.evidence.replace(/https?:\/\/[^\s]+/gi,'[enlace]').replace(/[\w.+-]+@[\w.-]+\.[a-z]{2,}/gi,'[correo]')
     : data.evidence;
   const input=JSON.stringify({...data,evidence});
-  const reserve=Buffer.byteLength(instructions+input,'utf8')+outputLimit+512;
+  const format=outputFormat(data.purpose);
+  const reserve=Buffer.byteLength(instructions+input+JSON.stringify(format),'utf8')+outputLimit+512;
   const ticket=await budget({...params,p_action:'reserve',p_purpose:data.purpose,p_tokens:reserve});
   if (ticket?.status!=='reserved') return ticket;
   try {
@@ -87,12 +89,16 @@ export async function outreachAi(actor,action,data) {
       headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},
       redirect:'error',signal:AbortSignal.timeout(18000),body:JSON.stringify({
         model,instructions,input,max_output_tokens:outputLimit,store:false,
-        reasoning:{effort:'none'},text:{format:outputFormat(data.purpose)}
+        reasoning:{effort:'none'},text:{format}
       })});
     if (!response.ok) {
-      const error=await response.json().then(body=>body?.error?.code).catch(()=>null);
-      const code=typeof error==='string'&&/^[a-z_]{1,64}$/.test(error)?error:'unknown';
+      const error=await response.json().then(body=>body?.error).catch(()=>null);
+      const code=typeof error?.code==='string'&&/^[a-z_]{1,64}$/.test(error.code)?error.code:'unknown';
       console.warn('ITBMO Outreach OpenAI request rejected',{status:response.status,code});
+      if (error && typeof error==='object' && preExecutionRejections.has(response.status)) {
+        const settled=await budget({...params,p_action:'settle',p_id:ticket.id,p_tokens:0});
+        if (settled?.status!=='saved') console.warn('ITBMO Outreach AI reservation could not be released');
+      }
       return {status:'provider_error'};
     }
     const result=await response.json();
