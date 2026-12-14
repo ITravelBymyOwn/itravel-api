@@ -89,7 +89,12 @@ export async function outreachAi(actor,action,data) {
         model,instructions,input,max_output_tokens:outputLimit,store:false,
         reasoning:{effort:'none'},text:{format:outputFormat(data.purpose)}
       })});
-    if (!response.ok) return {status:'provider_error'};
+    if (!response.ok) {
+      const error=await response.json().then(body=>body?.error?.code).catch(()=>null);
+      const code=typeof error==='string'&&/^[a-z_]{1,64}$/.test(error)?error:'unknown';
+      console.warn('ITBMO Outreach OpenAI request rejected',{status:response.status,code});
+      return {status:'provider_error'};
+    }
     const result=await response.json();
     const used=result.usage?.total_tokens;
     if (Number.isInteger(used) && used>=0 && used<=100000) {
@@ -98,7 +103,9 @@ export async function outreachAi(actor,action,data) {
     }
     const suggestion=parseOutput(result,data.purpose);
     return suggestion?{status:'ok',suggestion}:{status:'provider_error'};
-  } catch {
+  } catch(error) {
+    const kind=error?.name==='TimeoutError'?'timeout':'request_error';
+    console.warn('ITBMO Outreach OpenAI request failed',{kind});
     return {status:'provider_error'};
   }
 }
