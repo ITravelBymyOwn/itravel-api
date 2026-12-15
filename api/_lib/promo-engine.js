@@ -98,7 +98,7 @@ export async function reservePromotion({ session_token, trip_id, code }) {
 
   try {
     const qaCheckout = process.env.VERCEL_ENV === 'preview' &&
-      process.env.VERCEL_GIT_COMMIT_REF === 'preview/creator-affiliates' &&
+      ['preview/creator-affiliates','preview/creem-checkout'].includes(process.env.VERCEL_GIT_COMMIT_REF) &&
       process.env.SUPABASE_URL?.replace(/\/$/, '') === 'https://gpfoqnnznncqisunmrlc.supabase.co';
     const inputs = {
       p_code: promoCode, p_user_id: session.user_id, p_trip_id: trip.id,

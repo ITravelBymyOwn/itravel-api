@@ -10,7 +10,7 @@ const projectUrl = 'https://gpfoqnnznncqisunmrlc.supabase.co';
 
 export function isCreatorPreview(env) {
   return env.VERCEL_ENV === 'preview' &&
-    env.VERCEL_GIT_COMMIT_REF === 'preview/creator-affiliates';
+    ['preview/creator-affiliates','preview/creem-checkout'].includes(env.VERCEL_GIT_COMMIT_REF);
 }
 
 export function isCreatorQaDatabase(env) {

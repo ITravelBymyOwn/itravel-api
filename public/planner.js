@@ -15740,14 +15740,81 @@ let paddleSdkPromise;
 let paddleInitialized = false;
 let paddleCheckoutBusy = false;
 
+const creemCopy = {
+  es:['Continuar a Creem','Vendedor: Creem','Abrir pago de prueba en Creem','Verificar pago'],
+  en:['Continue to Creem','Seller: Creem','Open Creem test checkout','Verify payment'],
+  de:['Weiter zu Creem','Verkäufer: Creem','Creem-Testzahlung öffnen','Zahlung prüfen'],
+  fr:['Continuer vers Creem','Vendeur : Creem','Ouvrir le paiement de test Creem','Vérifier le paiement'],
+  it:['Continua su Creem','Venditore: Creem','Apri il pagamento di prova Creem','Verifica il pagamento'],
+  pt:['Continuar para a Creem','Vendedor: Creem','Abrir pagamento de teste na Creem','Verificar pagamento']
+};
+
+function creemLabels() {
+  return creemCopy[String(plannerUILanguage()).split('-')[0]] || creemCopy.en;
+}
+
+async function beginCreemCheckout() {
+  if (paddleCheckoutBusy) return;
+  const select = qs('#checkout-billing-country');
+  const country = select.value;
+  if (!country || country === 'CR' || !commerceServerConfig?.billing_markets?.includes(country)) return;
+  const button = qs('#checkout-paddle');
+  const link = qs('#checkout-creem-link');
+  const tripId = currentTripId;
+  const payload = { session_token:getStoredSessionToken(), trip_id:tripId };
+  const es = getLang() === 'es';
+  paddleCheckoutBusy = true;
+  button.disabled = select.disabled = true;
+  try {
+    const existing = await paymentApi({ ...payload, action:'creem_status' });
+    if (currentTripId !== tripId) return;
+    if (existing.paid) {
+      link.hidden = true;
+      return await completePaymentGate();
+    }
+    if (existing.state === 'review' || existing.state === 'chargeback') throw new Error('CHECKOUT_ATTEMPT_ACTIVE');
+    const result = await paymentApi({
+      ...payload, action:'creem_create', billing_country:country,
+      expected_amount:Number(activePromoReservation?.final_amount ?? commerceServerConfig?.base_price).toFixed(2),
+      promo_redemption_id:activePromoReservation?.redemption_id || null
+    });
+    if (currentTripId !== tripId) return;
+    if (result.paid) {
+      link.hidden = true;
+      return await completePaymentGate();
+    }
+    if (!result.checkout_url) {
+      setCheckoutStatus(plannerDraftCopy('paymentPending') || (es?'El pago está pendiente de confirmación.':'Payment is awaiting confirmation.'));
+      return;
+    }
+    link.href = result.checkout_url;
+    link.textContent = creemLabels()[2];
+    link.hidden = false;
+    link.focus();
+  } catch (error) {
+    link.hidden = true;
+    link.removeAttribute('href');
+    setCheckoutStatus(error.message === 'CHECKOUT_ATTEMPT_ACTIVE'
+      ? (plannerDraftCopy('paymentReview') || (es?'Hay un intento por revisar.':'A payment attempt needs review.'))
+      : _commerceCopy_().error, 'error');
+  } finally {
+    paddleCheckoutBusy = false;
+    button.disabled = select.disabled = false;
+  }
+}
+
 function renderCheckoutProvider() {
   const market = qs('#checkout-billing-market');
   const select = qs('#checkout-billing-country');
   const paddle = qs('#checkout-paddle');
+  const creemLink = qs('#checkout-creem-link');
+  creemLink.hidden = true;
+  creemLink.removeAttribute('href');
   const paypal = qs('#checkout-paypal-wrap');
   const countries = commerceServerConfig?.billing_markets;
   const es = getLang() === 'es';
   market.hidden = !countries;
+  paddle.hidden = true;
   if (!countries) {
     paypal.style.display = '';
     return renderPayPalButtonsIfAvailable();
@@ -15761,11 +15828,12 @@ function renderCheckoutProvider() {
   countries.forEach(code => select.add(new Option(names.of(code), code)));
   select.value = countries.includes(previous) ? previous : '';
   qs('#checkout-billing-label').textContent = plannerDraftCopy('billingCountry') || (es?'País de facturación':'Billing country');
-  const provider = select.value === 'CR' ? 'paypal' : select.value ? 'paddle' : '';
+  const provider = select.value === 'CR' ? 'paypal' : select.value ? commerceServerConfig?.mor_provider || '' : '';
   paypal.style.display = provider === 'paypal' ? '' : 'none';
-  paddle.hidden = provider !== 'paddle';
-  paddle.textContent = plannerDraftCopy('continuePaddle') || (es?'Continuar a Paddle':'Continue to Paddle');
+  paddle.hidden = provider !== 'paddle' && provider !== 'creem';
+  paddle.textContent = provider === 'creem' ? creemLabels()[0] : plannerDraftCopy('continuePaddle') || (es?'Continuar a Paddle':'Continue to Paddle');
   qs('#checkout-seller').textContent = provider === 'paypal' ? 'I Travel By My Own · PayPal'
+    : provider === 'creem' ? creemLabels()[1]
     : provider === 'paddle' ? (plannerDraftCopy('paddleSeller') || (es?'Vendedor: Paddle':'Seller: Paddle')) : '';
   if (provider === 'paypal') return renderPayPalButtonsIfAvailable();
 }
@@ -16000,7 +16068,11 @@ function initCommerceAndSupport(){
   });
 
   qs('#checkout-billing-country')?.addEventListener('change',renderCheckoutProvider);
-  qs('#checkout-paddle')?.addEventListener('click',beginPaddleCheckout);
+  qs('#checkout-paddle')?.addEventListener('click', () =>
+    commerceServerConfig?.mor_provider === 'creem' ? beginCreemCheckout() : beginPaddleCheckout());
+  qs('#checkout-creem-link')?.addEventListener('click', () => {
+    qs('#checkout-paddle').textContent = creemLabels()[3];
+  });
   $checkoutClose?.addEventListener('click',closeCheckoutModal);
   $checkoutPromoApply?.addEventListener('click',applyPromotionCode);
   $checkoutPromoInput?.addEventListener('keydown',(e)=>{if(e.key==='Enter'){e.preventDefault();applyPromotionCode();}});
