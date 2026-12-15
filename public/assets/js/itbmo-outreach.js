@@ -171,6 +171,84 @@
     panel.append(node('p','Publicaciones recientes de YouTube'),links);
   }
 
+  function independentSources(evidence) {
+    const panel=node('details');
+    const inputs=node('div');
+    inputs.className='admin-deal-fields';
+    const name=field(inputs,'Nombre público o marca','web-name',{minLength:2,maxLength:100,required:true});
+    const context=field(inputs,'Mercado o tema (opcional)','web-context',{maxLength:100});
+    const search=button('Buscar fuentes web');
+    const status=node('p');
+    status.setAttribute('role','status');
+    const result=node('div');
+    panel.append(node('summary','Buscar evidencia independiente'),inputs,
+      node('p','Una consulta web cuesta aproximadamente USD 0,01 más tokens de Outreach. Abre las fuentes y confirma que correspondan al creador antes de usar la evidencia.'),
+      search,status,result);
+
+    for (const input of [name,context]) input.addEventListener('input',()=>{
+      status.textContent='';
+      result.replaceChildren();
+    });
+    search.addEventListener('click',async ()=>{
+      if (search.disabled||!name.reportValidity()) return;
+      const query=name.value.trim();
+      if (query.length<2) {
+        status.textContent='Escribe el nombre público o la marca.';
+        return;
+      }
+      search.disabled=true;
+      name.readOnly=true;
+      context.readOnly=true;
+      status.textContent='Buscando el sitio del creador y fuentes públicas…';
+      result.replaceChildren();
+      try {
+        const data=await request('research_web',{name:query,context:context.value.trim()});
+        if (data.status!=='ok') {
+          const messages={
+            no_sources:'No encontramos una fuente independiente con citas comprobables. El perfil sigue por revisar.',
+            limit:'Se alcanzó el presupuesto de IA de Outreach.',
+            not_configured:'La IA de Outreach requiere configuración.'
+          };
+          status.textContent=messages[data.status]||'La búsqueda web no está disponible en este momento.';
+          return;
+        }
+        const links=node('ul');
+        for (const source of data.sources) {
+          const item=node('li');
+          item.append(openLink(source.title,new URL(source.url)));
+          links.append(item);
+        }
+        const use=button('Usar evidencia tras revisar las fuentes');
+        use.addEventListener('click',()=>{
+          const url=new URL(data.sources[0].url);
+          const reference='\nFuente: '+(url.href.length<=230?url.href:url.origin);
+          const proposed=data.summary.slice(0,600-reference.length)+reference;
+          const current=evidence.value.trim();
+          const combined=current?current+'\n\n'+proposed:proposed;
+          if (combined.length>600) {
+            status.textContent='La ficha ya contiene evidencia. Selecciona los hallazgos que quieras agregar en el campo de evidencia.';
+            return;
+          }
+          evidence.value=combined;
+          evidence.dispatchEvent(new Event('input'));
+          use.disabled=true;
+          status.textContent='Evidencia agregada. Puedes revisarla y luego evaluar la afinidad.';
+          evidence.focus();
+        });
+        result.append(node('p',data.summary),links,use);
+        status.textContent='Fuentes candidatas. Confirma que correspondan al mismo creador.';
+      } catch(error) {
+        status.textContent=error.message;
+      } finally {
+        search.disabled=false;
+        name.readOnly=false;
+        context.readOnly=false;
+        if (budgetPanel.open) void loadAiBudget();
+      }
+    });
+    return panel;
+  }
+
   function discoveryResearch(entries) {
     const run=button('Investigar publicaciones de todos los canales');
     const rank=button('Priorizar con evidencia aportada');
@@ -371,7 +449,7 @@
         const assessment=node('div');
         evaluation.append(node('summary','Evaluar potencial'),
           node('p','Describe señales que provengan de su sitio, media kit o conversaciones con el creador. Incluye la fuente.'),
-          inputs,evaluate,assessment);
+          inputs,independentSources(evidence),evaluate,assessment);
         actions.append(link,research,use);
         card.append(node('h3',result.title),label,actions);
         renderYouTubeDetails(card,result.public_details);

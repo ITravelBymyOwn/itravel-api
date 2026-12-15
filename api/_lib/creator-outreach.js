@@ -57,6 +57,7 @@ function payload(body, action) {
       return {id:body.id,recipient,subject};
     }
     case 'ai_status': return {};
+    case 'research_web': return {purpose:'web_research',name:field(body.name,100,2),context:field(body.context,100)};
     case 'ai_suggest': {
       const purpose=choice(body.purpose,['affinity','draft','reply'],true);
       const evidence=field(body.evidence,1200,10);
@@ -316,10 +317,10 @@ export default async function creatorOutreach(req,res) {
       if(!['ok','not_configured','uncertain'].includes(result?.status))return res.status(502).json({code:'STORAGE'});
       return res.status(200).json(result);
     }
-    if (body.action === 'ai_status' || body.action === 'ai_suggest') {
+    if (['ai_status','ai_suggest','research_web'].includes(body.action)) {
       const result=await outreachAi(session.user_id,body.action,data);
       if (result?.status==='forbidden') return res.status(403).json({code:'FORBIDDEN'});
-      if (!['ok','not_configured','limit','provider_error'].includes(result?.status)) return res.status(502).json({code:'STORAGE'});
+      if (!['ok','not_configured','limit','provider_error','no_sources'].includes(result?.status)) return res.status(502).json({code:'STORAGE'});
       return res.status(200).json(result);
     }
     if (['discover','research_youtube','integrations_status'].includes(body.action)) {
