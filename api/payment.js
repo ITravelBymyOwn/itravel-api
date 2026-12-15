@@ -85,6 +85,8 @@ const TILOPAY_ENABLED =
 function jsonHeaders(extra = {}) {
   return {
     apikey: SUPABASE_SECRET_KEY,
+    // Legacy Supabase service keys are JWTs and PostgREST uses the bearer role.
+    ...(SUPABASE_SECRET_KEY?.startsWith('eyJ') ? { Authorization: `Bearer ${SUPABASE_SECRET_KEY}` } : {}),
     "Content-Type": "application/json",
     Accept: "application/json",
     ...extra
@@ -647,6 +649,9 @@ async function handleCreemWebhook(req, res) {
   }
   const raw = Buffer.concat(chunks);
   if (!verifyCreemSignature(raw, req.headers['creem-signature'], sandboxCreem.webhookSecret)) {
+    console.warn('Creem webhook signature rejected', {
+      hasSignature: typeof req.headers['creem-signature'] === 'string', bodyBytes: raw.length
+    });
     return res.status(401).end();
   }
   let event;

@@ -112,6 +112,8 @@ export function sanitizeProperties(input = {}) {
 function headers(extra = {}) {
   return {
     apikey: SUPABASE_SECRET_KEY,
+    // Legacy Supabase service keys are JWTs and PostgREST uses the bearer role.
+    ...(SUPABASE_SECRET_KEY?.startsWith('eyJ') ? { Authorization: `Bearer ${SUPABASE_SECRET_KEY}` } : {}),
     'Content-Type': 'application/json',
     Accept: 'application/json',
     ...extra
