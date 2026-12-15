@@ -186,6 +186,12 @@
       for (const entry of ordered) discoveryResults.append(entry.card);
     }
 
+    function showResearchSummary(outcome='') {
+      const prioritized=entries.filter(entry=>entry.priority).length;
+      researchStatus.textContent=[outcome,prioritized+' con prioridad sugerida · '+
+        (entries.length-prioritized)+' por revisar. Todos los canales siguen disponibles.'].filter(Boolean).join(' ');
+    }
+
     async function research(entry) {
       entry.panel.replaceChildren(node('p','Consultando publicaciones de YouTube…'));
       const data=await request('research_youtube',{channel_id:entry.channelId});
@@ -242,8 +248,7 @@
           if (outcome||stopped) break;
         }
         if (operation===prioritize) displayOrder();
-        const prioritized=entries.filter(entry=>entry.priority).length;
-        researchStatus.textContent=[outcome||(stopped?'Proceso detenido.':''),prioritized+' con prioridad sugerida · '+(entries.length-prioritized)+' por revisar. Todos los canales siguen disponibles.'].filter(Boolean).join(' ');
+        showResearchSummary(outcome||(stopped?'Proceso detenido.':''));
       } finally {
         busy=false;
         discoverButton.disabled=false;
@@ -288,6 +293,7 @@
         entry.assessed=null;
         entry.label.textContent='Por revisar';
         entry.assessment.replaceChildren();
+        showResearchSummary();
       });
     }
   }
