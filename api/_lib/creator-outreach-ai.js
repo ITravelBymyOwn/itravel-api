@@ -2,7 +2,7 @@ import { supabaseFetch } from './itbmo-foundation.js';
 
 const model='gpt-6-luna';
 const outputLimit=650;
-const webContextReserve=16000;
+const webContextReserve=12000;
 const webExcludedDomains=['youtube.com','youtu.be','googlevideo.com','instagram.com','facebook.com','tiktok.com','linkedin.com','x.com','twitter.com'];
 const preExecutionRejections=new Set([400,401,403,404,422,429]);
 const ratingKeys=['topic_fit','audience_fit','content_quality','integration_fit'];
@@ -117,8 +117,8 @@ export async function outreachAi(actor,action,data) {
     : data.evidence;
   const input=JSON.stringify({...data,evidence});
   const format=web?null:outputFormat(data.purpose);
-  const reserve=Buffer.byteLength(instructions+input+JSON.stringify(format),'utf8')+outputLimit+512+
-    (web?webContextReserve:0);
+  const reserve=web?webContextReserve:
+    Buffer.byteLength(instructions+input+JSON.stringify(format),'utf8')+outputLimit+512;
   // Web research feeds the affinity review and uses its existing budget category.
   const ticket=await budget({...params,p_action:'reserve',p_purpose:web?'affinity':data.purpose,p_tokens:reserve});
   if (ticket?.status!=='reserved') return ticket;
