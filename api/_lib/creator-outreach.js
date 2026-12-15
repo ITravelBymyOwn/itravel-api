@@ -64,6 +64,11 @@ function payload(body, action) {
         medium:choice(body.medium,['email','instagram','tiktok','youtube','other'],true),
         locale:choice(body.locale,languages.filter(lang=>lang!=='other'),true)};
     }
+    case 'research_youtube': {
+      const channelId=field(body.channel_id,24,24);
+      if (!channelIdPattern.test(channelId)) throw new Error('invalid');
+      return {channelId,query:field(body.query,100,2)};
+    }
     case 'integrations_status': return {};
     case 'discover': return { query:field(body.query,100,2), language:choice(body.language,languages) };
     case 'list': return { followup:choice(body.followup,['due','overdue','today','upcoming','unscheduled']), search:field(body.search,120), stage:choice(body.stage,stages), channel:choice(body.channel,channels),
@@ -232,6 +237,48 @@ export async function discoverYouTube({query,language},key,fetcher=fetch) {
   return {status:'ok',rows:[...found.values()],details_status:details.status};
 }
 
+// Use YouTube's uploads playlist, so researching results does not consume search calls.
+async function youtubeResearch({channelId,query},key,actor) {
+  const channelsResult=await youtubeList('channels',{
+    part:'snippet,contentDetails',id:channelId,
+    fields:'items(id,snippet(title,description),contentDetails/relatedPlaylists/uploads)'
+  },key,fetch);
+  if (channelsResult.status!=='ok') return {status:channelsResult.status};
+  const channel=channelsResult.items.find(item=>item?.id===channelId);
+  if (!channel) return {status:'missing'};
+
+  const playlistId=channel.contentDetails?.relatedPlaylists?.uploads;
+  const uploads=typeof playlistId==='string'&&/^[A-Za-z0-9_-]{1,100}$/.test(playlistId)
+    ? await youtubeList('playlistItems',{
+      part:'snippet,contentDetails',playlistId,maxResults:'5',
+      fields:'items(snippet/title,contentDetails(videoId,videoPublishedAt))'
+    },key,fetch)
+    : {status:'unavailable'};
+  const seen=new Set();
+  const videos=[];
+  for (const upload of uploads.items??[]) {
+    const id=upload?.contentDetails?.videoId;
+    const title=upload?.snippet?.title;
+    const published=upload?.contentDetails?.videoPublishedAt;
+    if (typeof id!=='string'||!/^[A-Za-z0-9_-]{11}$/.test(id)||seen.has(id)||
+        typeof title!=='string'||!title.trim()||/^(Private|Deleted) video$/i.test(title.trim())) continue;
+    seen.add(id);
+    videos.push({
+      id,title:title.trim().slice(0,150),
+      date:typeof published==='string'&&/^\d{4}-\d{2}-\d{2}T/.test(published)?published.slice(0,10):null
+    });
+  }
+
+  const title=typeof channel.snippet?.title==='string'?channel.snippet.title.trim().slice(0,150):'';
+  const description=typeof channel.snippet?.description==='string'?channel.snippet.description.trim().slice(0,500):'';
+  const evidence=JSON.stringify({query,title,description,videos:videos.map(({title,date})=>({title,date}))})
+    .replace(/https?:\/\/[^\s"\\]+/gi,'[enlace]').replace(/[\w.+-]+@[\w.-]+\.[a-z]{2,}/gi,'[correo]');
+  const result={status:'ok',videos,uploads_status:uploads.status,assessment_status:'insufficient'};
+  if (!videos.length&&description.length<40) return result;
+  const analysis=await outreachAi(actor,'ai_suggest',{purpose:'affinity',evidence,research:true});
+  return {...result,assessment_status:analysis?.status??'provider_error',suggestion:analysis?.suggestion??null};
+}
+
 // Readiness reports runtime configuration, never credential values or successful provider authentication.
 function integrationReadiness(env) {
   const configured=(...names)=>names.every(name=>Boolean(env[name]?.trim()));
@@ -282,14 +329,17 @@ export default async function creatorOutreach(req,res) {
       if (!['ok','not_configured','limit','provider_error'].includes(result?.status)) return res.status(502).json({code:'STORAGE'});
       return res.status(200).json(result);
     }
-    if (['discover','integrations_status'].includes(body.action)) {
+    if (['discover','research_youtube','integrations_status'].includes(body.action)) {
       const admin = await supabaseFetch('/rpc/itbmo_accounting_admin',{method:'POST',
         body:JSON.stringify({p_profile:session.user_id})});
       if (admin !== true) return res.status(403).json({code:'FORBIDDEN'});
       if (body.action==='integrations_status') return res.status(200).json({status:'ok',rows:integrationReadiness(process.env)});
       const key = process.env.YOUTUBE_OUTREACH_API_KEY?.trim();
       if (!key) return res.status(200).json({status:'not_configured'});
-      return res.status(200).json(await discoverYouTube(data,key));
+      const result=body.action==='research_youtube'
+        ? await youtubeResearch(data,key,session.user_id)
+        : await discoverYouTube(data,key);
+      return res.status(200).json(result);
     }
     if (body.action.startsWith('finance_')) {
       const result=await supabaseFetch('/rpc/itbmo_outreach_campaign_finance',{method:'POST',
