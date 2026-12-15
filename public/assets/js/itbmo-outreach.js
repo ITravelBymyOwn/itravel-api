@@ -96,7 +96,7 @@
   }
   const sourcesPanel=el('outreach-integrations');
   const sourceLabels={
-    youtube:['YouTube Data API','Búsqueda de canales, publicaciones públicas y sugerencias de prioridad.'],
+    youtube:['YouTube Data API','Búsqueda de canales y publicaciones públicas.'],
     instagram:['Instagram / Meta','Búsqueda asistida de perfiles públicos. Business Discovery requiere acceso de Meta.'],
     tiktok:['TikTok','Búsqueda asistida. La conexión comercial requiere acceso autorizado de TikTok One.'],
     web:['Búsqueda web','Enlaces para revisar blogs y perfiles indexados.'],
@@ -147,132 +147,149 @@
     content_quality:'Claridad del contenido',integration_fit:'Posible integración con ITBMO'
   };
 
-  function researchPriority(data) {
-    const suggestion=data.suggestion;
-    const supported=data.status==='ok' && data.videos.length>=2;
-    return supported && suggestion?.topic_fit>=2 && suggestion?.integration_fit>=2;
+  function researchPriority(suggestion) {
+    return suggestion?.topic_fit>=2 && suggestion?.integration_fit>=2;
   }
 
   function renderResearch(panel,data) {
     panel.replaceChildren();
-    if (data.status!=='ok') {
-      panel.append(node('p',data.status==='quota'
-        ? 'Se alcanzó el límite de YouTube. El canal queda disponible para revisión.'
-        : 'No se pudo consultar este canal. Queda disponible para revisión.'));
+    if (!data.videos?.length) {
+      panel.append(node('p',data.status==='quota'||data.uploads_status==='quota'
+        ? 'Se alcanzó el límite de consultas de YouTube.'
+        : 'No hay publicaciones disponibles en esta consulta. Puedes abrir el canal y revisarlo.'));
       return;
     }
-    if (data.videos.length) {
-      const links=node('ul');
-      for (const video of data.videos) {
-        const item=node('li');
-        const videoUrl=new URL('https://www.youtube.com/watch');
-        videoUrl.searchParams.set('v',video.id);
-        item.append(openLink(video.title,videoUrl));
-        if (video.date) item.append(' · '+video.date);
-        links.append(item);
-      }
-      panel.append(node('p','Publicaciones consultadas'),links);
-    } else {
-      panel.append(node('p','No pudimos consultar publicaciones públicas. Revisa el canal directamente.'));
+    const links=node('ul');
+    for (const video of data.videos) {
+      const item=node('li');
+      const videoUrl=new URL('https://www.youtube.com/watch');
+      videoUrl.searchParams.set('v',video.id);
+      item.append(openLink(video.title,videoUrl));
+      if (video.date) item.append(' · '+video.date);
+      links.append(item);
     }
-    if (!data.suggestion) {
-      const detail={
-        limit:'Se alcanzó el presupuesto de IA de Outreach.',
-        not_configured:'La IA de Outreach requiere configuración.',
-        insufficient:'La muestra pública es insuficiente.',
-        provider_error:'La IA no devolvió una evaluación.'
-      };
-      panel.append(node('p',(detail[data.assessment_status]||'Evaluación pendiente.')+' El perfil queda para revisión.'));
-      return;
-    }
-    const checks=node('dl');
-    for (const [key,label] of Object.entries(researchCriteria)) {
-      const value=data.suggestion[key];
-      checks.append(node('dt',label),node('dd',value==null?'Sin evidencia suficiente':value+'/3'));
-    }
-    panel.append(checks,node('p',data.suggestion.rationale));
+    panel.append(node('p','Publicaciones recientes de YouTube'),links);
   }
 
-  function discoveryResearch(entries,query) {
-    const run=button('Investigar y priorizar resultados');
+  function discoveryResearch(entries) {
+    const run=button('Investigar publicaciones de todos los canales');
+    const rank=button('Priorizar con evidencia aportada');
     const stop=button('Detener después de este canal');
     stop.hidden=true;
+    researchStatus.textContent='Consulta hasta cinco publicaciones por canal. Para priorizar, añade evidencia de una fuente independiente en la ficha del resultado.';
+    researchActions.replaceChildren(run,rank,stop);
     let busy=false;
     let stopped=false;
-    researchStatus.textContent='La revisión consulta hasta cinco publicaciones por canal y usa el presupuesto de IA de Outreach.';
-    researchActions.replaceChildren(run,stop);
 
     function displayOrder() {
       const ordered=[...entries].sort((a,b)=>Number(b.priority)-Number(a.priority));
       for (const entry of ordered) discoveryResults.append(entry.card);
     }
 
-    async function review(entry) {
-      entry.label.textContent='Consultando publicaciones y evaluando afinidad…';
-      try {
-        const data=await request('research_youtube',{channel_id:entry.channelId,query});
-        entry.data=data;
-        entry.priority=researchPriority(data);
-        entry.label.textContent=entry.priority?'Prioridad sugerida · requiere revisión':'Por revisar';
-        renderResearch(entry.panel,data);
-        return data;
-      } catch(error) {
-        entry.label.textContent='Por revisar';
-        entry.panel.replaceChildren(node('p',error.message));
-        return null;
-      }
+    async function research(entry) {
+      entry.panel.replaceChildren(node('p','Consultando publicaciones de YouTube…'));
+      const data=await request('research_youtube',{channel_id:entry.channelId});
+      entry.researched=data.status==='ok' && data.uploads_status==='ok';
+      renderResearch(entry.panel,data);
+      return data.status==='quota'||data.uploads_status==='quota'?'Se alcanzó el límite de YouTube.':'';
     }
 
-    async function execute(queue,batch) {
+    async function prioritize(entry) {
+      entry.assessment.replaceChildren(node('p','Evaluando la evidencia aportada…'));
+      const evidence=entry.evidence.value.trim();
+      const data=await request('ai_suggest',{purpose:'affinity',evidence});
+      if (data.status!=='ok'||!data.suggestion) {
+        entry.assessment.replaceChildren(node('p',data.status==='limit'
+          ? 'Se alcanzó el presupuesto de IA de Outreach.'
+          : 'La evaluación asistida no está disponible. El perfil queda para revisión.'));
+        return ['limit','not_configured'].includes(data.status)?'La IA no está disponible para continuar.':'';
+      }
+      const checks=node('dl');
+      for (const [key,label] of Object.entries(researchCriteria)) {
+        const value=data.suggestion[key];
+        checks.append(node('dt',label),node('dd',value==null?'Sin evidencia suficiente':value+'/3'));
+      }
+      entry.priority=researchPriority(data.suggestion);
+      entry.assessed=evidence;
+      entry.label.textContent=entry.priority?'Prioridad sugerida · requiere revisión':'Por revisar';
+      entry.assessment.replaceChildren(checks,node('p',data.suggestion.rationale));
+      return '';
+    }
+
+    async function execute(queue,operation) {
       if (busy||!queue.length) return;
       busy=true;
       stopped=false;
+      stop.hidden=queue.length<2;
       discoverButton.disabled=true;
       run.disabled=true;
-      stop.hidden=!batch;
-      for (const entry of entries) entry.research.disabled=true;
-      let done=0;
+      rank.disabled=true;
+      for (const entry of entries) {
+        entry.research.disabled=true;
+        entry.evaluate.disabled=true;
+        entry.evidence.readOnly=true;
+      }
       let outcome='';
       try {
-        for (const entry of queue) {
-          researchStatus.textContent='Investigando '+(done+1)+' de '+queue.length+'…';
-          const data=await review(entry);
-          done++;
-          if (data?.status==='quota'||data?.uploads_status==='quota') {
-            outcome='Se alcanzó el límite de YouTube.';
-            break;
+        for (const [index,entry] of queue.entries()) {
+          researchStatus.textContent=(operation===research?'Investigando ':'Evaluando ')+(index+1)+' de '+queue.length+'…';
+          try {
+            outcome=await operation(entry);
+          } catch(error) {
+            const panel=operation===research?entry.panel:entry.assessment;
+            panel.replaceChildren(node('p',error.message));
           }
-          if (['limit','not_configured'].includes(data?.assessment_status)) {
-            outcome='La IA no está disponible para continuar esta revisión.';
-            break;
-          }
-          if (stopped) {
-            outcome='Investigación detenida.';
-            break;
-          }
+          if (outcome||stopped) break;
         }
-        displayOrder();
+        if (operation===prioritize) displayOrder();
         const prioritized=entries.filter(entry=>entry.priority).length;
-        const available=entries.length-prioritized;
-        researchStatus.textContent=[outcome,prioritized+' con prioridad sugerida · '+available+' por revisar. Todos los canales siguen disponibles.'].filter(Boolean).join(' ');
+        researchStatus.textContent=[outcome||(stopped?'Proceso detenido.':''),prioritized+' con prioridad sugerida · '+(entries.length-prioritized)+' por revisar. Todos los canales siguen disponibles.'].filter(Boolean).join(' ');
       } finally {
         busy=false;
         discoverButton.disabled=false;
         run.disabled=false;
+        rank.disabled=false;
         stop.hidden=true;
-        for (const entry of entries) entry.research.disabled=false;
-        if (budgetPanel.open) void loadAiBudget();
+        for (const entry of entries) {
+          entry.research.disabled=false;
+          entry.evaluate.disabled=false;
+          entry.evidence.readOnly=false;
+        }
+        if (operation===prioritize&&budgetPanel.open) void loadAiBudget();
       }
     }
 
     run.addEventListener('click',()=>{
-      const queue=entries.filter(entry=>entry.data?.status!=='ok'||
-        ['limit','not_configured','provider_error'].includes(entry.data.assessment_status));
-      if (queue.length) void execute(queue,true);
-      else researchStatus.textContent='Estos resultados ya se investigaron. Puedes volver a revisar un canal de forma individual.';
+      const queue=entries.filter(entry=>!entry.researched);
+      if (queue.length) void execute(queue,research);
+      else researchStatus.textContent='Ya se consultaron las publicaciones. Puedes actualizar un canal de forma individual.';
+    });
+    function ready(entry) {
+      return entry.evidence.value.trim().length>=10;
+    }
+    rank.addEventListener('click',()=>{
+      const queue=entries.filter(entry=>ready(entry)&&entry.evidence.value.trim()!==entry.assessed);
+      if (queue.length) void execute(queue,prioritize);
+      else researchStatus.textContent='Agrega evidencia independiente nueva en al menos un canal.';
     });
     stop.addEventListener('click',()=>{stopped=true;});
-    for (const entry of entries) entry.research.addEventListener('click',()=>void execute([entry],false));
+    for (const entry of entries) {
+      entry.research.addEventListener('click',()=>void execute([entry],research));
+      entry.evaluate.addEventListener('click',()=>{
+        if (!ready(entry)) {
+          entry.evidence.reportValidity();
+          return;
+        }
+        void execute([entry],prioritize);
+      });
+      entry.evidence.addEventListener('input',()=>{
+        if (entry.assessed==null||entry.evidence.value.trim()===entry.assessed) return;
+        entry.priority=false;
+        entry.assessed=null;
+        entry.label.textContent='Por revisar';
+        entry.assessment.replaceChildren();
+      });
+    }
   }
 
   function publicSearchLinks(query,languageCode) {
@@ -338,14 +355,26 @@
         const research=button('Investigar canal');
         const label=node('p','Por revisar');
         const panel=node('div');
+        const evaluation=node('details');
+        const inputs=node('div');
+        inputs.className='admin-deal-fields';
+        const evidence=field(inputs,'Evidencia independiente','evidence',{
+          multiline:true,required:true,minLength:10,maxLength:600
+        });
+        const evaluate=button('Evaluar afinidad');
+        const assessment=node('div');
+        evaluation.append(node('summary','Evaluar potencial'),
+          node('p','Describe señales que provengan de su sitio, media kit o conversaciones con el creador. Incluye la fuente.'),
+          inputs,evaluate,assessment);
         actions.append(link,research,use);
         card.append(node('h3',result.title),label,actions);
         renderYouTubeDetails(card,result.public_details);
-        card.append(panel);
+        card.append(panel,evaluation);
         discoveryResults.append(card);
-        entries.push({card,research,label,panel,channelId:url.pathname.split('/').at(-1),priority:false});
+        entries.push({card,research,label,panel,evidence,evaluate,assessment,
+          channelId:url.pathname.split('/').at(-1),priority:false});
       }
-      if (entries.length) discoveryResearch(entries,query);
+      if (entries.length) discoveryResearch(entries);
     } catch(error) {discoveryStatus.textContent=error.message;}
     finally {discoverButton.disabled=false;}
   });

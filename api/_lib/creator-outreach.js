@@ -67,7 +67,7 @@ function payload(body, action) {
     case 'research_youtube': {
       const channelId=field(body.channel_id,24,24);
       if (!channelIdPattern.test(channelId)) throw new Error('invalid');
-      return {channelId,query:field(body.query,100,2)};
+      return {channelId};
     }
     case 'integrations_status': return {};
     case 'discover': return { query:field(body.query,100,2), language:choice(body.language,languages) };
@@ -238,10 +238,10 @@ export async function discoverYouTube({query,language},key,fetcher=fetch) {
 }
 
 // Use YouTube's uploads playlist, so researching results does not consume search calls.
-async function youtubeResearch({channelId,query},key,actor) {
+async function youtubeResearch({channelId},key) {
   const channelsResult=await youtubeList('channels',{
-    part:'snippet,contentDetails',id:channelId,
-    fields:'items(id,snippet(title,description),contentDetails/relatedPlaylists/uploads)'
+    part:'contentDetails',id:channelId,
+    fields:'items(id,contentDetails/relatedPlaylists/uploads)'
   },key,fetch);
   if (channelsResult.status!=='ok') return {status:channelsResult.status};
   const channel=channelsResult.items.find(item=>item?.id===channelId);
@@ -269,14 +269,7 @@ async function youtubeResearch({channelId,query},key,actor) {
     });
   }
 
-  const title=typeof channel.snippet?.title==='string'?channel.snippet.title.trim().slice(0,150):'';
-  const description=typeof channel.snippet?.description==='string'?channel.snippet.description.trim().slice(0,500):'';
-  const evidence=JSON.stringify({query,title,description,videos:videos.map(({title,date})=>({title,date}))})
-    .replace(/https?:\/\/[^\s"\\]+/gi,'[enlace]').replace(/[\w.+-]+@[\w.-]+\.[a-z]{2,}/gi,'[correo]');
-  const result={status:'ok',videos,uploads_status:uploads.status,assessment_status:'insufficient'};
-  if (!videos.length&&description.length<40) return result;
-  const analysis=await outreachAi(actor,'ai_suggest',{purpose:'affinity',evidence,research:true});
-  return {...result,assessment_status:analysis?.status??'provider_error',suggestion:analysis?.suggestion??null};
+  return {status:'ok',videos,uploads_status:uploads.status};
 }
 
 // Readiness reports runtime configuration, never credential values or successful provider authentication.
@@ -337,7 +330,7 @@ export default async function creatorOutreach(req,res) {
       const key = process.env.YOUTUBE_OUTREACH_API_KEY?.trim();
       if (!key) return res.status(200).json({status:'not_configured'});
       const result=body.action==='research_youtube'
-        ? await youtubeResearch(data,key,session.user_id)
+        ? await youtubeResearch(data,key)
         : await discoverYouTube(data,key);
       return res.status(200).json(result);
     }
