@@ -627,7 +627,23 @@ async function handleCreemCheckout(res, body, session, action) {
     metadata:{ itbmo_payment_id:payment.id }
   } });
   const url = hostedCheckout(checkout.checkout_url);
-  if (!checkoutMatches(payment, checkout) || !url) throw new Error('CREEM_CHECKOUT_INVALID');
+  if (!checkoutMatches(payment, checkout) || !url) {
+    const product = typeof checkout.product === 'string' ? checkout.product : checkout.product?.id;
+    let host;
+    try { host = new URL(checkout.checkout_url).hostname; } catch {}
+    console.warn('Creem checkout response did not match the test purchase', {
+      hasCheckoutId: creemId(checkout.id, 'ch'),
+      isTestMode: checkout.mode === 'test',
+      requestMatches: checkout.request_id === payment.id,
+      paymentMetadataMatches: checkout.metadata?.itbmo_payment_id === payment.id,
+      hasUnits: checkout.units != null,
+      singleUnit: checkout.units === 1,
+      productMatches: product === productId,
+      trustedUrl: Boolean(url),
+      checkoutHost: host?.endsWith('.creem.io') || host === 'creem.io' ? host : undefined
+    });
+    throw new Error('CREEM_CHECKOUT_INVALID');
+  }
   const linked = await supabaseFetch('/payments?id=eq.' + payment.id + '&status=eq.pending&provider_order_id=is.null', {
     method:'PATCH', headers:{ Prefer:'return=representation' }, body:JSON.stringify({
       provider_order_id:checkout.id, provider_status:'pending', updated_at:nowIso(),
