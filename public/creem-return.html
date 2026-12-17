@@ -1,21 +1,14 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex, nofollow">
-<meta name="referrer" content="no-referrer">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow"><meta name="referrer" content="no-referrer">
 <title>ITBMO · Creem</title>
-</head>
-<body>
-<main>
-<h1>ITBMO</h1>
-<p lang="es">Vuelve a la pestaña del Planner y selecciona «Verificar pago».</p>
-<p lang="en">Return to the Planner tab and select “Verify payment”.</p>
-<p lang="de">Wechsle zurück zum Planner-Tab und wähle „Zahlung prüfen“.</p>
-<p lang="fr">Revenez à l’onglet du Planner et choisissez « Vérifier le paiement ».</p>
-<p lang="it">Torna alla scheda del Planner e seleziona «Verifica il pagamento».</p>
-<p lang="pt">Volte à aba do Planner e selecione «Verificar pagamento».</p>
-</main>
-</body>
-</html>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f1f8fa;color:#152e42;font:16px/1.6 system-ui,sans-serif;min-height:100vh;display:grid;place-items:center;padding:24px}main{max-width:540px;padding:40px;background:white;border:1px solid #d5e6ee;border-radius:24px;box-shadow:0 18px 55px #12364a12}.brand{font-size:18px;font-weight:800;letter-spacing:1px;color:#147994}h1{font-size:26px;line-height:1.25;margin:24px 0 12px}p{margin:0;color:#496273}.accent{width:48px;height:4px;background:#f17c4a;border-radius:5px;margin-top:24px}
+</style></head>
+<body><main><div class="brand">ITBMO</div><h1 id="heading">Verify your payment</h1><p id="copy">Return to the Planner tab and select “Verify payment”.</p><div class="accent"></div></main>
+<script>
+const copy={es:['Verifica tu pago','Vuelve a la pestaña del Planner y selecciona «Verificar pago».'],en:['Verify your payment','Return to the Planner tab and select “Verify payment”.'],de:['Zahlung prüfen','Wechsle zurück zum Planner-Tab und wähle „Zahlung prüfen“.'],fr:['Vérifiez votre paiement','Revenez à l’onglet du Planner et choisissez « Vérifier le paiement ».'],it:['Verifica il pagamento','Torna alla scheda del Planner e seleziona «Verifica il pagamento».'],'pt-BR':['Verifique seu pagamento','Volte à aba do Planner e selecione «Verificar pagamento».']};
+const lang=new URLSearchParams(location.search).get('lang');const selected=Object.hasOwn(copy,lang)?lang:'en';document.documentElement.lang=selected;document.getElementById('heading').textContent=copy[selected][0];document.getElementById('copy').textContent=copy[selected][1];document.title='ITBMO · '+copy[selected][0];
+</script></body></html>
