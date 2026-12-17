@@ -43,6 +43,14 @@ const sandboxManagedCheckout = sandboxCreem || sandboxPaddle;
 const PAYPAL_ENV = String(process.env.PAYPAL_ENV || "sandbox").trim().toLowerCase();
 const PAYPAL_CLIENT_ID = String(process.env.PAYPAL_CLIENT_ID || "").trim();
 const PAYPAL_CLIENT_SECRET = String(process.env.PAYPAL_CLIENT_SECRET || "").trim();
+// The Creem QA branch must never submit live PayPal orders, even if an
+// inherited environment variable is accidentally changed.
+const creemPreviewPayPalSafe = !creemPreview || (
+  isCreatorSandbox(process.env) && PAYPAL_ENV === 'sandbox' &&
+  SUPABASE_URL?.replace(/\/$/, '') === 'https://gpfoqnnznncqisunmrlc.supabase.co' &&
+  process.env.ITBMO_PREVIEW_PAYMENT_BYPASS === 'false' &&
+  process.env.ITBMO_ADMIN_TEST_BYPASS !== 'true'
+);
 
 /*
   ADMIN TEST BYPASS
@@ -462,8 +470,10 @@ async function handleConfig(res) {
     configurable_promotions: true,
     billing_markets: sandboxManagedCheckout ? ["CR", ...sandboxManagedCheckout.markets] : creemPreview ? ["CR"] : null,
     mor_provider: sandboxCreem ? 'creem' : sandboxPaddle ? 'paddle' : null,
-    paypal_enabled: !sharedCampaignPreview && (!creemPreview || isCreatorSandbox(process.env)) && Boolean(PAYPAL_CLIENT_ID && PAYPAL_CLIENT_SECRET),
-    paypal_client_id: sharedCampaignPreview || (creemPreview && !isCreatorSandbox(process.env)) ? null : PAYPAL_CLIENT_ID || null,
+    domestic_tax_rate: creemPreview ? 13 : null,
+    domestic_tax_inclusive: creemPreview,
+    paypal_enabled: !sharedCampaignPreview && creemPreviewPayPalSafe && Boolean(PAYPAL_CLIENT_ID && PAYPAL_CLIENT_SECRET),
+    paypal_client_id: sharedCampaignPreview || !creemPreviewPayPalSafe ? null : PAYPAL_CLIENT_ID || null,
     paypal_environment: PAYPAL_ENV,
     tilopay_enabled: !sharedCampaignPreview && TILOPAY_ENABLED
   });
@@ -848,6 +858,16 @@ async function handlePaddleWebhook(req, res) {
   return res.status(200).end();
 }
 
+// Approved tax-inclusive commercial price. All arithmetic uses integer cents.
+function domesticPayPalTax(amount, rate = 13) {
+  const gross = Math.round(Number(amount) * 100);
+  if (!Number.isSafeInteger(gross) || gross <= 0 || !Number.isInteger(rate) || rate < 0 || rate > 100) {
+    throw new Error('INVALID_DOMESTIC_TAX_AMOUNT');
+  }
+  const net = Math.round(gross * 100 / (100 + rate));
+  return { gross, net, tax:gross - net, rate };
+}
+
 async function handlePayPalCreateOrder(res, body, session) {
   const tripId = normalizeString(body.trip_id, 100);
 
@@ -890,6 +910,7 @@ async function handlePayPalCreateOrder(res, body, session) {
   }
 
   const offer = await resolveCheckoutOffer(body, session, trip);
+  const domesticTax = creemPreview ? domesticPayPalTax(offer.amount) : null;
   if (typeof body.expected_amount !== "string" || body.expected_amount !== money(offer.amount)) {
     return res.status(409).json({ ok: false, error: 'PRICE_CHANGED' });
   }
@@ -906,7 +927,11 @@ async function handlePayPalCreateOrder(res, body, session) {
     trip,
     provider: "paypal",
     offer,
-    checkoutMetadata: (sandboxManagedCheckout || creemPreview) ? { checkout_managed: true, billing_country: "CR" } : {}
+    checkoutMetadata: (sandboxManagedCheckout || creemPreview) ? {
+      checkout_managed: true, billing_country: "CR",
+      ...(domesticTax ? { tax_country:"CR", tax_rate:domesticTax.rate, tax_inclusive:true,
+        tax_amount:domesticTax.tax / 100, net_amount:domesticTax.net / 100 } : {})
+    } : {}
   });
 
   if (!payment?.id) {
@@ -928,8 +953,17 @@ async function handlePayPalCreateOrder(res, body, session) {
             description: "ITBMO Premium Journey",
             amount: {
               currency_code: CURRENCY,
-              value: money(offer.amount)
-            }
+              value: money(offer.amount),
+              ...(domesticTax ? { breakdown: {
+                item_total:{ currency_code:CURRENCY, value:money(domesticTax.net / 100) },
+                tax_total:{ currency_code:CURRENCY, value:money(domesticTax.tax / 100) }
+              } } : {})
+            },
+            ...(domesticTax ? { items:[{
+              name:"ITBMO Premium Journey", quantity:"1", category:"DIGITAL_GOODS",
+              unit_amount:{ currency_code:CURRENCY, value:money(domesticTax.net / 100) },
+              tax:{ currency_code:CURRENCY, value:money(domesticTax.tax / 100) }
+            }] } : {})
           }
         ],
         application_context: {
@@ -1284,7 +1318,7 @@ export default async function handler(req, res) {
 
     const checkoutAction = ["paypal_create_order", "paypal_capture_order", "tilopay_create_checkout"].includes(action);
     const creatorPreview = isCreatorPreview(process.env);
-    if (checkoutAction && (sharedCampaignPreview ||
+    if (checkoutAction && (!creemPreviewPayPalSafe || sharedCampaignPreview ||
         (creatorPreview && (!isCreatorSandbox(process.env) || action === "tilopay_create_checkout")))) {
       return res.status(403).json({ ok: false, code: "PREVIEW_CHECKOUT_DISABLED" });
     }
