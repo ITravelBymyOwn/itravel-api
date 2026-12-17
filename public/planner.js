@@ -12182,6 +12182,8 @@ function _journeyStartNew_(){
   /* This is intentionally NOT Reset: no trip is archived or deleted.
      We only detach the old active-trip pointer and reload a clean Planner. */
   storeActiveTripId(null);
+  // Explicit new journey: detach the previous editable local draft, never delete saved trips.
+  _tripStoryClearDraft_();
   try{localStorage.removeItem('itbmo_trip_workspace_snapshot_v1');}catch(_){}
   const url=new URL(window.location.href);
   url.searchParams.set('mode','new');
@@ -15217,10 +15219,10 @@ function _commerceCopy_(){
     supportEyebrow:'Atención al Cliente ITBMO',
     checkoutEyebrow:'ITBMO Premium Journey',
     checkoutTitle:'Tu viaje está listo para ser creado',
-    checkoutSub:'Desbloquea tu itinerario completo y personalizado con ITBMO.',
+    checkoutSub:'Después del pago, personaliza tu viaje con Info Chat y genera tu itinerario completo.',
     priceNote:'1 pago = 1 itinerario generado · Hasta 30 días · Sin suscripción',
     inc1:'Itinerario personalizado completo',
-    inc2:'Inteligencia de viaje de ITBMO',
+    inc2:'Info Chat · 10 consultas para personalizar tu viaje',
     inc3:'Exportación PDF y Excel',
     cardTitle:'Tarjeta de crédito o débito',
     cardCopy:'Visa · Mastercard · American Express',
@@ -15247,10 +15249,10 @@ function _commerceCopy_(){
     supportEyebrow:'ITBMO Customer Care',
     checkoutEyebrow:'ITBMO Premium Journey',
     checkoutTitle:'Your journey is ready to be created',
-    checkoutSub:'Unlock your complete personalized itinerary with ITBMO.',
+    checkoutSub:'After payment, personalize your trip with Info Chat and generate your complete itinerary.',
     priceNote:'1 payment = 1 generated itinerary · Up to 30 days · No subscription',
     inc1:'Complete personalized itinerary',
-    inc2:'ITBMO travel intelligence',
+    inc2:'Info Chat · 10 questions to personalize your trip',
     inc3:'PDF & Excel exports',
     cardTitle:'Credit or Debit Card',
     cardCopy:'Visa · Mastercard · American Express',
@@ -15725,7 +15727,8 @@ async function loadPayPalSdk(){
 
     await new Promise((resolve,reject)=>{
       const script=document.createElement('script');
-      script.src=`https://www.paypal.com/sdk/js?client-id=${encodeURIComponent(clientId)}&currency=${encodeURIComponent(ITBMO_COMMERCE_CONFIG.currency)}&intent=capture`;
+      const locale=({es:'es_XC',en:'en_US',de:'de_DE',fr:'fr_FR',it:'it_IT',pt:'pt_BR'})[String(plannerUILanguage()).split('-')[0]]||'en_US';
+      script.src=`https://www.paypal.com/sdk/js?client-id=${encodeURIComponent(clientId)}&currency=${encodeURIComponent(ITBMO_COMMERCE_CONFIG.currency)}&intent=capture&locale=${encodeURIComponent(locale)}`;
       script.async=true;
       script.onload=resolve;
       script.onerror=()=>reject(new Error('PAYPAL_SDK_LOAD_FAILED'));
@@ -15742,12 +15745,12 @@ let paddleInitialized = false;
 let paddleCheckoutBusy = false;
 
 const creemCopy = {
-  es:['Continuar a Creem','Vendedor: Creem','Abrir pago de prueba en Creem','Verificar pago'],
-  en:['Continue to Creem','Seller: Creem','Open Creem test checkout','Verify payment'],
-  de:['Weiter zu Creem','Verkäufer: Creem','Creem-Testzahlung öffnen','Zahlung prüfen'],
-  fr:['Continuer vers Creem','Vendeur : Creem','Ouvrir le paiement de test Creem','Vérifier le paiement'],
-  it:['Continua su Creem','Venditore: Creem','Apri il pagamento di prova Creem','Verifica il pagamento'],
-  pt:['Continuar para a Creem','Vendedor: Creem','Abrir pagamento de teste na Creem','Verificar pagamento']
+  es:['Continuar a Creem','Vendedor: Creem','Abrir pago seguro en Creem','Verificar pago'],
+  en:['Continue to Creem','Seller: Creem','Open secure Creem checkout','Verify payment'],
+  de:['Weiter zu Creem','Verkäufer: Creem','Sichere Creem-Zahlung öffnen','Zahlung prüfen'],
+  fr:['Continuer vers Creem','Vendeur : Creem','Ouvrir le paiement sécurisé Creem','Vérifier le paiement'],
+  it:['Continua su Creem','Venditore: Creem','Apri il pagamento sicuro Creem','Verifica il pagamento'],
+  pt:['Continuar para a Creem','Vendedor: Creem','Abrir pagamento seguro na Creem','Verificar pagamento']
 };
 
 function creemLabels() {
@@ -15775,7 +15778,7 @@ async function beginCreemCheckout() {
     }
     if (existing.state === 'review' || existing.state === 'chargeback') throw new Error('CHECKOUT_ATTEMPT_ACTIVE');
     const result = await paymentApi({
-      ...payload, action:'creem_create', billing_country:country,
+      ...payload, action:'creem_create', billing_country:country, checkout_language:plannerUILanguage(),
       expected_amount:Number(activePromoReservation?.final_amount ?? commerceServerConfig?.base_price).toFixed(2),
       promo_redemption_id:activePromoReservation?.redemption_id || null
     });
@@ -15819,7 +15822,7 @@ function renderDomesticTaxNote() {
   const tax = (gross - Math.round(gross * 100 / (100 + rate))) / 100;
   const locale = String(plannerUILanguage()).split('-')[0];
   const label = ({es:'IVA incluido',en:'VAT included',de:'MwSt. enthalten',fr:'TVA incluse',it:'IVA inclusa',pt:'IVA incluído'})[locale] || 'VAT included';
-  const formatted = new Intl.NumberFormat(locale, { style:'currency', currency:'USD' }).format(tax);
+  const formatted = new Intl.NumberFormat(window.ITBMOLocale?.catalog?.[plannerUILanguage()]?.locale || locale, { style:'currency', currency:'USD' }).format(tax);
   note.textContent = label + ' (' + rate + '%): ' + formatted;
 }
 
@@ -15842,7 +15845,7 @@ function renderCheckoutProvider() {
 
   const previous = select.value;
   const uiLanguage = plannerUILanguage();
-  const regionLocale = uiLanguage===getLang() ? uiLanguage : window.ITBMOLocale.catalog[uiLanguage].locale;
+  const regionLocale = window.ITBMOLocale?.catalog?.[uiLanguage]?.locale || 'en-US';
   const names = new Intl.DisplayNames([regionLocale], { type:'region' });
   select.replaceChildren(new Option(plannerDraftCopy('billingSelect') || (es?'Selecciona tu país':'Select your country'),''));
   countries.forEach(code => select.add(new Option(names.of(code), code)));
@@ -17507,11 +17510,12 @@ function openTripStoryBuilder(){
       active.querySelector('[data-edit-route]').onclick=()=>{activeStay=Math.max(0,story.stays.length-1);phase='decision';render();};active.querySelectorAll('[data-review-edit]').forEach(b=>b.onclick=()=>{editReturnPhase='review';editReturnStay=activeStay;activeStay=Number(b.dataset.reviewEdit);phase='stay';render();});active.querySelectorAll('[data-review-delete]').forEach(b=>b.onclick=()=>{const i=Number(b.dataset.reviewDelete),name=story.stays[i]?.place||'';if(!confirm((es?`¿Eliminar ${name||'este destino'} del recorrido? Se recalculará la conexión entre los destinos restantes.`:(window.ITBMOPlannerCopy?.routeText(plannerUILanguage(),"Delete {0} from the route? The connection between the remaining destinations will be recalculated.",[name||(window.ITBMOPlannerCopy?.routeText(plannerUILanguage(),"this destination")||'this destination')])??`Delete ${name||'this destination'} from the route? The connection between the remaining destinations will be recalculated.`))))return;_tripStoryRemoveStay_(story,i);editReturnPhase=null;editReturnStay=null;activeStay=Math.min(i,story.stays.length-1);persist();render();});active.querySelectorAll('[data-review-move]').forEach(b=>b.onclick=()=>{const [from,dir]=b.dataset.reviewMove.split(':').map(Number),to=from+dir;if(to<0||to>=story.stays.length)return;_tripStoryMoveStay_(story,from,to);activeStay=to;persist();render();});active.querySelector('[data-gj-save]')?.addEventListener('click',async()=>{syncTravelers();_tripStoryApplyBoundaryHours_(story);const issues=_tripStoryValidate_(story);if(issues.length){_tripStoryShowIssues_(issues,issue=>{const target=_v277IssueTarget_(issue);v278FocusIssue=true;activeStay=Math.min(Math.max(0,target.index??activeStay),story.stays.length-1);editReturnPhase='review';phase=target.phase;render();if(target.selector)requestAnimationFrame(()=>{const el=active.querySelector(target.selector);el?.classList.add('is-invalid');el?.scrollIntoView?.({block:'center',behavior:'smooth'});el?.focus?.({preventScroll:true});});});return;}engine?.setTripStory?.(JSON.parse(JSON.stringify(story)));applyTripStoryToCompatibility(story);renderTripStorySummary();persist();_tripStorySetMinimizedState_(false);_tripStorySetWorkspaceResume_(false);removeMinimizedFab();overlay.remove();document.body.classList.remove('trip-story-open');_tripStoryBuilderSession_=null;const saved=await saveDestinations({showReadyModal:true,fromTripStory:true});if(saved===true){_tripStoryClearBuilderSession_();}});return;
     }
   };
-  overlay.querySelector('[data-gj-reset]').onclick=()=>{_tripStorySetMinimizedState_(false);if(!confirm(routeCopy('¿Quieres reiniciar el recorrido? Se eliminarán los destinos, excursiones y traslados que has configurado. Los viajeros se conservarán.','Reset the route? Destinations, day trips and transfers will be deleted. Travelers will be kept.')))return;_tripStorySetWorkspaceResume_(false);_tripStoryClearBuilderSession_();_tripStoryResetRoute_(story);editReturnPhase=null;editReturnStay=null;pendingNextStay=null;dayTripDraft=null;dayTripEditIndex=null;activeStay=0;phase='start';persist();try{engine?.setTripStory?.(JSON.parse(JSON.stringify(story)));}catch(_){};render();};
+  overlay.querySelector('[data-gj-reset]').onclick=()=>{_tripStorySetMinimizedState_(false);if(!confirm(routeCopy('¿Quieres reiniciar el recorrido? Se eliminarán los destinos, excursiones y traslados que has configurado. Los viajeros se conservarán.','Reset the route? Destinations, day trips and transfers will be deleted. Travelers will be kept.')))return;_tripStorySetWorkspaceResume_(false);_tripStoryClearBuilderSession_();_tripStoryResetRoute_(story);editReturnPhase=null;editReturnStay=null;pendingNextStay=null;dayTripDraft=null;dayTripEditIndex=null;activeStay=0;phase=syncTravelers()?'start':'travelers';persist();try{engine?.setTripStory?.(JSON.parse(JSON.stringify(story)));}catch(_){};render();};
   overlay.querySelector('[data-gj-copy]').onclick=async()=>{syncTravelers();const txt=_tripStoryCopyText_(story);try{await navigator.clipboard.writeText(txt);const b=overlay.querySelector('[data-gj-copy]'),old=b.textContent;b.textContent=routeCopy('✓ Copiado','✓ Copied');setTimeout(()=>b.textContent=old,1400);}catch(_){prompt(routeCopy('Copia tu recorrido:','Copy your journey:'),txt);}};
   overlay.querySelector('[data-gj-mobile-story]').onclick=()=>overlay.querySelector('.guided-journey__story').classList.toggle('is-mobile-open');
   overlay.querySelector('[data-stage="travelers"]').onclick=()=>{travelerDraft=travelerSnapshot();phase='travelers';render();};
   overlay.querySelector('[data-stage="route"]').onclick=()=>{if(overlay.querySelector('[data-stage="route"]').disabled)return;activeStay=Math.min(Math.max(0,activeStay),story.stays.length-1);phase=story.stays[activeStay]?.place?'decision':'stay';render();};
+  if(phase!=='travelers'&&!syncTravelers())phase='travelers';
   render();
   // V96: restore literal visible values after the correct phase has rendered.
   // This preserves text/select edits that had not yet committed to the legacy model.
