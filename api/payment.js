@@ -673,7 +673,26 @@ async function handleCreemWebhook(req, res) {
   let event;
   try { event = JSON.parse(raw.toString('utf8')); }
   catch { return res.status(400).end(); }
-  const adjustment = ['refund.created', 'dispute.created'].includes(event?.eventType);
+  if (event?.eventType === 'refund.created') {
+    const refund = event.object;
+    const transaction = refund?.transaction;
+    const checkout = refund?.checkout;
+    const order = refund?.order;
+    if (refund?.mode !== 'test' || refund.status !== 'succeeded' ||
+        refund.refund_currency !== 'USD' || !Number.isInteger(refund.refund_amount) ||
+        refund.refund_amount <= 0 || !creemId(refund.id, 'ref') ||
+        !creemId(checkout?.id, 'ch') || !creemId(transaction?.id, 'tran') ||
+        !creemId(order?.id, 'ord')) return res.status(400).end();
+    const paymentUpdated = await supabaseFetch('/rpc/itbmo_record_creem_refund', {
+      method: 'POST',
+      body: JSON.stringify({
+        p_checkout: checkout.id, p_transaction: transaction.id, p_order: order.id,
+        p_refund: refund.id, p_cents: refund.refund_amount
+      })
+    });
+    return res.status(paymentUpdated === true ? 200 : 503).end();
+  }
+  const adjustment = event?.eventType === 'dispute.created';
   if (!adjustment && event?.eventType !== 'checkout.completed') return res.status(200).end();
   const object = event.object;
   const transactionId = typeof object?.transaction === 'string' ? object.transaction : object?.transaction?.id;
