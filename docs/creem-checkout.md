@@ -32,10 +32,17 @@ El servidor fija el importe según la oferta y la reserva de ITBMO. El importe c
 
 ### Bloqueos antes de la promoción (no autorizar todavía)
 
-1. Captura regular PayPal Sandbox con comprador CR, impuestos y desbloqueo validados. Pendiente repetir con código de colaborador y verificar conciliación y comisión.
-2. Validar evidencia de país fiscal que devuelva PayPal frente al país declarado y definir revisión ante discrepancia. No confundir destino turístico, idioma, IP ni país declarado con evidencia fiscal suficiente.
+1. Captura regular y con colaborador PayPal Sandbox CR, impuestos, consumo del código y desbloqueo validados. Pendiente evidencia fiscal revisada, tarifa de liquidación y conciliación final de comisión.
+2. Se añadió captura minimizada de códigos de país y desglose de tarifa en Preview; validar el registro con una nueva captura y definir revisión fiscal ante discrepancia o ausencia de evidencia. No confundir destino turístico, idioma, IP ni país declarado con evidencia fiscal suficiente.
 3. Probar los seis idiomas; reembolso total y parcial, repetición de evento, abandono/reintento y disputa; conciliación de tarifas reales.
 4. La integración Creem y los RPC `itbmo_observe_creem_checkout` y `itbmo_record_creem_refund` están restringidos al Sandbox. Preparar explícitamente el modo live, migraciones/versiones de conciliación y credenciales separadas; probar aislamiento de entornos y bloqueo de países sin autorización. No promover esta versión asumiendo que activa Creem real.
 5. Verificar el catálogo de mercados de producción con Creem, la configuración legal/fiscal de facturación y la integración con Contabilidad, sin afirmar cierre hasta disponer de evidencia. No exponer clave ni secreto en el cliente.
 6. Confirmar mejoras de UX del Planner antes del pago sin habilitar Info Chat antes de que se confirme el pago. Mantener tutoriales compatibles.
 7. Solicitar autorización expresa del titular antes de cualquier cambio en main/producción.
+
+### QA de descuento PayPal y evidencia de conciliación
+
+- Compra Sandbox de colaborador: orden `8HR77712GG359635C`, captura `0U374018E3773904X`, estado de pago `paid/COMPLETED`, USD 9.59, base USD 8.49, IVA USD 1.10, descuento USD 2.40. Confirmados consumo de reserva, personalización e Info Chat. Código temporal QA de un único uso y vigencia de 24 horas; la campaña original no fue alterada.
+- La cola de comisión conserva términos NET_COMMERCIAL_V2 al 30% y estado `fiscal_pending`. Las dos ventas de PayPal aparecen en Contabilidad en `pending_review`; no hay movimiento de liquidación importado con la tarifa correspondiente. No se creó comisión, asiento ni factura simulando evidencia real.
+- Cambio `28fe17d`: solicitud de representación completa de captura en Sandbox, registro minimizado de país del proveedor frente al declarado (matched/missing/mismatch) y desglose de tarifa/neto solo si moneda e importes son consistentes; no sustituye la revisión fiscal ni la conciliación. Sintaxis válida y siete casos unitarios locales aprobados; queda pendiente validar la evidencia del proveedor con una captura posterior al despliegue.
+- Hallazgo UX: al iniciar un viaje nuevo y restablecer un borrador previo, el paso Travelers puede marcarse completado sin valores confirmados. El guardado rechaza el paso, pero obliga a volver a seleccionar viajeros. Corregir en Preview antes de la promoción.
