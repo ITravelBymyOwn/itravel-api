@@ -53,6 +53,8 @@
     helpLabel: ['Brauchst du Hilfe?', 'Besoin d’aide ?', 'Precisa de ajuda?', 'Hai bisogno di aiuto?'],
     supportEyebrow: ['ITBMO-Kundenservice', 'Service client ITBMO', 'Atendimento ITBMO', 'Assistenza ITBMO'],
     checkoutTitle: ['Deine Reise kann erstellt werden', 'Votre voyage est prêt à être créé', 'Sua viagem está pronta para ser criada', 'Il tuo viaggio è pronto per essere creato'],
+    checkoutEyebrow: ['ITBMO Premium-Reise', 'Voyage Premium ITBMO', 'Viagem Premium ITBMO', 'Viaggio Premium ITBMO'],
+    cardCopy: ['Visa · Mastercard · American Express', 'Visa · Mastercard · American Express', 'Visa · Mastercard · American Express', 'Visa · Mastercard · American Express'],
     checkoutSub: ['Personalisiere nach der Zahlung deine Reise mit Info Chat und erstelle deinen vollständigen Reiseplan.', 'Après le paiement, personnalisez votre voyage avec Info Chat et générez votre itinéraire complet.', 'Após o pagamento, personalize sua viagem com o Info Chat e gere seu itinerário completo.', 'Dopo il pagamento, personalizza il viaggio con Info Chat e genera il tuo itinerario completo.'],
     priceNote: ['1 Zahlung = 1 Reiseplan · Bis zu 30 Tage · Ohne Abo', '1 paiement = 1 itinéraire · Jusqu’à 30 jours · Sans abonnement', '1 pagamento = 1 itinerário · Até 30 dias · Sem assinatura', '1 pagamento = 1 itinerario · Fino a 30 giorni · Senza abbonamento'],
     inc1: ['Vollständiger personalisierter Reiseplan', 'Itinéraire personnalisé complet', 'Itinerário personalizado completo', 'Itinerario personalizzato completo'],
