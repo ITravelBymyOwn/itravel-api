@@ -36,10 +36,12 @@ const sharedCampaignPreview = process.env.VERCEL_ENV === "preview" &&
   process.env.ITBMO_CAMPAIGN_SHARED_DATABASE === "true";
 
 const creemPreview = process.env.VERCEL_ENV === 'preview' && process.env.VERCEL_GIT_COMMIT_REF === CREEM_BRANCH;
-const sandboxCreem = creemConfig(process.env);
+const configuredCreem = creemConfig(process.env);
+const creemLiveRequested = process.env.VERCEL_ENV === 'production' && process.env.ITBMO_CREEM_LIVE_ENABLED === 'true';
+const creemManagedRouting = creemPreview || creemLiveRequested;
 const sandboxPaddle = !creemPreview && !sharedCampaignPreview && isCreatorSandbox(process.env) &&
   process.env.ITBMO_PREVIEW_PAYMENT_BYPASS === 'false' ? paddleConfig(process.env) : null;
-const sandboxManagedCheckout = sandboxCreem || sandboxPaddle;
+const managedCheckout = configuredCreem || sandboxPaddle;
 const PAYPAL_ENV = String(process.env.PAYPAL_ENV || "sandbox").trim().toLowerCase();
 const PAYPAL_CLIENT_ID = String(process.env.PAYPAL_CLIENT_ID || "").trim();
 const PAYPAL_CLIENT_SECRET = String(process.env.PAYPAL_CLIENT_SECRET || "").trim();
@@ -468,14 +470,14 @@ async function handleConfig(res) {
       price: pricing.base_price
     },
     configurable_promotions: true,
-    billing_markets: sandboxManagedCheckout ? ["CR", ...sandboxManagedCheckout.markets] : creemPreview ? ["CR"] : null,
-    mor_provider: sandboxCreem ? 'creem' : sandboxPaddle ? 'paddle' : null,
-    domestic_tax_rate: creemPreview ? 13 : null,
-    domestic_tax_inclusive: creemPreview,
+    billing_markets: managedCheckout ? ["CR", ...managedCheckout.markets] : creemManagedRouting ? ["CR"] : null,
+    mor_provider: configuredCreem ? 'creem' : sandboxPaddle ? 'paddle' : null,
+    domestic_tax_rate: creemManagedRouting ? 13 : null,
+    domestic_tax_inclusive: creemManagedRouting,
     paypal_enabled: !sharedCampaignPreview && creemPreviewPayPalSafe && Boolean(PAYPAL_CLIENT_ID && PAYPAL_CLIENT_SECRET),
     paypal_client_id: sharedCampaignPreview || !creemPreviewPayPalSafe ? null : PAYPAL_CLIENT_ID || null,
     paypal_environment: PAYPAL_ENV,
-    tilopay_enabled: !sharedCampaignPreview && TILOPAY_ENABLED
+    tilopay_enabled: !creemManagedRouting && !sharedCampaignPreview && TILOPAY_ENABLED
   });
 }
 
@@ -555,7 +557,7 @@ function checkoutConflict(res, code) {
 }
 
 async function settleCreemCheckout(payment, checkout, observation, adjustment) {
-  if (!checkoutMatches(payment, checkout)) return { state: 'review' };
+  if (!checkoutMatches(payment, checkout, configuredCreem.mode)) return { state: 'review' };
   if (checkout.status === 'expired' && payment.provider_order_id) {
     await supabaseFetch('/payments?id=eq.' + payment.id + '&status=eq.pending', {
       method: 'PATCH', body: JSON.stringify({ status:'canceled', provider_status:'expired', updated_at:nowIso() })
@@ -565,11 +567,11 @@ async function settleCreemCheckout(payment, checkout, observation, adjustment) {
   if (checkout.status !== 'completed') return { state:'pending' };
   const id = creemTransactionId(checkout);
   if (!creemId(id, 'tran')) return { state:'review' };
-  const transaction = await creemRequest(sandboxCreem, 'transactions', { id });
-  const totals = confirmCreemTransaction(payment, checkout, transaction);
+  const transaction = await creemRequest(configuredCreem, 'transactions', { id });
+  const totals = confirmCreemTransaction(payment, checkout, transaction, configuredCreem.mode);
   if (!totals || (adjustment && totals.status === 'paid')) return { state:'review' };
 
-  const state = await supabaseFetch('/rpc/itbmo_observe_creem_checkout', {
+  const state = await supabaseFetch((configuredCreem.environment==='live'?'/rpc/itbmo_observe_creem_checkout_live':'/rpc/itbmo_observe_creem_checkout'), {
     method:'POST', body:JSON.stringify({
       p_id:payment.id, p_checkout:totals.checkout, p_transaction:totals.transaction,
       p_order:totals.order, p_gross:totals.gross, p_tax:totals.tax, p_refunded:totals.refunded,
@@ -581,7 +583,7 @@ async function settleCreemCheckout(payment, checkout, observation, adjustment) {
 
 async function handleCreemCheckout(res, body, session, action) {
   res.setHeader('Cache-Control', 'no-store');
-  if (!sandboxCreem) return res.status(404).json({ ok:false, code:'CREEM_UNAVAILABLE' });
+  if (!configuredCreem) return res.status(404).json({ ok:false, code:'CREEM_UNAVAILABLE' });
   const trip = await getOwnedTrip(normalizeString(body.trip_id, 100), session.user_id);
   if (!trip) return res.status(404).json({ ok:false, code:'TRIP_NOT_FOUND' });
   const [paid, free, active] = await Promise.all([
@@ -596,13 +598,13 @@ async function handleCreemCheckout(res, body, session, action) {
       return res.json({ ok:true, paid:false, state:'review' });
     }
     const observation = nowIso();
-    const checkout = await creemRequest(sandboxCreem, 'checkouts', { id:active.provider_order_id });
+    const checkout = await creemRequest(configuredCreem, 'checkouts', { id:active.provider_order_id });
     const outcome = await settleCreemCheckout(active, checkout, observation);
     if (action === 'creem_status' || outcome.state !== 'pending') return res.json({ ok:true, ...outcome });
     if (active.metadata?.billing_country !== body.billing_country ||
         active.metadata?.promo_redemption_id !== (body.promo_redemption_id || null) ||
         body.expected_amount !== money(active.amount)) return checkoutConflict(res, 'CHECKOUT_ATTEMPT_ACTIVE');
-    const url = hostedCheckout(checkout.checkout_url || active.metadata?.creem_checkout_url);
+    const url = hostedCheckout(checkout.checkout_url || active.metadata?.creem_checkout_url, configuredCreem.mode);
     if (!url) return checkoutConflict(res, 'CHECKOUT_ATTEMPT_ACTIVE');
     return res.json({ ok:true, checkout_url:url });
   }
@@ -610,43 +612,43 @@ async function handleCreemCheckout(res, body, session, action) {
   if (action === 'creem_status') return res.json({ ok:true, paid:false, state:'none' });
   if (active) return checkoutConflict(res, 'CHECKOUT_ATTEMPT_ACTIVE');
   const country = normalizeString(body.billing_country, 2).toUpperCase();
-  if (!sandboxCreem.markets.includes(country)) return checkoutConflict(res, 'CHECKOUT_MARKET_UNAVAILABLE');
+  if (!configuredCreem.markets.includes(country)) return checkoutConflict(res, 'CHECKOUT_MARKET_UNAVAILABLE');
   const offer = await resolveCheckoutOffer(body, session, trip);
   if (body.expected_amount !== money(offer.amount)) return checkoutConflict(res, 'PRICE_CHANGED');
   const cents = Math.round(offer.amount * 100);
-  let productId = cents === 1199 && !offer.promoRedemptionId ? sandboxCreem.product : null;
+  let productId = cents === 1199 && !offer.promoRedemptionId ? configuredCreem.product : null;
   if (offer.promoRedemptionId && cents === 959 && Math.round(offer.baseAmount * 100) === 1199) {
     const [promo] = await supabaseFetch(
       '/promo_codes?select=creator_id&id=eq.' + encodeURIComponent(offer.promoCodeId) + '&limit=1'
     );
-    if (promo?.creator_id) productId = sandboxCreem.partnerProduct;
+    if (promo?.creator_id) productId = configuredCreem.partnerProduct;
   }
   if (!productId) return checkoutConflict(res, 'CREEM_OFFER_UNAVAILABLE');
-  const product = await creemRequest(sandboxCreem, 'products', { id:productId });
-  if (!matchesProduct(product, productId, cents)) return checkoutConflict(res, 'CREEM_OFFER_UNAVAILABLE');
+  const product = await creemRequest(configuredCreem, 'products', { id:productId });
+  if (!matchesProduct(product, productId, cents, configuredCreem.mode)) return checkoutConflict(res, 'CREEM_OFFER_UNAVAILABLE');
 
   const payment = await createPaymentRow({
     session, trip, provider:'creem', offer,
-    checkoutMetadata:{ checkout_managed:true, provider_environment:'sandbox',
+    checkoutMetadata:{ checkout_managed:true, provider_environment:configuredCreem.environment,
       billing_country:country, creem_product_id:productId }
   });
   if (!payment?.id) throw new Error('CREEM_PAYMENT_ROW_MISSING');
   // Keep the same attempt after an ambiguous provider timeout. The webhook can recover the link.
-  const checkoutReturnUrl = new URL(sandboxCreem.returnUrl);
+  const checkoutReturnUrl = new URL(configuredCreem.returnUrl);
   const checkoutLanguage = ['es','en','de','fr','it','pt-BR'].includes(body.checkout_language) ? body.checkout_language : 'en';
   checkoutReturnUrl.searchParams.set('lang',checkoutLanguage);
-  const checkout = await creemRequest(sandboxCreem, 'checkouts', { body:{
+  const checkout = await creemRequest(configuredCreem, 'checkouts', { body:{
     product_id:productId, units:1, request_id:payment.id, success_url:checkoutReturnUrl.href,
     metadata:{ itbmo_payment_id:payment.id }
   } });
-  const url = hostedCheckout(checkout.checkout_url);
-  if (!checkoutMatches(payment, checkout) || !url) {
+  const url = hostedCheckout(checkout.checkout_url, configuredCreem.mode);
+  if (!checkoutMatches(payment, checkout, configuredCreem.mode) || !url) {
     const product = typeof checkout.product === 'string' ? checkout.product : checkout.product?.id;
     let host;
     try { host = new URL(checkout.checkout_url).hostname; } catch {}
-    console.warn('Creem checkout response did not match the test purchase', {
+    console.warn('Creem checkout response did not match the purchase', {
       hasCheckoutId: creemId(checkout.id, 'ch'),
-      isTestMode: checkout.mode === 'test',
+      modeMatches: checkout.mode === configuredCreem.mode,
       requestMatches: checkout.request_id === payment.id,
       paymentMetadataMatches: checkout.metadata?.itbmo_payment_id === payment.id,
       hasUnits: checkout.units != null,
@@ -668,7 +670,7 @@ async function handleCreemCheckout(res, body, session, action) {
 }
 
 async function handleCreemWebhook(req, res) {
-  if (!sandboxCreem) return res.status(404).end();
+  if (!configuredCreem) return res.status(404).end();
   const chunks = [];
   let size = 0;
   for await (const chunk of req) {
@@ -677,7 +679,7 @@ async function handleCreemWebhook(req, res) {
     chunks.push(Buffer.from(chunk));
   }
   const raw = Buffer.concat(chunks);
-  if (!verifyCreemSignature(raw, req.headers['creem-signature'], sandboxCreem.webhookSecret)) {
+  if (!verifyCreemSignature(raw, req.headers['creem-signature'], configuredCreem.webhookSecret)) {
     console.warn('Creem webhook signature rejected', {
       hasSignature: typeof req.headers['creem-signature'] === 'string', bodyBytes: raw.length
     });
@@ -691,12 +693,12 @@ async function handleCreemWebhook(req, res) {
     const transaction = refund?.transaction;
     const checkout = refund?.checkout;
     const order = refund?.order;
-    if (refund?.mode !== 'test' || refund.status !== 'succeeded' ||
+    if (refund?.mode !== configuredCreem.mode || refund.status !== 'succeeded' ||
         refund.refund_currency !== 'USD' || !Number.isInteger(refund.refund_amount) ||
         refund.refund_amount <= 0 || !creemId(refund.id, 'ref') ||
         !creemId(checkout?.id, 'ch') || !creemId(transaction?.id, 'tran') ||
         !creemId(order?.id, 'ord')) return res.status(400).end();
-    const paymentUpdated = await supabaseFetch('/rpc/itbmo_record_creem_refund', {
+    const paymentUpdated = await supabaseFetch((configuredCreem.environment==='live'?'/rpc/itbmo_record_creem_refund_live':'/rpc/itbmo_record_creem_refund'), {
       method: 'POST',
       body: JSON.stringify({
         p_checkout: checkout.id, p_transaction: transaction.id, p_order: order.id,
@@ -718,12 +720,12 @@ async function handleCreemWebhook(req, res) {
       ? 'id=eq.' + paymentId : 'provider_order_id=eq.' + object.id;
   } else return res.status(400).end();
 
-  const [payment] = await supabaseFetch('/payments?select=*&provider=eq.creem&' + filter + '&limit=1');
+  const [payment] = await supabaseFetch('/payments?select=*&provider=eq.creem&metadata->>provider_environment=eq.' + configuredCreem.environment + '&' + filter + '&limit=1');
   if (!payment) return adjustment ? res.status(503).end() : res.status(200).end();
   const id = adjustment ? payment.provider_order_id : object.id;
   if (!creemId(id, 'ch')) return res.status(503).end();
   const observation = nowIso();
-  const checkout = await creemRequest(sandboxCreem, 'checkouts', { id });
+  const checkout = await creemRequest(configuredCreem, 'checkouts', { id });
   const outcome = await settleCreemCheckout(payment, checkout, observation, adjustment);
   return res.status(['paid', 'refunded', 'chargeback'].includes(outcome.state) ? 200 : 503).end();
 }
@@ -907,17 +909,17 @@ async function handlePayPalCreateOrder(res, body, session) {
 
   const active = await activeCheckoutPayment(trip.id, session.user_id);
   if (['paddle','creem'].includes(active?.provider)) return checkoutConflict(res, 'CHECKOUT_ATTEMPT_ACTIVE');
-  if ((creemPreview && body.billing_country !== 'CR') ||
+  if ((creemManagedRouting && body.billing_country !== 'CR') ||
       (sandboxPaddle && checkoutProvider(body.billing_country, sandboxPaddle) !== 'paypal')) {
     return checkoutConflict(res, 'CHECKOUT_MARKET_UNAVAILABLE');
   }
 
   const offer = await resolveCheckoutOffer(body, session, trip);
-  const domesticTax = creemPreview ? domesticPayPalTax(offer.amount) : null;
+  const domesticTax = creemManagedRouting ? domesticPayPalTax(offer.amount) : null;
   if (typeof body.expected_amount !== "string" || body.expected_amount !== money(offer.amount)) {
     return res.status(409).json({ ok: false, error: 'PRICE_CHANGED' });
   }
-  if ((sandboxManagedCheckout || creemPreview) && active) {
+  if ((managedCheckout || creemManagedRouting) && active) {
     if (!active.provider_order_id || active.provider !== 'paypal' ||
         money(active.amount) !== money(offer.amount) ||
         active.metadata?.promo_redemption_id !== (offer.promoRedemptionId || null)) {
@@ -930,7 +932,7 @@ async function handlePayPalCreateOrder(res, body, session) {
     trip,
     provider: "paypal",
     offer,
-    checkoutMetadata: (sandboxManagedCheckout || creemPreview) ? {
+    checkoutMetadata: (managedCheckout || creemManagedRouting) ? {
       checkout_managed: true, billing_country: "CR",
       ...(domesticTax ? { tax_country:"CR", tax_rate:domesticTax.rate, tax_inclusive:true,
         tax_amount:domesticTax.tax / 100, net_amount:domesticTax.net / 100 } : {})
@@ -1013,8 +1015,8 @@ async function handlePayPalCreateOrder(res, body, session) {
     });
   } catch (error) {
     await patchPayment(payment.id, {
-      status: (sandboxManagedCheckout || creemPreview) ? "pending" : "failed",
-      failed_at: (sandboxManagedCheckout || creemPreview) ? null : nowIso(),
+      status: (managedCheckout || creemManagedRouting) ? "pending" : "failed",
+      failed_at: (managedCheckout || creemManagedRouting) ? null : nowIso(),
       failure_code: normalizeString(
         error?.data?.name || error?.code || "PAYPAL_CREATE_FAILED",
         120
@@ -1103,6 +1105,9 @@ async function handlePayPalCaptureOrder(res, body, session) {
       error: "Payment not found"
     });
   }
+  if (creemManagedRouting && (payment.metadata?.paypal_env !== PAYPAL_ENV || payment.metadata?.billing_country !== 'CR')) {
+    return checkoutConflict(res, 'CHECKOUT_ATTEMPT_ACTIVE');
+  }
 
   if (payment.status === "paid") {
     return res.status(200).json({
@@ -1132,7 +1137,7 @@ async function handlePayPalCaptureOrder(res, body, session) {
         method: "POST",
         headers: {
           "PayPal-Request-Id": `${payment.id}-capture`,
-          ...(creemPreview ? { Prefer: "return=representation" } : {})
+          ...(creemManagedRouting ? { Prefer: "return=representation" } : {})
         },
         body: JSON.stringify({})
       });
@@ -1167,7 +1172,7 @@ async function handlePayPalCaptureOrder(res, body, session) {
 
     if (!isCompleted || !amountMatches) {
       await patchPayment(payment.id, {
-        status: (sandboxManagedCheckout || creemPreview) ? "pending" : "failed",
+        status: (managedCheckout || creemManagedRouting) ? "pending" : "failed",
         provider_status:
           normalizeString(capture?.status || order?.status, 100),
         failed_at: nowIso(),
@@ -1196,7 +1201,7 @@ async function handlePayPalCaptureOrder(res, body, session) {
       paid_at: paidAt,
       failed_at: null,
       failure_code: null,
-      ...(creemPreview ? { metadata: { ...payment.metadata,
+      ...(creemManagedRouting ? { metadata: { ...payment.metadata,
         paypal_capture_evidence: paypalCaptureEvidence(order, capture, payment)
       } } : {})
     });
@@ -1364,7 +1369,7 @@ export default async function handler(req, res) {
 
     const checkoutAction = ["paypal_create_order", "paypal_capture_order", "tilopay_create_checkout"].includes(action);
     const creatorPreview = isCreatorPreview(process.env);
-    if (checkoutAction && (!creemPreviewPayPalSafe || sharedCampaignPreview ||
+    if (checkoutAction && (creemLiveRequested && !configuredCreem || !creemPreviewPayPalSafe || sharedCampaignPreview ||
         (creatorPreview && (!isCreatorSandbox(process.env) || action === "tilopay_create_checkout")))) {
       return res.status(403).json({ ok: false, code: "PREVIEW_CHECKOUT_DISABLED" });
     }
@@ -1390,6 +1395,14 @@ export default async function handler(req, res) {
         error: "Invalid or expired session"
       });
     }
+
+    // Fail closed on production misconfiguration: no fallback to worldwide direct PayPal.
+    if (creemLiveRequested && ['config','creem_create','paypal_create_order','paddle_create','tilopay_create_checkout'].includes(action)) {
+      if (!configuredCreem || await supabaseFetch('/rpc/itbmo_creem_live_ready',{method:'POST',body:'{}'}) !== true) {
+        return res.status(503).json({ok:false,code:'CHECKOUT_CONFIGURATION_UNAVAILABLE'});
+      }
+    }
+    if (creemLiveRequested && ['paddle_create','paddle_status','tilopay_create_checkout'].includes(action)) return res.status(409).json({ok:false,code:'CHECKOUT_MARKET_UNAVAILABLE'});
 
     if (action === "config") {
       return await handleConfig(res);
