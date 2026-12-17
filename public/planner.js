@@ -15787,6 +15787,7 @@ async function beginCreemCheckout() {
       setCheckoutStatus(plannerDraftCopy('paymentPending') || (es?'El pago está pendiente de confirmación.':'Payment is awaiting confirmation.'));
       return;
     }
+    setCheckoutStatus('');
     link.href = result.checkout_url;
     link.textContent = creemLabels()[2];
     link.hidden = false;
