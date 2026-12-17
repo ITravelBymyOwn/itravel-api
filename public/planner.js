@@ -15354,6 +15354,7 @@ function applyCommerceI18n(){
   }else if(newP){
     newP.textContent=Number.isFinite(finalPrice)?`US$${finalPrice.toFixed(2)}`:'—';
   }
+  renderDomesticTaxNote();
   if($checkoutPromoLabel) $checkoutPromoLabel.textContent=c.promoLabel;
   if($checkoutPromoInput) $checkoutPromoInput.placeholder=c.promoPlaceholder;
   if($checkoutPromoApply) $checkoutPromoApply.textContent=c.promoApply;
@@ -15804,6 +15805,24 @@ async function beginCreemCheckout() {
   }
 }
 
+function renderDomesticTaxNote() {
+  const note = qs('#checkout-domestic-tax');
+  if (!note) return;
+  const country = qs('#checkout-billing-country')?.value;
+  const rate = Number(commerceServerConfig?.domestic_tax_rate);
+  const total = Number(activePromoReservation?.final_amount ?? commerceServerConfig?.base_price);
+  const visible = country === 'CR' && commerceServerConfig?.domestic_tax_inclusive === true &&
+    Number.isFinite(rate) && rate > 0 && Number.isFinite(total) && total > 0;
+  note.hidden = !visible;
+  if (!visible) { note.textContent=''; return; }
+  const gross = Math.round(total * 100);
+  const tax = (gross - Math.round(gross * 100 / (100 + rate))) / 100;
+  const locale = String(plannerUILanguage()).split('-')[0];
+  const label = ({es:'IVA incluido',en:'VAT included',de:'MwSt. enthalten',fr:'TVA incluse',it:'IVA inclusa',pt:'IVA incluído'})[locale] || 'VAT included';
+  const formatted = new Intl.NumberFormat(locale, { style:'currency', currency:'USD' }).format(tax);
+  note.textContent = label + ' (' + rate + '%): ' + formatted;
+}
+
 function renderCheckoutProvider() {
   const market = qs('#checkout-billing-market');
   const select = qs('#checkout-billing-country');
@@ -15836,6 +15855,7 @@ function renderCheckoutProvider() {
   qs('#checkout-seller').textContent = provider === 'paypal' ? 'I Travel By My Own · PayPal'
     : provider === 'creem' ? creemLabels()[1]
     : provider === 'paddle' ? (plannerDraftCopy('paddleSeller') || (es?'Vendedor: Paddle':'Seller: Paddle')) : '';
+  renderDomesticTaxNote();
   if (provider === 'paypal') return renderPayPalButtonsIfAvailable();
 }
 
