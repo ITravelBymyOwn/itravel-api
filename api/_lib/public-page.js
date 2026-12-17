@@ -39,6 +39,9 @@ const pages = {
   "terms": () => readFile(join(process.cwd(), 'public/terms.html'), 'utf8'),
   "terms-en": () => readFile(join(process.cwd(), 'public/terms-en.html'), 'utf8')
 };
+// The reviewed six-language surface may be activated on main only with explicit launch configuration.
+const sixLanguagesEnabled = process.env.VERCEL_ENV === 'preview' ||
+  (process.env.VERCEL_ENV === 'production' && process.env.VERCEL_GIT_COMMIT_REF === 'main' && process.env.ITBMO_SIX_LANGUAGES_ENABLED === 'true');
 const spanish = new Set(['home', 'prices', 'terms']);
 const placeholder = /(<(?:strong|span) data-itbmo-price>)—(?=<\/)/g;
 
@@ -62,14 +65,14 @@ export default async function publicPage(req, res) {
     const slug=req.query?.destination;
     if(typeof slug!=='string'||!destinationSlugs.has(slug))return res.status(404).end();
     const template=await readFile(join(process.cwd(),'public',`destination-${slug}.html`),'utf8');
-    const draft=process.env.VERCEL_ENV==='preview'?previewPricingLanguage(req.query?.lang):null;
+    const draft=sixLanguagesEnabled?previewPricingLanguage(req.query?.lang):null;
     res.setHeader('Content-Type','text/html; charset=utf-8');
     if(draft){res.setHeader('X-Robots-Tag','noindex, follow');res.setHeader('Cache-Control','no-store');}
     return req.method==='HEAD'?res.status(200).end():res.status(200).send(draft?localizeDestinationDetail(template,draft):template);
   }
   let template = await pages[page]();
   if (page === 'planner' || page === 'auth-confirmed') {
-    const draft = process.env.VERCEL_ENV === 'preview' ? previewPricingLanguage(req.query?.lang) : null;
+    const draft = sixLanguagesEnabled ? previewPricingLanguage(req.query?.lang) : null;
     if (draft) {
       template = template.replace(/<html lang="(?:en|es)">/, '<html lang="'+draft+'" data-preview-planner-language>');
       res.setHeader('X-Robots-Tag', 'noindex, follow');
@@ -79,7 +82,7 @@ export default async function publicPage(req, res) {
   }
   if (Object.hasOwn(policyPages, page)) {
     const lang = page.endsWith('-es') || page==='terms' ? 'es' : 'en';
-    if (process.env.VERCEL_ENV === 'preview') {
+    if (sixLanguagesEnabled) {
       const draft = lang === 'en' ? previewPricingLanguage(req.query?.lang) : null;
       template = localizeSupportPolicy(template, draft || lang, policyPages[page][0]);
       if (draft) res.setHeader('X-Robots-Tag', 'noindex, follow');
@@ -90,22 +93,22 @@ export default async function publicPage(req, res) {
     if(policyPages[page][0]==='terms'){
       let offer;
       try{offer=await commercePricing();}catch(error){console.warn('Public pricing unavailable',error?.name);}
-      const draft=lang==='en'&&process.env.VERCEL_ENV==='preview'?previewPricingLanguage(req.query?.lang):null;
+      const draft=lang==='en'&&sixLanguagesEnabled?previewPricingLanguage(req.query?.lang):null;
       template=renderPublicPrice(template,offer,lang==='es',draft);
     }
     return res.status(200).send(template);
   }
   if (['about','resources','collaborate','destinations','how'].includes(page)) {
-    const draft = process.env.VERCEL_ENV === 'preview' ? previewPricingLanguage(req.query?.lang) : null;
+    const draft = sixLanguagesEnabled ? previewPricingLanguage(req.query?.lang) : null;
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.setHeader('Cache-Control', 'no-store');
     if (draft) res.setHeader('X-Robots-Tag', 'noindex, follow');
     if (req.method === 'HEAD') return res.status(200).end();
     return res.status(200).send(!draft ? template : page === 'about' ? localizeAbout(template,draft) : localizeTravelPage(template,draft,page));
   }
-  const isPreviewPricing = process.env.VERCEL_ENV === 'preview' && ['prices','pricing'].includes(page);
-  const isPreviewHome = process.env.VERCEL_ENV === 'preview' && ['home','home-en'].includes(page);
-  const isPreviewSample = process.env.VERCEL_ENV === 'preview' && page === 'sample';
+  const isPreviewPricing = sixLanguagesEnabled && ['prices','pricing'].includes(page);
+  const isPreviewHome = sixLanguagesEnabled && ['home','home-en'].includes(page);
+  const isPreviewSample = sixLanguagesEnabled && page === 'sample';
   const draft = (isPreviewPricing && page === 'pricing') || (isPreviewHome && page === 'home-en') || isPreviewSample
     ? previewPricingLanguage(req.query?.lang) : null;
   if (isPreviewHome) template = template.replace(/(itbmo-growth\.js\?v=)[\d.]+/, (_, prefix) => prefix+'310');
