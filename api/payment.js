@@ -632,8 +632,11 @@ async function handleCreemCheckout(res, body, session, action) {
   });
   if (!payment?.id) throw new Error('CREEM_PAYMENT_ROW_MISSING');
   // Keep the same attempt after an ambiguous provider timeout. The webhook can recover the link.
+  const checkoutReturnUrl = new URL(sandboxCreem.returnUrl);
+  const checkoutLanguage = ['es','en','de','fr','it','pt-BR'].includes(body.checkout_language) ? body.checkout_language : 'en';
+  checkoutReturnUrl.searchParams.set('lang',checkoutLanguage);
   const checkout = await creemRequest(sandboxCreem, 'checkouts', { body:{
-    product_id:productId, units:1, request_id:payment.id, success_url:sandboxCreem.returnUrl,
+    product_id:productId, units:1, request_id:payment.id, success_url:checkoutReturnUrl.href,
     metadata:{ itbmo_payment_id:payment.id }
   } });
   const url = hostedCheckout(checkout.checkout_url);
