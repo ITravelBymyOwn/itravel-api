@@ -5,6 +5,11 @@ export const creemId = (value, prefix) => typeof value === 'string' &&
   new RegExp('^' + prefix + '_[A-Za-z0-9]{1,100}$').test(value);
 const objectId = value => typeof value === 'string' ? value : value?.id;
 
+// Buyer coverage, not merchant/payout coverage. Source: https://docs.creem.io/merchant-of-record/supported-countries (2026-12-17).
+// CR uses PayPal; former Netherlands Antilles territories are conservatively excluded pending clarification.
+// CREEM remains responsible for region-level screening, e.g. restricted regions of Ukraine.
+export const CREEM_SUPPORTED_MARKETS = Object.freeze('AD AE AG AI AL AM AO AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BJ BL BM BN BO BR BS BT BV BW BZ CA CC CH CI CK CL CM CN CO CV CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HU ID IE IL IM IN IO IS IT JE JM JO JP KE KG KH KI KM KN KR KW KY KZ LA LB LC LI LK LR LS LT LU LV MA MC MD ME MF MG MH MK MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RW SA SB SC SE SG SH SI SJ SK SL SM SN SR ST SV SZ TC TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VG VI VN VU WF WS YT ZA ZM'.split(' '));
+
 export function creemConfig(env) {
   if (env.VERCEL_ENV !== 'preview' || env.VERCEL_GIT_COMMIT_REF !== CREEM_BRANCH ||
       env.SUPABASE_URL?.replace(/\/$/, '') !== 'https://gpfoqnnznncqisunmrlc.supabase.co' ||
@@ -18,8 +23,9 @@ export function creemConfig(env) {
       (!creemId(partnerProduct, 'prod') || product === partnerProduct))) return null;
   const alias = env.VERCEL_BRANCH_URL;
   if (!alias || !/^[a-z0-9-]+\.vercel\.app$/i.test(alias)) return null;
-  const markets = [...new Set((env.ITBMO_CREEM_MARKETS || '').split(',')
-    .map(value => value.trim().toUpperCase()).filter(value => /^[A-Z]{2}$/.test(value) && value !== 'CR'))];
+  const requested = String(env.ITBMO_CREEM_MARKETS || '').trim();
+  const markets = requested === 'ALL_SUPPORTED' ? [...CREEM_SUPPORTED_MARKETS] : [...new Set(requested.split(',')
+    .map(value => value.trim().toUpperCase()).filter(value => CREEM_SUPPORTED_MARKETS.includes(value)))];
   if (!markets.length) return null;
   return {
     markets, product, partnerProduct, returnUrl: 'https://' + alias + '/creem-return.html',
