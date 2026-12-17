@@ -60,7 +60,7 @@ export function checkoutMatches(payment, checkout) {
 export function hostedCheckout(value) {
   try {
     const url = new URL(value);
-    if (url.protocol === 'https:' && ['checkout.creem.io', 'test-checkout.creem.io'].includes(url.hostname) &&
+    if (url.protocol === 'https:' && ['creem.io', 'checkout.creem.io', 'test-checkout.creem.io'].includes(url.hostname) &&
         !url.port && !url.username && !url.password) return url.href;
   } catch {}
   return null;
