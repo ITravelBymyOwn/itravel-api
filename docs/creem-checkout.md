@@ -20,3 +20,22 @@ El servidor fija el importe según la oferta y la reserva de ITBMO. El importe c
 - Confirmar la aprobación comercial de Creem, la categoría tributaria, la redacción de vendedor/reembolsos en los mercados habilitados y el soporte en los seis idiomas. Crear credenciales de producción separadas, implementar el filtro de entorno de producción y solicitar autorización para mover el cambio a main.
 
 [API de Creem](https://docs.creem.io/skills/creem-api/REFERENCE) · [Webhooks de Creem](https://docs.creem.io/skills/creem-api/WEBHOOKS)
+
+
+## Evidencia de QA — 17 de diciembre de 2026
+
+- Decisión del titular: la oferta regular de USD 11.99 y la oferta estándar de colaborador de USD 9.59 son precios finales con IVA de Costa Rica incluido. Para CR en este piloto, calcular el neto redondeado a centavos como bruto / 1.13; IVA = bruto − neto. Regular: USD 10.61 + USD 1.38; colaborador: USD 8.49 + USD 1.10. No aumentar el precio al seleccionar Costa Rica.
+- Despliegue READY de `3cdd880`: selector sin proveedor visible mientras no se elige país; ES y US muestran únicamente Creem; CR muestra PayPal y el desglose de IVA (13%). Se valida por país de facturación seleccionado, aunque la ruta turística sea Madrid.
+- PayPal Sandbox generó una orden de USD 11.99 con desglose de artículo USD 10.61 e impuesto USD 1.38. En PayPal se verificaron los tres importes. Supabase QA registra `paypal_env=sandbox`, `billing_country=CR`, `tax_rate=13`, `tax_amount=1.38`, `net_amount=10.61`, estado pending con ID de orden. La captura y la habilitación posterior aún requieren comprador de prueba Sandbox. No se realizó un cobro real.
+- Las pruebas locales de cálculo incluyen los dos precios comerciales, rechazo de cero y conservación de neto + impuesto = bruto en 9,999 importes positivos. Verificada sintaxis JavaScript de los archivos modificados.
+- La rama impide crear/capturar PayPal si la configuración de seguridad Sandbox/QA no es válida, aunque se hereden variables de otro entorno.
+
+### Bloqueos antes de la promoción (no autorizar todavía)
+
+1. Completar la captura PayPal Sandbox con comprador CR, validar desbloqueo, impuestos, conciliación y comisión; repetir con código de colaborador.
+2. Validar evidencia de país fiscal que devuelva PayPal frente al país declarado y definir revisión ante discrepancia. No confundir destino turístico, idioma, IP ni país declarado con evidencia fiscal suficiente.
+3. Probar los seis idiomas; reembolso total y parcial, repetición de evento, abandono/reintento y disputa; conciliación de tarifas reales.
+4. La integración Creem y los RPC `itbmo_observe_creem_checkout` y `itbmo_record_creem_refund` están restringidos al Sandbox. Preparar explícitamente el modo live, migraciones/versiones de conciliación y credenciales separadas; probar aislamiento de entornos y bloqueo de países sin autorización. No promover esta versión asumiendo que activa Creem real.
+5. Verificar el catálogo de mercados de producción con Creem, la configuración legal/fiscal de facturación y la integración con Contabilidad, sin afirmar cierre hasta disponer de evidencia. No exponer clave ni secreto en el cliente.
+6. Confirmar mejoras de UX del Planner antes del pago sin habilitar Info Chat antes de que se confirme el pago. Mantener tutoriales compatibles.
+7. Solicitar autorización expresa del titular antes de cualquier cambio en main/producción.
