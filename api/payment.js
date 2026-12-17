@@ -1029,6 +1029,45 @@ function extractPayPalCapture(order) {
   return capture;
 }
 
+// Provider evidence is not a fiscal determination. Preserve only country codes
+// and validated monetary amounts, never names, emails or street addresses.
+function paypalCaptureEvidence(order, capture, payment) {
+  const iso = value => typeof value === "string" && /^(?:[A-Z]{2}|C2)$/.test(value) ? value : null;
+  const declared = iso(payment?.metadata?.billing_country);
+  const sources = Object.fromEntries(Object.entries({
+    paypal_account: iso(order?.payment_source?.paypal?.address?.country_code),
+    payer: iso(order?.payer?.address?.country_code),
+    card_billing: iso(order?.payment_source?.card?.billing_address?.country_code)
+  }).filter(([,value]) => value));
+  const countries = Object.values(sources);
+  const country_match = !declared || !countries.length ? "missing" :
+    countries.every(country => country === declared) ? "matched" : "mismatch";
+  const currency = String(payment?.currency || "").toUpperCase();
+  const cents = amount => {
+    if (amount?.currency_code !== currency || typeof amount.value !== "string" ||
+        !/^\d+(?:\.\d{1,2})?$/.test(amount.value)) return null;
+    const n = Math.round(Number(amount.value) * 100);
+    return Number.isSafeInteger(n) && n >= 0 ? n : null;
+  };
+  const breakdown = capture?.seller_receivable_breakdown;
+  const gross = cents(breakdown?.gross_amount);
+  const fee = cents(breakdown?.paypal_fee);
+  const net = cents(breakdown?.net_amount);
+  const captured = cents(capture?.amount);
+  const fee_verified = gross !== null && fee !== null && net !== null &&
+    gross === captured && gross === Math.round(Number(payment.amount) * 100) &&
+    fee <= gross && gross - fee === net;
+  return {
+    version: 1,
+    declared_country: declared,
+    country_sources: sources,
+    country_match,
+    processor_breakdown_status: fee_verified ? "consistent" : "review",
+    processor_breakdown: fee_verified ? { currency, gross_cents: gross, fee_cents: fee, net_cents: net } : null,
+    fiscal_review_required: true
+  };
+}
+
 async function handlePayPalCaptureOrder(res, body, session) {
   const tripId = normalizeString(body.trip_id, 100);
   const orderId = normalizeString(body.order_id, 100);
@@ -1089,7 +1128,8 @@ async function handlePayPalCaptureOrder(res, body, session) {
       order = await paypalRequest(orderPath + "/capture", {
         method: "POST",
         headers: {
-          "PayPal-Request-Id": `${payment.id}-capture`
+          "PayPal-Request-Id": `${payment.id}-capture`,
+          ...(creemPreview ? { Prefer: "return=representation" } : {})
         },
         body: JSON.stringify({})
       });
@@ -1152,7 +1192,10 @@ async function handlePayPalCaptureOrder(res, body, session) {
       provider_transaction_id: capture.id || null,
       paid_at: paidAt,
       failed_at: null,
-      failure_code: null
+      failure_code: null,
+      ...(creemPreview ? { metadata: { ...payment.metadata,
+        paypal_capture_evidence: paypalCaptureEvidence(order, capture, payment)
+      } } : {})
     });
 
     const promoRedemptionId = payment?.metadata?.promo_redemption_id || null;
