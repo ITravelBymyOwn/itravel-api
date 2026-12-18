@@ -9470,5 +9470,7 @@ body.itbmo-builder-closed-clean #account-box.is-auth-dialog-open{display:block!i
 #checkout-billing-market[hidden],
 #checkout-paddle[hidden],
 #checkout-creem-link[hidden],
+#checkout-paypal-hosted-link[hidden],
+#checkout-paypal-verify[hidden],
 #checkout-domestic-tax[hidden],
 #checkout-promo-summary[hidden] { display: none !important; }
