@@ -158,6 +158,7 @@
       "dest": "/api/trip.js"
     },
     { "src": "^/api/creem/webhook$", "dest": "/api/payment.js?endpoint=creem-webhook" },
+    { "src": "^/api/paypal/webhook$", "dest": "/api/payment.js?endpoint=paypal-webhook" },
     { "src": "^/api/paddle/webhook$", "dest": "/api/payment.js?endpoint=paddle-webhook" },
     {
       "src": "/api/payment",
