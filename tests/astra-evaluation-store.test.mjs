@@ -36,3 +36,11 @@ test('reviews are restricted to prospect and version and do not dispatch',async(
  const m=mocks();assert.equal((await astraEvaluation(actor,'astra_evaluation_review',{id,version:4,evaluation_id:evaluation},m)).status,'ok');
  const patch=m.calls[2];assert.ok(patch.path.includes('prospect_id=eq.'+id));assert.ok(patch.path.includes('prospect_version=eq.4'));assert.ok(patch.path.includes('reviewed_at=is.null'));assert.deepEqual(Object.keys(JSON.parse(patch.opts.body)).sort(),['reviewed_at','reviewed_by']);assert.equal(m.getAiCalls(),0);
 });
+test('latest summaries enrich only authorized page ids and preserve unassessed rows',async()=>{
+ const {withAstraSummaries}=await import('../api/_lib/astra-evaluation-store.mjs');
+ const other='44444444-4444-4444-4444-444444444444';
+ const rows=await withAstraSummaries([{id,version:4},{id:other,version:1}],{db:async p=>{
+   assert.ok(p.includes(id)&&p.includes(other));return [{prospect_id:id,observed_score:88,coverage:90,prospect_version:4}];
+ }});
+ assert.equal(rows[0].astra_evaluation.observed_score,88);assert.equal(rows[1].astra_evaluation,null);
+});

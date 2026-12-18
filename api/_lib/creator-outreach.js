@@ -1,5 +1,5 @@
 import { assessmentInput } from './astra-assessment.mjs';
-import { astraEvaluation } from './astra-evaluation-store.mjs';
+import { astraEvaluation, withAstraSummaries } from './astra-evaluation-store.mjs';
 import { astraPreview, ASTRA_MARKETS, ASTRA_MARKET_SOURCE, ASTRA_MARKET_VERSION, requireMarket, targetCampaign } from './astra-policy.mjs';
 import { outreachAddress, outreachInbound, outreachMail, outreachMailConfig } from './creator-outreach-mail.js';
 import { outreachAi } from './creator-outreach-ai.js';
@@ -385,6 +385,10 @@ export default async function creatorOutreach(req,res) {
     if (result?.status === 'forbidden') return res.status(403).json({code:'FORBIDDEN'});
     if (['duplicate','conflict','profiles_limit','merge_group','partner_missing','conversion_exists','campaign_missing'].includes(result?.status)) return res.status(409).json({code:result.status});
     if (!['ok','saved','preview'].includes(result?.status)) return res.status(502).json({code:'STORAGE'});
+    if(body.action==='list'&&astraPreview()&&Array.isArray(result.rows)){
+      try{return res.status(200).json({...result,rows:await withAstraSummaries(result.rows),astra_scores_available:true});}
+      catch{return res.status(200).json({...result,astra_scores_available:false});}
+    }
     return res.status(200).json(result);
   } catch {
     return res.status(502).json({code:'STORAGE'});

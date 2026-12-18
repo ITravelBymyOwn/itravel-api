@@ -37,6 +37,7 @@
   Object.assign(errors,{partner_missing:'No se encontró una cuenta de colaborador registrada con ese código.',
     conversion_exists:'La ficha o la cuenta de Colaboradores ya tiene un vínculo activo.',campaign_missing:'Crea primero la campaña en Gestionar campañas.'});
   let offset = 0, requestVersion = 0;
+  let visibleRows=[], scoresAvailable=false, expandedId=null, priorityOrder=false;
   const followupLabels={overdue:'Vencido',today:'Hoy',upcoming:'Programado',unscheduled:'Sin fecha'};
   function node(tag,text) {
     const item = document.createElement(tag);
@@ -108,6 +109,10 @@
   for(const name of ['country','language','minimum','order','min_affinity','campaign'])advancedFields.append(filter.elements.namedItem(name).closest('label'));
   filter.append(advanced);
   filter.append(button('Aplicar filtros','submit'));
+  const priorityToggle=button('Ordenar esta página por prioridad ASTRA');
+  priorityToggle.setAttribute('aria-pressed','false');
+  priorityToggle.addEventListener('click',()=>{priorityOrder=!priorityOrder;priorityToggle.setAttribute('aria-pressed',String(priorityOrder));priorityToggle.textContent=priorityOrder?'Restaurar orden de búsqueda':'Ordenar esta página por prioridad ASTRA';reorderVisibleRows();});
+  filter.append(priorityToggle);
 
   const discovery=el('discover');
   const keyword=field(discovery,'Tema o nombre','query',{type:'search',required:true,minLength:2,maxLength:80});
@@ -1322,7 +1327,7 @@
     }
     async function refresh(){
       const data=await request('astra_evaluation_read',{id:row.id});latest.replaceChildren();list.replaceChildren();
-      if(data.rows.length){renderEvaluation(latest,data.rows[0],data.current_version,true);for(const item of data.rows.slice(1)){const section=node('section');renderEvaluation(section,item,data.current_version,false);list.append(section);}summary.textContent='Evaluación ASTRA · '+(data.rows[0].observed_score==null?'sin evidencia':data.rows[0].observed_score+'/100')+' · cobertura '+data.rows[0].coverage+'%';}
+      if(data.rows.length){renderEvaluation(latest,data.rows[0],data.current_version,true);for(const item of data.rows.slice(1)){const section=node('section');renderEvaluation(section,item,data.current_version,false);list.append(section);}row.astra_evaluation={...data.rows[0]};const chip=panel.closest('article')?.querySelector('.astra-score-chip');if(chip){const latest=data.rows[0];chip.replaceChildren(node('strong',latest.observed_score==null?'ASTRA · sin puntuación':'ASTRA · '+latest.observed_score+'/100'),node('span','Cobertura '+latest.coverage+'% · '+(latest.prospect_version!==data.current_version?'Histórica':latest.comparable?latest.reviewed_at?'Revisada':'Por revisar':'Provisional')));chip.dataset.state=latest.prospect_version!==data.current_version?'stale':latest.comparable?'scored':'research';}summary.textContent='Evaluación ASTRA · '+(data.rows[0].observed_score==null?'sin evidencia':data.rows[0].observed_score+'/100')+' · cobertura '+data.rows[0].coverage+'%';}
       else latest.append(node('p','Aún no hay una evaluación ASTRA.'));
       history.hidden=data.rows.length<2;
     }
@@ -1356,12 +1361,20 @@
   }
 
   function card(row,expandedConversionId) {
-    const article=node('article');
+    const article=node('article');article.dataset.prospectId=row.id;
     const link=node('a','Abrir perfil público');
     Object.assign(link,{href:row.source_url,target:'_blank',rel:'noopener noreferrer',className:'admin-inline-link'});
     article.append(node('h3',row.name),node('p',[channels[row.channel],marketLabel(row.country),languages[row.language],row.topic,
       row.audience == null ? null : new Intl.NumberFormat('es-CR').format(row.audience)+' de audiencia'].filter(Boolean).join(' · ')),
       node('p',[stages[row.stage],followupLabels[row.followup_state],row.next_on].filter(Boolean).join(' · ')),link);
+    const snapshot=row.astra_evaluation;
+    const indicator=node('div');indicator.className='astra-score-chip';
+    if(snapshot){
+      const stale=snapshot.prospect_version!==row.version;
+      indicator.dataset.state=stale?'stale':snapshot.comparable?'scored':'research';
+      indicator.append(node('strong',snapshot.observed_score==null?'ASTRA · sin puntuación':'ASTRA · '+snapshot.observed_score+'/100'),node('span','Cobertura '+snapshot.coverage+'% · '+(stale?'Histórica':snapshot.comparable?snapshot.reviewed_at?'Revisada':'Por revisar':'Provisional')));
+    }else indicator.append(node('span',scoresAvailable?'ASTRA · Sin evaluar':'ASTRA · Evaluación no disponible'));
+    article.append(indicator);
     const details=node('details');
     const form=node('form');
     form.className='admin-deal-fields';
@@ -1407,11 +1420,24 @@
     article.append(evaluation,communication,agreement,details);
     return article;
   }
+  function sortedVisibleRows(){
+    const rows=[...visibleRows];
+    if(priorityOrder)rows.sort((a,b)=>{
+      const rank=row=>{const v=row.astra_evaluation;return v&&v.prospect_version===row.version&&v.comparable&&v.observed_score!=null?v.observed_score:-1;};
+      return rank(b)-rank(a);
+    });
+    return rows;
+  }
+  function renderVisibleRows(){el('rows').replaceChildren(...sortedVisibleRows().map(row=>card(row,expandedId)));}
+  function reorderVisibleRows(){
+    const root=el('rows');const cards=new Map([...root.children].map(item=>[item.dataset.prospectId,item]));
+    for(const row of sortedVisibleRows()){const item=cards.get(row.id);if(item)root.append(item);}
+  }
   async function load(message='',expandedConversionId) {
     const version=++requestVersion;
     el('list-status').textContent='Consultando…';
     try {
-      const {rows}=await request('list',{...values(filter),offset});
+      const {rows,astra_scores_available}=await request('list',{...values(filter),offset});
       if (version!==requestVersion) return;
       if (!rows.length && offset>0) {
         offset-=size;
@@ -1422,7 +1448,7 @@
       el('session-status').hidden=true;
       el('login').hidden=true;
       el('list-status').textContent=message || (rows.length?'':(followupFilter.value?'No hay prospectos con ese estado de seguimiento.':'No hay prospectos para estos filtros.'));
-      el('rows').replaceChildren(...rows.slice(0,size).map(row=>card(row,expandedConversionId)));
+      visibleRows=rows.slice(0,size);scoresAvailable=astra_scores_available===true;expandedId=expandedConversionId;priorityToggle.disabled=!scoresAvailable;renderVisibleRows();
       const pages=el('pages');
       pages.replaceChildren();
       for(const [available,caption,step] of [[offset>0,'Anterior',-size],[rows.length>size,'Siguiente',size]]) {

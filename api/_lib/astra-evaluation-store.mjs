@@ -33,3 +33,12 @@ export async function astraEvaluation(actor,action,data,{db=supabaseFetch,ai=out
   })});
   return rows?.length===1?{status:'ok',evaluation:rows[0]}:{status:'provider_error'};
 }
+
+export async function withAstraSummaries(rows,{db=supabaseFetch}={}){
+  if(!Array.isArray(rows)||!rows.length)return rows;
+  const ids=[...new Set(rows.map(r=>r.id).filter(id=>typeof id==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)))];
+  if(!ids.length||ids.length>50)return rows;
+  const summaries=await db('/outreach_astra_latest_evaluations?prospect_id=in.('+ids.join(',')+')&select=prospect_id,prospect_version,market,locale,coverage,observed_score,comparable,recommendation,reviewed_at');
+  const byId=new Map((summaries||[]).map(row=>[row.prospect_id,row]));
+  return rows.map(row=>({...row,astra_evaluation:byId.get(row.id)||null}));
+}
