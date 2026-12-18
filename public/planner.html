@@ -797,7 +797,7 @@
        ITBMO · CUSTOMER CARE
        Human support is intentionally separate from ITBMO Info Chat.
   ========================================================== -->
-  <button id="need-help-floating" class="need-help-floating" type="button" title="Customer Support">
+  <button id="need-help-floating" class="need-help-floating" type="button" title="Atención al cliente ITBMO">
     <span class="need-help-icon">?</span>
     <span id="need-help-label">Need help?</span>
   </button>
@@ -999,7 +999,7 @@
   </div>
 
 <script src="/assets/js/itbmo-locale.js?v=4"></script>
-<script src="/assets/js/itbmo-planner-copy.js?v=17"></script>
+<script src="/assets/js/itbmo-planner-copy.js?v=18"></script>
 <script src="/assets/js/itbmo-document-copy.js?v=4"></script>
   <script>
     (function () {
@@ -1152,10 +1152,8 @@
         setText(document.getElementById("confirm-itinerary"), t("choose_itinerary"));
 
         document.getElementById("checkout-close")?.setAttribute("aria-label", t("close"));
-        if (draft) {
-          const supportTitle = window.ITBMOPlannerCopy?.text(lang, "supportEyebrow");
-          if (supportTitle) setTitle(document.getElementById("need-help-floating"), supportTitle);
-        }
+        const supportTitle = draft ? window.ITBMOPlannerCopy?.text(lang, "supportEyebrow") : (lang === "es" ? "Atención al cliente ITBMO" : "ITBMO Customer Support");
+        if (supportTitle) setTitle(document.getElementById("need-help-floating"), supportTitle);
 
         // Info Chat modal texts
         setText(document.querySelector("#info-chat-modal .info-chat-header h3"), t("info_header"));
@@ -1261,7 +1259,7 @@
 <script src="./travel-model-v2.js?v=287"></script>
 <script src="/assets/js/itbmo-public-price.js?v=6"></script>
 <script src="./assets/js/itbmo-creator-code.js?v=2"></script>
-<script src="./planner.js?v=360"></script>
+<script src="./planner.js?v=361"></script>
 <script src="./planner-v298.js?v=300"></script>
 <script src="./assets/js/itbmo-platform.js?v=333"></script>
  
