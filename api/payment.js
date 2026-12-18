@@ -875,6 +875,19 @@ function domesticPayPalTax(amount, rate = 13) {
   return { gross, net, tax:gross - net, rate };
 }
 
+// Accept only PayPal's environment-specific HATEOAS approval URL for this order.
+function paypalApprovalUrl(order, environment) {
+  const link = order?.links?.find(item => ['approve','payer-action'].includes(item?.rel) && item.method === 'GET');
+  if (!link || !paypalId(order?.id)) return null;
+  try {
+    const url = new URL(link.href);
+    const hosts = environment === 'live' ? ['www.paypal.com','paypal.com'] : ['www.sandbox.paypal.com','sandbox.paypal.com'];
+    return url.protocol === 'https:' && !url.port && !url.username && !url.password &&
+      hosts.includes(url.hostname) && url.pathname === '/checkoutnow' &&
+      url.searchParams.get('token') === order.id ? url.href : null;
+  } catch { return null; }
+}
+
 async function handlePayPalCreateOrder(res, body, session) {
   const tripId = normalizeString(body.trip_id, 100);
 
@@ -935,7 +948,8 @@ async function handlePayPalCreateOrder(res, body, session) {
       if(order.status==='VOIDED'){
         const canceled=await patchPayPalObserved(active,{status:'canceled',provider_status:'VOIDED'});
         if(!canceled)return checkoutConflict(res,'CHECKOUT_ATTEMPT_ACTIVE');
-      }else return res.json({ok:true,order_id:active.provider_order_id,payment_id:active.id});
+      }else return res.json({ok:true,order_id:active.provider_order_id,payment_id:active.id,
+        checkout_url:paypalApprovalUrl(order,PAYPAL_ENV)});
     }else return res.json({ ok:true, order_id:active.provider_order_id, payment_id:active.id });
   }
   const payment = await createPaymentRow({
@@ -985,7 +999,13 @@ async function handlePayPalCreateOrder(res, body, session) {
         application_context: {
           brand_name: "I Travel By My Own",
           shipping_preference: "NO_SHIPPING",
-          user_action: "PAY_NOW"
+          user_action: "PAY_NOW",
+          ...(configuredCreem ? {
+            return_url: configuredCreem.returnUrl + '?lang=' + encodeURIComponent(
+              ['es','en','de','fr','it','pt-BR'].includes(body.checkout_language) ? body.checkout_language : 'en'),
+            cancel_url: configuredCreem.returnUrl + '?lang=' + encodeURIComponent(
+              ['es','en','de','fr','it','pt-BR'].includes(body.checkout_language) ? body.checkout_language : 'en')
+          } : {})
         }
       })
     });
@@ -1019,6 +1039,7 @@ async function handlePayPalCreateOrder(res, body, session) {
       ok: true,
       order_id: paypalOrder.id,
       payment_id: payment.id,
+      checkout_url: configuredCreem ? paypalApprovalUrl(paypalOrder,PAYPAL_ENV) : null,
       amount: money(offer.amount),
       currency: CURRENCY,
       promotion_code: offer.promotionCode,
@@ -1176,6 +1197,24 @@ async function handlePayPalWebhook(req,res) {
   }
   // Missing linkage is retryable: the capture may not yet have been recorded.
   return res.status(matched?200:503).end();
+}
+
+// Explicit verification from the Planner after hosted approval; never capture an unapproved order.
+async function handlePayPalVerifyOrder(res, body, session) {
+  if (!configuredCreem || !creemManagedRouting || !creemPreviewPayPalSafe) return checkoutConflict(res,'CHECKOUT_MARKET_UNAVAILABLE');
+  const tripId = normalizeString(body.trip_id,100);
+  const trip = tripId && await getOwnedTrip(tripId,session.user_id);
+  if (!trip) return res.status(404).json({ok:false,error:'Trip not found'});
+  const payment = await activeCheckoutPayment(trip.id,session.user_id);
+  if (!payment || payment.provider !== 'paypal' || payment.metadata?.paypal_env !== PAYPAL_ENV ||
+      payment.metadata?.billing_country !== 'CR' || !paypalId(payment.provider_order_id) || !canCapturePayPal(payment)) {
+    return res.json({ok:true,paid:false});
+  }
+  const order = await paypalRequest('/v2/checkout/orders/'+encodeURIComponent(payment.provider_order_id));
+  if (order?.id !== payment.provider_order_id || !['APPROVED','COMPLETED'].includes(order.status)) {
+    return res.json({ok:true,paid:false});
+  }
+  return handlePayPalCaptureOrder(res,{...body,order_id:payment.provider_order_id},session);
 }
 
 async function handlePayPalCaptureOrder(res, body, session) {
@@ -1540,6 +1579,10 @@ export default async function handler(req, res) {
 
     if (action === "paypal_create_order") {
       return await handlePayPalCreateOrder(res, body, session);
+    }
+
+    if (action === "paypal_verify_order") {
+      return await handlePayPalVerifyOrder(res, body, session);
     }
 
     if (action === "paypal_capture_order") {
