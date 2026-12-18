@@ -30,7 +30,7 @@ export async function astraDiscovery(actor,action,data,{db,ai}){
       actor,campaign_id,query:brief.query,market:brief.market,locale:brief.locale,channel:brief.channel,
       status:result.status,rows:result.rows??[]
     })});
-    return {...result,history_saved:!!saved?.[0]?.id};
+    return {...result,history_saved:!!saved?.[0]?.id,history_id:saved?.[0]?.id??null};
   }catch{
     console.warn('ASTRA discovery history could not be saved');
     return {...result,history_saved:false};

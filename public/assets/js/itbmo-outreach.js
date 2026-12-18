@@ -796,7 +796,7 @@
   const campaignStatus=el('campaign-status');
   let campaignOffset=0;
   let discoveryCampaign=null;
-  Object.assign(errors,{campaign_conflict:'La campaña cambió o ya no coincide con la búsqueda. Vuelve a seleccionarla.',campaign_closed:'La campaña está cerrada.',prospect_archived:'El prospecto está archivado. Reactívalo antes de vincularlo.',brief_required:'Completa la configuración de la campaña.',already_attributed:'El código ya está atribuido a otra campaña.',inactive_campaign:'Activa la campaña antes de atribuir ventas.'});
+  Object.assign(errors,{research_in_progress:'Hay una investigación activa o incierta. Actualiza el estado.',already_processed:'Esta consulta ya fue procesada.',campaign_conflict:'La campaña cambió o ya no coincide con la búsqueda. Vuelve a seleccionarla.',campaign_closed:'La campaña está cerrada.',prospect_archived:'El prospecto está archivado. Reactívalo antes de vincularlo.',brief_required:'Completa la configuración de la campaña.',already_attributed:'El código ya está atribuido a otra campaña.',inactive_campaign:'Activa la campaña antes de atribuir ventas.'});
   const campaignLanguages=Object.fromEntries(Object.entries(languages).filter(([k])=>k!=='other'));
   field(campaignForm,'Nombre de la campaña','name',{required:true,minLength:2,maxLength:100});
   selectMarket(campaignForm,'Mercado de la audiencia','market',true);
@@ -886,6 +886,67 @@
   function planFailure(data){
     return data.status==='limit'?'Presupuesto de IA agotado.':data.status==='not_configured'?'La IA requiere configuración QA.':'No se pudo generar la estrategia.';
   }
+  function campaignResearchPanel(record,campaign){
+    const panel=node('details');panel.className='astra-membership';
+    const status=node('p');status.setAttribute('role','status');const progress=node('div');const results=node('div');
+    const run=button('Investigar campaña');run.classList.add('astra-primary');run.disabled=true;
+    const refreshButton=button('Actualizar estado');
+    const review=button('Revisar oportunidades');review.hidden=true;
+    let state=null,busy=false;
+    const labels={pending:'Pendiente',running:'En curso · no repetir',complete:'Completada',no_sources:'Sin fuentes válidas',blocked:'Pausada por configuración o presupuesto',uncertain:'Requiere revisión · no repetir',invalid:'Consulta no válida'};
+    function render(){
+      progress.replaceChildren();results.replaceChildren();
+      if(!state)return;
+      const complete=state.queries.filter(q=>['complete','no_sources'].includes(q.state)).length;
+      status.textContent=complete+' de '+state.queries.length+' búsquedas concluidas · '+state.candidates.length+' oportunidades únicas.';
+      const ul=node('ul');
+      for(const q of state.queries)ul.append(node('li',(q.query||'Consulta no válida')+' · '+labels[q.state]));
+      progress.append(ul);
+      const uncertain=state.queries.some(q=>['running','uncertain'].includes(q.state));
+      run.disabled=busy||!state.current||uncertain||!state.queries.some(q=>['pending','blocked'].includes(q.state));
+      run.textContent=complete?'Continuar investigación':'Investigar campaña';
+      review.hidden=!state.candidates.length;
+      if(uncertain)results.append(node('p','Hay una búsqueda en curso o con resultado incierto. No se reintentará automáticamente para evitar duplicar cargos. Actualiza el estado.'));
+      if(!state.current)results.append(node('p','La campaña o estrategia cambió. El historial se conserva, pero no se ejecutarán más consultas.'));
+      for(const candidate of state.candidates){
+        const card=node('article');card.className='astra-discovery-candidate';
+        card.append(node('h4',candidate.name),node('p',(channels[candidate.channel]||'Otro')+' · '+candidate.evidence_items.length+' hallazgos · Audiencia por verificar'),node('p',candidate.evidence));
+        const refs=node('ul');for(const e of candidate.evidence_items){const li=node('li');li.append(openLink(e.source_title||e.source_url,new URL(e.source_url)),node('p',e.query));refs.append(li);}card.append(refs,node('p','Siguiente paso: comprobar la fuente, encaje y audiencia antes de registrar.'));results.append(card);
+      }
+    }
+    async function refresh(){state=await request('astra_research_read',{plan_id:record.id});render();}
+    async function read(){if(busy)return;busy=true;run.disabled=refreshButton.disabled=true;try{await refresh();}catch(error){status.textContent=error.message;}finally{busy=false;refreshButton.disabled=false;if(state)render();}}
+    refreshButton.addEventListener('click',()=>void read());
+    panel.addEventListener('toggle',()=>{if(panel.open)void read();});
+    run.addEventListener('click',async()=>{
+      if(busy||run.disabled||!state)return;
+      const pending=state.queries.filter(q=>['pending','blocked'].includes(q.state));
+      if(!window.confirm('ASTRA ejecutará hasta '+pending.length+' búsquedas web pendientes, una por una. Cada búsqueda consume IA (aprox. US$0,01 más tokens). No se enviarán mensajes. ¿Continuar?'))return;
+      busy=true;run.disabled=refreshButton.disabled=true;
+      let stop='';
+      try{
+        for(const q of pending){
+          status.textContent='Investigando: '+q.query+'…';
+          const data=await request('astra_research_step',{plan_id:record.id,step:q.step});
+          await refresh();
+          if(!['complete','no_sources'].includes(data.state)){stop=data.reason==='limit'?'Presupuesto agotado.':data.state==='blocked'?'Investigación pausada.':'Resultado incierto; no se reintentará.';break;}
+          if(!state.current)break;
+        }
+      }catch(error){stop=error.message;try{await refresh();}catch{}}
+      finally{busy=false;refreshButton.disabled=false;if(state)render();if(stop)status.textContent+=' '+stop;if(budgetPanel.open)void loadAiBudget();}
+    });
+    review.addEventListener('click',()=>{
+      if(busy||!state?.candidates.length)return;
+      discoveryCampaign=state.current?campaign:null;updateDiscoveryCampaign();
+      market.value=record.market;language.value=record.locale;sourceChannel.value='all';keyword.value='';
+      discoveryResults.replaceChildren();researchActions.replaceChildren();researchStatus.textContent='';externalLinks.replaceChildren();
+      discoveryStatus.textContent=state.candidates.length+' oportunidades de la campaña · sin consumo adicional de IA.';
+      renderWebCandidates(state.candidates,{market:record.market,language:record.locale,channel:'all',campaign:discoveryCampaign});
+      showView('discover');
+    });
+    panel.append(node('summary','Investigación asistida de campaña'),node('p','Ejecuta las consultas de esta estrategia en secuencia y conserva resultados sin repetir búsquedas concluidas. Sin envíos automáticos.'),status,run,refreshButton,review,progress,results);
+    return panel;
+  }
   function renderStrategy(record,current,campaign){
     const plan=record.strategy;
     const section=node('div');section.className='astra-plan-result';
@@ -900,6 +961,7 @@
       item.append(use);list.append(item);
     }
     section.append(node('h4','Búsquedas propuestas'),list);
+    if(current)section.append(campaignResearchPanel(record,campaign));
     return section;
   }
   function campaignBriefPanel(campaign){

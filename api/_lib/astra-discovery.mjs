@@ -41,6 +41,7 @@ function safeCandidateUrl(raw){
  url.hash='';url.pathname=path;url.hostname=host;url.searchParams.sort();
  return {url:url.href,channel,identity:channel==='blog'?host:host+path.replace(/\/(featured|videos|about)$/i,'').toLowerCase()};
 }
+export const candidateIdentity=raw=>safeCandidateUrl(raw)?.identity??null;
 const noContact=s=>!/[\w.+-]+@[\w.-]+\.[a-z]{2,}|(?:\+?\d[\d ()-]{8,}\d)/i.test(s);
 export function parseDiscovery(data,requestedChannel){
  if(data?.status!=='completed'||!Array.isArray(data.output)||!data.output.some(i=>i.type==='web_search_call'&&i.status==='completed'))return null;
