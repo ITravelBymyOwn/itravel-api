@@ -41,3 +41,9 @@ test('provider error cannot be retried automatically; budget limit blocks',async
  const r=await astraMessages('actor','astra_message_create',params,{db,ai:async()=>({status}),triage,contacts});assert.equal(r.state,state);
  }
 });
+test('neutral localized CTAs and consistent US English',()=>{
+ const es=composeMessage('es',{observation:sample.es[0],idea:sample.es[1]});
+ const en=composeMessage('en',{observation:sample.en[0],idea:sample.en[1]});
+ const de=composeMessage('de',{observation:sample.de[0],idea:sample.de[1]});
+ assert.match(es.body,/¿Podríamos conversar/);assert.match(en.body,/personalized travel itineraries/);assert.match(de.body,/Wäre ein kurzer Austausch/);
+});
