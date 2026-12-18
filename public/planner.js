@@ -15947,7 +15947,25 @@ async function beginPaddleCheckout() {
   }
 }
 
+function showPayPalVerification(show=true){
+  const button=qs('#checkout-paypal-verify');
+  if(button){button.textContent=creemLabels()[3];button.hidden=!show;}
+}
+async function verifyPayPalPayment(){
+  const button=qs('#checkout-paypal-verify');
+  if(!currentTripId || !button || button.disabled)return;
+  const tripId=currentTripId;
+  button.disabled=true;
+  try{
+    const result=await paymentApi({action:'status',session_token:getStoredSessionToken(),trip_id:tripId});
+    if(currentTripId!==tripId)return;
+    if(result.paid){showPayPalVerification(false);return await completePaymentGate();}
+    setCheckoutStatus(plannerDraftCopy('paypalPending') || (getLang()==='es'?'El pago todavía no está confirmado. Revisa tu actividad en PayPal.':'Payment is not yet confirmed. Check your PayPal activity.'));
+  }catch(_){setCheckoutStatus(_commerceCopy_().error,'error');}
+  finally{button.disabled=false;}
+}
 async function renderPayPalButtonsIfAvailable(){
+  showPayPalVerification(false);
   if(!$paypalButtonContainer) return;
   if(!ITBMO_COMMERCE_CONFIG.paypal.enabled){
     $paypalButtonContainer.innerHTML='';
@@ -15974,6 +15992,7 @@ async function renderPayPalButtonsIfAvailable(){
           expected_amount:Number(activePromoReservation?.final_amount ?? commerceServerConfig?.base_price).toFixed(2),
           promo_redemption_id:activePromoReservation?.redemption_id || null
         });
+        if(data?.paid){await completePaymentGate();throw new Error('PAYPAL_ALREADY_PAID');}
         if(!data?.order_id) throw new Error('PAYPAL_ORDER_ID_MISSING');
         return data.order_id;
       },
@@ -16001,9 +16020,16 @@ async function renderPayPalButtonsIfAvailable(){
       },
       onCancel:()=>{
         trackITBMOEvent('payment_cancelled',{payment_provider:'paypal'});
-        setCheckoutStatus('');
+        showPayPalVerification(true);
+        setCheckoutStatus(plannerDraftCopy('paymentCanceled') || (getLang()==='es'?'Pago cancelado. Puedes volver a intentarlo.':'Payment canceled. You can try again.'));
       },
       onError:async(err)=>{
+        if(err?.message==='PAYPAL_ALREADY_PAID')return;
+        if(err?.message==='CHECKOUT_ATTEMPT_ACTIVE'){
+          showPayPalVerification(true);
+          setCheckoutStatus(plannerDraftCopy('paymentReview') || (getLang()==='es'?'Hay un intento por revisar. Verifica su estado antes de volver a pagar.':'A payment attempt needs review. Check its status before trying again.'),'error');
+          return;
+        }
         const promoExpired=['PROMO_REDEMPTION_INVALID','PROMO_RESERVATION_EXPIRED','PROMO_CODE_NOT_FOUND'].includes(err?.message);
         if(err?.message==='PRICE_CHANGED' || promoExpired){
           if(promoExpired) {
@@ -16020,12 +16046,14 @@ async function renderPayPalButtonsIfAvailable(){
           return;
         }
         if(err?.message==='PAYMENT_PENDING'){
+          showPayPalVerification(true);
           setCheckoutStatus(plannerDraftCopy('paypalPending') || (getLang()==='es'
             ? 'PayPal todavía está confirmando el pago. Revisa tu actividad en PayPal antes de volver a pagar.'
             : 'PayPal is still confirming the payment. Check your PayPal activity before paying again.'));
           return;
         }
         console.error('[PAYPAL]',err);
+        showPayPalVerification(true);
         trackITBMOEvent('payment_failed',{payment_provider:'paypal',error_stage:'paypal_buttons'});
         setCheckoutStatus(_commerceCopy_().error,'error');
       }
@@ -16103,6 +16131,7 @@ function initCommerceAndSupport(){
   qs('#checkout-creem-link')?.addEventListener('click', () => {
     qs('#checkout-paddle').textContent = creemLabels()[3];
   });
+  qs('#checkout-paypal-verify')?.addEventListener('click',verifyPayPalPayment);
   $checkoutClose?.addEventListener('click',closeCheckoutModal);
   $checkoutPromoApply?.addEventListener('click',applyPromotionCode);
   $checkoutPromoInput?.addEventListener('keydown',(e)=>{if(e.key==='Enter'){e.preventDefault();applyPromotionCode();}});
