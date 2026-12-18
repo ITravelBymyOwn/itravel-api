@@ -927,7 +927,16 @@ async function handlePayPalCreateOrder(res, body, session) {
         active.metadata?.promo_redemption_id !== (offer.promoRedemptionId || null)) {
       return checkoutConflict(res, 'CHECKOUT_ATTEMPT_ACTIVE');
     }
-    return res.json({ ok:true, order_id:active.provider_order_id, payment_id:active.id });
+    if(creemManagedRouting){
+      if(!canCapturePayPal(active))return checkoutConflict(res,'CHECKOUT_ATTEMPT_ACTIVE');
+      const order=await paypalRequest('/v2/checkout/orders/'+encodeURIComponent(active.provider_order_id));
+      // Only a provider-confirmed VOIDED order may release the single-attempt lock.
+      if(order?.id!==active.provider_order_id)return checkoutConflict(res,'CHECKOUT_ATTEMPT_ACTIVE');
+      if(order.status==='VOIDED'){
+        const canceled=await patchPayPalObserved(active,{status:'canceled',provider_status:'VOIDED'});
+        if(!canceled)return checkoutConflict(res,'CHECKOUT_ATTEMPT_ACTIVE');
+      }else return res.json({ok:true,order_id:active.provider_order_id,payment_id:active.id});
+    }else return res.json({ ok:true, order_id:active.provider_order_id, payment_id:active.id });
   }
   const payment = await createPaymentRow({
     session,
@@ -1245,7 +1254,12 @@ async function handlePayPalCaptureOrder(res, body, session) {
       order = await paypalRequest(orderPath, { method: "GET" });
     }
 
-    const capture = extractPayPalCapture(order);
+    let capture = extractPayPalCapture(order);
+    // Capture representations may omit purchase-unit identity; read the authoritative order before fulfillment.
+    if(creemManagedRouting && capture?.status==="COMPLETED" && !verifiedOrderCapture(payment,order,capture.id)){
+      order=await paypalRequest(orderPath,{method:"GET"});
+      capture=extractPayPalCapture(order);
+    }
     if (capture?.status === "PENDING") {
       if(creemManagedRouting) await patchPayPalObserved(payment,{provider_status:"PENDING"});
       else await patchPayment(payment.id, { provider_status: "PENDING" });
@@ -1502,7 +1516,7 @@ export default async function handler(req, res) {
 
     // Fail closed on production misconfiguration: no fallback to worldwide direct PayPal.
     if (creemLiveRequested && ['config','creem_create','paypal_create_order','paddle_create','tilopay_create_checkout'].includes(action)) {
-      if (!configuredCreem || await supabaseFetch('/rpc/itbmo_creem_live_ready',{method:'POST',body:'{}'}) !== true) {
+      if (!configuredCreem || !paypalId(PAYPAL_WEBHOOK_ID) || await supabaseFetch('/rpc/itbmo_creem_live_ready',{method:'POST',body:'{}'}) !== true) {
         return res.status(503).json({ok:false,code:'CHECKOUT_CONFIGURATION_UNAVAILABLE'});
       }
     }
