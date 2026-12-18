@@ -25,6 +25,12 @@ begin
       values(owner_id,trip_id_qa,'paypal',11.99,11.99,'{"checkout_managed":true,"paypal_env":"sandbox"}');
     exception when unique_violation then dup_blocked:=true; end;
     if not dup_blocked then raise exception 'Duplicate managed checkout accepted'; end if;
+    -- A confirmed terminal cancellation frees the attempt slot (provider identity is never reused).
+    update public.payments set status='canceled',provider_status='expired' where id=payment_id_qa;
+    ch:='ch_retry'||suffix;
+    insert into public.payments(user_id,trip_id,provider,amount,regular_amount,metadata,provider_order_id)
+      values(owner_id,trip_id_qa,'creem',11.99,11.99,'{"checkout_managed":true,"provider_environment":"sandbox","billing_country":"ES"}',ch) returning id into payment_id_qa;
+
     if public.itbmo_observe_creem_checkout(payment_id_qa,ch,txn,ord,1200,200,0,'paid',ts) <> 'review' then raise exception 'Wrong gross accepted'; end if;
     if public.itbmo_observe_creem_checkout(payment_id_qa,ch,txn,ord,1199,200,0,'paid',ts) <> 'paid' then raise exception 'Payment transition failed'; end if;
     if public.itbmo_observe_creem_checkout(payment_id_qa,ch,txn,ord,1199,200,0,'paid',ts) <> 'paid' then raise exception 'Duplicate observation failed'; end if;
@@ -46,4 +52,4 @@ begin
   exception when sqlstate 'ZQ001' then null;
   end;
 end $qa$;
-select 'PASS: duplicate attempt; gross validation; repeated completion; partial/duplicate/tampered/excess refund; chargeback; stale payment; full refund; late completion; rollback' as result, count(*) as temporary_trips_remaining from public.trips where trip_name='QA rollback checkout lifecycle';
+select 'PASS: duplicate attempt; confirmed cancellation releases lock; gross validation; repeated completion; partial/duplicate/tampered/excess refund; chargeback; stale payment; full refund; late completion; rollback' as result, count(*) as temporary_trips_remaining from public.trips where trip_name='QA rollback checkout lifecycle';
