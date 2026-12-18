@@ -3916,7 +3916,8 @@ async function saveDestinations({showReadyModal=true,fromTripStory=false}={}){
     return;
   }
 
-  if(!saveLockWarningAccepted){
+  // The guided review already confirms a first save. Keep the safety decision for edits and legacy entry points.
+  if(!saveLockWarningAccepted && (!fromTripStory || currentTripId || hasSavedOnce)){
     const confirmed=await showPlannerDecision({
       title:routeCopy('¿Todo listo para guardar?','Ready to save?'),
       message:routeCopy('Guardaremos esta versión de tu historia. Podrás volver a editar el recorrido y ITBMO recalculará y validará los cambios antes de generar. Los viajeros confirmados permanecen protegidos para evitar cambios accidentales.','We will save this version of your trip story. You can edit the journey again and ITBMO will recalculate and validate changes before generation. Confirmed travelers remain protected from accidental changes.'),
@@ -12279,7 +12280,12 @@ async function restorePaidGenerationIfNeeded(interruptedTripId){
   // marker once so subsequent reloads in this same tab can recover its own trip.
   const startupUrl=new URL(window.location.href);
   if(startupUrl.searchParams.get('mode')==='new'){
-    try{sessionStorage.removeItem(ITBMO_ACTIVE_TRIP_TAB_KEY);}catch(_){ }
+    // Wait for the account identity before clearing its local draft. Never modify a saved server trip.
+    if(!currentUser || !authReady) return;
+    storeActiveTripId(null);
+    _tripStoryClearDraft_();
+    document.querySelectorAll('.trip-story-minimized-fab').forEach(el=>el.remove());
+    try{_travelV2()?.setTripStory?.(null);}catch(_){ }
     startupUrl.searchParams.delete('mode');
     try{history.replaceState(history.state,'',startupUrl.toString());}catch(_){ }
     return;
@@ -17077,11 +17083,12 @@ function _tripStoryCreateResumeFab_(onResume){
   document.querySelectorAll('.trip-story-minimized-fab').forEach(x=>x.remove());
   const es=getLang()==='es',fab=document.createElement('button');
   fab.type='button';fab.className='trip-story-minimized-fab';
-  fab.setAttribute('aria-label',es?'Continuar creando tu viaje':'Continue building your trip');
-  fab.innerHTML=`<span aria-hidden="true">✦</span><div><b>${es?'Tu recorrido':'Your journey'}</b><small>${es?'Continuar':'Continue'}</small></div><i aria-hidden="true">↗</i>`;
+  fab.setAttribute('aria-label',routeCopy('Continuar creando tu viaje','Continue building your trip'));
+  fab.innerHTML=`<span aria-hidden="true">✦</span><div><b>${routeCopy('Tu recorrido','Your journey')}</b><small>${routeCopy('Continuar','Continue')}</small></div><i aria-hidden="true">↗</i>`;
   fab.onclick=()=>onResume?.();document.body.appendChild(fab);return fab;
 }
 function _tripStoryRestoreMinimizedFabAfterNavigation_(){
+  if(new URLSearchParams(window.location.search).get('mode')==='new') return;
   const session=_tripStoryLoadBuilderSession_(),state=_tripStoryMinimizedState_();
   // V97: the durable builder checkpoint is authoritative for UI recovery. Do not
   // reject it because account hydration temporarily changes the legacy draft key.
@@ -17262,6 +17269,11 @@ function _tripStoryResetRoute_(story){
 
 let _tripStoryBuilderSession_=null;
 function openTripStoryBuilder(){
+  // The initial auth gate may resolve asynchronously; an explicit new launch must never load the old builder.
+  if(new URLSearchParams(window.location.search).get('mode')==='new'){
+    if(!authReady || !currentUser) return;
+    void restorePaidGenerationIfNeeded();
+  }
   document.body.classList.remove('itbmo-builder-closed-clean');
   document.body.classList.remove('itbmo-generated-clean');
   // V95: opening/restoring the full builder always owns the route UI. Remove any
