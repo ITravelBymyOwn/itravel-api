@@ -130,6 +130,43 @@
   const discoveryResults=el('discover-results');
   const researchActions=el('discover-research');
   const researchStatus=el('discover-research-status');
+  const discoveryHistory=node('details');discoveryHistory.className='astra-membership';
+  const historyStatus=node('p');historyStatus.setAttribute('role','status');
+  const historyList=node('div');
+  discoveryHistory.append(node('summary','Búsquedas recientes · sin nuevo consumo de IA'),historyStatus,historyList);
+  discovery.after(discoveryHistory);
+  let historySequence=0;
+  async function loadDiscoveryHistory(){
+    const seq=++historySequence;historyStatus.textContent='Cargando historial…';
+    try{
+      const data=await request('astra_discovery_history');
+      if(seq!==historySequence)return;
+      historyList.replaceChildren();
+      historyStatus.textContent=data.runs.length?'Últimas 20 búsquedas guardadas. Los hallazgos requieren revisión.':'Todavía no hay búsquedas guardadas.';
+      for(const run of data.runs){
+        const card=node('article');card.className='astra-discovery-candidate';
+        const time=new Date(run.created_at).toLocaleString('es-CR',{timeZone:'America/Costa_Rica',dateStyle:'short',timeStyle:'short'});
+        const channelLabel=run.channel==='all'?'Todos los canales':channels[run.channel];
+        const context=run.campaign&&run.campaign.state!=='closed'&&run.campaign.astra_market===run.market&&run.campaign.astra_locale===run.locale?run.campaign:null;
+        const use=button('Recuperar resultados');
+        card.append(node('h3',run.query),node('p',[marketLabel(run.market),languages[run.locale],channelLabel,time].join(' · ')),
+          node('p',run.rows.length+' candidatos'+(run.campaign?' · '+run.campaign.name:'')),use);
+        use.addEventListener('click',()=>{
+          if(discoverButton.disabled||youtubeButton.disabled)return;
+          if(!marketCodes.includes(run.market)){historyStatus.textContent='El mercado ya no está habilitado.';return;}
+          keyword.value=run.query;market.value=run.market;language.value=run.locale;sourceChannel.value=run.channel;
+          discoveryCampaign=context;updateDiscoveryCampaign();
+          discoveryResults.replaceChildren();researchActions.replaceChildren();researchStatus.textContent='';
+          externalLinks.replaceChildren(...publicSearchLinks([run.query,marketLabel(run.market)].join(' '),run.locale));
+          discoveryStatus.textContent=run.rows.length+' candidatos recuperados · sin nuevo consumo de IA.'+(run.campaign_id&&!context?' La campaña anterior ya no coincide.':'');
+          renderWebCandidates(run.rows,{market:run.market,language:run.locale,channel:run.channel,campaign:context});
+          discoveryHistory.open=false;discoveryStatus.scrollIntoView({block:'nearest',behavior:'smooth'});
+        });
+        historyList.append(card);
+      }
+    }catch(error){if(seq===historySequence)historyStatus.textContent=error.message;}
+  }
+  discoveryHistory.addEventListener('toggle',()=>{if(discoveryHistory.open)void loadDiscoveryHistory();});
 
   function openLink(title,url) {
     return Object.assign(node('a',title),{href:url.href,target:'_blank',rel:'noopener noreferrer'});
@@ -448,7 +485,7 @@
         try{
           const data=await request('astra_contact',{name:result.name,context:(url.hostname+' · '+marketLabel(context.market)).slice(0,100)});
           if(data.status!=='ok'){contactStatus.textContent=data.status==='no_sources'?'Sin canal comercial citado.':data.status==='limit'?'Presupuesto de IA agotado.':'No se pudo consultar el canal.';return;}
-          contactPanel.append(node('p',data.summary));
+          contactPanel.append(node('p',data.summary.replace(/\*\*/g,'')));
           const refs=node('ul');for(const source of data.sources){const item=node('li');item.append(openLink(source.title,new URL(source.url)));refs.append(item);}contactPanel.append(refs);
           contactSummary=('Canal comercial por verificar: '+data.summary+' · '+data.sources[0].url).slice(0,350);
           contactStatus.textContent='Fuentes candidatas: verifica que pertenezcan a la marca. No autorizan el envío.';
@@ -475,12 +512,13 @@
     discoveryResults.replaceChildren();researchActions.replaceChildren();researchStatus.textContent='';
     externalLinks.replaceChildren(...publicSearchLinks([search,marketLabel(context.market)].join(' '),context.language));
     try{
-      const data=await request('astra_discover_web',{query:search,market:context.market,language:context.language,channel:context.channel});
+      const data=await request('astra_discover_web',{query:search,market:context.market,language:context.language,channel:context.channel,campaign_id:context.campaign?.id??null});
+      if(discoveryHistory.open)void loadDiscoveryHistory();
       if(data.status!=='ok'){
-        discoveryStatus.textContent=data.status==='limit'?'Presupuesto de IA agotado.':data.status==='not_configured'?'La IA requiere configuración.':data.status==='no_sources'?'No hay candidatos con citas de perfil o sitio válidas en esta búsqueda. Prueba otro tema o canal.':'La búsqueda de IA no está disponible. Puedes usar los enlaces de búsqueda pública.';
+        discoveryStatus.textContent=data.status==='limit'?'Presupuesto de IA agotado.':data.status==='not_configured'?'La IA requiere configuración.':data.status==='no_sources'?'No hay candidatos con citas de perfil o sitio válidas en esta búsqueda. Prueba otro tema o canal.'+(data.history_saved?' Historial guardado.':' No se guardó el historial.'):'La búsqueda de IA no está disponible. Puedes usar los enlaces de búsqueda pública.';
         return;
       }
-      discoveryStatus.textContent=data.rows.length+' posibles aliados · abre las fuentes y verifica el encaje antes de registrar.';
+      discoveryStatus.textContent=data.rows.length+' posibles aliados · verifica el encaje antes de registrar. '+(data.history_saved?'Historial guardado.':'No se pudo guardar el historial; revisa los resultados ahora.');
       renderWebCandidates(data.rows,context);
     }catch(error){discoveryStatus.textContent=error.message;}finally{discoverButton.disabled=youtubeButton.disabled=false;if(budgetPanel.open)void loadAiBudget();}
   }
@@ -758,7 +796,7 @@
   const campaignStatus=el('campaign-status');
   let campaignOffset=0;
   let discoveryCampaign=null;
-  Object.assign(errors,{campaign_closed:'La campaña está cerrada.',prospect_archived:'El prospecto está archivado. Reactívalo antes de vincularlo.',brief_required:'Completa la configuración de la campaña.',already_attributed:'El código ya está atribuido a otra campaña.',inactive_campaign:'Activa la campaña antes de atribuir ventas.'});
+  Object.assign(errors,{campaign_conflict:'La campaña cambió o ya no coincide con la búsqueda. Vuelve a seleccionarla.',campaign_closed:'La campaña está cerrada.',prospect_archived:'El prospecto está archivado. Reactívalo antes de vincularlo.',brief_required:'Completa la configuración de la campaña.',already_attributed:'El código ya está atribuido a otra campaña.',inactive_campaign:'Activa la campaña antes de atribuir ventas.'});
   const campaignLanguages=Object.fromEntries(Object.entries(languages).filter(([k])=>k!=='other'));
   field(campaignForm,'Nombre de la campaña','name',{required:true,minLength:2,maxLength:100});
   selectMarket(campaignForm,'Mercado de la audiencia','market',true);
