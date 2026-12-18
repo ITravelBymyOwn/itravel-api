@@ -19,3 +19,8 @@ Pruebas de política y sintaxis local; la prueba visual y las pruebas con servic
 
 ## Fase IA inicial
 La propuesta de estrategia de campaña devuelve hipótesis, tipos de socio, consultas localizadas y siguiente acción en español. Identificación de canales profesionales utiliza búsqueda web con citas (no extracción de correo ni envíos). Ambas acciones usan el límite existente de IA y la categoría presupuestaria de afinidad hasta implementar clasificación específica; no se persisten automáticamente ni sustituyen verificación de audiencia/consentimiento. Pruebas reales pendientes de credenciales QA.
+
+
+## Evaluación inteligente v1 (QA)
+Criterios ponderados: viajes independientes 25%, audiencia documentada 20%, integración/conversión potencial 20%, contenido 15%, mercado/idioma 10%, confiabilidad 10%. Los criterios no evaluables son null; se calcula puntuación observada y cobertura por separado. Una evaluación es comparable de manera inicial si cobertura >=70% y audiencia/mercado evaluables; no representa probabilidad de compra ni prueba de audiencia. La IA usa exclusivamente evidencia revisada, no deriva métricas de redes. Se guarda snapshot versionado de datos y fuentes, con regla astra-1, separado del score legado. Una ficha modificada deja el snapshot como histórico. Revisión humana no cambia score, convenio ni permisos de comunicación.
+La migración se aplicó exclusivamente a itbmo-campaigns-qa. RLS activada, anon/authenticated sin lectura, service_role SELECT/INSERT y únicamente columnas de revisión actualizables; sin DELETE. No se aplicó a producción. La clave pública de QA está configurada en Vercel exclusivamente para preview/astra; SUPABASE_SECRET_KEY e IA deben configurarse de forma segura para pruebas reales.

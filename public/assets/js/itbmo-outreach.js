@@ -9,11 +9,12 @@
   Object.assign(errors,{not_approved:'El correo requiere un borrador aprobado.',recipient_blocked:'El destinatario no está autorizado para pruebas.',
     campaign_blocked:'La campaña debe estar activa y el borrador debe pertenecer a la ficha principal.',already_dispatched:'Este borrador ya tiene un intento de envío.'});
   const size = 30;
+  Object.assign(errors,{missing:'La ficha ya no está disponible. Actualiza la lista.'});
   const marketControls=[];
   const regionNames=new Intl.DisplayNames(['es'],{type:'region',fallback:'code'});
   let astraInitialized=false, marketCodes=[];
   Object.assign(errors,{MARKET_BLOCKED:'Ese mercado no está habilitado para compradores de Creem.',ASTRA_COMMUNICATIONS_PAUSED:'Los envíos están pausados en ASTRA durante las pruebas.'});
-  function selectMarket(form,label,name,required=false){const select=field(form,label,name,{required},{});marketControls.push(select);return select;}
+  function selectMarket(form,label,name,required=false){const entries=marketCodes.map(code=>[code,marketLabel(code)]).sort((a,b)=>a[1].localeCompare(b[1],'es'));const select=field(form,label,name,{required},Object.fromEntries(entries));if(!marketCodes.length)marketControls.push(select);return select;}
   function showView(name){
     for(const button of document.querySelectorAll('[data-astra-tab]')){const active=button.dataset.astraTab===name; if(active)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');el('astra-'+button.dataset.astraTab).hidden=!active;}
     if(name==='results')el('campaign-manager').open=true;
@@ -1264,6 +1265,82 @@
     return panel;
   }
 
+  const astraCriteria={travel_fit:'Afinidad con viajes independientes · 25%',audience_quality:'Audiencia documentada · 20%',conversion_potential:'Potencial de integración comercial · 20%',content_quality:'Contenido original y útil · 15%',market_fit:'Mercado e idioma confirmados · 10%',reliability:'Confiabilidad profesional · 10%'};
+  const astraRecommendations={research:'Investigar antes de priorizar',priority_review:'Prioridad para revisión',review:'Revisar oportunidad',low_fit_review:'Encaje limitado · revisar'};
+  function astraEvaluationPanel(row){
+    const panel=node('details');const summary=node('summary','Evaluación inteligente ASTRA');
+    const status=node('p');status.setAttribute('role','status');
+    const latest=node('div');latest.className='astra-evaluation';
+    const history=node('details');history.append(node('summary','Historial de evaluaciones'));
+    const list=node('div');history.append(list);
+    const form=node('form');form.className='admin-deal-fields';
+    const market=selectMarket(form,'Mercado objetivo de audiencia','market',true);
+    const locale=field(form,'Idioma objetivo','locale',{required:true},Object.fromEntries(Object.entries(languages).filter(([key])=>key!=='other')));
+    if(row.language&&row.language!=='other')locale.value=row.language;
+    const evidence=field(form,'Evidencia verificada','evidence',{multiline:true,required:true,minLength:20,maxLength:2400,value:row.affinity?.evidence||'',placeholder:'¿Qué demuestra su sitio, media kit o guía? Añade hechos sobre audiencia, contenido y posibilidad de colaboración.'});
+    const sources=field(form,'Fuentes independientes HTTPS (una por línea, hasta cinco)','sources',{multiline:true,required:true,maxLength:2500,placeholder:'https://sitio-del-aliado.com/media-kit'});
+    const confirmation=node('label');
+    confirmation.className='astra-check';
+    const confirm=Object.assign(node('input'),{type:'checkbox',required:true});
+    confirmation.append(confirm,node('span','Confirmo que revisé las fuentes y corresponden a este prospecto.'));
+    for(const input of [evidence,sources,market,locale])input.addEventListener('input',()=>{confirm.checked=false;});
+    const research=button('Investigar fuentes independientes');
+    const run=button('Evaluar con IA y guardar','submit');form.append(research,confirmation,run);
+    research.addEventListener('click',async()=>{
+      if(busy)return;busy=true;research.disabled=run.disabled=true;status.textContent='Buscando fuentes independientes…';
+      try{
+        const data=await request('research_web',{name:row.name,context:[row.topic,market.value&&marketLabel(market.value),row.source_url].filter(Boolean).join(' · ').slice(0,100)});
+        if(data.status!=='ok'){status.textContent=data.status==='limit'?'Presupuesto de IA agotado.':data.status==='not_configured'?'La IA requiere configuración QA.':'No se encontraron fuentes verificables.';return;}
+        const addition=node('div');addition.className='astra-plan-result';addition.append(node('p',data.summary));
+        const links=node('ul');for(const source of data.sources){const item=node('li');item.append(openLink(source.title,new URL(source.url)));links.append(item);}addition.append(links);
+        const use=button('Usar como evidencia para revisar');use.addEventListener('click',()=>{
+          const text=[evidence.value.trim(),data.summary].filter(Boolean).join('\n\n');
+          const urls=[...new Set([...sources.value.split(/\r?\n/).map(v=>v.trim()).filter(Boolean),...data.sources.map(x=>x.url)])];
+          if(text.length>2400||urls.length>5){status.textContent='Revisa el espacio de evidencia y el límite de cinco fuentes antes de añadir.';return;}
+          evidence.value=text;sources.value=urls.join('\n');confirm.checked=false;addition.remove();status.textContent='Fuentes añadidas como candidatas. Ábrelas y confirma su identidad antes de evaluar.';
+        });addition.append(use);form.querySelector('.astra-plan-result')?.remove();form.append(addition);status.textContent='Revisa los hallazgos antes de incorporarlos.';
+      }catch(error){status.textContent=error.message;}finally{busy=false;research.disabled=run.disabled=false;if(budgetPanel.open)void loadAiBudget();}
+    });
+    panel.append(summary,node('p','Puntuación de 0–100 basada en seis criterios. La evidencia faltante no se convierte en cero; una evaluación con cobertura insuficiente no sirve para priorizar. Usa fuentes independientes, no métricas derivadas de redes sociales.'),status,latest,form,history);
+    let loaded=false,busy=false;
+    function renderEvaluation(container,item,currentVersion,allowReview){
+      const title=node('strong',item.observed_score==null?'Sin puntuación suficiente':item.observed_score+'/100'+(item.comparable?'':' · provisional'));
+      const header=node('div');header.className='astra-score-header';header.append(title,node('span','Cobertura: '+item.coverage+'%'));
+      const bar=node('progress');bar.max=100;bar.value=item.coverage;bar.setAttribute('aria-label','Cobertura de evidencia');
+      const stale=item.prospect_version!==currentVersion;
+      container.append(header,bar,node('p',astraRecommendations[item.recommendation]||'Revisar evaluación'),node('p',[marketLabel(item.market),languages[item.locale],new Date(item.created_at).toLocaleString('es-CR',{timeZone:'America/Costa_Rica'}),stale?'Ficha modificada desde esta evaluación':item.reviewed_at?'Revisada por administrador':'Pendiente de revisión'].filter(Boolean).join(' · ')));
+      const rows=node('dl');
+      for(const [key,label] of Object.entries(astraCriteria)){const v=item.assessment[key];rows.append(node('dt',label),node('dd',(v.rating==null?'Sin evidencia':v.rating+'/3')+' · '+v.reason));}
+      container.append(rows,node('p','Siguiente paso: '+item.assessment.next_step));
+      const detail=node('details');detail.append(node('summary','Evidencia y fuentes'),node('p',item.evidence));const ul=node('ul');
+      for(const source of item.sources){const li=node('li');li.append(openLink(source,new URL(source)));ul.append(li);}detail.append(ul);container.append(detail);
+      if(allowReview&&!stale&&!item.reviewed_at){
+        const review=button('Marcar como revisada');review.addEventListener('click',async()=>{
+          review.disabled=true;try{await request('astra_evaluation_review',{id:row.id,version:currentVersion,evaluation_id:item.id});await refresh();status.textContent='Evaluación revisada. No se autorizó ningún contacto.';}catch(error){status.textContent=error.message;}finally{review.disabled=false;}
+        });container.append(review);
+      }
+    }
+    async function refresh(){
+      const data=await request('astra_evaluation_read',{id:row.id});latest.replaceChildren();list.replaceChildren();
+      if(data.rows.length){renderEvaluation(latest,data.rows[0],data.current_version,true);for(const item of data.rows.slice(1)){const section=node('section');renderEvaluation(section,item,data.current_version,false);list.append(section);}summary.textContent='Evaluación ASTRA · '+(data.rows[0].observed_score==null?'sin evidencia':data.rows[0].observed_score+'/100')+' · cobertura '+data.rows[0].coverage+'%';}
+      else latest.append(node('p','Aún no hay una evaluación ASTRA.'));
+      history.hidden=data.rows.length<2;
+    }
+    panel.addEventListener('toggle',async()=>{if(!panel.open||loaded)return;loaded=true;try{await refresh();}catch(error){status.textContent=error.message;loaded=false;}});
+    form.addEventListener('submit',async event=>{
+      event.preventDefault();if(busy)return;
+      const refs=sources.value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+      if(refs.length<1||refs.length>5){status.textContent='Introduce de una a cinco fuentes independientes.';return;}
+      busy=true;research.disabled=run.disabled=true;status.textContent='Evaluando evidencia y registrando el resultado…';
+      try{
+        const data=await request('astra_evaluate',{id:row.id,version:row.version,market:market.value,locale:locale.value,evidence:evidence.value,sources:refs,sources_confirmed:confirm.checked});
+        if(data.status!=='ok'){status.textContent=data.status==='limit'?'Presupuesto de IA agotado.':data.status==='not_configured'?'La IA requiere configuración QA.':'No se pudo completar la evaluación.';return;}
+        status.textContent='Evaluación guardada. Revisa las razones antes de marcarla como revisada.';await refresh();loaded=true;
+      }catch(error){status.textContent=error.message;}finally{busy=false;research.disabled=run.disabled=false;if(budgetPanel.open)void loadAiBudget();}
+    });
+    return panel;
+  }
+
   function contactDiscovery(row){
     const panel=node('details');const run=button('Identificar canales profesionales');const status=node('p');status.setAttribute('role','status');const result=node('div');
     panel.append(node('summary','Canales recomendados por IA'),node('p','Busca páginas públicas de prensa o colaboración. Revisa la identidad y las reglas del canal antes de contactar.'),run,status,result);
@@ -1322,7 +1399,12 @@
       } catch(error) {message.textContent=error.message;}
       finally {historyButton.disabled=false;}
     });
-    article.append(affinityPanel(row),profilesPanel(row),mergePanel(row),contactDiscovery(row),activityPanel(row),conversionPanel(row,row.id===expandedConversionId),details);
+    const group=(caption,...children)=>{const section=node('details');section.className='astra-prospect-group';section.append(node('summary',caption),...children);return section;};
+    const evaluation=group('Evaluar oportunidad',astraEvaluationPanel(row),affinityPanel(row),profilesPanel(row),mergePanel(row));
+    const communication=group('Conversaciones y canales',contactDiscovery(row),activityPanel(row));
+    const agreement=group('Convenio y activación',conversionPanel(row,row.id===expandedConversionId));
+    agreement.open=row.id===expandedConversionId;
+    article.append(evaluation,communication,agreement,details);
     return article;
   }
   async function load(message='',expandedConversionId) {
@@ -1379,3 +1461,4 @@
   });
   void load();
 })();
+

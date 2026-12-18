@@ -1,3 +1,5 @@
+import { assessmentInput } from './astra-assessment.mjs';
+import { astraEvaluation } from './astra-evaluation-store.mjs';
 import { astraPreview, ASTRA_MARKETS, ASTRA_MARKET_SOURCE, ASTRA_MARKET_VERSION, requireMarket, targetCampaign } from './astra-policy.mjs';
 import { outreachAddress, outreachInbound, outreachMail, outreachMailConfig } from './creator-outreach-mail.js';
 import { outreachAi } from './creator-outreach-ai.js';
@@ -58,6 +60,19 @@ function payload(body, action) {
       return {id:body.id,recipient,subject};
     }
     case 'ai_status': return {};
+    case 'astra_evaluate':
+    case 'astra_evaluation_read':
+    case 'astra_evaluation_review': {
+      if(!astraPreview()||typeof body.id!=='string'||!uuid.test(body.id))throw Error('invalid');
+      if(action==='astra_evaluation_read')return {id:body.id};
+      const version=count(body.version,2147483646);
+      if(!version)throw Error('invalid');
+      if(action==='astra_evaluation_review'){
+        if(typeof body.evaluation_id!=='string'||!uuid.test(body.evaluation_id))throw Error('invalid');
+        return {id:body.id,version,evaluation_id:body.evaluation_id};
+      }
+      return {id:body.id,version,...assessmentInput(body)};
+    }
     case 'astra_plan': {
       if(!astraPreview()) throw new Error('invalid');
       return {purpose:'plan',market:requireMarket(body.market),locale:choice(body.locale,languages.filter(lang=>lang!=='other'),true),evidence:field(body.evidence,240,5)};
@@ -321,6 +336,13 @@ export default async function creatorOutreach(req,res) {
   try {
     const session = await resolveSession(body.session_token);
     if (session?.auth_level !== 'supabase_auth') return res.status(401).json({code:'SIGN_IN'});
+    if(['astra_evaluate','astra_evaluation_read','astra_evaluation_review'].includes(body.action)){
+      const result=await astraEvaluation(session.user_id,body.action,data);
+      if(result?.status==='forbidden')return res.status(403).json({code:'FORBIDDEN'});
+      if(['conflict','missing'].includes(result?.status))return res.status(409).json({code:result.status});
+      if(!['ok','not_configured','limit','provider_error'].includes(result?.status))return res.status(502).json({code:'STORAGE'});
+      return res.status(200).json(result);
+    }
     if(body.action==='mail_status'||body.action==='mail_send') {
       if (astraPreview() && body.action==='mail_send') return res.status(403).json({code:'ASTRA_COMMUNICATIONS_PAUSED'});
       const result=await outreachMail(session.user_id,body.action,data);
@@ -368,3 +390,4 @@ export default async function creatorOutreach(req,res) {
     return res.status(502).json({code:'STORAGE'});
   }
 }
+
