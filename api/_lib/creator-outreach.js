@@ -1,3 +1,4 @@
+import { membershipInput, membershipRpc, membershipCounts } from './astra-membership.mjs';
 import { astraCampaign, campaignInput } from './astra-campaign-store.mjs';
 import { assessmentInput } from './astra-assessment.mjs';
 import { astraEvaluation, withAstraSummaries } from './astra-evaluation-store.mjs';
@@ -51,6 +52,7 @@ function source(value) {
   return field(url.href,500,8);
 }
 function payload(body, action) {
+  if(typeof action==='string'&&action.startsWith('astra_membership_')){if(!astraPreview())throw Error('invalid');return membershipInput(body,action);}
   switch (action) {
     case 'mail_status':
     case 'mail_send': {
@@ -342,6 +344,14 @@ export default async function creatorOutreach(req,res) {
   try {
     const session = await resolveSession(body.session_token);
     if (session?.auth_level !== 'supabase_auth') return res.status(401).json({code:'SIGN_IN'});
+    if(astraPreview()&&body.action.startsWith('astra_membership_')){
+      const result=await membershipRpc(session.user_id,body.action.slice('astra_membership_'.length),data);
+      if(result?.status==='forbidden')return res.status(403).json({code:'FORBIDDEN'});
+      if(['missing','conflict','campaign_closed','brief_required','prospect_archived'].includes(result?.status))return res.status(409).json({code:result.status});
+      if(result?.status==='invalid')return res.status(400).json({code:'INVALID'});
+      if(!['ok','saved'].includes(result?.status))return res.status(502).json({code:'STORAGE'});
+      return res.status(200).json(result);
+    }
     if(astraPreview()&&['campaign_add','astra_campaign_read','astra_campaign_configure','astra_campaign_plan'].includes(body.action)){
       const result=await astraCampaign(session.user_id,body.action,data);
       if(result?.status==='forbidden')return res.status(403).json({code:'FORBIDDEN'});
@@ -399,6 +409,10 @@ export default async function creatorOutreach(req,res) {
     if (result?.status === 'forbidden') return res.status(403).json({code:'FORBIDDEN'});
     if (['duplicate','conflict','profiles_limit','merge_group','partner_missing','conversion_exists','campaign_missing'].includes(result?.status)) return res.status(409).json({code:result.status});
     if (!['ok','saved','preview'].includes(result?.status)) return res.status(502).json({code:'STORAGE'});
+    if(body.action==='campaign_list'&&astraPreview()&&Array.isArray(result.rows)){
+      try{return res.status(200).json({...result,rows:await membershipCounts(session.user_id,result.rows)});}
+      catch{return res.status(200).json(result);}
+    }
     if(body.action==='list'&&astraPreview()&&Array.isArray(result.rows)){
       try{return res.status(200).json({...result,rows:await withAstraSummaries(result.rows),astra_scores_available:true});}
       catch{return res.status(200).json({...result,astra_scores_available:false});}
