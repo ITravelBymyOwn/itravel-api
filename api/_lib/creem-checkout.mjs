@@ -88,7 +88,7 @@ export function checkoutMatches(payment, checkout, mode='test') {
 export function hostedCheckout(value, mode='test') {
   try {
     const url = new URL(value);
-    if (url.protocol === 'https:' && (mode === 'prod' ? ['creem.io','checkout.creem.io'] : ['creem.io','checkout.creem.io','test-checkout.creem.io']).includes(url.hostname) &&
+    if (url.protocol === 'https:' && (mode === 'prod' ? ['creem.io','www.creem.io','checkout.creem.io'] : ['creem.io','checkout.creem.io','test-checkout.creem.io']).includes(url.hostname) &&
         !url.port && !url.username && !url.password) return url.href;
   } catch {}
   return null;
