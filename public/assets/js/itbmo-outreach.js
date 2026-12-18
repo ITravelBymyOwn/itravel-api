@@ -16,7 +16,9 @@
   Object.assign(errors,{MARKET_BLOCKED:'Ese mercado no está habilitado para compradores de Creem.',ASTRA_COMMUNICATIONS_PAUSED:'Los envíos están pausados en ASTRA durante las pruebas.'});
   function selectMarket(form,label,name,required=false){const entries=marketCodes.map(code=>[code,marketLabel(code)]).sort((a,b)=>a[1].localeCompare(b[1],'es'));const select=field(form,label,name,{required},Object.fromEntries(entries));if(!marketCodes.length)marketControls.push(select);return select;}
   function showView(name){
+    if(!el('astra-communications').hidden&&(inboxBusy||!canLeaveInbox()))return;
     for(const button of document.querySelectorAll('[data-astra-tab]')){const active=button.dataset.astraTab===name; if(active)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');el('astra-'+button.dataset.astraTab).hidden=!active;}
+    if(name==='communications')void loadInbox();
     if(name==='results'){if(el('campaign-manager').open)void loadCampaigns();else el('campaign-manager').open=true;}
   }
   for(const button of document.querySelectorAll('[data-astra-tab],[data-astra-go]'))button.addEventListener('click',()=>showView(button.dataset.astraTab||button.dataset.astraGo));
@@ -24,7 +26,7 @@
   async function refreshCampaignNames(){const data=await request('campaign_list',{offset:0});el('astra-campaign-options').replaceChildren(...data.rows.slice(0,50).map(c=>new Option(c.name,c.name)));return data.rows;}
   async function initializeAstra(){
     if(astraInitialized)return;astraInitialized=true;
-    const outcomes=await Promise.allSettled([request('astra_markets'),request('list',{followup:'due',offset:0}),refreshCampaignNames()]);
+    const outcomes=await Promise.allSettled([request('astra_markets'),request('list',{followup:'due',offset:0}),refreshCampaignNames(),request('astra_inbox_read',{state:'pending',offset:0})]);
     if(outcomes[0].status==='fulfilled'){
       const data=outcomes[0].value;marketCodes=data.markets;
       const entries=marketCodes.map(code=>[code,marketLabel(code)]).sort((a,b)=>a[1].localeCompare(b[1],'es'));
@@ -32,6 +34,7 @@
       el('astra-market-count').textContent=marketCodes.length;el('astra-market-status').textContent='Mercados de compradores · revisión '+data.version+'. Ucrania requiere validación territorial.';
     }else{el('astra-market-status').textContent=outcomes[0].reason.message+' No se habilitarán búsquedas.';}
     if(outcomes[1].status==='fulfilled'){const rows=outcomes[1].value.rows;el('astra-due-count').textContent=rows.length>30?'30+':rows.length;el('astra-due-status').textContent='Pendientes para hoy o vencidos.';}else el('astra-due-status').textContent=outcomes[1].reason.message;
+    if(outcomes[3].status==='fulfilled')el('astra-inbox-today').textContent=outcomes[3].value.count+' pendientes de revisión';
     if(outcomes[2].status==='fulfilled'){const rows=outcomes[2].value;el('astra-campaign-count').textContent=rows.slice(0,50).filter(x=>x.state==='active').length;el('astra-campaign-count-status').textContent=rows.length>50?'Campañas activas entre las primeras 50.':'Campañas activas registradas.';}else el('astra-campaign-count-status').textContent=outcomes[2].reason.message;
   }
   Object.assign(errors,{partner_missing:'No se encontró una cuenta de colaborador registrada con ese código.',
@@ -71,6 +74,98 @@
     }
     return data;
   }
+  const inboxFilter=el('astra-inbox-filter'),inboxRows=el('astra-inbox-rows'),inboxStatus=el('astra-inbox-status');
+  const inboxLocale=field(inboxFilter,'Idioma del mensaje','inbox_locale',{},Object.fromEntries(Object.entries(languages).filter(([k])=>k!=='other')));inboxLocale.options[0].textContent='Todos los idiomas';
+  const inboxRefresh=button('Actualizar','submit');inboxFilter.append(inboxRefresh);
+  const inboxLabels={pending:'Por revisar',approved:'Aprobados',rejected:'Descartados',historical:'Históricos',all:'Todos'};
+  const stateLabels={pending:'Por revisar',approved:'Aprobado internamente',rejected:'Descartado'};
+  const eventLabels={generated:'Propuesta de IA',edit:'Edición',approve:'Aprobación interna',reject:'Descarte',reopen:'Reapertura'};
+  Object.assign(errors,{review_conflict:'El estado cambió o la revisión no se confirmó. Actualiza la bandeja.',campaign_conflict:'La campaña cambió, está pausada o cerrada. El mensaje se conserva sin acciones.',no_change:'No hay cambios para guardar.'});
+  let inboxState='pending',inboxOffset=0,inboxPlan=null,inboxSeq=0,inboxBusy=false;
+  const timeLabel=x=>x?new Date(x).toLocaleString('es-CR',{timeZone:'America/Costa_Rica'}):'';
+  const dirtyInbox=()=>!!inboxRows.querySelector('[data-dirty="true"]');
+  function canLeaveInbox(){return !dirtyInbox()||window.confirm('Hay cambios sin guardar en un borrador. ¿Descartarlos y continuar?');}
+  function renderInboxStates(counts={}){
+    const wrap=el('astra-inbox-states');wrap.replaceChildren();
+    for(const [key,label] of Object.entries(inboxLabels)){
+      const b=button(label+(key==='all'?'': ' · '+(counts[key]??'—')));
+      b.setAttribute('aria-pressed',String(inboxState===key));b.disabled=inboxBusy;
+      b.addEventListener('click',()=>{if(inboxBusy||!canLeaveInbox())return;inboxState=key;inboxOffset=0;void loadInbox();});wrap.append(b);
+    }
+  }
+  function messageKey(row){return {plan_id:row.plan_id,index:row.candidate_index,locale:row.locale};}
+  function inboxCard(row){
+    const card=node('article');card.className='astra-inbox-card';
+    const head=node('div');head.className='astra-inbox-head';
+    const title=node('div');title.append(node('h3',row.prospect),node('p',row.campaign+' · '+languages[row.locale]+' · '+marketLabel(row.market)));
+    const pill=node('span',row.current?stateLabels[row.review_state]:'Histórico · '+stateLabels[row.review_state]);pill.className='astra-draft-pill';pill.dataset.state=row.current?row.review_state:'historical';
+    head.append(title,pill);card.append(head);
+    const links=node('div');links.className='admin-section-links';links.append(openLink('Fuente pública',new URL(row.source_url)),openLink(contactKindLabels[row.contact_kind]||'Canal candidato',new URL(row.contact_url)));card.append(links);
+    const form=node('form');form.className='astra-inbox-editor';
+    const subject=field(form,'Asunto','subject',{required:true,minLength:3,maxLength:160});
+    const body=field(form,'Mensaje','body',{required:true,multiline:true,minLength:20,maxLength:2000,rows:8});
+    subject.value=row.subject;body.value=row.body;
+    const editable=row.current&&row.review_state==='pending';subject.readOnly=body.readOnly=!editable;
+    const actions=node('div');actions.className='admin-section-links';
+    const status=node('p');status.className='astra-form-status';status.setAttribute('role','status');
+    const save=button('Guardar cambios','submit');save.disabled=true;
+    const approve=button('Aprobar borrador');approve.classList.add('astra-primary');
+    const reject=button('Descartar');
+    const reopen=button('Reabrir para revisión');
+    const confirmed=node('input');confirmed.type='checkbox';
+    const check=node('label',' Confirmo que revisé el texto, idioma y canal candidato');check.className='astra-check';check.prepend(confirmed);
+    const noteWrap=node('div');noteWrap.hidden=true;noteWrap.className='astra-inbox-reason';
+    const note=field(noteWrap,'Motivo','note',{multiline:true,minLength:5,maxLength:300,rows:2});
+    const noteSubmit=button('Confirmar');const cancel=button('Cancelar');noteWrap.append(noteSubmit,cancel);
+    let acting=false,mode=null;
+    const changed=()=>subject.value.trim()!==row.subject||body.value.trim()!==row.body;
+    function sync(){
+      const dirty=changed();card.dataset.dirty=String(dirty);save.disabled=acting||!dirty||!editable;
+      approve.disabled=acting||dirty||!confirmed.checked||!editable;reject.disabled=acting||dirty||!editable;reopen.disabled=acting||!row.current;confirmed.disabled=acting||dirty;
+      if(dirty)confirmed.checked=false;
+    }
+    for(const input of [subject,body])input.addEventListener('input',sync);confirmed.addEventListener('change',sync);
+    async function mutate(event,extras={}){
+      if(acting||inboxBusy)return;
+      if([...inboxRows.querySelectorAll('[data-dirty="true"]')].some(other=>other!==card)&&!window.confirm('Hay cambios sin guardar en otros mensajes. Al guardar este mensaje se perderán esos cambios. ¿Continuar?'))return;
+      if(event!=='edit'&&changed()){status.textContent='Guarda los cambios antes de continuar.';return;}
+      acting=true;inboxBusy=true;sync();noteSubmit.disabled=true;status.textContent='Guardando…';
+      try{await request('astra_message_review',{...messageKey(row),version:row.version,event,...extras});
+        card.dataset.dirty='false';inboxBusy=false;await loadInbox(event==='approve'?'Aprobación interna guardada. No se envió ningún mensaje.':event==='edit'?'Cambios guardados.':event==='reject'?'Borrador descartado.':'Borrador reabierto.');
+      }catch(e){status.textContent=e.message;inboxBusy=false;acting=false;noteSubmit.disabled=false;sync();}
+    }
+    form.addEventListener('submit',e=>{e.preventDefault();if(editable&&changed()&&form.reportValidity())void mutate('edit',{subject:subject.value,body:body.value});});
+    approve.addEventListener('click',()=>{if(!approve.disabled)void mutate('approve',{confirmed:true});});
+    function reason(event){mode=event;note.value='';noteWrap.hidden=false;note.focus();noteSubmit.textContent=event==='reject'?'Confirmar descarte':'Confirmar reapertura';}
+    reject.addEventListener('click',()=>reason('reject'));reopen.addEventListener('click',()=>reason('reopen'));cancel.addEventListener('click',()=>{noteWrap.hidden=true;mode=null;});
+    noteSubmit.addEventListener('click',()=>{if(mode&&note.value.trim().length>=5&&note.reportValidity())void mutate(mode,{note:note.value});else status.textContent='Escribe un motivo de al menos cinco caracteres.';});
+    if(editable){actions.append(save,approve,reject);form.append(check);}else if(row.current){actions.append(reopen);if(row.review_state==='approved'){const copy=button('Copiar texto aprobado');copy.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(row.subject+'\n\n'+row.body);status.textContent='Texto copiado. No se ha enviado ningún mensaje.';}catch{body.focus();body.select();status.textContent='Selecciona y copia el texto; el asunto aparece arriba.';}});actions.append(copy);}}
+    form.append(actions,noteWrap,status);card.append(form);sync();
+    const history=node('details');history.append(node('summary','Historial de versiones · versión '+row.version));const historyBody=node('div');history.append(historyBody);
+    history.addEventListener('toggle',async()=>{if(!history.open)return;historyBody.replaceChildren(node('p','Consultando historial…'));try{
+      const data=await request('astra_message_history',messageKey(row));historyBody.replaceChildren();
+      for(const item of [...data.rows,data.original]){const entry=node('details');entry.append(node('summary','v'+item.version+' · '+eventLabels[item.event]+' · '+timeLabel(item.created_at)),node('p','Autor: '+(item.actor_name||'Administrador')+(item.note?' · Motivo: '+item.note:'')),node('strong',item.subject),Object.assign(node('p',item.body),{className:'astra-history-text'}));historyBody.append(entry);}
+      if(data.rows.length===30)historyBody.append(node('p','Últimas 30 revisiones y propuesta original.'));
+    }catch(e){historyBody.replaceChildren(node('p',e.message));}});
+    card.append(node('p','Actualizado: '+timeLabel(row.updated_at)+' · Versión '+row.version),history);
+    return card;
+  }
+  async function loadInbox(message=''){
+    if(inboxBusy)return;inboxLocale.dataset.previous=inboxLocale.value;const seq=++inboxSeq;inboxBusy=true;inboxRefresh.disabled=true;inboxLocale.disabled=true;renderInboxStates();inboxStatus.textContent='Consultando bandeja…';inboxRows.replaceChildren();el('astra-inbox-pages').replaceChildren();
+    const context=el('astra-inbox-context');context.replaceChildren();context.hidden=!inboxPlan;
+    if(inboxPlan){const clear=button('Ver todas las campañas');clear.addEventListener('click',()=>{if(inboxBusy||!canLeaveInbox())return;inboxPlan=null;inboxOffset=0;void loadInbox();});context.append(node('span','Filtrando por estrategia seleccionada. '),clear);}
+    try{const data=await request('astra_inbox_read',{state:inboxState,locale:inboxLocale.value,offset:inboxOffset,plan_id:inboxPlan});if(seq!==inboxSeq)return;
+      if(data.count>0&&inboxOffset>=data.count){inboxOffset=Math.max(0,inboxOffset-20);inboxBusy=false;return loadInbox(message);}
+      inboxBusy=false;renderInboxStates(data.counts);inboxStatus.textContent=(message?message+' ':'')+(data.count?data.count+' mensaje(s) en esta vista.':'No hay mensajes en esta vista.');
+      if(!inboxPlan&&!inboxLocale.value)el('astra-inbox-today').textContent=data.counts.pending+' pendientes de revisión';
+      for(const row of data.rows)inboxRows.append(inboxCard(row));
+      if(!data.rows.length){const empty=node('div');empty.className='astra-inbox-empty';empty.append(node('h3','Bandeja al día'),node('p','Los borradores que genere ASTRA desde una campaña aparecerán aquí.'),button('Ir a campañas'));empty.lastChild.addEventListener('click',()=>showView('results'));inboxRows.append(empty);}
+      const pages=el('astra-inbox-pages');for(const [label,ok,delta] of [['Anterior',inboxOffset>0,-20],['Siguiente',inboxOffset+20<data.count,20]])if(ok){const b=button(label);b.addEventListener('click',()=>{if(inboxBusy||!canLeaveInbox())return;inboxOffset+=delta;void loadInbox();});pages.append(b);}
+    }catch(e){inboxStatus.textContent=e.message;}finally{if(seq===inboxSeq){inboxBusy=false;inboxRefresh.disabled=false;inboxLocale.disabled=false;for(const b of el('astra-inbox-states').querySelectorAll('button'))b.disabled=false;}}
+  }
+  inboxFilter.addEventListener('submit',e=>{e.preventDefault();if(inboxBusy||!canLeaveInbox())return;inboxOffset=0;void loadInbox();});
+  inboxLocale.addEventListener('focus',()=>{inboxLocale.dataset.previous=inboxLocale.value;});
+  inboxLocale.addEventListener('change',()=>{if(inboxBusy||!canLeaveInbox()){inboxLocale.value=inboxLocale.dataset.previous||'';return;}inboxLocale.dataset.previous=inboxLocale.value;inboxOffset=0;void loadInbox();});
   const intake=el('new'), filter=el('filters');
   const intakeName=field(intake,'Creador o marca','name',{required:true,minLength:2,maxLength:100});
   const intakeChannel=field(intake,'Canal','channel',{required:true},channels);
@@ -486,17 +581,17 @@
     if(check.state==='complete')box.append(node('p','Enlaces citados del mismo dominio. Verifica su finalidad y las reglas antes de contactar.'));
     return box;
   }
-  function draftMessageInfo(row,locale){
+  function draftMessageInfo(row,locale,planId){
     const box=node('div');box.className='astra-message-note';
     const draft=row?.drafts?.find(d=>d.locale===locale);
     if(!draft){box.append(node('p',row?.eligible?'Listo para preparar borrador · '+languages[locale]:'Requiere priorización y un canal profesional citado.'));return box;}
     if(draft.state!=='complete'){box.append(node('p',draft.state==='blocked'?'Pausado por presupuesto o configuración.':'Resultado en curso o incierto · no repetir.'));return box;}
-    const heading=node('strong','Borrador interno · '+languages[draft.locale]+' · no enviado');
+    const heading=node('strong','Propuesta original de IA · '+languages[draft.locale]);
     const subject=node('p','Asunto: '+draft.content.subject);
     const body=node('textarea');body.value=draft.content.body;body.readOnly=true;body.rows=9;body.setAttribute('aria-label','Texto del borrador '+languages[draft.locale]);
-    const copy=button('Copiar mensaje');const feedback=node('p');feedback.setAttribute('role','status');
-    copy.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(draft.content.subject+'\n\n'+draft.content.body);feedback.textContent='Borrador copiado.';}catch{body.focus();body.select();feedback.textContent='Selecciona y copia el texto; el asunto aparece arriba.';}});
-    box.append(heading,openLink('Canal candidato: '+(contactKindLabels[draft.contact_kind]||'Página pública'),new URL(draft.contact_url)),subject,body,copy,feedback,node('p','Revisa la proximidad editorial, el idioma y las condiciones del canal. No es una aprobación de envío. No se ha registrado actividad comercial.'));
+    const review=button('Revisar en Comunicaciones');
+    review.addEventListener('click',()=>{if(planId){inboxPlan=planId;inboxLocale.value=draft.locale;inboxState='all';inboxOffset=0;}showView('communications');});
+    box.append(heading,openLink('Canal candidato: '+(contactKindLabels[draft.contact_kind]||'Página pública'),new URL(draft.contact_url)),subject,body,review,node('p','Consulta la versión revisada y el estado actual en Comunicaciones.'));
     return box;
   }
   function renderWebCandidates(rows,context){
@@ -525,7 +620,7 @@
           contactStatus.textContent='Fuentes candidatas: verifica que pertenezcan a la marca. No autorizan el envío.';
         }catch(error){contactStatus.textContent=error.message;}finally{contact.disabled=false;if(budgetPanel.open)void loadAiBudget();}
       });
-      if(context.messages){const messageRow=context.messages.find(c=>c.source_url===result.source_url);if(messageRow?.drafts?.length)card.append(draftMessageInfo(messageRow,context.messageLocale??context.language));}
+      if(context.messages){const messageRow=context.messages.find(c=>c.source_url===result.source_url);if(messageRow?.drafts?.length)card.append(draftMessageInfo(messageRow,context.messageLocale??context.language,context.planId));}
       if(savedCheck?.results?.length)contactSummary='Canal candidato de campaña: '+savedCheck.results[0].url;
       use.addEventListener('click',()=>{
         if(intakeSource.value&&intakeSource.value!==url.href&&!window.confirm('¿Reemplazar los datos de la ficha que estás editando?'))return;
@@ -985,7 +1080,7 @@
         }
         const messageRow=messageRows.find(c=>c.source_url===candidate.source_url);
         if(messageRow?.eligible||messageRow?.drafts?.length){
-          card.append(draftMessageInfo(messageRow,locale));
+          card.append(draftMessageInfo(messageRow,locale,record.id));
           if(readyMessages.includes(messageRow)){
             const generate=button('Preparar borrador para '+candidate.name);generate.disabled=busy||!messageState.current||runningMessage;
             generate.addEventListener('click',()=>void runMessages([messageRow],locale));card.append(generate);
@@ -1079,7 +1174,7 @@
       market.value=record.market;language.value=record.locale;sourceChannel.value='all';keyword.value='';
       discoveryResults.replaceChildren();researchActions.replaceChildren();researchStatus.textContent='';externalLinks.replaceChildren();
       discoveryStatus.textContent=state.candidates.length+' oportunidades de la campaña · sin consumo adicional de IA.';
-      renderWebCandidates(triageState?.candidates??state.candidates,{market:record.market,language:record.locale,channel:'all',campaign:discoveryCampaign,checks:contactState?.candidates??[],messages:messageState?.candidates??[],messageLocale:messageLocale.value});
+      renderWebCandidates(triageState?.candidates??state.candidates,{market:record.market,language:record.locale,channel:'all',campaign:discoveryCampaign,checks:contactState?.candidates??[],messages:messageState?.candidates??[],messageLocale:messageLocale.value,planId:record.id});
       showView('discover');
     });
     panel.append(node('summary','Investigación asistida de campaña'),node('p','Ejecuta las consultas de esta estrategia en secuencia y conserva resultados sin repetir búsquedas concluidas. Sin envíos automáticos.'),status,run,refreshButton,prioritize,review,progress,priorityStatus,contactButton,contactStatus,messageControls,messageStatus,results);

@@ -13,8 +13,8 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&amp;display=swap">
 
 <link rel="stylesheet" href="/assets/css/itbmo-admin.css?v=3">
-<link rel="stylesheet" href="/assets/css/itbmo-astra.css?v=10">
-<script src="/assets/js/itbmo-outreach.js?v=astra12" defer></script>
+<link rel="stylesheet" href="/assets/css/itbmo-astra.css?v=11">
+<script src="/assets/js/itbmo-outreach.js?v=astra13" defer></script>
 </head>
 <body class="astra-page">
 <main class="g-shell creator-main astra-shell" id="contenido">
@@ -36,6 +36,7 @@
     <button type="button" data-astra-tab="today" aria-controls="astra-today" aria-current="page">Hoy</button>
     <button type="button" data-astra-tab="discover" aria-controls="astra-discover">Descubrir</button>
     <button type="button" data-astra-tab="manage" aria-controls="astra-manage">Gestionar</button>
+    <button type="button" data-astra-tab="communications" aria-controls="astra-communications">Comunicaciones</button>
     <button type="button" data-astra-tab="results" aria-controls="astra-results">Resultados</button>
   </nav>
   <section id="astra-today" class="astra-view" aria-labelledby="today-title">
@@ -49,6 +50,7 @@
       <section class="card astra-metric"><h3>Alcance comercial</h3><strong id="astra-market-count">—</strong><p id="astra-market-status" role="status">Consultando cobertura de compradores…</p>
         <a href="https://docs.creem.io/merchant-of-record/supported-countries" target="_blank" rel="noopener noreferrer">Consultar cobertura de Creem</a></section>
     </div>
+    <section class="card astra-inbox-shortcut"><div><h3>Mensajes para revisar</h3><p id="astra-inbox-today" role="status">Consulta la bandeja de borradores.</p></div><button class="g-button g-button--compact" type="button" data-astra-go="communications">Abrir bandeja</button></section>
     <details class="card" id="outreach-integrations"><summary>Estado de las integraciones</summary><p id="outreach-integrations-status" role="status"></p><dl id="outreach-integrations-list"></dl></details>
     <details class="card" id="outreach-budget"><summary>Presupuesto y consumo de IA</summary><p id="outreach-budget-status" role="status"></p></details>
   </section>
@@ -65,6 +67,17 @@
     <section class="card"><div class="astra-welcome"><div><h2 id="manage-title">Prospectos y conversaciones</h2><p>Evalúa, registra contactos, gestiona convenios y haz seguimiento.</p></div><button class="g-button g-button--compact" type="button" data-astra-go="discover">Añadir prospecto</button></div>
       <form id="filters" class="admin-deal-fields"></form><p id="list-status" role="status"></p>
       <div class="admin-directory" id="rows"></div><div class="admin-section-links" id="pages"></div>
+    </section>
+  </section>
+  <section class="astra-view" id="astra-communications" aria-labelledby="communications-title" hidden>
+    <section class="card astra-inbox">
+      <div class="astra-welcome"><div><h2 id="communications-title">Centro de comunicaciones</h2><p>Revisa, ajusta y aprueba las propuestas de ASTRA.</p></div><span class="astra-draft-pill" data-state="historical">Envíos desactivados</span></div>
+      <div class="astra-inbox-states" id="astra-inbox-states" role="group" aria-label="Estado de revisión"></div>
+      <form id="astra-inbox-filter" class="admin-deal-fields"></form>
+      <p id="astra-inbox-context" hidden></p>
+      <p id="astra-inbox-status" role="status"></p>
+      <div id="astra-inbox-rows" class="astra-inbox-rows"></div>
+      <div id="astra-inbox-pages" class="admin-section-links"></div>
     </section>
   </section>
   <section class="astra-view" id="astra-results" aria-labelledby="results-title" hidden>
