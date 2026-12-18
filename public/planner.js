@@ -15720,7 +15720,7 @@ async function confirmPlanningStart(){
 }
 
 async function loadPayPalSdk(){
-  if(window.paypal) return window.paypal;
+  if(window.paypal?.Buttons) return window.paypal;
   if(paypalSdkLoadingPromise) return paypalSdkLoadingPromise;
   if(!ITBMO_COMMERCE_CONFIG.paypal.enabled) return null;
 
@@ -15736,12 +15736,19 @@ async function loadPayPalSdk(){
       const locale=({es:'es_XC',en:'en_US',de:'de_DE',fr:'fr_FR',it:'it_IT',pt:'pt_BR'})[String(plannerUILanguage()).split('-')[0]]||'en_US';
       script.src=`https://www.paypal.com/sdk/js?client-id=${encodeURIComponent(clientId)}&currency=${encodeURIComponent(ITBMO_COMMERCE_CONFIG.currency)}&intent=capture&locale=${encodeURIComponent(locale)}`;
       script.async=true;
-      script.onload=resolve;
-      script.onerror=()=>reject(new Error('PAYPAL_SDK_LOAD_FAILED'));
+      script.onload=()=>{
+        if(window.paypal?.Buttons) resolve();
+        else {script.remove();reject(new Error('PAYPAL_SDK_LOAD_FAILED'));}
+      };
+      script.onerror=()=>{script.remove();reject(new Error('PAYPAL_SDK_LOAD_FAILED'));};
       document.head.appendChild(script);
     });
     return window.paypal;
-  })();
+  })().catch(error=>{
+    // A failed prefetch or temporary network error must not poison future retries.
+    paypalSdkLoadingPromise=null;
+    throw error;
+  });
 
   return paypalSdkLoadingPromise;
 }
