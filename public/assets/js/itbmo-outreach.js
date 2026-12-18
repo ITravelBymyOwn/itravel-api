@@ -9,6 +9,30 @@
   Object.assign(errors,{not_approved:'El correo requiere un borrador aprobado.',recipient_blocked:'El destinatario no está autorizado para pruebas.',
     campaign_blocked:'La campaña debe estar activa y el borrador debe pertenecer a la ficha principal.',already_dispatched:'Este borrador ya tiene un intento de envío.'});
   const size = 30;
+  const marketControls=[];
+  const regionNames=new Intl.DisplayNames(['es'],{type:'region',fallback:'code'});
+  let astraInitialized=false, marketCodes=[];
+  Object.assign(errors,{MARKET_BLOCKED:'Ese mercado no está habilitado para compradores de Creem.',ASTRA_COMMUNICATIONS_PAUSED:'Los envíos están pausados en ASTRA durante las pruebas.'});
+  function selectMarket(form,label,name,required=false){const select=field(form,label,name,{required},{});marketControls.push(select);return select;}
+  function showView(name){
+    for(const button of document.querySelectorAll('[data-astra-tab]')){const active=button.dataset.astraTab===name; if(active)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');el('astra-'+button.dataset.astraTab).hidden=!active;}
+    if(name==='results')el('campaign-manager').open=true;
+  }
+  for(const button of document.querySelectorAll('[data-astra-tab],[data-astra-go]'))button.addEventListener('click',()=>showView(button.dataset.astraTab||button.dataset.astraGo));
+  function marketLabel(code){return typeof code==='string'&&/^[A-Z]{2}$/.test(code)?regionNames.of(code):'';}
+  async function refreshCampaignNames(){const data=await request('campaign_list',{offset:0});el('astra-campaign-options').replaceChildren(...data.rows.slice(0,50).map(c=>new Option(c.name,c.name)));return data.rows;}
+  async function initializeAstra(){
+    if(astraInitialized)return;astraInitialized=true;
+    const outcomes=await Promise.allSettled([request('astra_markets'),request('list',{followup:'due',offset:0}),refreshCampaignNames()]);
+    if(outcomes[0].status==='fulfilled'){
+      const data=outcomes[0].value;marketCodes=data.markets;
+      const entries=marketCodes.map(code=>[code,marketLabel(code)]).sort((a,b)=>a[1].localeCompare(b[1],'es'));
+      for(const select of marketControls){const prior=select.value;select.replaceChildren(new Option(select.required?'Selecciona un mercado':'Sin especificar',''),...entries.map(([code,label])=>new Option(label,code)));if(marketCodes.includes(prior))select.value=prior;}
+      el('astra-market-count').textContent=marketCodes.length;el('astra-market-status').textContent='Mercados de compradores · revisión '+data.version+'. Ucrania requiere validación territorial.';
+    }else{el('astra-market-status').textContent=outcomes[0].reason.message+' No se habilitarán búsquedas.';}
+    if(outcomes[1].status==='fulfilled'){const rows=outcomes[1].value.rows;el('astra-due-count').textContent=rows.length>30?'30+':rows.length;el('astra-due-status').textContent='Pendientes para hoy o vencidos.';}else el('astra-due-status').textContent=outcomes[1].reason.message;
+    if(outcomes[2].status==='fulfilled'){const rows=outcomes[2].value;el('astra-campaign-count').textContent=rows.slice(0,50).filter(x=>x.state==='active').length;el('astra-campaign-count-status').textContent=rows.length>50?'Campañas activas entre las primeras 50.':'Campañas activas registradas.';}else el('astra-campaign-count-status').textContent=outcomes[2].reason.message;
+  }
   Object.assign(errors,{partner_missing:'No se encontró una cuenta de colaborador registrada con ese código.',
     conversion_exists:'La ficha o la cuenta de Colaboradores ya tiene un vínculo activo.',campaign_missing:'Crea primero la campaña en Gestionar campañas.'});
   let offset = 0, requestVersion = 0;
@@ -50,7 +74,7 @@
   const intakeChannel=field(intake,'Canal','channel',{required:true},channels);
   const intakeSource=field(intake,'Enlace público del perfil','source_url',{required:true,type:'url',maxLength:500});
   for (const form of [intake,filter]) {
-    field(form,'País · código de dos letras','country',{maxLength:2,placeholder:'CR',pattern:'[A-Za-z]{2}'});
+    selectMarket(form,'País declarado del perfil','country');
     field(form,'Idioma','language',{},languages);
   }
   field(intake,'Temática','topic',{maxLength:120});
@@ -69,6 +93,7 @@
   });
   const dueShortcut=el('outreach-followup-due');
   dueShortcut.addEventListener('click',()=>{
+    showView('manage');
     filter.reset();
     followupFilter.value='due';
     offset=0;
@@ -76,13 +101,17 @@
     followupFilter.focus();
   });
   field(filter,'Afinidad mínima sobre 12','min_affinity',{type:'number',min:0,max:12,step:1});
-  field(filter,'Campaña (nombre exacto)','campaign',{maxLength:100});
+  const campaignFilter=field(filter,'Campaña','campaign',{maxLength:100});
+  campaignFilter.setAttribute('list','astra-campaign-options');
+  const advanced=node('details');advanced.className='astra-advanced';const advancedFields=node('div');advanced.append(node('summary','Filtros avanzados'),advancedFields);
+  for(const name of ['country','language','minimum','order','min_affinity','campaign'])advancedFields.append(filter.elements.namedItem(name).closest('label'));
+  filter.append(advanced);
   filter.append(button('Aplicar filtros','submit'));
 
   const discovery=el('discover');
   const keyword=field(discovery,'Tema o nombre','query',{type:'search',required:true,minLength:2,maxLength:80});
-  const market=field(discovery,'Mercado o lugar (opcional)','market',{maxLength:19});
-  const language=field(discovery,'Idioma de interés','language',{},languages);
+  const market=selectMarket(discovery,'Mercado de la audiencia','market',true);
+  const language=field(discovery,'Idioma de interés','language',{required:true},Object.fromEntries(Object.entries(languages).filter(([k])=>k!=='other')));
   const discoverButton=button('Buscar creadores','submit');
   discovery.append(discoverButton);
   const discoveryStatus=el('discover-status');
@@ -392,7 +421,8 @@
   discovery.addEventListener('submit',async event=>{
     event.preventDefault();
     if (discoverButton.disabled) return;
-    const query=[keyword.value.trim(),market.value.trim()].filter(Boolean).join(' ');
+    if(!marketCodes.includes(market.value)){discoveryStatus.textContent='Selecciona un mercado habilitado.';return;}
+    const query=[keyword.value.trim(),marketLabel(market.value)].filter(Boolean).join(' ').slice(0,100);
     if (keyword.value.trim().length<2) {
       discoveryStatus.textContent='Escribe al menos dos caracteres del tema o nombre.';
       return;
@@ -405,7 +435,7 @@
     researchActions.replaceChildren();
     researchStatus.textContent='';
     try {
-      const data=await request('discover',{query,language:searchLanguage});
+      const data=await request('discover',{query,language:searchLanguage,market:market.value});
       if (data.status!=='ok') {
         discoveryStatus.textContent=data.status==='not_configured'
           ? 'Puedes usar las búsquedas públicas. La conexión directa de YouTube requiere configuración.'
@@ -420,6 +450,7 @@
       if (data.rows.length&&data.details_status!=='ok') discoveryStatus.textContent+=' Las métricas públicas no están disponibles en esta consulta.';
       const entries=[];
       for (const result of data.rows) {
+        if(result.public_details?.country&&!marketCodes.includes(result.public_details.country))continue;
         const url=new URL(result.url);
         const card=node('article');
         const link=openLink('Abrir canal en YouTube',url);
@@ -429,7 +460,10 @@
           if (intakeSource.value && intakeSource.value!==url.href &&
               !window.confirm('¿Reemplazar el canal y enlace de la ficha que estás editando?')) return;
           intakeChannel.value='youtube';
+          intakeName.value=result.title.slice(0,100);
           intakeSource.value=url.href;
+          if(marketCodes.includes(result.public_details?.country))intake.elements.namedItem('country').value=result.public_details.country;
+          intake.elements.namedItem('language').value=searchLanguage;
           el('intake').open=true;
           el('save-status').textContent='Verifica el perfil y completa los datos antes de guardar.';
           intakeName.focus();
@@ -459,6 +493,7 @@
           channelId:url.pathname.split('/').at(-1),priority:false});
       }
       if (entries.length) discoveryResearch(entries);
+      else if(data.rows.length) discoveryStatus.textContent='No se encontraron perfiles elegibles para revisión en estos resultados.';
     } catch(error) {discoveryStatus.textContent=error.message;}
     finally {discoverButton.disabled=false;}
   });
@@ -656,7 +691,9 @@
   let campaignOffset=0;
   Object.assign(errors,{already_attributed:'El código ya está atribuido a otra campaña.',inactive_campaign:'Activa la campaña antes de atribuir ventas.'});
   field(campaignForm,'Nombre de la campaña','name',{required:true,minLength:2,maxLength:100});
-  field(campaignForm,'Objetivo','goal',{maxLength:300});
+  selectMarket(campaignForm,'Mercado de la audiencia','market',true);
+  field(campaignForm,'Idioma de comunicación','language',{required:true},Object.fromEntries(Object.entries(languages).filter(([k])=>k!=='other')));
+  field(campaignForm,'Objetivo de la campaña','goal',{required:true,maxLength:240,multiline:true,placeholder:'Ej. Contactar blogs que recomienden planificar viajes por cuenta propia.'});
   campaignForm.append(button('Crear campaña','submit'));
   function attributionForm(campaign,{initialCode='',onAssigned}={}) {
     const form=node('form');
@@ -873,6 +910,8 @@
         });
         const view=button('Ver prospectos');
         view.addEventListener('click',()=>{
+          showView('manage');
+          advanced.open=true;
           filter.reset();
           filter.elements.namedItem('campaign').value=campaign.name;
           offset=0;
@@ -906,6 +945,7 @@
     save.disabled=true;
     try {
       await request('campaign_add',values(campaignForm));
+      await refreshCampaignNames();
       campaignForm.reset();
       campaignOffset=0;
       await loadCampaigns();
@@ -1116,7 +1156,7 @@
       } catch(error) {status.textContent=error.message;}
       finally {send.disabled=false;}
     });
-    panel.append(node('summary','Correo aprobado en QA'),status,form);
+    panel.append(node('summary','Correo aprobado en QA · envío pausado en ASTRA'),status,form);
     return panel;
   }
 
@@ -1129,7 +1169,7 @@
     const log=node('div');
     const form=node('form');
     form.className='admin-deal-fields';
-    field(form,'Campaña (opcional)','campaign',{maxLength:100});
+    field(form,'Campaña (opcional)','campaign',{maxLength:100}).setAttribute('list','astra-campaign-options');
     const kind=field(form,'Tipo de registro','kind',{required:true},kinds);
     kind.value='draft';
     const medium=field(form,'Canal de contacto','medium',{required:true},media);
@@ -1208,7 +1248,7 @@
     const article=node('article');
     const link=node('a','Abrir perfil público');
     Object.assign(link,{href:row.source_url,target:'_blank',rel:'noopener noreferrer',className:'admin-inline-link'});
-    article.append(node('h3',row.name),node('p',[channels[row.channel],row.country,languages[row.language],row.topic,
+    article.append(node('h3',row.name),node('p',[channels[row.channel],marketLabel(row.country),languages[row.language],row.topic,
       row.audience == null ? null : new Intl.NumberFormat('es-CR').format(row.audience)+' de audiencia'].filter(Boolean).join(' · ')),
       node('p',[stages[row.stage],followupLabels[row.followup_state],row.next_on].filter(Boolean).join(' · ')),link);
     const details=node('details');
@@ -1262,6 +1302,7 @@
         return load(message,expandedConversionId);
       }
       el('workspace').hidden=false;
+      void initializeAstra();
       el('session-status').hidden=true;
       el('login').hidden=true;
       el('list-status').textContent=message || (rows.length?'':(followupFilter.value?'No hay prospectos con ese estado de seguimiento.':'No hay prospectos para estos filtros.'));
@@ -1297,7 +1338,8 @@
       filter.reset();
       offset=0;
       el('save-status').textContent='Prospecto guardado.';
-      await load();
+      showView('manage');
+      await load('Prospecto guardado.');
     } catch(error) {el('save-status').textContent=error.message;}
     finally {save.disabled=false;}
   });

@@ -1,3 +1,4 @@
+import { astraPreview } from './astra-policy.mjs';
 import { collectTaxSources } from './accounting-tax-sources.js';
 import { createHash } from 'node:crypto';
 import { resolveSession } from './itbmo-foundation.js';
@@ -36,7 +37,7 @@ function requireValue(condition, code = 'INVALID_DOCUMENT') {
 
 export function accountingEnabled(env = process.env) {
   return env.ITBMO_ACCOUNTING_ENABLED === '1' && env.VERCEL_ENV === 'preview' &&
-    ['preview/accounting', 'preview/creator-affiliates'].includes(env.VERCEL_GIT_COMMIT_REF) &&
+    (['preview/accounting', 'preview/creator-affiliates'].includes(env.VERCEL_GIT_COMMIT_REF) || astraPreview(env)) &&
     env.SUPABASE_URL?.replace(/\/$/, '') === QA_PROJECT;
 }
 

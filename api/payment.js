@@ -36,7 +36,7 @@ const CURRENCY = "USD";
 const sharedCampaignPreview = process.env.VERCEL_ENV === "preview" &&
   process.env.ITBMO_CAMPAIGN_SHARED_DATABASE === "true";
 
-const creemPreview = process.env.VERCEL_ENV === 'preview' && process.env.VERCEL_GIT_COMMIT_REF === CREEM_BRANCH;
+const creemPreview = process.env.VERCEL_ENV === 'preview' && [CREEM_BRANCH,'preview/astra'].includes(process.env.VERCEL_GIT_COMMIT_REF);
 const configuredCreem = creemConfig(process.env);
 const creemLiveRequested = process.env.VERCEL_ENV === 'production' && process.env.ITBMO_CREEM_LIVE_ENABLED === 'true';
 const creemManagedRouting = creemPreview || creemLiveRequested;

@@ -1,3 +1,4 @@
+import { astraPreview } from './astra-policy.mjs';
 import { simulateNetAgreement } from './commercial-net.mjs';
 import locale from '../../public/assets/js/itbmo-locale.js';
 import creatorLocales from '../../public/assets/js/itbmo-creator-locales.js';
@@ -9,7 +10,7 @@ const codePattern = /^[A-Z0-9][A-Z0-9_-]{2,39}$/;
 const projectUrl = 'https://gpfoqnnznncqisunmrlc.supabase.co';
 
 export function isCreatorPreview(env) {
-  return env.VERCEL_ENV === 'preview' &&
+  return astraPreview(env) || env.VERCEL_ENV === 'preview' &&
     ['preview/creator-affiliates','preview/creem-checkout'].includes(env.VERCEL_GIT_COMMIT_REF);
 }
 
@@ -22,6 +23,7 @@ export function isCreatorSandbox(env) {
 }
 
 async function notifyCreator(result, agreement) {
+  if (astraPreview(process.env)) return 'pending';
   if (result.notified) return 'sent';
   const sender = process.env.BREVO_SUPPORT_SENDER_EMAIL || process.env.BREVO_DOCUMENTS_SENDER_EMAIL;
   const lang = locale.language(result.language) || 'es';
@@ -62,6 +64,7 @@ async function notifyCreator(result, agreement) {
 }
 
 async function notifyAdministrators(code) {
+  if (astraPreview(process.env)) return {sent:0,attempted:0};
   const claims = await supabaseFetch('/rpc/itbmo_claim_creator_agreement_alerts', {
     method: 'POST', body: JSON.stringify({ p_code: code })
   });

@@ -1,3 +1,4 @@
+import { astraPreview, ASTRA_MARKETS, ASTRA_MARKET_SOURCE, ASTRA_MARKET_VERSION, requireMarket, targetCampaign } from './astra-policy.mjs';
 import { outreachAddress, outreachInbound, outreachMail, outreachMailConfig } from './creator-outreach-mail.js';
 import { outreachAi } from './creator-outreach-ai.js';
 import { isCreatorQaDatabase } from './creator-portal.js';
@@ -70,13 +71,14 @@ function payload(body, action) {
       if (!channelIdPattern.test(channelId)) throw new Error('invalid');
       return {channelId};
     }
+    case 'astra_markets': return {};
     case 'integrations_status': return {};
-    case 'discover': return { query:field(body.query,100,2), language:choice(body.language,languages) };
+    case 'discover': return { query:field(body.query,100,2), language:choice(body.language,languages), ...(astraPreview()?{market:requireMarket(body.market)}:{}) };
     case 'list': return { followup:choice(body.followup,['due','overdue','today','upcoming','unscheduled']), search:field(body.search,120), stage:choice(body.stage,stages), channel:choice(body.channel,channels),
       country:country(body.country), language:choice(body.language,languages), minimum:count(body.minimum,1e10), offset:count(body.offset,100000),
       campaign:field(body.campaign,100), min_affinity:count(body.min_affinity,12), order:choice(body.order,['recent','affinity']) };
     case 'add': return { name:field(body.name,100,2), channel:choice(body.channel,channels,true), source_url:source(body.source_url),
-      country:country(body.country), language:choice(body.language,languages), topic:field(body.topic,120),
+      country:astraPreview()&&body.country?requireMarket(body.country):country(body.country), language:choice(body.language,languages), topic:field(body.topic,120),
       audience:count(body.audience,1e10), note:field(body.note,600) };
     case 'finance_report':
     case 'finance_match':
@@ -106,7 +108,7 @@ function payload(body, action) {
       return result;
     }
     case 'campaign_list': return {offset:count(body.offset,100000)};
-    case 'campaign_add': return {name:field(body.name,100,2),goal:field(body.goal,300)};
+    case 'campaign_add': return {name:field(body.name,100,2),goal:astraPreview()?targetCampaign(body):field(body.goal,300)};
     case 'campaign_update':
     case 'conversion_read':
     case 'conversion_match':
@@ -196,12 +198,13 @@ function publicCount(value) {
   return typeof value==='string'&&/^\d{1,20}$/.test(value)?value:null;
 }
 
-export async function discoverYouTube({query,language},key,fetcher=fetch) {
+export async function discoverYouTube({query,language,market},key,fetcher=fetch) {
   const searchParams={
     part:'snippet',type:'channel',q:query,maxResults:'10',safeSearch:'strict',
     fields:'items(id/channelId,snippet/title)'
   };
   if (language&&language!=='other') searchParams.relevanceLanguage=language.split('-')[0];
+  if (market) searchParams.regionCode=market;
   const search=await youtubeList('search',searchParams,key,fetcher);
   if (search.status!=='ok') return {status:search.status};
 
@@ -293,6 +296,7 @@ export default async function creatorOutreach(req,res) {
   if (!isCreatorQaDatabase(process.env)) return res.status(404).json({code:'UNAVAILABLE'});
   if (req.method !== 'POST') return res.status(405).json({code:'METHOD'});
   if(req.query?.inbound==='1') {
+    if (astraPreview()) return res.status(403).json({code:'ASTRA_COMMUNICATIONS_PAUSED'});
     try {return await outreachInbound(req,res);}
     catch {return res.status(502).json({code:'STORAGE'});}
   }
@@ -303,13 +307,14 @@ export default async function creatorOutreach(req,res) {
       return res.status(401).json({code:'SIGN_IN'});
     }
     data = payload(body,body.action);
-  } catch {
-    return res.status(400).json({code:'INVALID'});
+  } catch(error) {
+    return res.status(400).json({code:error?.message==='market_blocked'?'MARKET_BLOCKED':'INVALID'});
   }
   try {
     const session = await resolveSession(body.session_token);
     if (session?.auth_level !== 'supabase_auth') return res.status(401).json({code:'SIGN_IN'});
     if(body.action==='mail_status'||body.action==='mail_send') {
+      if (astraPreview() && body.action==='mail_send') return res.status(403).json({code:'ASTRA_COMMUNICATIONS_PAUSED'});
       const result=await outreachMail(session.user_id,body.action,data);
       if(result?.status==='forbidden')return res.status(403).json({code:'FORBIDDEN'});
       if(['not_approved','campaign_blocked','recipient_blocked','already_dispatched'].includes(result?.status))
@@ -323,10 +328,11 @@ export default async function creatorOutreach(req,res) {
       if (!['ok','not_configured','limit','provider_error','no_sources'].includes(result?.status)) return res.status(502).json({code:'STORAGE'});
       return res.status(200).json(result);
     }
-    if (['discover','research_youtube','integrations_status'].includes(body.action)) {
+    if (['discover','research_youtube','integrations_status','astra_markets'].includes(body.action)) {
       const admin = await supabaseFetch('/rpc/itbmo_accounting_admin',{method:'POST',
         body:JSON.stringify({p_profile:session.user_id})});
       if (admin !== true) return res.status(403).json({code:'FORBIDDEN'});
+      if (body.action==='astra_markets') return res.status(200).json({status:'ok',markets:ASTRA_MARKETS,source:ASTRA_MARKET_SOURCE,version:ASTRA_MARKET_VERSION});
       if (body.action==='integrations_status') return res.status(200).json({status:'ok',rows:integrationReadiness(process.env)});
       const key = process.env.YOUTUBE_OUTREACH_API_KEY?.trim();
       if (!key) return res.status(200).json({status:'not_configured'});
