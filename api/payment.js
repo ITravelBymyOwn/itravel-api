@@ -4,6 +4,7 @@ import { creatorPortal, isCreatorPreview, isCreatorSandbox } from './_lib/creato
 import { canOperateCreatorPayouts, creatorPayoutAction, runSandboxCreatorSettlement } from './_lib/creator-payouts.js';
 import { getPromotionReservation, consumePromotion, findConsumedPromoEntitlement, promoCodeForRedemption, commercePricing } from './_lib/promo-engine.js';
 import crypto from "crypto";
+import { paypalId, verificationPayload, refundCaptureId, verifiedOrderCapture, adjustmentPatch, canCapturePayPal } from "./_lib/paypal-webhook.mjs";
 import { CREEM_BRANCH, checkoutMatches, confirmCreemTransaction, creemConfig, creemId,
   creemRequest, creemTransactionId, hostedCheckout, matchesProduct, verifyCreemSignature } from './_lib/creem-checkout.mjs';
 
@@ -45,6 +46,7 @@ const managedCheckout = configuredCreem || sandboxPaddle;
 const PAYPAL_ENV = String(process.env.PAYPAL_ENV || "sandbox").trim().toLowerCase();
 const PAYPAL_CLIENT_ID = String(process.env.PAYPAL_CLIENT_ID || "").trim();
 const PAYPAL_CLIENT_SECRET = String(process.env.PAYPAL_CLIENT_SECRET || "").trim();
+const PAYPAL_WEBHOOK_ID = String(process.env.PAYPAL_WEBHOOK_ID || "").trim();
 // The Creem QA branch must never submit live PayPal orders, even if an
 // inherited environment variable is accidentally changed.
 const creemPreviewPayPalSafe = !creemPreview || (
@@ -611,7 +613,7 @@ async function handleCreemCheckout(res, body, session, action) {
 
   if (action === 'creem_status') return res.json({ ok:true, paid:false, state:'none' });
   if (active) return checkoutConflict(res, 'CHECKOUT_ATTEMPT_ACTIVE');
-  const country = normalizeString(body.billing_country, 2).toUpperCase();
+  const country = (normalizeString(body.billing_country, 2) || '').toUpperCase();
   if (!configuredCreem.markets.includes(country)) return checkoutConflict(res, 'CHECKOUT_MARKET_UNAVAILABLE');
   const offer = await resolveCheckoutOffer(body, session, trip);
   if (body.expected_amount !== money(offer.amount)) return checkoutConflict(res, 'PRICE_CHANGED');
@@ -1073,6 +1075,100 @@ function paypalCaptureEvidence(order, capture, payment) {
   };
 }
 
+// Compare-and-set preserves a concurrent refund/dispute from an asynchronous notification.
+async function patchPayPalObserved(payment, patch) {
+  if (!payment?.updated_at) return null;
+  const rows = await supabaseFetch('/payments?id=eq.' + encodeURIComponent(payment.id) +
+    '&provider=eq.paypal&updated_at=eq.' + encodeURIComponent(payment.updated_at), {
+    method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify({...patch,updated_at:nowIso()})
+  });
+  return rows?.[0] || null;
+}
+async function paypalRowBy(column, id) {
+  if(!['provider_order_id','provider_transaction_id'].includes(column) || !paypalId(id)) return null;
+  const rows = await supabaseFetch('/payments?select=*&provider=eq.paypal&metadata->>paypal_env=eq.' +
+    PAYPAL_ENV + '&metadata->>checkout_managed=eq.true&' + column + '=eq.' + encodeURIComponent(id) + '&limit=1');
+  return rows?.[0] || null;
+}
+async function consumePayPalPromo(payment) {
+  const redemption = payment.metadata?.promo_redemption_id;
+  if(!redemption) return true;
+  const result = await consumePromotion({redemption_id:redemption,session:{user_id:payment.user_id},trip_id:payment.trip_id});
+  return Boolean(result?.ok);
+}
+async function handlePayPalWebhook(req,res) {
+  // Only the dedicated QA branch or explicitly gated live checkout may receive these events.
+  if(!creemManagedRouting || !creemPreviewPayPalSafe || (creemLiveRequested && !configuredCreem) || !PAYPAL_WEBHOOK_ID) return res.status(404).end();
+  let event;
+  try {
+    if(req.body && typeof req.body==='object' && !Buffer.isBuffer(req.body)) event=req.body;
+    else if(typeof req.body==='string' || Buffer.isBuffer(req.body)) {
+      if(Buffer.byteLength(req.body)>1024*1024) return res.status(413).end();
+      event=JSON.parse(req.body.toString());
+    } else {
+      const chunks=[]; let size=0;
+      for await(const chunk of req){size+=Buffer.byteLength(chunk);if(size>1024*1024)return res.status(413).end();chunks.push(Buffer.from(chunk));}
+      event=JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    }
+  } catch {return res.status(400).end();}
+  const verification=verificationPayload(req.headers,event,PAYPAL_WEBHOOK_ID);
+  if(!verification) return res.status(400).end();
+  const checked=await paypalRequest('/v1/notifications/verify-webhook-signature',{method:'POST',body:JSON.stringify(verification)});
+  if(checked?.verification_status!=='SUCCESS') return res.status(401).end();
+  const resource=event.resource;
+  if(event.event_type==='PAYMENT.CAPTURE.COMPLETED'){
+    const captureId=resource?.id, orderId=resource?.supplementary_data?.related_ids?.order_id;
+    if(!paypalId(captureId))return res.status(400).end();
+    const payment=await paypalRowBy('provider_order_id',orderId) || await paypalRowBy('provider_transaction_id',captureId);
+    if(!payment)return res.status(503).end();
+    if(payment.status==='paid')return res.status(await consumePayPalPromo(payment)?200:503).end();
+    if(!canCapturePayPal(payment))return res.status(200).end();
+    const order=await paypalRequest('/v2/checkout/orders/'+encodeURIComponent(payment.provider_order_id));
+    const capture=verifiedOrderCapture(payment,order,captureId);
+    if(!capture)return res.status(503).end();
+    const saved=await patchPayPalObserved(payment,{status:'paid',provider_status:'COMPLETED',provider_transaction_id:capture.id,
+      paid_at:capture.create_time || nowIso(),failed_at:null,failure_code:null,
+      metadata:{...payment.metadata,paypal_capture_evidence:paypalCaptureEvidence(order,capture,payment)}});
+    if(!saved)return res.status(503).end();
+    await markBillingActive(payment.user_id,'paypal');
+    return res.status(await consumePayPalPromo(saved)?200:503).end();
+  }
+  let ids=[], data;
+  if(event.event_type==='PAYMENT.CAPTURE.REFUNDED'){
+    if(!paypalId(resource?.id))return res.status(400).end();
+    const refund=await paypalRequest('/v2/payments/refunds/'+encodeURIComponent(resource.id));
+    if(refund?.id!==resource.id)return res.status(503).end();
+    if(refund.status!=='COMPLETED')return res.status(503).end();
+    const captureId=refundCaptureId(refund);
+    if(!captureId)return res.status(503).end();
+    const capture=await paypalRequest('/v2/payments/captures/'+encodeURIComponent(captureId));
+    ids=[captureId]; data={kind:'refund',refund,capture};
+  } else if(event.event_type==='CUSTOMER.DISPUTE.CREATED' || event.event_type==='CUSTOMER.DISPUTE.UPDATED'){
+    if(!paypalId(resource?.dispute_id))return res.status(400).end();
+    const dispute=await paypalRequest('/v1/customer/disputes/'+encodeURIComponent(resource.dispute_id));
+    if(dispute?.dispute_id!==resource.dispute_id)return res.status(503).end();
+    ids=[...new Set((dispute.disputed_transactions||[]).map(t=>t.seller_transaction_id).filter(paypalId))];
+    data={kind:'dispute',disputeId:dispute.dispute_id};
+  } else if(event.event_type==='PAYMENT.CAPTURE.REVERSED'){
+    if(!paypalId(resource?.id))return res.status(400).end();
+    ids=[resource.id];data={kind:'reversed'};
+  } else return res.status(200).end();
+  if(!ids.length)return res.status(503).end();
+  let matched=0;
+  for(const id of ids){
+    const payment=await paypalRowBy('provider_transaction_id',id);
+    if(!payment)continue;
+    matched++;
+    const patch=adjustmentPatch(payment,data);
+    if(!patch)return res.status(503).end();
+    if(!Object.keys(patch).length)continue;
+    if(data.kind==='refund')patch.refunded_at=payment.refunded_at || nowIso();
+    if(!await patchPayPalObserved(payment,patch))return res.status(503).end();
+  }
+  // Missing linkage is retryable: the capture may not yet have been recorded.
+  return res.status(matched?200:503).end();
+}
+
 async function handlePayPalCaptureOrder(res, body, session) {
   const tripId = normalizeString(body.trip_id, 100);
   const orderId = normalizeString(body.order_id, 100);
@@ -1118,6 +1214,8 @@ async function handlePayPalCaptureOrder(res, body, session) {
     });
   }
 
+  if (creemManagedRouting && !canCapturePayPal(payment)) return checkoutConflict(res,'CHECKOUT_ATTEMPT_ACTIVE');
+
   if (process.env.ITBMO_INSTAGRAM_CAMPAIGN_ENABLED === 'true') {
     const entitlements = await supabaseFetch(
       `/promo_redemptions?select=id&trip_id=eq.${encodeURIComponent(trip.id)}&` +
@@ -1149,7 +1247,8 @@ async function handlePayPalCaptureOrder(res, body, session) {
 
     const capture = extractPayPalCapture(order);
     if (capture?.status === "PENDING") {
-      await patchPayment(payment.id, { provider_status: "PENDING" });
+      if(creemManagedRouting) await patchPayPalObserved(payment,{provider_status:"PENDING"});
+      else await patchPayment(payment.id, { provider_status: "PENDING" });
       return res.status(409).json({ ok: false, paid: false, code: "PAYMENT_PENDING" });
     }
 
@@ -1170,8 +1269,8 @@ async function handlePayPalCaptureOrder(res, body, session) {
       Number.isFinite(capturedValue) &&
       Math.abs(capturedValue - expectedValue) < 0.0001;
 
-    if (!isCompleted || !amountMatches) {
-      await patchPayment(payment.id, {
+    if (!isCompleted || !amountMatches || (creemManagedRouting && !verifiedOrderCapture(payment,order,capture?.id))) {
+      await (creemManagedRouting ? patchPayPalObserved : (p,v)=>patchPayment(p.id,v))(payment, {
         status: (managedCheckout || creemManagedRouting) ? "pending" : "failed",
         provider_status:
           normalizeString(capture?.status || order?.status, 100),
@@ -1194,7 +1293,7 @@ async function handlePayPalCaptureOrder(res, body, session) {
       order?.update_time ||
       nowIso();
 
-    await patchPayment(payment.id, {
+    const savedPayment=await (creemManagedRouting ? patchPayPalObserved : (p,v)=>patchPayment(p.id,v))(payment, {
       status: "paid",
       provider_status: capture.status,
       provider_transaction_id: capture.id || null,
@@ -1206,6 +1305,10 @@ async function handlePayPalCaptureOrder(res, body, session) {
       } } : {})
     });
 
+    if(creemManagedRouting && !savedPayment){
+      const current=await findPaymentByPayPalOrder(orderId,trip.id,session.user_id);
+      if(current?.status!=='paid')return checkoutConflict(res,'CHECKOUT_ATTEMPT_ACTIVE');
+    }
     const promoRedemptionId = payment?.metadata?.promo_redemption_id || null;
     if (promoRedemptionId) {
       const promoResult = await consumePromotion({
@@ -1345,6 +1448,7 @@ export default async function handler(req, res) {
 
   try {
     if (req.query?.endpoint === "creem-webhook") return await handleCreemWebhook(req, res);
+    if (req.query?.endpoint === "paypal-webhook") return await handlePayPalWebhook(req, res);
     if (req.query?.endpoint === "paddle-webhook") return await handlePaddleWebhook(req, res);
     const body =
       typeof req.body === "string"
