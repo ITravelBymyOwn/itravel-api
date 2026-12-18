@@ -15223,7 +15223,7 @@ function _commerceCopy_(){
   const copy = es ? {
     helpLabel:'¿Necesitas ayuda?',
     supportEyebrow:'Atención al Cliente ITBMO',
-    checkoutEyebrow:'ITBMO Premium Journey',
+    checkoutEyebrow:'Viaje Premium ITBMO',
     checkoutTitle:'Tu viaje está listo para ser creado',
     checkoutSub:'Después del pago, personaliza tu viaje con Info Chat y genera tu itinerario completo.',
     priceNote:'1 pago = 1 itinerario generado · Hasta 30 días · Sin suscripción',
