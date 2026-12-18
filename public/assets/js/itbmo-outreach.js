@@ -486,6 +486,19 @@
     if(check.state==='complete')box.append(node('p','Enlaces citados del mismo dominio. Verifica su finalidad y las reglas antes de contactar.'));
     return box;
   }
+  function draftMessageInfo(row,locale){
+    const box=node('div');box.className='astra-message-note';
+    const draft=row?.drafts?.find(d=>d.locale===locale);
+    if(!draft){box.append(node('p',row?.eligible?'Listo para preparar borrador · '+languages[locale]:'Requiere priorización y un canal profesional citado.'));return box;}
+    if(draft.state!=='complete'){box.append(node('p',draft.state==='blocked'?'Pausado por presupuesto o configuración.':'Resultado en curso o incierto · no repetir.'));return box;}
+    const heading=node('strong','Borrador interno · '+languages[draft.locale]+' · no enviado');
+    const subject=node('p','Asunto: '+draft.content.subject);
+    const body=node('textarea');body.value=draft.content.body;body.readOnly=true;body.rows=9;body.setAttribute('aria-label','Texto del borrador '+languages[draft.locale]);
+    const copy=button('Copiar mensaje');const feedback=node('p');feedback.setAttribute('role','status');
+    copy.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(draft.content.subject+'\n\n'+draft.content.body);feedback.textContent='Borrador copiado.';}catch{body.focus();body.select();feedback.textContent='Selecciona y copia el texto; el asunto aparece arriba.';}});
+    box.append(heading,openLink('Canal candidato: '+(contactKindLabels[draft.contact_kind]||'Página pública'),new URL(draft.contact_url)),subject,body,copy,feedback,node('p','Revisa la proximidad editorial, el idioma y las condiciones del canal. No es una aprobación de envío. No se ha registrado actividad comercial.'));
+    return box;
+  }
   function renderWebCandidates(rows,context){
     const seen=new Set();
     for(const result of rows){
@@ -512,6 +525,7 @@
           contactStatus.textContent='Fuentes candidatas: verifica que pertenezcan a la marca. No autorizan el envío.';
         }catch(error){contactStatus.textContent=error.message;}finally{contact.disabled=false;if(budgetPanel.open)void loadAiBudget();}
       });
+      if(context.messages){const messageRow=context.messages.find(c=>c.source_url===result.source_url);if(messageRow?.drafts?.length)card.append(draftMessageInfo(messageRow,context.messageLocale??context.language));}
       if(savedCheck?.results?.length)contactSummary='Canal candidato de campaña: '+savedCheck.results[0].url;
       use.addEventListener('click',()=>{
         if(intakeSource.value&&intakeSource.value!==url.href&&!window.confirm('¿Reemplazar los datos de la ficha que estás editando?'))return;
@@ -918,7 +932,12 @@
     const priorityStatus=node('p');priorityStatus.setAttribute('role','status');
     const contactStatus=node('p');contactStatus.setAttribute('role','status');
     const contactButton=button('Identificar canales de las próximas 3 oportunidades');contactButton.disabled=true;
-    let state=null,triageState=null,triageError='',contactState=null,contactError='',busy=false;
+    const messageStatus=node('p');messageStatus.setAttribute('role','status');
+    const messageControls=node('div');messageControls.className='astra-message-controls';
+    const messageLocale=field(messageControls,'Idioma del borrador','message_locale',{},Object.fromEntries(Object.entries(languages).filter(([k])=>k!=='other')));messageLocale.value=record.locale;messageLocale.options[0].disabled=true;
+    const messageButton=button('Preparar hasta 3 borradores con IA');messageButton.classList.add('astra-primary');messageButton.disabled=true;messageControls.append(messageButton);
+    let state=null,triageState=null,triageError='',contactState=null,contactError='',messageState=null,messageError='',busy=false;
+
 
     const labels={pending:'Pendiente',running:'En curso · no repetir',complete:'Completada',no_sources:'Sin fuentes válidas',blocked:'Pausada por configuración o presupuesto',uncertain:'Requiere revisión · no repetir',invalid:'Consulta no válida'};
     function render(){
@@ -946,6 +965,13 @@
       contactButton.disabled=busy||!contactState?.ready||!contactState.current||!pending.length||eligible.some(c=>c.state==='running');
       contactStatus.textContent=contactState?.ready?eligible.filter(c=>['complete','no_sources'].includes(c.state)).length+' de '+eligible.length+' sitios investigados · '+eligible.filter(c=>c.state==='complete').length+' con canales candidatos. '+(contactChecks.length-eligible.length)+' perfiles sociales para revisión manual.':contactError||'Concluye las búsquedas para investigar canales.';
 
+      const messageRows=messageState?.candidates??[],locale=messageLocale.value;
+      const draftFor=row=>row?.drafts.find(d=>d.locale===locale);
+      const readyMessages=messageRows.filter(row=>row.eligible&&(!draftFor(row)||draftFor(row).state==='blocked'));
+      const runningMessage=messageRows.some(row=>row.drafts.some(d=>d.state==='running'));
+      messageButton.disabled=busy||!locale||!messageState?.ready||!messageState.current||!readyMessages.length||runningMessage;
+      messageLocale.disabled=busy;
+      messageStatus.textContent=messageState?.ready?messageRows.filter(row=>draftFor(row)?.state==='complete').length+' borradores guardados en '+languages[locale]+' · '+readyMessages.length+' oportunidades listas para redactar. Sin envíos.':messageError||'Investiga y prioriza oportunidades para preparar mensajes.';
       if(uncertain)results.append(node('p','Hay una búsqueda en curso o con resultado incierto. No se reintentará automáticamente para evitar duplicar cargos. Actualiza el estado.'));
       if(!state.current)results.append(node('p','La campaña o estrategia cambió. El historial se conserva, pero no se ejecutarán más consultas.'));
       for(const candidate of displayed){
@@ -957,14 +983,23 @@
           const one=button('Investigar canal de '+candidate.name);one.disabled=busy||!contactState.current||eligible.some(c=>c.state==='running');
           one.addEventListener('click',()=>void runContacts([check]));card.append(one);
         }
+        const messageRow=messageRows.find(c=>c.source_url===candidate.source_url);
+        if(messageRow?.eligible||messageRow?.drafts?.length){
+          card.append(draftMessageInfo(messageRow,locale));
+          if(readyMessages.includes(messageRow)){
+            const generate=button('Preparar borrador para '+candidate.name);generate.disabled=busy||!messageState.current||runningMessage;
+            generate.addEventListener('click',()=>void runMessages([messageRow],locale));card.append(generate);
+          }
+        }
         const refs=node('ul');for(const e of candidate.evidence_items){const li=node('li');li.append(openLink(e.source_title||e.source_url,new URL(e.source_url)),node('p',e.query));refs.append(li);}card.append(refs,node('p','Siguiente paso: comprobar la fuente, encaje y audiencia antes de registrar.'));results.append(card);
       }
     }
     async function refresh(){
       state=await request('astra_research_read',{plan_id:record.id});
-      triageState=null;triageError='';contactState=null;contactError='';
+      triageState=null;triageError='';contactState=null;contactError='';messageState=null;messageError='';
       if(state.queries.length&&state.queries.every(q=>['complete','no_sources'].includes(q.state))){try{triageState=await request('astra_triage_read',{plan_id:record.id});}catch(error){triageError='No se pudo consultar la priorización: '+error.message;}}
       if(state.queries.length&&state.queries.every(q=>['complete','no_sources'].includes(q.state))){try{contactState=await request('astra_channels_read',{plan_id:record.id});}catch(error){contactError='No se pudo consultar los canales: '+error.message;}}
+      if(state.queries.length&&state.queries.every(q=>['complete','no_sources'].includes(q.state))){try{messageState=await request('astra_messages_read',{plan_id:record.id});}catch(error){messageError='No se pudieron consultar borradores: '+error.message;}}
       render();
     }
     async function read(){if(busy)return;busy=true;run.disabled=refreshButton.disabled=true;try{await refresh();}catch(error){status.textContent=error.message;}finally{busy=false;refreshButton.disabled=false;if(state)render();}}
@@ -1019,16 +1054,35 @@
       const pending=list.map(c=>contactState.candidates.find(x=>x.source_url===c.source_url)).filter(c=>c&&['pending','blocked'].includes(c.state)).slice(0,3);
       void runContacts(pending);
     });
+    messageLocale.addEventListener('change',()=>{if(state)render();});
+    async function runMessages(queue,locale){
+      if(busy||!messageState?.current||!queue.length)return;
+      if(!window.confirm('ASTRA preparará '+queue.length+' borrador(es) en '+languages[locale]+', con evidencia disponible y sin envíos. ¿Continuar?'))return;
+      busy=true;render();refreshButton.disabled=true;let stop='';
+      try{for(const candidate of queue){
+        messageStatus.textContent='Preparando borrador para '+new URL(candidate.source_url).hostname+'…';
+        const data=await request('astra_message_create',{plan_id:record.id,index:candidate.index,locale});await refresh();
+        if(data.state!=='complete'){stop=data.reason==='limit'?'Presupuesto agotado.':'Borrador detenido; no se repetirá automáticamente.';break;}
+        if(!messageState?.current)break;
+      }}catch(error){stop=error.message;try{await refresh();}catch{}}
+      finally{busy=false;refreshButton.disabled=false;if(state)render();if(stop)messageStatus.textContent+=' '+stop;if(budgetPanel.open)void loadAiBudget();}
+    }
+    messageButton.addEventListener('click',()=>{
+      if(messageButton.disabled)return;
+      const locale=messageLocale.value;
+      const queue=(triageState?.candidates??state.candidates).map(c=>messageState.candidates.find(x=>x.source_url===c.source_url)).filter(r=>r?.eligible&&(!r.drafts.find(d=>d.locale===locale)||r.drafts.find(d=>d.locale===locale).state==='blocked')).slice(0,3);
+      void runMessages(queue,locale);
+    });
     review.addEventListener('click',()=>{
       if(busy||!state?.candidates.length)return;
       discoveryCampaign=state.current?campaign:null;updateDiscoveryCampaign();
       market.value=record.market;language.value=record.locale;sourceChannel.value='all';keyword.value='';
       discoveryResults.replaceChildren();researchActions.replaceChildren();researchStatus.textContent='';externalLinks.replaceChildren();
       discoveryStatus.textContent=state.candidates.length+' oportunidades de la campaña · sin consumo adicional de IA.';
-      renderWebCandidates(triageState?.candidates??state.candidates,{market:record.market,language:record.locale,channel:'all',campaign:discoveryCampaign,checks:contactState?.candidates??[]});
+      renderWebCandidates(triageState?.candidates??state.candidates,{market:record.market,language:record.locale,channel:'all',campaign:discoveryCampaign,checks:contactState?.candidates??[],messages:messageState?.candidates??[],messageLocale:messageLocale.value});
       showView('discover');
     });
-    panel.append(node('summary','Investigación asistida de campaña'),node('p','Ejecuta las consultas de esta estrategia en secuencia y conserva resultados sin repetir búsquedas concluidas. Sin envíos automáticos.'),status,run,refreshButton,prioritize,review,progress,priorityStatus,contactButton,contactStatus,results);
+    panel.append(node('summary','Investigación asistida de campaña'),node('p','Ejecuta las consultas de esta estrategia en secuencia y conserva resultados sin repetir búsquedas concluidas. Sin envíos automáticos.'),status,run,refreshButton,prioritize,review,progress,priorityStatus,contactButton,contactStatus,messageControls,messageStatus,results);
     return panel;
   }
   function renderStrategy(record,current,campaign){
