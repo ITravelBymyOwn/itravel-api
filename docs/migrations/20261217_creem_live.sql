@@ -6,6 +6,11 @@ alter table public.payments drop constraint payments_provider_check;
 alter table public.payments add constraint payments_provider_check check (provider in ('paypal','tilopay','creem'));
 create unique index if not exists itbmo_one_managed_checkout on public.payments(trip_id)
   where status in ('pending','paid','refunded') and metadata->>'checkout_managed' = 'true';
+-- Match the provider-identity uniqueness tested in QA; these indexes are scoped to Creem.
+create unique index if not exists itbmo_creem_checkout_unique on public.payments(provider_order_id)
+  where provider='creem' and provider_order_id is not null;
+create unique index if not exists itbmo_creem_transaction_unique on public.payments(provider_transaction_id)
+  where provider='creem' and provider_transaction_id is not null;
 
 CREATE OR REPLACE FUNCTION public.itbmo_observe_creem_checkout_live(p_id uuid, p_checkout text, p_transaction text, p_order text, p_gross integer, p_tax integer, p_refunded integer, p_status text, p_observed_at timestamp with time zone)
  RETURNS text
@@ -132,7 +137,9 @@ create or replace function public.itbmo_creem_live_ready()
 returns boolean language sql stable set search_path = '' as $$
   select pg_catalog.to_regprocedure('public.itbmo_observe_creem_checkout_live(uuid,text,text,text,integer,integer,integer,text,timestamp with time zone)') is not null
     and pg_catalog.to_regprocedure('public.itbmo_record_creem_refund_live(text,text,text,text,integer)') is not null
-    and pg_catalog.to_regclass('public.itbmo_one_managed_checkout') is not null;
+    and pg_catalog.to_regclass('public.itbmo_one_managed_checkout') is not null
+    and pg_catalog.to_regclass('public.itbmo_creem_checkout_unique') is not null
+    and pg_catalog.to_regclass('public.itbmo_creem_transaction_unique') is not null;
 $$;
 
 revoke all on function public.itbmo_observe_creem_checkout_live(uuid,text,text,text,integer,integer,integer,text,timestamp with time zone) from public, anon, authenticated;
