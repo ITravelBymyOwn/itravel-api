@@ -496,6 +496,8 @@
     "Your journey will appear here as you build it.": ["Deine Route erscheint hier, während du sie erstellst.", "Votre parcours apparaîtra ici au fur et à mesure.", "Seu roteiro aparecerá aqui conforme você o montar.", "Il tuo percorso apparirà qui man mano che lo crei."],
     "Back": ["Zurück", "Retour", "Voltar", "Indietro"],
     "Continue": ["Weiter", "Continuer", "Continuar", "Continua"],
+    "Continue building your trip": ["Deine Reise weiterplanen", "Continuer à créer votre voyage", "Continuar montando sua viagem", "Continua a creare il tuo viaggio"],
+    "Your journey": ["Deine Route", "Votre parcours", "Seu roteiro", "Il tuo percorso"],
     "WHO IS TRAVELING": ["WER REIST MIT?", "QUI VOYAGE ?", "QUEM VAI VIAJAR?", "CHI VIAGGIA?"],
     "Who is traveling?": ["Wer reist mit?", "Qui voyage ?", "Quem vai viajar?", "Chi viaggia?"],
     "This helps us adapt pace, activities and travel.": ["So passen wir Tempo, Aktivitäten und Wege an.", "Cela nous aide à adapter le rythme, les activités et les déplacements.", "Isso ajuda a ajustar o ritmo, as atividades e os deslocamentos.", "Ci aiuta ad adattare il ritmo, le attività e gli spostamenti."],
