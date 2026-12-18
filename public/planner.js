@@ -645,7 +645,7 @@ function routeCopy(spanish,english){
 }
 function routeMessage(spanish,english,...args){
   const localized=window.ITBMOPlannerCopy?.routeText(plannerUILanguage(),english,args);
-  return localized ?? (getLang()==='es'?spanish:english.replace(/\{(\d+)\}/g, (token,index)=>args[index] ?? token));
+  return localized ?? (getLang()==='es'?spanish:english).replace(/\{(\d+)\}/g, (token,index)=>args[index] ?? token);
 }
 function defaultTripLanguage(){
   return {es:'Español',en:'English',de:'Deutsch',fr:'Français','pt-BR':'Português (Brasil)',it:'Italiano'}[plannerUILanguage()] || 'English';
@@ -15844,6 +15844,8 @@ function renderCheckoutProvider() {
   const select = qs('#checkout-billing-country');
   const paddle = qs('#checkout-paddle');
   const creemLink = qs('#checkout-creem-link');
+  const paypalLink = qs('#checkout-paypal-hosted-link');
+  if(paypalLink){paypalLink.hidden=true;paypalLink.removeAttribute('href');}
   creemLink.hidden = true;
   creemLink.removeAttribute('href');
   const paypal = qs('#checkout-paypal-wrap');
@@ -15954,6 +15956,39 @@ async function beginPaddleCheckout() {
   }
 }
 
+let paypalHostedBusy=false;
+let paypalSdkUnavailable=false;
+const hostedPayPalCopy={
+  es:['Abrir pago seguro en PayPal','Completa el pago en PayPal y vuelve aquí para verificarlo.'],
+  en:['Open secure PayPal checkout','Complete the payment in PayPal, then return here to verify it.'],
+  de:['Sichere PayPal-Zahlung öffnen','Schließe die Zahlung in PayPal ab und kehre zur Prüfung hierher zurück.'],
+  fr:['Ouvrir le paiement sécurisé PayPal','Terminez le paiement dans PayPal, puis revenez ici pour le vérifier.'],
+  it:['Apri il pagamento sicuro PayPal','Completa il pagamento su PayPal, poi torna qui per verificarlo.'],
+  pt:['Abrir pagamento seguro no PayPal','Conclua o pagamento no PayPal e volte aqui para verificá-lo.']
+};
+function paypalHostedLabels(){return hostedPayPalCopy[String(plannerUILanguage()).split('-')[0]]||hostedPayPalCopy.en;}
+async function beginPayPalHostedCheckout(){
+  const select=qs('#checkout-billing-country'), link=qs('#checkout-paypal-hosted-link');
+  if(paypalHostedBusy||!link||select?.value!=='CR'||commerceServerConfig?.mor_provider!=='creem'||!currentTripId)return;
+  const tripId=currentTripId;
+  paypalHostedBusy=true;
+  select.disabled=$checkoutPayPalFallback.disabled=true;
+  link.hidden=true;link.removeAttribute('href');
+  try{
+    const result=await paymentApi({action:'paypal_create_order',session_token:getStoredSessionToken(),
+      trip_id:tripId,billing_country:'CR',checkout_language:plannerUILanguage(),
+      expected_amount:Number(activePromoReservation?.final_amount ?? commerceServerConfig?.base_price).toFixed(2),
+      promo_redemption_id:activePromoReservation?.redemption_id || null});
+    if(currentTripId!==tripId)return;
+    if(result.paid)return await completePaymentGate();
+    if(!result.checkout_url){showPayPalVerification(true);setCheckoutStatus(plannerDraftCopy('paymentReview')||_commerceCopy_().error);return;}
+    link.href=result.checkout_url;link.textContent=paypalHostedLabels()[0];link.hidden=false;link.focus();
+    showPayPalVerification(true);setCheckoutStatus(paypalHostedLabels()[1]);
+  }catch(err){
+    showPayPalVerification(true);
+    setCheckoutStatus(err.message==='CHECKOUT_ATTEMPT_ACTIVE'?(plannerDraftCopy('paymentReview')||_commerceCopy_().error):_commerceCopy_().error,'error');
+  }finally{paypalHostedBusy=false;select.disabled=$checkoutPayPalFallback.disabled=false;}
+}
 function showPayPalVerification(show=true){
   const button=qs('#checkout-paypal-verify');
   if(button){button.textContent=creemLabels()[3];button.hidden=!show;}
@@ -15964,8 +15999,13 @@ async function verifyPayPalPayment(){
   const tripId=currentTripId;
   button.disabled=true;
   try{
-    const result=await paymentApi({action:'status',session_token:getStoredSessionToken(),trip_id:tripId});
+    const payload={session_token:getStoredSessionToken(),trip_id:tripId};
+    let result=await paymentApi({action:'status',...payload});
     if(currentTripId!==tripId)return;
+    if(!result.paid && commerceServerConfig?.mor_provider==='creem' && qs('#checkout-billing-country')?.value==='CR'){
+      result=await paymentApi({action:'paypal_verify_order',...payload});
+      if(currentTripId!==tripId)return;
+    }
     if(result.paid){showPayPalVerification(false);return await completePaymentGate();}
     setCheckoutStatus(plannerDraftCopy('paypalPending') || (getLang()==='es'?'El pago todavía no está confirmado. Revisa tu actividad en PayPal.':'Payment is not yet confirmed. Check your PayPal activity.'));
   }catch(_){setCheckoutStatus(_commerceCopy_().error,'error');}
@@ -15982,7 +16022,8 @@ async function renderPayPalButtonsIfAvailable(){
 
   try{
     const paypal = await loadPayPalSdk();
-    if(!paypal?.Buttons) return;
+    if(!paypal?.Buttons) throw new Error('PAYPAL_SDK_LOAD_FAILED');
+    paypalSdkUnavailable=false;
 
     $paypalButtonContainer.innerHTML='';
     if($checkoutPayPalFallback) $checkoutPayPalFallback.style.display='none';
@@ -16067,8 +16108,11 @@ async function renderPayPalButtonsIfAvailable(){
     }).render('#paypal-button-container');
   }catch(err){
     console.error('[PAYPAL SDK]',err);
+    paypalSdkUnavailable=true;
     if($checkoutPayPalFallback) $checkoutPayPalFallback.style.display='flex';
-    setCheckoutStatus(_commerceCopy_().error,'error');
+    if(commerceServerConfig?.mor_provider==='creem' && qs('#checkout-billing-country')?.value==='CR'){
+      setCheckoutStatus('');
+    }else setCheckoutStatus(_commerceCopy_().error,'error');
   }
 }
 
@@ -16146,6 +16190,10 @@ function initCommerceAndSupport(){
   $checkoutPayPalFallback?.addEventListener('click',()=>{
     if(ITBMO_COMMERCE_CONFIG.previewMode && !ITBMO_COMMERCE_CONFIG.paypal.enabled){
       setCheckoutStatus(_commerceCopy_().providerSoon);
+      return;
+    }
+    if(paypalSdkUnavailable && commerceServerConfig?.mor_provider==='creem' && qs('#checkout-billing-country')?.value==='CR'){
+      beginPayPalHostedCheckout();
       return;
     }
     renderPayPalButtonsIfAvailable();
