@@ -475,6 +475,17 @@
     box.append(node('strong',triageLabels[t.priority]+' · Prioridad preliminar'),node('p','Encaje editorial: '+rating(t.editorial_fit)+' · Integración: '+rating(t.integration_fit)),node('p',t.reason),node('p','Oportunidad a verificar: '+t.suggestion),node('p','No es una evaluación verificada de audiencia ni una predicción de ventas.'));
     return box;
   }
+  const contactKindLabels={partnership:'Colaboraciones comerciales',press:'Prensa / kit de medios',contact_form:'Formulario de contacto',contact_page:'Página de contacto general'};
+  function campaignContactInfo(candidate,check){
+    const box=node('div');box.className='astra-contact-note';
+    if(!check){box.append(node('p','Canales aún no consultados.'));return box;}
+    if(check.state==='profile_only'){box.append(node('strong','Perfil público identificado'),openLink('Abrir perfil para revisar sus canales oficiales',new URL(candidate.source_url)),node('p','No se ha comprobado que acepte mensajes ni colaboraciones.'));return box;}
+    const label={pending:'Pendiente de investigar',blocked:'Pausado · presupuesto o configuración',running:'Investigación en curso',uncertain:'Resultado incierto · no repetir',no_sources:'Sin páginas comerciales citadas',complete:'Canales profesionales candidatos'}[check.state];
+    box.append(node('strong',label||'Canales por revisar'));
+    for(const item of check.results??[]){const line=node('p');line.append(openLink(contactKindLabels[item.kind]||'Página pública',new URL(item.url)));box.append(line);}
+    if(check.state==='complete')box.append(node('p','Enlaces citados del mismo dominio. Verifica su finalidad y las reglas antes de contactar.'));
+    return box;
+  }
   function renderWebCandidates(rows,context){
     const seen=new Set();
     for(const result of rows){
@@ -486,7 +497,8 @@
       const use=button('Preparar ficha');use.classList.add('astra-primary');
       const actions=node('div');actions.className='admin-section-links';actions.append(citation,use);
       const contact=button('Buscar canal profesional');const contactPanel=node('div');const contactStatus=node('p');contactStatus.setAttribute('role','status');let contactSummary='';
-      actions.append(contact);
+      const savedCheck=context.checks?.find(c=>c.source_url===result.source_url);
+      if(!context.checks)actions.append(contact);else contactPanel.append(campaignContactInfo(result,savedCheck));
       card.append(node('h3',result.name),label,node('p',result.evidence));const triage=triageInfo(result);if(triage)card.append(triage);card.append(actions,contactStatus,contactPanel);
       const review=node('p','Mercado e idioma de búsqueda no equivalen a audiencia verificada.');review.className='astra-discovery-note';card.append(review);
       contact.addEventListener('click',async()=>{
@@ -500,6 +512,7 @@
           contactStatus.textContent='Fuentes candidatas: verifica que pertenezcan a la marca. No autorizan el envío.';
         }catch(error){contactStatus.textContent=error.message;}finally{contact.disabled=false;if(budgetPanel.open)void loadAiBudget();}
       });
+      if(savedCheck?.results?.length)contactSummary='Canal candidato de campaña: '+savedCheck.results[0].url;
       use.addEventListener('click',()=>{
         if(intakeSource.value&&intakeSource.value!==url.href&&!window.confirm('¿Reemplazar los datos de la ficha que estás editando?'))return;
         intake.reset();
@@ -903,7 +916,10 @@
     const review=button('Revisar oportunidades');review.hidden=true;
     const prioritize=button('Priorizar oportunidades con IA');prioritize.classList.add('astra-primary');prioritize.disabled=true;
     const priorityStatus=node('p');priorityStatus.setAttribute('role','status');
-    let state=null,triageState=null,triageError='',busy=false;
+    const contactStatus=node('p');contactStatus.setAttribute('role','status');
+    const contactButton=button('Identificar canales de las próximas 3 oportunidades');contactButton.disabled=true;
+    let state=null,triageState=null,triageError='',contactState=null,contactError='',busy=false;
+
     const labels={pending:'Pendiente',running:'En curso · no repetir',complete:'Completada',no_sources:'Sin fuentes válidas',blocked:'Pausada por configuración o presupuesto',uncertain:'Requiere revisión · no repetir',invalid:'Consulta no válida'};
     function render(){
       progress.replaceChildren();results.replaceChildren();
@@ -924,18 +940,31 @@
       priorityStatus.textContent=triageState?.ready?assessed+' de '+state.candidates.length+' oportunidades priorizadas. '+(unclearTriage?'Evaluación en curso o incierta; no se repetirá automáticamente.':'Sin audiencia verificada. Revisión humana pendiente.'):triageError||'Concluye primero las búsquedas para priorizar.';
       prioritize.textContent=assessed?'Continuar priorización':'Priorizar oportunidades con IA';
       const displayed=triageState?.candidates??state.candidates;
+      const contactChecks=contactState?.candidates??[];
+      const eligible=contactChecks.filter(c=>c.channel==='blog');
+      const pending=eligible.filter(c=>['pending','blocked'].includes(c.state));
+      contactButton.disabled=busy||!contactState?.ready||!contactState.current||!pending.length||eligible.some(c=>c.state==='running');
+      contactStatus.textContent=contactState?.ready?eligible.filter(c=>['complete','no_sources'].includes(c.state)).length+' de '+eligible.length+' sitios investigados · '+eligible.filter(c=>c.state==='complete').length+' con canales candidatos. '+(contactChecks.length-eligible.length)+' perfiles sociales para revisión manual.':contactError||'Concluye las búsquedas para investigar canales.';
+
       if(uncertain)results.append(node('p','Hay una búsqueda en curso o con resultado incierto. No se reintentará automáticamente para evitar duplicar cargos. Actualiza el estado.'));
       if(!state.current)results.append(node('p','La campaña o estrategia cambió. El historial se conserva, pero no se ejecutarán más consultas.'));
       for(const candidate of displayed){
         const card=node('article');card.className='astra-discovery-candidate';
         card.append(node('h4',candidate.name),node('p',(channels[candidate.channel]||'Otro')+' · '+candidate.evidence_items.length+' hallazgos · Audiencia por verificar'),node('p',candidate.evidence));const triage=triageInfo(candidate);if(triage)card.append(triage);
+        const check=contactChecks.find(c=>c.source_url===candidate.source_url);
+        card.append(campaignContactInfo(candidate,check));
+        if(check&&['pending','blocked'].includes(check.state)&&contactState?.ready){
+          const one=button('Investigar canal de '+candidate.name);one.disabled=busy||!contactState.current||eligible.some(c=>c.state==='running');
+          one.addEventListener('click',()=>void runContacts([check]));card.append(one);
+        }
         const refs=node('ul');for(const e of candidate.evidence_items){const li=node('li');li.append(openLink(e.source_title||e.source_url,new URL(e.source_url)),node('p',e.query));refs.append(li);}card.append(refs,node('p','Siguiente paso: comprobar la fuente, encaje y audiencia antes de registrar.'));results.append(card);
       }
     }
     async function refresh(){
       state=await request('astra_research_read',{plan_id:record.id});
-      triageState=null;triageError='';
+      triageState=null;triageError='';contactState=null;contactError='';
       if(state.queries.length&&state.queries.every(q=>['complete','no_sources'].includes(q.state))){try{triageState=await request('astra_triage_read',{plan_id:record.id});}catch(error){triageError='No se pudo consultar la priorización: '+error.message;}}
+      if(state.queries.length&&state.queries.every(q=>['complete','no_sources'].includes(q.state))){try{contactState=await request('astra_channels_read',{plan_id:record.id});}catch(error){contactError='No se pudo consultar los canales: '+error.message;}}
       render();
     }
     async function read(){if(busy)return;busy=true;run.disabled=refreshButton.disabled=true;try{await refresh();}catch(error){status.textContent=error.message;}finally{busy=false;refreshButton.disabled=false;if(state)render();}}
@@ -972,16 +1001,34 @@
       }}catch(error){stop=error.message;try{await refresh();}catch{}}
       finally{busy=false;refreshButton.disabled=false;if(state)render();if(stop)priorityStatus.textContent+=' '+stop;if(budgetPanel.open)void loadAiBudget();}
     });
+    async function runContacts(queue){
+      if(busy||!contactState?.current||!queue.length)return;
+      if(!window.confirm('ASTRA realizará '+queue.length+' búsqueda(s) web de páginas profesionales públicas, con consumo de IA. No enviará mensajes ni recopilará correos personales. ¿Continuar?'))return;
+      busy=true;render();refreshButton.disabled=true;let stop='';
+      try{for(const check of queue){
+        contactStatus.textContent='Investigando canales de '+new URL(check.source_url).hostname+'…';
+        const data=await request('astra_channels_check',{plan_id:record.id,index:check.index});await refresh();
+        if(!['complete','no_sources'].includes(data.state)){stop=data.reason==='limit'?'Presupuesto agotado.':'Búsqueda detenida; no se repetirá automáticamente.';break;}
+        if(!contactState?.current)break;
+      }}catch(error){stop=error.message;try{await refresh();}catch{}}
+      finally{busy=false;refreshButton.disabled=false;if(state)render();if(stop)contactStatus.textContent+=' '+stop;if(budgetPanel.open)void loadAiBudget();}
+    }
+    contactButton.addEventListener('click',()=>{
+      if(contactButton.disabled)return;
+      const list=triageState?.candidates??state.candidates;
+      const pending=list.map(c=>contactState.candidates.find(x=>x.source_url===c.source_url)).filter(c=>c&&['pending','blocked'].includes(c.state)).slice(0,3);
+      void runContacts(pending);
+    });
     review.addEventListener('click',()=>{
       if(busy||!state?.candidates.length)return;
       discoveryCampaign=state.current?campaign:null;updateDiscoveryCampaign();
       market.value=record.market;language.value=record.locale;sourceChannel.value='all';keyword.value='';
       discoveryResults.replaceChildren();researchActions.replaceChildren();researchStatus.textContent='';externalLinks.replaceChildren();
       discoveryStatus.textContent=state.candidates.length+' oportunidades de la campaña · sin consumo adicional de IA.';
-      renderWebCandidates(triageState?.candidates??state.candidates,{market:record.market,language:record.locale,channel:'all',campaign:discoveryCampaign});
+      renderWebCandidates(triageState?.candidates??state.candidates,{market:record.market,language:record.locale,channel:'all',campaign:discoveryCampaign,checks:contactState?.candidates??[]});
       showView('discover');
     });
-    panel.append(node('summary','Investigación asistida de campaña'),node('p','Ejecuta las consultas de esta estrategia en secuencia y conserva resultados sin repetir búsquedas concluidas. Sin envíos automáticos.'),status,run,refreshButton,prioritize,review,progress,priorityStatus,results);
+    panel.append(node('summary','Investigación asistida de campaña'),node('p','Ejecuta las consultas de esta estrategia en secuencia y conserva resultados sin repetir búsquedas concluidas. Sin envíos automáticos.'),status,run,refreshButton,prioritize,review,progress,priorityStatus,contactButton,contactStatus,results);
     return panel;
   }
   function renderStrategy(record,current,campaign){
