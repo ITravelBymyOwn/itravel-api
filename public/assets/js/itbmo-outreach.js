@@ -695,32 +695,87 @@
   const campaignStates={draft:'Borrador',active:'Activa',paused:'Pausada',closed:'Cerrada'};
   const campaignStatus=el('campaign-status');
   let campaignOffset=0;
-  Object.assign(errors,{already_attributed:'El código ya está atribuido a otra campaña.',inactive_campaign:'Activa la campaña antes de atribuir ventas.'});
+  Object.assign(errors,{brief_required:'Completa la configuración de la campaña.',already_attributed:'El código ya está atribuido a otra campaña.',inactive_campaign:'Activa la campaña antes de atribuir ventas.'});
+  const campaignLanguages=Object.fromEntries(Object.entries(languages).filter(([k])=>k!=='other'));
   field(campaignForm,'Nombre de la campaña','name',{required:true,minLength:2,maxLength:100});
   selectMarket(campaignForm,'Mercado de la audiencia','market',true);
-  field(campaignForm,'Idioma de comunicación','language',{required:true},Object.fromEntries(Object.entries(languages).filter(([k])=>k!=='other')));
-  field(campaignForm,'Objetivo de la campaña','goal',{required:true,maxLength:240,multiline:true,placeholder:'Ej. Contactar blogs que recomienden planificar viajes por cuenta propia.'});
-  const planAction=button('Proponer estrategia con IA');
-  const planStatus=node('p');planStatus.setAttribute('role','status');
-  const planResult=node('div');planResult.className='astra-plan-result';
-  campaignForm.append(planAction,button('Crear campaña','submit'),planStatus,planResult);
-  planAction.addEventListener('click',async()=>{
-    const selected=values(campaignForm);
-    if(!marketCodes.includes(selected.market)||!selected.language||selected.goal.trim().length<5){planStatus.textContent='Selecciona mercado e idioma y escribe el objetivo en al menos cinco caracteres.';return;}
-    planAction.disabled=true;planStatus.textContent='ASTRA está preparando la estrategia…';planResult.replaceChildren();
-    try{
-      const data=await request('astra_plan',{market:selected.market,locale:selected.language,evidence:selected.goal});
-      if(data.status!=='ok'){planStatus.textContent=data.status==='limit'?'Presupuesto de IA agotado.':data.status==='not_configured'?'La IA requiere configuración QA.':'No se pudo generar una estrategia.';return;}
-      const plan=data.suggestion;
-      planResult.append(node('h3','Estrategia sugerida'),node('p',plan.summary),node('p','Tipos de aliado: '+plan.partner_types.join(' · ')),node('p',plan.opportunity),node('p',plan.next_step));
-      const list=node('ul');
-      for(const query of plan.queries){const item=node('li');const use=button('Investigar '+query);
-        use.addEventListener('click',()=>{keyword.value=query;market.value=selected.market;language.value=selected.language;showView('discover');keyword.focus();});
-        item.append(use);list.append(item);
-      }
-      planResult.append(node('h4','Búsquedas propuestas'),list);planStatus.textContent='Propuesta de IA para revisar. No se inició una búsqueda ni se contactó a nadie.';
-    }catch(error){planStatus.textContent=error.message;}finally{planAction.disabled=false;if(budgetPanel.open)void loadAiBudget();}
-  });
+  field(campaignForm,'Idioma de comunicación','language',{required:true},campaignLanguages);
+  field(campaignForm,'Objetivo de la campaña','goal',{required:true,minLength:5,maxLength:240,multiline:true,placeholder:'Ej. Encontrar blogs que recomienden viajes por cuenta propia.'});
+  const createDraft=button('Crear borrador','submit');
+  const createPlan=button('Crear borrador y generar estrategia','submit');
+  createPlan.classList.add('astra-primary');
+  const planStatus=node('p');planStatus.setAttribute('role','status');planStatus.className='astra-form-status';
+  campaignForm.append(createDraft,createPlan,planStatus);
+  function planFailure(data){
+    return data.status==='limit'?'Presupuesto de IA agotado.':data.status==='not_configured'?'La IA requiere configuración QA.':'No se pudo generar la estrategia.';
+  }
+  function renderStrategy(record,current){
+    const plan=record.strategy;
+    const section=node('div');section.className='astra-plan-result';
+    section.append(node('p',(current?'Estrategia del objetivo actual':'Histórica · versión guardada')+' · '+new Date(record.created_at).toLocaleString('es-CR')));
+    if(!plan||!Array.isArray(plan.partner_types)||!Array.isArray(plan.queries))return section;
+    section.append(node('h4','Propuesta de ASTRA'),node('p',plan.summary),node('p','Tipos de aliado: '+plan.partner_types.join(' · ')),node('p',plan.opportunity),node('p','Siguiente paso: '+plan.next_step));
+    const list=node('ul');
+    for(const query of plan.queries){
+      const item=node('li');const use=button('Investigar: '+query);
+      use.disabled=!current||!marketCodes.includes(record.market);
+      use.addEventListener('click',()=>{keyword.value=query;market.value=record.market;language.value=record.locale;showView('discover');keyword.focus();});
+      item.append(use);list.append(item);
+    }
+    section.append(node('h4','Búsquedas propuestas'),list);
+    return section;
+  }
+  function campaignBriefPanel(campaign){
+    const panel=node('details');
+    panel.append(node('summary','Configurar objetivo, mercado e idioma'));
+    if(campaign.state==='closed'){panel.append(node('p','Campaña cerrada; no se puede editar.'));return panel;}
+    const form=node('form');form.className='admin-deal-fields';
+    const marketInput=selectMarket(form,'Mercado de la audiencia','market',true);
+    const localeInput=field(form,'Idioma de comunicación','language',{required:true},campaignLanguages);
+    const goalInput=field(form,'Objetivo','goal',{required:true,minLength:5,maxLength:240,multiline:true});
+    marketInput.value=campaign.astra_market||'';localeInput.value=campaign.astra_locale||'';goalInput.value=campaign.goal||'';
+    const save=button('Guardar configuración','submit');const status=node('p');status.setAttribute('role','status');
+    form.append(save,status);
+    form.addEventListener('submit',async event=>{
+      event.preventDefault();if(save.disabled)return;save.disabled=true;
+      try{await request('astra_campaign_configure',{...values(form),id:campaign.id,version:campaign.version});await loadCampaigns(campaign.id);}
+      catch(error){status.textContent=error.message;}finally{save.disabled=false;}
+    });
+    panel.append(node('p','Los cambios conservarán las estrategias anteriores en el historial.'),form);
+    return panel;
+  }
+  function campaignStrategyPanel(campaign){
+    const panel=node('details');panel.className='astra-strategy';
+    const status=node('p');status.setAttribute('role','status');
+    const results=node('div');const generate=button('Generar estrategia con IA');generate.classList.add('astra-primary');generate.disabled=true;
+    let fresh=null;let busy=false;
+    async function refresh(){
+      if(busy)return;busy=true;generate.disabled=true;
+      try{
+        const data=await request('astra_campaign_read',{id:campaign.id});fresh=data.campaign;
+        const current=data.rows.find(row=>row.brief_revision===fresh.brief_revision);
+        results.replaceChildren();
+        if(current)results.append(renderStrategy(current,true));
+        else results.append(node('p','Todavía no hay una estrategia para este objetivo.'));
+        const history=data.rows.filter(row=>row.id!==current?.id);
+        if(history.length){const box=node('details');box.append(node('summary','Historial de estrategias ('+history.length+')'));for(const row of history)box.append(renderStrategy(row,false));results.append(box);}
+        generate.textContent=current?'Generar otra estrategia con IA':'Generar estrategia con IA';
+        status.textContent=fresh.state==='closed'?'Campaña cerrada.':!fresh.brief_revision?'Configura primero el mercado, idioma y objetivo.':'La IA propone búsquedas; no contacta a nadie.';
+      }catch(error){fresh=null;status.textContent=error.message;}
+      finally{busy=false;generate.disabled=!fresh?.brief_revision||fresh.state==='closed'||!marketCodes.includes(fresh.market);}
+    }
+    generate.addEventListener('click',async()=>{
+      if(busy||generate.disabled||!fresh)return;busy=true;generate.disabled=true;status.textContent='ASTRA está preparando y guardando la estrategia…';
+      try{
+        const data=await request('astra_campaign_plan',{id:campaign.id,version:fresh.version});
+        if(data.status==='ok'){await loadCampaigns(campaign.id);return;}
+        status.textContent=planFailure(data);
+      }catch(error){status.textContent=error.message;}finally{busy=false;generate.disabled=false;if(budgetPanel.open)void loadAiBudget();}
+    });
+    panel.addEventListener('toggle',()=>{if(panel.open)void refresh();});
+    panel.append(node('summary','Estrategia e historial'),status,generate,results);
+    return panel;
+  }
   function attributionForm(campaign,{initialCode='',onAssigned}={}) {
     const form=node('form');
     form.className='admin-deal-fields';
@@ -912,7 +967,7 @@
     return panel;
   }
 
-  async function loadCampaigns() {
+  async function loadCampaigns(openId=null) {
     try {
       const {rows}=await request('campaign_list',{offset:campaignOffset});
       campaignStatus.textContent=rows.length?'':'Aún no hay campañas.';
@@ -949,9 +1004,13 @@
           ['Prospectos con actividad',campaign.prospects],['Contactados',campaign.contacted],['Respondieron',campaign.replied],
           ['Demostraciones',campaign.demos],['Invitados',campaign.invited],['Vinculados a Colaboradores',campaign.converted]
         ]) stats.append(node('dt',label),node('dd',String(value)));
+        article.dataset.campaignId=campaign.id;
         article.append(node('h3',campaign.name));
+        const meta=node('p',campaign.astra_market?marketLabel(campaign.astra_market)+' · '+languages[campaign.astra_locale]:'Campaña anterior · completa el mercado y el idioma');meta.className='astra-campaign-meta';article.append(meta);
         if(campaign.goal) article.append(node('p',campaign.goal));
-        article.append(stats,form,view,campaignFinance(campaign));
+        const strategy=campaignStrategyPanel(campaign);
+        article.append(campaignBriefPanel(campaign),strategy,stats,form,view,campaignFinance(campaign));
+        if(campaign.id===openId)strategy.open=true;
         return article;
       }));
       const pages=el('campaign-pages');
@@ -966,17 +1025,25 @@
   }
   campaignForm.addEventListener('submit',async event=>{
     event.preventDefault();
-    const save=campaignForm.querySelector('button[type=submit]');
-    if(save.disabled) return;
-    save.disabled=true;
+    if(createDraft.disabled||createPlan.disabled)return;
+    const withPlan=event.submitter===createPlan;
+    createDraft.disabled=createPlan.disabled=true;planStatus.textContent='Guardando borrador…';
+    let saved=null;
     try {
-      await request('campaign_add',values(campaignForm));
-      await refreshCampaignNames();
-      campaignForm.reset();
-      campaignOffset=0;
-      await loadCampaigns();
-    } catch(error) {campaignStatus.textContent=error.message;}
-    finally {save.disabled=false;}
+      saved=await request('campaign_add',values(campaignForm));
+      campaignForm.reset();campaignOffset=0;
+      planStatus.textContent='Borrador creado.';
+      if(withPlan){
+        planStatus.textContent='Borrador creado. ASTRA está generando la estrategia…';
+        const data=await request('astra_campaign_plan',{id:saved.id,version:saved.version});
+        planStatus.textContent=data.status==='ok'?'Borrador y estrategia guardados.': 'Borrador guardado. '+planFailure(data)+' Puedes reintentar desde la campaña.';
+      }
+    }catch(error){planStatus.textContent=(saved?'Borrador guardado. Reintenta la estrategia desde la campaña. ':'')+error.message;}
+    finally{
+      if(saved){await loadCampaigns(withPlan?saved.id:null);try{await refreshCampaignNames();}catch(error){campaignStatus.textContent=error.message;}}
+      createDraft.disabled=createPlan.disabled=false;
+      if(budgetPanel.open)void loadAiBudget();
+    }
   });
   el('campaign-manager').addEventListener('toggle',()=>{if(el('campaign-manager').open) void loadCampaigns();});
 

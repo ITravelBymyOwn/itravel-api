@@ -1,6 +1,7 @@
+import { astraCampaign, campaignInput } from './astra-campaign-store.mjs';
 import { assessmentInput } from './astra-assessment.mjs';
 import { astraEvaluation, withAstraSummaries } from './astra-evaluation-store.mjs';
-import { astraPreview, ASTRA_MARKETS, ASTRA_MARKET_SOURCE, ASTRA_MARKET_VERSION, requireMarket, targetCampaign } from './astra-policy.mjs';
+import { astraPreview, ASTRA_MARKETS, ASTRA_MARKET_SOURCE, ASTRA_MARKET_VERSION, requireMarket } from './astra-policy.mjs';
 import { outreachAddress, outreachInbound, outreachMail, outreachMailConfig } from './creator-outreach-mail.js';
 import { outreachAi } from './creator-outreach-ai.js';
 import { isCreatorQaDatabase } from './creator-portal.js';
@@ -131,7 +132,12 @@ function payload(body, action) {
       return result;
     }
     case 'campaign_list': return {offset:count(body.offset,100000)};
-    case 'campaign_add': return {name:field(body.name,100,2),goal:astraPreview()?targetCampaign(body):field(body.goal,300)};
+    case 'campaign_add': return astraPreview()?campaignInput(body,action):{name:field(body.name,100,2),goal:field(body.goal,300)};
+    case 'astra_campaign_read':
+    case 'astra_campaign_configure':
+    case 'astra_campaign_plan':
+      if(!astraPreview())throw Error('invalid');
+      return campaignInput(body,action);
     case 'campaign_update':
     case 'conversion_read':
     case 'conversion_match':
@@ -336,6 +342,14 @@ export default async function creatorOutreach(req,res) {
   try {
     const session = await resolveSession(body.session_token);
     if (session?.auth_level !== 'supabase_auth') return res.status(401).json({code:'SIGN_IN'});
+    if(astraPreview()&&['campaign_add','astra_campaign_read','astra_campaign_configure','astra_campaign_plan'].includes(body.action)){
+      const result=await astraCampaign(session.user_id,body.action,data);
+      if(result?.status==='forbidden')return res.status(403).json({code:'FORBIDDEN'});
+      if(['conflict','missing','duplicate','brief_required'].includes(result?.status))return res.status(409).json({code:result.status});
+      if(result?.status==='invalid')return res.status(400).json({code:'INVALID'});
+      if(!['ok','saved','not_configured','limit','provider_error'].includes(result?.status))return res.status(502).json({code:'STORAGE'});
+      return res.status(200).json(result);
+    }
     if(['astra_evaluate','astra_evaluation_read','astra_evaluation_review'].includes(body.action)){
       const result=await astraEvaluation(session.user_id,body.action,data);
       if(result?.status==='forbidden')return res.status(403).json({code:'FORBIDDEN'});
