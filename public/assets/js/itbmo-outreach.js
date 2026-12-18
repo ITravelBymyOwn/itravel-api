@@ -118,8 +118,13 @@
   const keyword=field(discovery,'Tema o nombre','query',{type:'search',required:true,minLength:2,maxLength:80});
   const market=selectMarket(discovery,'Mercado de la audiencia','market',true);
   const language=field(discovery,'Idioma de interés','language',{required:true},Object.fromEntries(Object.entries(languages).filter(([k])=>k!=='other')));
-  const discoverButton=button('Buscar creadores','submit');
-  discovery.append(discoverButton);
+  const sourceChannel=field(discovery,'Canal de búsqueda','channel',{required:true},{all:'Todos los canales',blog:'Blogs y sitios web',youtube:'YouTube',instagram:'Instagram',tiktok:'TikTok'});
+  sourceChannel.value='all';sourceChannel.options[1].defaultSelected=true;
+  const discoverButton=button('Descubrir con IA','submit');discoverButton.classList.add('astra-primary');
+  const youtubeButton=button('Buscar en YouTube (API)','submit');
+  const costNote=node('p','Cada búsqueda con IA usa como máximo una llamada web (aprox. US$0,01 más tokens). Los resultados son candidatos para revisar, no contactos autorizados.');
+  costNote.className='astra-form-status';
+  discovery.append(discoverButton,youtubeButton,costNote);
   const discoveryStatus=el('discover-status');
   const externalLinks=el('discover-links');
   const discoveryResults=el('discover-results');
@@ -132,9 +137,9 @@
   const sourcesPanel=el('outreach-integrations');
   const sourceLabels={
     youtube:['YouTube Data API','Búsqueda de canales y publicaciones públicas.'],
-    instagram:['Instagram / Meta','Búsqueda asistida de perfiles públicos. Business Discovery requiere acceso de Meta.'],
-    tiktok:['TikTok','Búsqueda asistida. La conexión comercial requiere acceso autorizado de TikTok One.'],
-    web:['Búsqueda web','Enlaces para revisar blogs y perfiles indexados.'],
+    instagram:['Instagram / Meta','Descubrimiento web de perfiles públicos indexados. No consulta métricas de Meta.'],
+    tiktok:['TikTok','Descubrimiento web de perfiles públicos indexados. No consulta métricas de TikTok.'],
+    web:['Búsqueda web','Descubrimiento asistido por IA de sitios y perfiles públicos indexados, con citas.'],
     ai:['IA de Outreach','Afinidad, borradores y análisis de respuestas, con límite mensual.'],
     mail_send:['Brevo · Envío','Solo destinatarios autorizados de QA y borradores aprobados.'],
     mail_receive:['Brevo · Recepción','Recepción y registro de respuestas por webhook.']
@@ -424,17 +429,73 @@
     }
     return links;
   }
+  function renderWebCandidates(rows,context){
+    const seen=new Set();
+    for(const result of rows){
+      if(seen.has(result.source_url))continue;seen.add(result.source_url);
+      const card=node('article');card.className='astra-discovery-candidate';
+      const label=node('p',(channels[result.channel]||'Otro')+' · Fuente pública · Por verificar');label.className='astra-campaign-meta';
+      const url=new URL(result.source_url);
+      const citation=openLink('Fuente: '+(result.source_title||url.hostname),url);citation.className='admin-inline-link';
+      const use=button('Preparar ficha');use.classList.add('astra-primary');
+      const actions=node('div');actions.className='admin-section-links';actions.append(citation,use);
+      const contact=button('Buscar canal profesional');const contactPanel=node('div');const contactStatus=node('p');contactStatus.setAttribute('role','status');let contactSummary='';
+      actions.append(contact);
+      card.append(node('h3',result.name),label,node('p',result.evidence),actions,contactStatus,contactPanel);
+      const review=node('p','Mercado e idioma de búsqueda no equivalen a audiencia verificada.');review.className='astra-discovery-note';card.append(review);
+      contact.addEventListener('click',async()=>{
+        if(contact.disabled)return;contact.disabled=true;contactStatus.textContent='Buscando página comercial pública…';contactPanel.replaceChildren();contactSummary='';
+        try{
+          const data=await request('astra_contact',{name:result.name,context:(url.hostname+' · '+marketLabel(context.market)).slice(0,100)});
+          if(data.status!=='ok'){contactStatus.textContent=data.status==='no_sources'?'Sin canal comercial citado.':data.status==='limit'?'Presupuesto de IA agotado.':'No se pudo consultar el canal.';return;}
+          contactPanel.append(node('p',data.summary));
+          const refs=node('ul');for(const source of data.sources){const item=node('li');item.append(openLink(source.title,new URL(source.url)));refs.append(item);}contactPanel.append(refs);
+          contactSummary=('Canal comercial por verificar: '+data.summary+' · '+data.sources[0].url).slice(0,350);
+          contactStatus.textContent='Fuentes candidatas: verifica que pertenezcan a la marca. No autorizan el envío.';
+        }catch(error){contactStatus.textContent=error.message;}finally{contact.disabled=false;if(budgetPanel.open)void loadAiBudget();}
+      });
+      use.addEventListener('click',()=>{
+        if(intakeSource.value&&intakeSource.value!==url.href&&!window.confirm('¿Reemplazar los datos de la ficha que estás editando?'))return;
+        intake.reset();
+        discoveryCampaign=context.campaign;updateDiscoveryCampaign();
+        intakeChannel.value=result.channel;intakeName.value=result.name.slice(0,100);intakeSource.value=url.href;
+        // No inferred country, language, or audience. A public citation is preserved in the source field.
+        intake.elements.namedItem('note').value=('Hallazgo preliminar ASTRA · mercado objetivo '+marketLabel(context.market)+' · '+languages[context.language]+' · '+result.evidence+' · Revisar la fuente pública antes de evaluar. '+contactSummary).slice(0,600);
+        el('intake').open=true;el('save-status').textContent='Revisa la fuente y confirma el perfil antes de guardar.';intakeName.focus();
+      });
+      discoveryResults.append(card);
+    }
+  }
+  async function discoverWithAi(){
+    const context={market:market.value,language:language.value,channel:sourceChannel.value,campaign:discoveryCampaign};
+    const search=keyword.value.trim();
+    if(!marketCodes.includes(context.market)||!context.language||search.length<2)return;
+    discoverButton.disabled=youtubeButton.disabled=true;
+    discoveryStatus.textContent='ASTRA está buscando fuentes públicas…';
+    discoveryResults.replaceChildren();researchActions.replaceChildren();researchStatus.textContent='';
+    externalLinks.replaceChildren(...publicSearchLinks([search,marketLabel(context.market)].join(' '),context.language));
+    try{
+      const data=await request('astra_discover_web',{query:search,market:context.market,language:context.language,channel:context.channel});
+      if(data.status!=='ok'){
+        discoveryStatus.textContent=data.status==='limit'?'Presupuesto de IA agotado.':data.status==='not_configured'?'La IA requiere configuración.':data.status==='no_sources'?'No hay candidatos con citas de perfil o sitio válidas en esta búsqueda. Prueba otro tema o canal.':'La búsqueda de IA no está disponible. Puedes usar los enlaces de búsqueda pública.';
+        return;
+      }
+      discoveryStatus.textContent=data.rows.length+' posibles aliados · abre las fuentes y verifica el encaje antes de registrar.';
+      renderWebCandidates(data.rows,context);
+    }catch(error){discoveryStatus.textContent=error.message;}finally{discoverButton.disabled=youtubeButton.disabled=false;if(budgetPanel.open)void loadAiBudget();}
+  }
   discovery.addEventListener('submit',async event=>{
     event.preventDefault();
-    if (discoverButton.disabled) return;
+    if (discoverButton.disabled||youtubeButton.disabled) return;
     if(!marketCodes.includes(market.value)){discoveryStatus.textContent='Selecciona un mercado habilitado.';return;}
+    if(event.submitter!==youtubeButton){void discoverWithAi();return;}
     const query=[keyword.value.trim(),marketLabel(market.value)].filter(Boolean).join(' ').slice(0,100);
     if (keyword.value.trim().length<2) {
       discoveryStatus.textContent='Escribe al menos dos caracteres del tema o nombre.';
       return;
     }
     const searchLanguage=language.value;
-    discoverButton.disabled=true;
+    discoverButton.disabled=youtubeButton.disabled=true;
     discoveryStatus.textContent='Consultando canales de YouTube…';
     externalLinks.replaceChildren(...publicSearchLinks(query,searchLanguage));
     discoveryResults.replaceChildren();
@@ -465,11 +526,12 @@
         use.addEventListener('click',()=>{
           if (intakeSource.value && intakeSource.value!==url.href &&
               !window.confirm('¿Reemplazar el canal y enlace de la ficha que estás editando?')) return;
+          intake.reset();updateDiscoveryCampaign();
           intakeChannel.value='youtube';
           intakeName.value=result.title.slice(0,100);
           intakeSource.value=url.href;
           if(marketCodes.includes(result.public_details?.country))intake.elements.namedItem('country').value=result.public_details.country;
-          intake.elements.namedItem('language').value=searchLanguage;
+          if(result.public_details?.language&&Object.hasOwn(languages,result.public_details.language))intake.elements.namedItem('language').value=result.public_details.language;
           el('intake').open=true;
           el('save-status').textContent='Verifica el perfil y completa los datos antes de guardar.';
           intakeName.focus();
@@ -501,7 +563,7 @@
       if (entries.length) discoveryResearch(entries);
       else if(data.rows.length) discoveryStatus.textContent='No se encontraron perfiles elegibles para revisión en estos resultados.';
     } catch(error) {discoveryStatus.textContent=error.message;}
-    finally {discoverButton.disabled=false;}
+    finally {discoverButton.disabled=youtubeButton.disabled=false;}
   });
 
   function profilesPanel(row) {
