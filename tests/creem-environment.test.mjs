@@ -21,4 +21,9 @@ for(const [env,expected] of [[preview,'test'],[production,'prod']]){
 for(const e of [{...production,ITBMO_CREEM_LIVE_ENABLED:'false'},{...production,CREEM_API_KEY:'creem_test_fake'},{...production,SUPABASE_URL:preview.SUPABASE_URL},{...production,PAYPAL_ENV:'sandbox'},{...production,VERCEL_GIT_COMMIT_REF:'preview/creem-checkout'},{...production,CREEM_PARTNER_PRODUCT_ID:''},{...preview,SUPABASE_URL:production.SUPABASE_URL},{...preview,VERCEL_GIT_COMMIT_REF:'main'}]){assert.equal(creemConfig(e),null);count++;}
 assert.equal(hostedCheckout('https://test-checkout.creem.io/ch_1','prod'),null);count++;
 assert.equal(hostedCheckout('https://evil.example/ch_1','prod'),null);count++;
+assert.equal(hostedCheckout('https://www.creem.io/checkout/prod_1/ch_1','prod'),'https://www.creem.io/checkout/prod_1/ch_1');count++;
+assert.equal(hostedCheckout('https://www.creem.io.evil.example/checkout/prod_1/ch_1','prod'),null);count++;
+assert.equal(hostedCheckout('http://www.creem.io/checkout/prod_1/ch_1','prod'),null);count++;
+assert.equal(hostedCheckout('https://evil.example@www.creem.io/checkout/prod_1/ch_1','prod'),null);count++;
+assert.equal(hostedCheckout('https://www.creem.io:8443/checkout/prod_1/ch_1','prod'),null);count++;
 console.log(count+' assertions passed (mock only, no live provider calls).');
