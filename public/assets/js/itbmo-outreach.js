@@ -466,6 +466,15 @@
     }
     return links;
   }
+  const triageLabels={explore_first:'Explorar primero',research_more:'Investigar más',review_fit:'Revisar encaje'};
+  const triageRatings=['Incompatible','Débil','Plausible','Directo'];
+  function triageInfo(candidate){
+    const t=candidate.triage;if(!t)return null;
+    const box=node('div');box.className='astra-triage-note';
+    const rating=v=>v===null?'Sin evidencia':triageRatings[v]||'Sin evidencia';
+    box.append(node('strong',triageLabels[t.priority]+' · Prioridad preliminar'),node('p','Encaje editorial: '+rating(t.editorial_fit)+' · Integración: '+rating(t.integration_fit)),node('p',t.reason),node('p','Oportunidad a verificar: '+t.suggestion),node('p','No es una evaluación verificada de audiencia ni una predicción de ventas.'));
+    return box;
+  }
   function renderWebCandidates(rows,context){
     const seen=new Set();
     for(const result of rows){
@@ -478,7 +487,7 @@
       const actions=node('div');actions.className='admin-section-links';actions.append(citation,use);
       const contact=button('Buscar canal profesional');const contactPanel=node('div');const contactStatus=node('p');contactStatus.setAttribute('role','status');let contactSummary='';
       actions.append(contact);
-      card.append(node('h3',result.name),label,node('p',result.evidence),actions,contactStatus,contactPanel);
+      card.append(node('h3',result.name),label,node('p',result.evidence));const triage=triageInfo(result);if(triage)card.append(triage);card.append(actions,contactStatus,contactPanel);
       const review=node('p','Mercado e idioma de búsqueda no equivalen a audiencia verificada.');review.className='astra-discovery-note';card.append(review);
       contact.addEventListener('click',async()=>{
         if(contact.disabled)return;contact.disabled=true;contactStatus.textContent='Buscando página comercial pública…';contactPanel.replaceChildren();contactSummary='';
@@ -497,7 +506,7 @@
         discoveryCampaign=context.campaign;updateDiscoveryCampaign();
         intakeChannel.value=result.channel;intakeName.value=result.name.slice(0,100);intakeSource.value=url.href;
         // No inferred country, language, or audience. A public citation is preserved in the source field.
-        intake.elements.namedItem('note').value=('Hallazgo preliminar ASTRA · mercado objetivo '+marketLabel(context.market)+' · '+languages[context.language]+' · '+result.evidence+' · Revisar la fuente pública antes de evaluar. '+contactSummary).slice(0,600);
+        intake.elements.namedItem('note').value=('Hallazgo preliminar ASTRA · mercado objetivo '+marketLabel(context.market)+' · '+languages[context.language]+' · '+result.evidence+' · Revisar la fuente pública antes de evaluar. '+(result.triage?'Prioridad preliminar (no verificada): '+triageLabels[result.triage.priority]+' · '+result.triage.reason+'. ':'')+contactSummary).slice(0,600);
         el('intake').open=true;el('save-status').textContent='Revisa la fuente y confirma el perfil antes de guardar.';intakeName.focus();
       });
       discoveryResults.append(card);
@@ -892,7 +901,9 @@
     const run=button('Investigar campaña');run.classList.add('astra-primary');run.disabled=true;
     const refreshButton=button('Actualizar estado');
     const review=button('Revisar oportunidades');review.hidden=true;
-    let state=null,busy=false;
+    const prioritize=button('Priorizar oportunidades con IA');prioritize.classList.add('astra-primary');prioritize.disabled=true;
+    const priorityStatus=node('p');priorityStatus.setAttribute('role','status');
+    let state=null,triageState=null,triageError='',busy=false;
     const labels={pending:'Pendiente',running:'En curso · no repetir',complete:'Completada',no_sources:'Sin fuentes válidas',blocked:'Pausada por configuración o presupuesto',uncertain:'Requiere revisión · no repetir',invalid:'Consulta no válida'};
     function render(){
       progress.replaceChildren();results.replaceChildren();
@@ -906,15 +917,27 @@
       run.disabled=busy||!state.current||uncertain||!state.queries.some(q=>['pending','blocked'].includes(q.state));
       run.textContent=complete?'Continuar investigación':'Investigar campaña';
       review.hidden=!state.candidates.length;
+      const assessed=triageState?.candidates.filter(c=>c.triage).length??0;
+      const pendingTriage=triageState?.batches.some(b=>['pending','blocked'].includes(b.state));
+      const unclearTriage=triageState?.batches.some(b=>['running','uncertain'].includes(b.state));
+      prioritize.disabled=busy||!triageState?.ready||!triageState.current||!pendingTriage||unclearTriage;
+      priorityStatus.textContent=triageState?.ready?assessed+' de '+state.candidates.length+' oportunidades priorizadas. '+(unclearTriage?'Evaluación en curso o incierta; no se repetirá automáticamente.':'Sin audiencia verificada. Revisión humana pendiente.'):triageError||'Concluye primero las búsquedas para priorizar.';
+      prioritize.textContent=assessed?'Continuar priorización':'Priorizar oportunidades con IA';
+      const displayed=triageState?.candidates??state.candidates;
       if(uncertain)results.append(node('p','Hay una búsqueda en curso o con resultado incierto. No se reintentará automáticamente para evitar duplicar cargos. Actualiza el estado.'));
       if(!state.current)results.append(node('p','La campaña o estrategia cambió. El historial se conserva, pero no se ejecutarán más consultas.'));
-      for(const candidate of state.candidates){
+      for(const candidate of displayed){
         const card=node('article');card.className='astra-discovery-candidate';
-        card.append(node('h4',candidate.name),node('p',(channels[candidate.channel]||'Otro')+' · '+candidate.evidence_items.length+' hallazgos · Audiencia por verificar'),node('p',candidate.evidence));
+        card.append(node('h4',candidate.name),node('p',(channels[candidate.channel]||'Otro')+' · '+candidate.evidence_items.length+' hallazgos · Audiencia por verificar'),node('p',candidate.evidence));const triage=triageInfo(candidate);if(triage)card.append(triage);
         const refs=node('ul');for(const e of candidate.evidence_items){const li=node('li');li.append(openLink(e.source_title||e.source_url,new URL(e.source_url)),node('p',e.query));refs.append(li);}card.append(refs,node('p','Siguiente paso: comprobar la fuente, encaje y audiencia antes de registrar.'));results.append(card);
       }
     }
-    async function refresh(){state=await request('astra_research_read',{plan_id:record.id});render();}
+    async function refresh(){
+      state=await request('astra_research_read',{plan_id:record.id});
+      triageState=null;triageError='';
+      if(state.queries.length&&state.queries.every(q=>['complete','no_sources'].includes(q.state))){try{triageState=await request('astra_triage_read',{plan_id:record.id});}catch(error){triageError='No se pudo consultar la priorización: '+error.message;}}
+      render();
+    }
     async function read(){if(busy)return;busy=true;run.disabled=refreshButton.disabled=true;try{await refresh();}catch(error){status.textContent=error.message;}finally{busy=false;refreshButton.disabled=false;if(state)render();}}
     refreshButton.addEventListener('click',()=>void read());
     panel.addEventListener('toggle',()=>{if(panel.open)void read();});
@@ -935,16 +958,30 @@
       }catch(error){stop=error.message;try{await refresh();}catch{}}
       finally{busy=false;refreshButton.disabled=false;if(state)render();if(stop)status.textContent+=' '+stop;if(budgetPanel.open)void loadAiBudget();}
     });
+    prioritize.addEventListener('click',async()=>{
+      if(busy||prioritize.disabled||!triageState)return;
+      const pending=triageState.batches.filter(b=>['pending','blocked'].includes(b.state));
+      if(!window.confirm('ASTRA evaluará las oportunidades restantes en hasta '+pending.length+' consultas de IA, sin nuevas búsquedas web ni envíos. ¿Continuar?'))return;
+      busy=true;prioritize.disabled=run.disabled=refreshButton.disabled=true;let stop='';
+      try{for(const b of pending){
+        priorityStatus.textContent='Evaluando grupo '+(b.batch+1)+'…';
+        const data=await request('astra_triage_step',{plan_id:record.id,batch:b.batch});
+        await refresh();
+        if(data.state!=='complete'){stop=data.reason==='limit'?'Presupuesto agotado.':data.state==='blocked'?'Evaluación pausada.':'Resultado incierto; no se reintentará.';break;}
+        if(!triageState?.current)break;
+      }}catch(error){stop=error.message;try{await refresh();}catch{}}
+      finally{busy=false;refreshButton.disabled=false;if(state)render();if(stop)priorityStatus.textContent+=' '+stop;if(budgetPanel.open)void loadAiBudget();}
+    });
     review.addEventListener('click',()=>{
       if(busy||!state?.candidates.length)return;
       discoveryCampaign=state.current?campaign:null;updateDiscoveryCampaign();
       market.value=record.market;language.value=record.locale;sourceChannel.value='all';keyword.value='';
       discoveryResults.replaceChildren();researchActions.replaceChildren();researchStatus.textContent='';externalLinks.replaceChildren();
       discoveryStatus.textContent=state.candidates.length+' oportunidades de la campaña · sin consumo adicional de IA.';
-      renderWebCandidates(state.candidates,{market:record.market,language:record.locale,channel:'all',campaign:discoveryCampaign});
+      renderWebCandidates(triageState?.candidates??state.candidates,{market:record.market,language:record.locale,channel:'all',campaign:discoveryCampaign});
       showView('discover');
     });
-    panel.append(node('summary','Investigación asistida de campaña'),node('p','Ejecuta las consultas de esta estrategia en secuencia y conserva resultados sin repetir búsquedas concluidas. Sin envíos automáticos.'),status,run,refreshButton,review,progress,results);
+    panel.append(node('summary','Investigación asistida de campaña'),node('p','Ejecuta las consultas de esta estrategia en secuencia y conserva resultados sin repetir búsquedas concluidas. Sin envíos automáticos.'),status,run,refreshButton,prioritize,review,progress,priorityStatus,results);
     return panel;
   }
   function renderStrategy(record,current,campaign){

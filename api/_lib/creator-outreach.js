@@ -1,3 +1,4 @@
+import { triageInput, astraTriage } from './astra-triage.mjs';
 import { researchInput, astraResearch } from './astra-research.mjs';
 import { discoveryRunInput, astraDiscovery } from './astra-discovery-store.mjs';
 import { membershipInput, membershipRpc, membershipCounts } from './astra-membership.mjs';
@@ -78,6 +79,8 @@ function payload(body, action) {
       }
       return {id:body.id,version,...assessmentInput(body)};
     }
+    case 'astra_triage_read':
+    case 'astra_triage_step': {if(!astraPreview())throw Error('invalid');return triageInput(body,action);}
     case 'astra_research_read':
     case 'astra_research_step': {if(!astraPreview())throw Error('invalid');return researchInput(body,action);}
     case 'astra_discovery_history':
@@ -380,6 +383,14 @@ export default async function creatorOutreach(req,res) {
       if(['not_approved','campaign_blocked','recipient_blocked','already_dispatched'].includes(result?.status))
         return res.status(409).json({code:result.status});
       if(!['ok','not_configured','uncertain'].includes(result?.status))return res.status(502).json({code:'STORAGE'});
+      return res.status(200).json(result);
+    }
+    if(['astra_triage_read','astra_triage_step'].includes(body.action)){
+      const result=await astraTriage(session.user_id,body.action,data,{db:supabaseFetch,ai:outreachAi});
+      if(result?.status==='forbidden')return res.status(403).json({code:'FORBIDDEN'});
+      if(['campaign_conflict','missing','research_in_progress','already_processed'].includes(result?.status))return res.status(409).json({code:result.status});
+      if(result?.status==='invalid')return res.status(400).json({code:'INVALID'});
+      if(result?.status!=='ok')return res.status(502).json({code:'STORAGE'});
       return res.status(200).json(result);
     }
     if(['astra_research_read','astra_research_step'].includes(body.action)){

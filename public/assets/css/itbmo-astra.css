@@ -28,3 +28,6 @@
 
 .astra-campaign-context{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;background:#e3f5fa;border-radius:10px;padding:12px 14px;color:#145778;font-weight:650;grid-column:1/-1}.astra-campaign-context label{display:flex!important;align-items:center;gap:10px}.astra-campaign-context input{width:auto!important;min-width:16px}.astra-membership-line{display:flex;align-items:center;flex-wrap:wrap;gap:8px;border-bottom:1px solid var(--astra-line);padding:10px 0}.astra-membership-line>span,.astra-membership-line>div{flex:1;min-width:160px}.astra-membership-line p{margin:3px 0;font-size:13px}.astra-membership .admin-deal-fields{margin:12px 0}
 .astra-discovery-candidate .admin-inline-link{overflow-wrap:anywhere;max-width:100%}.astra-discovery-note{font-size:12px;color:var(--astra-muted);margin:8px 0 0}.astra-discovery-candidate .astra-campaign-meta{margin:4px 0 10px}.astra-discovery-candidate .admin-section-links{align-items:center}
+
+.astra-triage-note { border-inline-start: 3px solid #38a7c5; padding: .65rem .9rem; margin: .75rem 0; background: rgba(56,167,197,.08); border-radius: .45rem; }
+.astra-triage-note p { margin: .3rem 0; }

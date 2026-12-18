@@ -36,7 +36,7 @@ export async function astraResearch(actor,action,data,{db,ai,discover=astraDisco
  if(action==='astra_research_read'){
    const steps=await db(table+'?select=step,state,started_at,finished_at,run:outreach_astra_discovery_runs(query,rows)&plan_id=eq.'+plan.id+'&order=step.asc');
    const byStep=new Map(steps.map(s=>[s.step,s]));
-   return {status:'ok',current,queries:queries.map((query,step)=>({step,query,state:query?byStep.get(step)?.state??'pending':'invalid'})),candidates:consolidateResearch(steps)};
+   return {status:'ok',current,market:plan.market,locale:plan.locale,queries:queries.map((query,step)=>({step,query,state:query?byStep.get(step)?.state??'pending':'invalid'})),candidates:consolidateResearch(steps)};
  }
  if(!current)return {status:'campaign_conflict'};
  const query=queries[data.step];
