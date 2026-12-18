@@ -16,3 +16,6 @@ Pruebas de política y sintaxis local; la prueba visual y las pruebas con servic
 4. Bandeja de conversación, consentimiento/supresión, 6 idiomas, canales autorizados, recepción y seguimiento. No envíos externos hasta aprobación específica y cumplimiento.
 5. Atribución propia por enlaces/códigos y webhooks, conciliación, comisiones, portal y kit en 6 idiomas, pruebas de checkout y resultados.
 6. Piloto controlado y regresión integral. Main permanece sin cambios hasta autorización expresa.
+
+## Fase IA inicial
+La propuesta de estrategia de campaña devuelve hipótesis, tipos de socio, consultas localizadas y siguiente acción en español. Identificación de canales profesionales utiliza búsqueda web con citas (no extracción de correo ni envíos). Ambas acciones usan el límite existente de IA y la categoría presupuestaria de afinidad hasta implementar clasificación específica; no se persisten automáticamente ni sustituyen verificación de audiencia/consentimiento. Pruebas reales pendientes de credenciales QA.

@@ -58,6 +58,14 @@ function payload(body, action) {
       return {id:body.id,recipient,subject};
     }
     case 'ai_status': return {};
+    case 'astra_plan': {
+      if(!astraPreview()) throw new Error('invalid');
+      return {purpose:'plan',market:requireMarket(body.market),locale:choice(body.locale,languages.filter(lang=>lang!=='other'),true),evidence:field(body.evidence,240,5)};
+    }
+    case 'astra_contact': {
+      if(!astraPreview()) throw new Error('invalid');
+      return {purpose:'contact_web',name:field(body.name,100,2),context:field(body.context,100)};
+    }
     case 'research_web': return {purpose:'web_research',name:field(body.name,100,2),context:field(body.context,100)};
     case 'ai_suggest': {
       const purpose=choice(body.purpose,['affinity','draft','reply'],true);
@@ -322,7 +330,7 @@ export default async function creatorOutreach(req,res) {
       if(!['ok','not_configured','uncertain'].includes(result?.status))return res.status(502).json({code:'STORAGE'});
       return res.status(200).json(result);
     }
-    if (['ai_status','ai_suggest','research_web'].includes(body.action)) {
+    if (['ai_status','ai_suggest','research_web','astra_plan','astra_contact'].includes(body.action)) {
       const result=await outreachAi(session.user_id,body.action,data);
       if (result?.status==='forbidden') return res.status(403).json({code:'FORBIDDEN'});
       if (!['ok','not_configured','limit','provider_error','no_sources'].includes(result?.status)) return res.status(502).json({code:'STORAGE'});

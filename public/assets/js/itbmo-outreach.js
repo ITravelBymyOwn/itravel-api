@@ -694,7 +694,27 @@
   selectMarket(campaignForm,'Mercado de la audiencia','market',true);
   field(campaignForm,'Idioma de comunicación','language',{required:true},Object.fromEntries(Object.entries(languages).filter(([k])=>k!=='other')));
   field(campaignForm,'Objetivo de la campaña','goal',{required:true,maxLength:240,multiline:true,placeholder:'Ej. Contactar blogs que recomienden planificar viajes por cuenta propia.'});
-  campaignForm.append(button('Crear campaña','submit'));
+  const planAction=button('Proponer estrategia con IA');
+  const planStatus=node('p');planStatus.setAttribute('role','status');
+  const planResult=node('div');planResult.className='astra-plan-result';
+  campaignForm.append(planAction,button('Crear campaña','submit'),planStatus,planResult);
+  planAction.addEventListener('click',async()=>{
+    const selected=values(campaignForm);
+    if(!marketCodes.includes(selected.market)||!selected.language||selected.goal.trim().length<5){planStatus.textContent='Selecciona mercado e idioma y escribe el objetivo en al menos cinco caracteres.';return;}
+    planAction.disabled=true;planStatus.textContent='ASTRA está preparando la estrategia…';planResult.replaceChildren();
+    try{
+      const data=await request('astra_plan',{market:selected.market,locale:selected.language,evidence:selected.goal});
+      if(data.status!=='ok'){planStatus.textContent=data.status==='limit'?'Presupuesto de IA agotado.':data.status==='not_configured'?'La IA requiere configuración QA.':'No se pudo generar una estrategia.';return;}
+      const plan=data.suggestion;
+      planResult.append(node('h3','Estrategia sugerida'),node('p',plan.summary),node('p','Tipos de aliado: '+plan.partner_types.join(' · ')),node('p',plan.opportunity),node('p',plan.next_step));
+      const list=node('ul');
+      for(const query of plan.queries){const item=node('li');const use=button('Investigar '+query);
+        use.addEventListener('click',()=>{keyword.value=query;market.value=selected.market;language.value=selected.language;showView('discover');keyword.focus();});
+        item.append(use);list.append(item);
+      }
+      planResult.append(node('h4','Búsquedas propuestas'),list);planStatus.textContent='Propuesta de IA para revisar. No se inició una búsqueda ni se contactó a nadie.';
+    }catch(error){planStatus.textContent=error.message;}finally{planAction.disabled=false;if(budgetPanel.open)void loadAiBudget();}
+  });
   function attributionForm(campaign,{initialCode='',onAssigned}={}) {
     const form=node('form');
     form.className='admin-deal-fields';
@@ -1244,6 +1264,20 @@
     return panel;
   }
 
+  function contactDiscovery(row){
+    const panel=node('details');const run=button('Identificar canales profesionales');const status=node('p');status.setAttribute('role','status');const result=node('div');
+    panel.append(node('summary','Canales recomendados por IA'),node('p','Busca páginas públicas de prensa o colaboración. Revisa la identidad y las reglas del canal antes de contactar.'),run,status,result);
+    run.addEventListener('click',async()=>{
+      run.disabled=true;result.replaceChildren();status.textContent='Buscando canales profesionales públicos…';
+      try{
+        const data=await request('astra_contact',{name:row.name,context:[row.topic,row.country&&marketLabel(row.country),row.source_url].filter(Boolean).join(' · ').slice(0,100)});
+        if(data.status!=='ok'){status.textContent=data.status==='no_sources'?'No se encontraron fuentes verificables.':data.status==='limit'?'Presupuesto de IA agotado.':data.status==='not_configured'?'La IA requiere configuración QA.':'La búsqueda no está disponible.';return;}
+        result.append(node('p',data.summary));const links=node('ul');for(const source of data.sources){const item=node('li');item.append(openLink(source.title,new URL(source.url)));links.append(item);}result.append(links);
+        status.textContent='Fuentes candidatas. No constituyen consentimiento ni autorización de contacto.';
+      }catch(error){status.textContent=error.message;}finally{run.disabled=false;if(budgetPanel.open)void loadAiBudget();}
+    });return panel;
+  }
+
   function card(row,expandedConversionId) {
     const article=node('article');
     const link=node('a','Abrir perfil público');
@@ -1288,7 +1322,7 @@
       } catch(error) {message.textContent=error.message;}
       finally {historyButton.disabled=false;}
     });
-    article.append(affinityPanel(row),profilesPanel(row),mergePanel(row),activityPanel(row),conversionPanel(row,row.id===expandedConversionId),details);
+    article.append(affinityPanel(row),profilesPanel(row),mergePanel(row),contactDiscovery(row),activityPanel(row),conversionPanel(row,row.id===expandedConversionId),details);
     return article;
   }
   async function load(message='',expandedConversionId) {
