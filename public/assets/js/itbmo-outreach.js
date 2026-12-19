@@ -18,14 +18,14 @@
   function showView(name){
     if(!el('astra-communications').hidden&&(inboxBusy||!canLeaveInbox()))return;
     for(const button of document.querySelectorAll('[data-astra-tab]')){const active=button.dataset.astraTab===name; if(active)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');el('astra-'+button.dataset.astraTab).hidden=!active;}
-    if(name==='communications')void loadInbox();
+    if(name==='communications'){void loadInbox();void loadContactQueue();}
     if(name==='results'){if(el('campaign-manager').open)void loadCampaigns();else el('campaign-manager').open=true;}
   }
   for(const button of document.querySelectorAll('[data-astra-tab],[data-astra-go]'))button.addEventListener('click',()=>showView(button.dataset.astraTab||button.dataset.astraGo));
   function marketLabel(code){return typeof code==='string'&&/^[A-Z]{2}$/.test(code)?regionNames.of(code):'';}
   async function refreshCampaignNames(){const data=await request('campaign_list',{offset:0});el('astra-campaign-options').replaceChildren(...data.rows.slice(0,50).map(c=>new Option(c.name,c.name)));return data.rows;}
   async function initializeAstra(){
-    if(astraInitialized)return;astraInitialized=true;
+    if(astraInitialized)return;astraInitialized=true;void loadContactQueue();
     const outcomes=await Promise.allSettled([request('astra_markets'),request('list',{followup:'due',offset:0}),refreshCampaignNames(),request('astra_inbox_read',{state:'pending',offset:0})]);
     if(outcomes[0].status==='fulfilled'){
       const data=outcomes[0].value;marketCodes=data.markets;
@@ -94,6 +94,63 @@
     }
   }
   function messageKey(row){return {plan_id:row.plan_id,index:row.candidate_index,locale:row.locale};}
+  Object.assign(errors,{already_planned:'Ya existe una revisión programada para esta versión.',conflict:'Otro administrador modificó el registro. Actualiza e inténtalo de nuevo.'});
+  const queueRows=el('astra-queue-rows'),queueStatus=el('astra-queue-status'),queueDetails=el('astra-contact-queue');
+  let queueState='open',queueOffset=0,queueLoading=false;
+  const queueLabels={due:'Para revisar hoy / vencida',planned:'Programada',cancelled:'Cancelada',stale:'Invalidada por cambio de estrategia o mensaje'};
+  const localDay=()=>{const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'America/Costa_Rica',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).map(x=>[x.type,x.value]));return p.year+'-'+p.month+'-'+p.day;};
+  function contactTask(row){
+    const box=node('article');box.className='astra-contact-task';
+    const text=node('div');text.append(node('strong',row.prospect),node('p',row.campaign+' · '+languages[row.locale]+' · v'+row.version),node('p',row.subject));
+    const state=node('div');state.append(node('strong',queueLabels[row.state]),node('p',row.due?'Revisión: '+row.due:row.note||''),openLink(contactKindLabels[row.contact_kind]||'Canal candidato',new URL(row.contact_url)));box.append(text,state);
+    if(['due','planned','stale'].includes(row.state)){
+      const form=node('form');form.hidden=true;
+      const reason=field(form,'Motivo de cancelación','note',{required:true,minLength:5,maxLength:300});
+      const submit=button('Confirmar cancelación','submit'),dismiss=button('Volver');form.append(submit,dismiss);
+      const cancel=button('Cancelar tarea');cancel.addEventListener('click',()=>{form.hidden=false;cancel.hidden=true;reason.focus();});dismiss.addEventListener('click',()=>{form.hidden=true;cancel.hidden=false;});
+      form.addEventListener('submit',async e=>{e.preventDefault();if(!form.reportValidity()||submit.disabled)return;submit.disabled=true;try{await request('astra_contact_cancel',{...messageKey(row),version:row.version,sequence:row.sequence,note:reason.value});await loadContactQueue('Tarea cancelada. No hubo comunicación.');}catch(e){queueStatus.textContent=e.message;submit.disabled=false;}});
+      box.append(cancel,form);
+    }
+    return box;
+  }
+  async function loadContactQueue(message=''){
+    if(queueLoading)return;queueLoading=true;queueStatus.textContent='Consultando agenda…';
+    for(const id of ['astra-queue-open','astra-queue-all','astra-queue-refresh'])el(id).disabled=true;
+    try{
+      const data=await request('astra_contact_queue',{state:queueState,offset:queueOffset});
+      if(data.count>0&&queueOffset>=data.count){queueOffset=Math.max(0,queueOffset-20);queueLoading=false;return loadContactQueue(message);}
+      el('astra-contact-due').textContent=data.due_count+' por revisar hoy o vencidas';el('astra-contact-today').textContent=data.due_count+' tareas de contacto para hoy o vencidas';
+      const mail=el('astra-mail-readiness');mail.replaceChildren(node('strong','Correo de afiliados · '+(data.mail.qa_transport_configured?'Configuración QA detectada':'Configuración QA pendiente')),node('p','Remitente: '+(data.mail.sender_configured?'configurado':'pendiente')+' · Respuesta: '+(data.mail.reply_configured?'configurada':'pendiente')+' · Recepción: '+(data.mail.inbound_configured?'token configurado':'pendiente')),node('p','Envío y recepción externa bloqueados. Configuración detectada no equivale a conexión verificada.'));
+      queueStatus.textContent=(message?message+' ':'')+(data.count?data.count+' tarea(s).':'No hay tareas en esta vista.');
+      queueRows.replaceChildren(...data.rows.map(contactTask));
+      const pages=el('astra-queue-pages');pages.replaceChildren();
+      for(const [label,ok,delta] of [['Anterior',queueOffset>0,-20],['Siguiente',queueOffset+20<data.count,20]])if(ok){const b=button(label);b.addEventListener('click',()=>{queueOffset+=delta;void loadContactQueue();});pages.append(b);}
+    }catch(e){queueStatus.textContent=e.message;}finally{queueLoading=false;for(const id of ['astra-queue-open','astra-queue-all','astra-queue-refresh'])el(id).disabled=false;}
+  }
+  for(const state of ['open','all'])el('astra-queue-'+state).addEventListener('click',()=>{queueState=state;queueOffset=0;for(const x of ['open','all'])el('astra-queue-'+x).setAttribute('aria-pressed',String(state===x));void loadContactQueue();});
+  el('astra-queue-refresh').addEventListener('click',()=>void loadContactQueue());
+  function schedulePanel(row){
+    const details=node('details');details.append(node('summary','Programar revisión de contacto'));
+    const content=node('div');details.append(content);
+    const scheduleKey={...messageKey(row),version:row.version};
+    async function render(){
+      content.replaceChildren(node('p','Consultando estado de esta versión…'));
+      try{
+        const data=await request('astra_contact_status',scheduleKey);
+        content.replaceChildren();
+        if(data.event==='schedule'){content.append(node('p','Revisión programada para '+data.due+'. Puedes cancelarla desde la agenda.'));return;}
+        content.append(node('p','Canal candidato: '+(contactKindLabels[row.contact_kind]||'Página pública')+'. Solo crea una tarea interna; no envía correo ni demuestra permiso de contacto.'));
+        const form=node('form');form.className='astra-inbox-editor';
+        const due=field(form,'Fecha de revisión (Costa Rica)','due',{type:'date',required:true,min:localDay(),value:localDay()});
+        const check=node('input');check.type='checkbox';check.required=true;const label=node('label',' Entiendo que es solo una revisión interna, no un envío.');label.className='astra-check';label.prepend(check);
+        const submit=button('Programar revisión','submit');submit.classList.add('astra-primary');const status=node('p');status.setAttribute('role','status');form.append(label,submit,status);
+        form.addEventListener('submit',async e=>{e.preventDefault();if(!form.reportValidity()||submit.disabled)return;submit.disabled=true;try{await request('astra_contact_schedule',{...scheduleKey,sequence:data.sequence,due:due.value,confirmed:check.checked});await render();queueDetails.open=true;await loadContactQueue('Revisión programada. No se envió nada.');}catch(e){status.textContent=e.message;submit.disabled=false;}});
+        content.append(form);
+      }catch(e){content.replaceChildren(node('p',e.message));}
+    }
+    details.addEventListener('toggle',()=>{if(details.open)void render();});
+    return details;
+  }
   function inboxCard(row){
     const card=node('article');card.className='astra-inbox-card';
     const head=node('div');head.className='astra-inbox-head';
@@ -131,7 +188,7 @@
       if(event!=='edit'&&changed()){status.textContent='Guarda los cambios antes de continuar.';return;}
       acting=true;inboxBusy=true;sync();noteSubmit.disabled=true;status.textContent='Guardando…';
       try{await request('astra_message_review',{...messageKey(row),version:row.version,event,...extras});
-        card.dataset.dirty='false';inboxBusy=false;await loadInbox(event==='approve'?'Aprobación interna guardada. No se envió ningún mensaje.':event==='edit'?'Cambios guardados.':event==='reject'?'Borrador descartado.':'Borrador reabierto.');
+        card.dataset.dirty='false';inboxBusy=false;void loadContactQueue();await loadInbox(event==='approve'?'Aprobación interna guardada. No se envió ningún mensaje.':event==='edit'?'Cambios guardados.':event==='reject'?'Borrador descartado.':'Borrador reabierto.');
       }catch(e){status.textContent=e.message;inboxBusy=false;acting=false;noteSubmit.disabled=false;sync();}
     }
     form.addEventListener('submit',e=>{e.preventDefault();if(editable&&changed()&&form.reportValidity())void mutate('edit',{subject:subject.value,body:body.value});});
@@ -147,6 +204,7 @@
       for(const item of [...data.rows,data.original]){const entry=node('details');entry.append(node('summary','v'+item.version+' · '+eventLabels[item.event]+' · '+timeLabel(item.created_at)),node('p','Autor: '+(item.actor_name||'Administrador')+(item.note?' · Motivo: '+item.note:'')),node('strong',item.subject),Object.assign(node('p',item.body),{className:'astra-history-text'}));historyBody.append(entry);}
       if(data.rows.length===30)historyBody.append(node('p','Últimas 30 revisiones y propuesta original.'));
     }catch(e){historyBody.replaceChildren(node('p',e.message));}});
+    if(row.current&&row.review_state==='approved')card.append(schedulePanel(row));
     card.append(node('p','Actualizado: '+timeLabel(row.updated_at)+' · Versión '+row.version),history);
     return card;
   }

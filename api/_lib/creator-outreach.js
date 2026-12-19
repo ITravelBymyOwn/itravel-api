@@ -1,3 +1,4 @@
+import {planningInput,planningRpc,mailReadiness} from './astra-contact-planning.mjs';
 import {reviewInput,reviewRpc} from './astra-message-review.mjs';
 import {messageInput,astraMessages} from './astra-message-store.mjs';
 import { contactInput, astraContacts } from './astra-contact-store.mjs';
@@ -82,6 +83,10 @@ function payload(body, action) {
       }
       return {id:body.id,version,...assessmentInput(body)};
     }
+    case 'astra_contact_status':
+    case 'astra_contact_queue':
+    case 'astra_contact_schedule':
+    case 'astra_contact_cancel': {if(!astraPreview())throw Error('invalid');return planningInput(body,action);}
     case 'astra_inbox_read':
     case 'astra_message_history':
     case 'astra_message_review': {if(!astraPreview())throw Error('invalid');return reviewInput(body,action);}
@@ -394,6 +399,14 @@ export default async function creatorOutreach(req,res) {
         return res.status(409).json({code:result.status});
       if(!['ok','not_configured','uncertain'].includes(result?.status))return res.status(502).json({code:'STORAGE'});
       return res.status(200).json(result);
+    }
+    if(['astra_contact_queue','astra_contact_status','astra_contact_schedule','astra_contact_cancel'].includes(body.action)){
+      const result=await planningRpc(session.user_id,body.action,data,supabaseFetch);
+      if(result?.status==='forbidden')return res.status(403).json({code:'FORBIDDEN'});
+      if(['campaign_conflict','missing','conflict','not_approved','already_planned'].includes(result?.status))return res.status(409).json({code:result.status});
+      if(result?.status==='invalid')return res.status(400).json({code:'INVALID'});
+      if(result?.status!=='ok')return res.status(502).json({code:'STORAGE'});
+      return res.status(200).json({...result,...(body.action==='astra_contact_queue'?{mail:mailReadiness(outreachMailConfig(process.env),process.env)}:{})});
     }
     if(['astra_inbox_read','astra_message_history','astra_message_review'].includes(body.action)){
       const result=await reviewRpc(session.user_id,body.action,data,supabaseFetch);

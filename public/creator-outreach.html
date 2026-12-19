@@ -13,8 +13,8 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&amp;display=swap">
 
 <link rel="stylesheet" href="/assets/css/itbmo-admin.css?v=3">
-<link rel="stylesheet" href="/assets/css/itbmo-astra.css?v=11">
-<script src="/assets/js/itbmo-outreach.js?v=astra13" defer></script>
+<link rel="stylesheet" href="/assets/css/itbmo-astra.css?v=12">
+<script src="/assets/js/itbmo-outreach.js?v=astra14" defer></script>
 </head>
 <body class="astra-page">
 <main class="g-shell creator-main astra-shell" id="contenido">
@@ -50,7 +50,7 @@
       <section class="card astra-metric"><h3>Alcance comercial</h3><strong id="astra-market-count">—</strong><p id="astra-market-status" role="status">Consultando cobertura de compradores…</p>
         <a href="https://docs.creem.io/merchant-of-record/supported-countries" target="_blank" rel="noopener noreferrer">Consultar cobertura de Creem</a></section>
     </div>
-    <section class="card astra-inbox-shortcut"><div><h3>Mensajes para revisar</h3><p id="astra-inbox-today" role="status">Consulta la bandeja de borradores.</p></div><button class="g-button g-button--compact" type="button" data-astra-go="communications">Abrir bandeja</button></section>
+    <section class="card astra-inbox-shortcut"><div><h3>Mensajes para revisar</h3><p id="astra-inbox-today" role="status">Consulta la bandeja de borradores.</p><p id="astra-contact-today" role="status"></p></div><button class="g-button g-button--compact" type="button" data-astra-go="communications">Abrir bandeja</button></section>
     <details class="card" id="outreach-integrations"><summary>Estado de las integraciones</summary><p id="outreach-integrations-status" role="status"></p><dl id="outreach-integrations-list"></dl></details>
     <details class="card" id="outreach-budget"><summary>Presupuesto y consumo de IA</summary><p id="outreach-budget-status" role="status"></p></details>
   </section>
@@ -72,6 +72,12 @@
   <section class="astra-view" id="astra-communications" aria-labelledby="communications-title" hidden>
     <section class="card astra-inbox">
       <div class="astra-welcome"><div><h2 id="communications-title">Centro de comunicaciones</h2><p>Revisa, ajusta y aprueba las propuestas de ASTRA.</p></div><span class="astra-draft-pill" data-state="historical">Envíos desactivados</span></div>
+      <details class="astra-contact-queue" id="astra-contact-queue"><summary>Agenda de contacto · <span id="astra-contact-due">Consultar pendientes</span></summary>
+        <p>Programa una revisión interna del canal y el mensaje. No se programan ni ejecutan envíos.</p>
+        <div id="astra-mail-readiness" class="astra-mail-readiness" role="status"></div>
+        <div class="admin-section-links"><button class="g-button g-button--compact" type="button" id="astra-queue-open" aria-pressed="true">Pendientes</button><button class="g-button g-button--compact" type="button" id="astra-queue-all" aria-pressed="false">Historial de tareas</button><button class="g-button g-button--compact" type="button" id="astra-queue-refresh">Actualizar</button></div>
+        <p id="astra-queue-status" role="status"></p><div id="astra-queue-rows"></div><div id="astra-queue-pages" class="admin-section-links"></div>
+      </details>
       <div class="astra-inbox-states" id="astra-inbox-states" role="group" aria-label="Estado de revisión"></div>
       <form id="astra-inbox-filter" class="admin-deal-fields"></form>
       <p id="astra-inbox-context" hidden></p>
