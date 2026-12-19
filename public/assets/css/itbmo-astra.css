@@ -70,3 +70,7 @@
 .astra-contact-task form{grid-column:1/-1}.astra-contact-task form[hidden]{display:none}
 .astra-contact-task>button{justify-self:start}.astra-contact-queue button[aria-pressed=true]{background:#e3f5fa;color:#145f82;outline:2px solid #127b9b}
 @media(max-width:600px){.astra-contact-task{grid-template-columns:1fr}}
+.astra-reply-card{background:#fff;border:1px solid #d8e7ef;border-radius:14px;padding:18px;margin:12px 0;overflow-wrap:anywhere}
+.astra-reply-card h3{margin:0 0 12px;color:var(--astra-ink)}
+.astra-reply-card h4{margin:14px 0 5px;color:var(--astra-ink)}
+.astra-reply-message{background:#f5f9fc;border-left:3px solid #1381a2;border-radius:5px;padding:12px;white-space:pre-wrap}

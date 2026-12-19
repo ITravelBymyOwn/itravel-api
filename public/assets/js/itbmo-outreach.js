@@ -152,6 +152,35 @@
     details.addEventListener('toggle',()=>{if(details.open)void render();});details.addEventListener('astra-refresh',()=>{if(details.open)void render();});
     return details;
   }
+  const replyLab=el('astra-reply-lab'),replyCard=el('astra-reply-card'),replyStatus=el('astra-reply-status');
+  const replySelect=field(el('astra-reply-controls'),'Caso de prueba','reply_case',{},Object.fromEntries(Object.entries(languages).filter(([k])=>k!=='other')));replySelect.options[0].remove();replySelect.value='es';
+  const replyRefresh=button('Actualizar resultados');el('astra-reply-controls').append(replyRefresh);
+  const replyIntent={interested:'Interés inicial',question:'Consulta',negotiation:'Negociación',declined:'Sin interés',unsubscribe:'No contactar',unclear:'No concluyente'};
+  const replyStates={running:'Análisis en curso',blocked:'Análisis no iniciado; revisar presupuesto o configuración',uncertain:'Resultado incierto; no se reintenta automáticamente',complete:'Analizada'};
+  let replyCases=[],replyBusy=false;
+  function renderReply(){
+    const c=replyCases.find(x=>x.id===replySelect.value);replyCard.replaceChildren();if(!c)return;
+    const box=node('article');box.className='astra-reply-card';const result=c.analysis?.result;box.append(node('h3',c.title+' · '+languages[c.id]),node('p','Respuesta ficticia'),Object.assign(node('p',c.body),{className:'astra-reply-message'}));
+    if(result){
+      const pill=node('span',replyIntent[result.intent]||'Revisar');pill.className='astra-draft-pill';pill.dataset.state=result.intent==='unsubscribe'?'rejected':result.match?'approved':'pending';box.append(pill,node('h4','Resumen en español'),node('p',result.summary));
+      if(result.objections.length){const list=node('ul');for(const item of result.objections)list.append(node('li',item));box.append(node('h4','Preguntas y objeciones'),list);}
+      box.append(node('h4','Siguiente acción sugerida'),node('p',result.next_step),node('strong','Control interno: '+result.recommendation),node('p','Caso esperado: '+replyIntent[c.expected]+' · '+(result.match?'Coincide':'Requiere evaluación manual')),node('p','Resultado de simulación. No se ejecutó ninguna acción.'));
+      if(result.requires_review)box.append(node('p','Revisión humana requerida antes de cualquier acción.'));
+    }else{
+      box.append(node('p',c.analysis?replyStates[c.analysis.state]||'Revisar estado':'Sin analizar'));
+      if(!c.analysis||c.analysis.state==='blocked'){
+        const analyze=button('Analizar con IA');analyze.classList.add('astra-primary');analyze.disabled=replyBusy;
+        analyze.addEventListener('click',async()=>{if(replyBusy)return;replyBusy=true;analyze.disabled=true;replySelect.disabled=true;replyRefresh.disabled=true;replyStatus.textContent='Analizando ejemplo ficticio…';try{const r=await request('astra_reply_lab_analyze',{case_id:c.id,confirmed:true});replyStatus.textContent=r.state==='complete'?'Análisis guardado. No hubo comunicación.':replyStates[r.state]||'Revisa el estado del análisis.';}catch(e){replyStatus.textContent=e.message;}finally{replyBusy=false;replySelect.disabled=false;replyRefresh.disabled=false;await loadReplyLab(true);}});
+        box.append(analyze,node('p','Utiliza el presupuesto de IA de Outreach. No se repite un análisis completado.'));
+      }
+    }
+    replyCard.append(box);
+  }
+  async function loadReplyLab(keepMessage=false){
+    if(replyBusy)return;replyBusy=true;replySelect.disabled=true;replyRefresh.disabled=true;if(!keepMessage)replyStatus.textContent='Consultando simulaciones…';
+    try{const r=await request('astra_reply_lab_read');replyCases=r.cases;const count=replyCases.filter(x=>x.analysis?.state==='complete').length;el('astra-reply-progress').textContent=count+' de 6 analizadas';if(!keepMessage)replyStatus.textContent='Entorno ficticio · sin correo externo.';}catch(e){replyStatus.textContent=e.message;}finally{replyBusy=false;replySelect.disabled=false;replyRefresh.disabled=false;renderReply();}
+  }
+  replyLab.addEventListener('toggle',()=>{if(replyLab.open)void loadReplyLab();});replySelect.addEventListener('change',renderReply);replyRefresh.addEventListener('click',()=>void loadReplyLab());
   function inboxCard(row){
     const card=node('article');card.className='astra-inbox-card';
     const head=node('div');head.className='astra-inbox-head';

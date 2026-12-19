@@ -1,3 +1,4 @@
+import {replyLabInput,replyLab} from './astra-reply-lab.mjs';
 import {planningInput,planningRpc,mailReadiness} from './astra-contact-planning.mjs';
 import {reviewInput,reviewRpc} from './astra-message-review.mjs';
 import {messageInput,astraMessages} from './astra-message-store.mjs';
@@ -83,6 +84,8 @@ function payload(body, action) {
       }
       return {id:body.id,version,...assessmentInput(body)};
     }
+    case 'astra_reply_lab_read':
+    case 'astra_reply_lab_analyze': {if(!astraPreview())throw Error('invalid');return replyLabInput(body,action);}
     case 'astra_contact_status':
     case 'astra_contact_queue':
     case 'astra_contact_schedule':
@@ -398,6 +401,14 @@ export default async function creatorOutreach(req,res) {
       if(['not_approved','campaign_blocked','recipient_blocked','already_dispatched'].includes(result?.status))
         return res.status(409).json({code:result.status});
       if(!['ok','not_configured','uncertain'].includes(result?.status))return res.status(502).json({code:'STORAGE'});
+      return res.status(200).json(result);
+    }
+    if(['astra_reply_lab_read','astra_reply_lab_analyze'].includes(body.action)){
+      const result=await replyLab(session.user_id,body.action,data,{db:supabaseFetch,ai:outreachAi});
+      if(result?.status==='forbidden')return res.status(403).json({code:'FORBIDDEN'});
+      if(['already_processed','conflict'].includes(result?.status))return res.status(409).json({code:result.status});
+      if(result?.status==='invalid')return res.status(400).json({code:'INVALID'});
+      if(result?.status!=='ok')return res.status(502).json({code:'STORAGE'});
       return res.status(200).json(result);
     }
     if(['astra_contact_queue','astra_contact_status','astra_contact_schedule','astra_contact_cancel'].includes(body.action)){
