@@ -96,7 +96,7 @@
   function messageKey(row){return {plan_id:row.plan_id,index:row.candidate_index,locale:row.locale};}
   Object.assign(errors,{already_planned:'Ya existe una revisión programada para esta versión.',conflict:'Otro administrador modificó el registro. Actualiza e inténtalo de nuevo.'});
   const queueRows=el('astra-queue-rows'),queueStatus=el('astra-queue-status'),queueDetails=el('astra-contact-queue');
-  let queueState='open',queueOffset=0,queueLoading=false;
+  let queueState='open',queueOffset=0,queueLoading=false,queueRefreshPending=null;
   const queueLabels={due:'Para revisar hoy / vencida',planned:'Programada',cancelled:'Cancelada',stale:'Invalidada por cambio de estrategia o mensaje'};
   const localDay=()=>{const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'America/Costa_Rica',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).map(x=>[x.type,x.value]));return p.year+'-'+p.month+'-'+p.day;};
   function contactTask(row){
@@ -108,13 +108,13 @@
       const reason=field(form,'Motivo de cancelación','note',{required:true,minLength:5,maxLength:300});
       const submit=button('Confirmar cancelación','submit'),dismiss=button('Volver');form.append(submit,dismiss);
       const cancel=button('Cancelar tarea');cancel.addEventListener('click',()=>{form.hidden=false;cancel.hidden=true;reason.focus();});dismiss.addEventListener('click',()=>{form.hidden=true;cancel.hidden=false;});
-      form.addEventListener('submit',async e=>{e.preventDefault();if(!form.reportValidity()||submit.disabled)return;submit.disabled=true;try{await request('astra_contact_cancel',{...messageKey(row),version:row.version,sequence:row.sequence,note:reason.value});await loadContactQueue('Tarea cancelada. No hubo comunicación.');}catch(e){queueStatus.textContent=e.message;submit.disabled=false;}});
+      form.addEventListener('submit',async e=>{e.preventDefault();if(!form.reportValidity()||submit.disabled)return;submit.disabled=true;try{await request('astra_contact_cancel',{...messageKey(row),version:row.version,sequence:row.sequence,note:reason.value});for(const panel of inboxRows.querySelectorAll('[data-astra-schedule]'))if(panel.open&&panel.dataset.astraSchedule===scheduleId(row))panel.dispatchEvent(new Event('astra-refresh'));await loadContactQueue('Tarea cancelada. No hubo comunicación.');}catch(e){queueStatus.textContent=e.message;submit.disabled=false;}});
       box.append(cancel,form);
     }
     return box;
   }
   async function loadContactQueue(message=''){
-    if(queueLoading)return;queueLoading=true;queueStatus.textContent='Consultando agenda…';
+    if(queueLoading){queueRefreshPending=message||queueRefreshPending||'';return;}queueLoading=true;queueStatus.textContent='Consultando agenda…';
     for(const id of ['astra-queue-open','astra-queue-all','astra-queue-refresh'])el(id).disabled=true;
     try{
       const data=await request('astra_contact_queue',{state:queueState,offset:queueOffset});
@@ -125,12 +125,13 @@
       queueRows.replaceChildren(...data.rows.map(contactTask));
       const pages=el('astra-queue-pages');pages.replaceChildren();
       for(const [label,ok,delta] of [['Anterior',queueOffset>0,-20],['Siguiente',queueOffset+20<data.count,20]])if(ok){const b=button(label);b.addEventListener('click',()=>{queueOffset+=delta;void loadContactQueue();});pages.append(b);}
-    }catch(e){queueStatus.textContent=e.message;}finally{queueLoading=false;for(const id of ['astra-queue-open','astra-queue-all','astra-queue-refresh'])el(id).disabled=false;}
+    }catch(e){queueStatus.textContent=e.message;}finally{queueLoading=false;for(const id of ['astra-queue-open','astra-queue-all','astra-queue-refresh'])el(id).disabled=false;if(queueRefreshPending!==null){const next=queueRefreshPending;queueRefreshPending=null;void loadContactQueue(next);}}
   }
   for(const state of ['open','all'])el('astra-queue-'+state).addEventListener('click',()=>{queueState=state;queueOffset=0;for(const x of ['open','all'])el('astra-queue-'+x).setAttribute('aria-pressed',String(state===x));void loadContactQueue();});
   el('astra-queue-refresh').addEventListener('click',()=>void loadContactQueue());
+  const scheduleId=row=>[row.plan_id,row.candidate_index,row.locale,row.version].join(':');
   function schedulePanel(row){
-    const details=node('details');details.append(node('summary','Programar revisión de contacto'));
+    const details=node('details');details.dataset.astraSchedule=scheduleId(row);details.append(node('summary','Programar revisión de contacto'));
     const content=node('div');details.append(content);
     const scheduleKey={...messageKey(row),version:row.version};
     async function render(){
@@ -148,7 +149,7 @@
         content.append(form);
       }catch(e){content.replaceChildren(node('p',e.message));}
     }
-    details.addEventListener('toggle',()=>{if(details.open)void render();});
+    details.addEventListener('toggle',()=>{if(details.open)void render();});details.addEventListener('astra-refresh',()=>{if(details.open)void render();});
     return details;
   }
   function inboxCard(row){
