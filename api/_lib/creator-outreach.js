@@ -1,3 +1,4 @@
+import {gmailConfiguration,checkGmail} from './astra-gmail-connection.mjs';
 import {replyLabInput,replyLab} from './astra-reply-lab.mjs';
 import {planningInput,planningRpc,mailReadiness} from './astra-contact-planning.mjs';
 import {reviewInput,reviewRpc} from './astra-message-review.mjs';
@@ -84,6 +85,8 @@ function payload(body, action) {
       }
       return {id:body.id,version,...assessmentInput(body)};
     }
+    case 'astra_gmail_status':
+    case 'astra_gmail_check': {if(!astraPreview())throw Error('invalid');return {};}
     case 'astra_reply_lab_read':
     case 'astra_reply_lab_analyze': {if(!astraPreview())throw Error('invalid');return replyLabInput(body,action);}
     case 'astra_contact_status':
@@ -402,6 +405,11 @@ export default async function creatorOutreach(req,res) {
         return res.status(409).json({code:result.status});
       if(!['ok','not_configured','uncertain'].includes(result?.status))return res.status(502).json({code:'STORAGE'});
       return res.status(200).json(result);
+    }
+    if(['astra_gmail_status','astra_gmail_check'].includes(body.action)){
+      const admin=await supabaseFetch('/rpc/itbmo_accounting_admin',{method:'POST',body:JSON.stringify({p_profile:session.user_id})});
+      if(admin!==true)return res.status(403).json({code:'FORBIDDEN'});
+      return res.status(200).json(body.action==='astra_gmail_check'?await checkGmail():gmailConfiguration());
     }
     if(['astra_reply_lab_read','astra_reply_lab_analyze'].includes(body.action)){
       const result=await replyLab(session.user_id,body.action,data,{db:supabaseFetch,ai:outreachAi});

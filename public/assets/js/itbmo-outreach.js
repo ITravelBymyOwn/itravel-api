@@ -129,6 +129,17 @@
   }
   for(const state of ['open','all'])el('astra-queue-'+state).addEventListener('click',()=>{queueState=state;queueOffset=0;for(const x of ['open','all'])el('astra-queue-'+x).setAttribute('aria-pressed',String(state===x));void loadContactQueue();});
   el('astra-queue-refresh').addEventListener('click',()=>void loadContactQueue());
+  if(el('astra-gmail-check')){
+    const states={not_configured:'Pendiente de autorización',configured:'Credenciales configuradas · sin verificar',verified:'Cuenta y remitente verificados',wrong_account:'Cuenta incorrecta',alias_unverified:'Remitente no verificado',scope_unverified:'Permiso no verificado',authorization_required:'Autorización vencida o revocada',provider_error:'Error de conexión'};
+    const check=el('astra-gmail-check');
+    async function gmailStatus(verify=false){
+      check.disabled=true;el('astra-gmail-status').textContent=verify?'Verificando cuenta y alias…':'';
+      try{const data=await request(verify?'astra_gmail_check':'astra_gmail_status');el('astra-gmail-state').textContent=states[data.status]||'Sin verificar';el('astra-gmail-status').textContent=data.status==='verified'?'Identidad de ITBMO verificada por Gmail. La recepción y el envío siguen deshabilitados.':verify?'No se leyó ningún mensaje ni se envió correo.':'';
+      }catch(e){el('astra-gmail-status').textContent=e.message;}finally{check.disabled=false;}
+    }
+    check.addEventListener('click',()=>void gmailStatus(true));
+    queueDetails.addEventListener('toggle',()=>{if(queueDetails.open)void gmailStatus(false);});
+  }
   const scheduleId=row=>[row.plan_id,row.candidate_index,row.locale,row.version].join(':');
   function schedulePanel(row){
     const details=node('details');details.dataset.astraSchedule=scheduleId(row);details.append(node('summary','Programar revisión de contacto'));
