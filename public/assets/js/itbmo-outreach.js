@@ -152,6 +152,7 @@
     details.addEventListener('toggle',()=>{if(details.open)void render();});details.addEventListener('astra-refresh',()=>{if(details.open)void render();});
     return details;
   }
+  if(el('astra-reply-lab')){
   const replyLab=el('astra-reply-lab'),replyCard=el('astra-reply-card'),replyStatus=el('astra-reply-status');
   const replySelect=field(el('astra-reply-controls'),'Caso de prueba','reply_case',{},Object.fromEntries(Object.entries(languages).filter(([k])=>k!=='other')));replySelect.options[0].remove();replySelect.value='es';
   const replyRefresh=button('Actualizar resultados');el('astra-reply-controls').append(replyRefresh);
@@ -181,6 +182,7 @@
     try{const r=await request('astra_reply_lab_read');replyCases=r.cases;const count=replyCases.filter(x=>x.analysis?.state==='complete').length;el('astra-reply-progress').textContent=count+' de 6 analizadas';if(!keepMessage)replyStatus.textContent='Entorno ficticio · sin correo externo.';}catch(e){replyStatus.textContent=e.message;}finally{replyBusy=false;replySelect.disabled=false;replyRefresh.disabled=false;renderReply();}
   }
   replyLab.addEventListener('toggle',()=>{if(replyLab.open)void loadReplyLab();});replySelect.addEventListener('change',renderReply);replyRefresh.addEventListener('click',()=>void loadReplyLab());
+  }
   function inboxCard(row){
     const card=node('article');card.className='astra-inbox-card';
     const head=node('div');head.className='astra-inbox-head';
