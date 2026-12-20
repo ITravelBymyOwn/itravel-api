@@ -65,3 +65,9 @@ for(const locale of messageLocales)test('commercial value proposition and opt-ou
  const longest=composeMessage(locale,{observation:'a'.repeat(260),idea:'b'.repeat(260)});assert.ok(longest.body.length<=2000);
 });
 test('value proposition accepts only supported locale keys',()=>{for(const x of ['nl','__proto__','constructor',null,undefined])assert.equal(messageValue(x),null);});
+
+const passPhrase={es:/itinerario gratuito por semana/,en:/one free itinerary per week/,de:/kostenlosen Reiseplan pro Woche/,fr:/itinéraire gratuit par semaine/,'pt-BR':/roteiro gratuito por semana/,it:/itinerario gratuito a settimana/};
+for(const language of messageLocales)test('conditional demonstration pass is localized '+language,()=>{
+ const [observation,idea]=sample[language];
+ assert.match(composeMessage(language,{observation,idea}).body,passPhrase[language]);
+});

@@ -207,13 +207,13 @@
     return link;
   }
 
-  function copyButton(label, value) {
+  function copyButton(label, value, feedback) {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'g-button g-button--ghost g-button--compact';
     button.textContent = label;
     button.addEventListener('click', async () => {
-      const status = el('copy-status');
+      const status = feedback || el('copy-status');
       try {
         await navigator.clipboard.writeText(value);
         status.textContent = t('Copiado al portapapeles.', 'Copied to clipboard.');
@@ -278,10 +278,11 @@
     const instructions = document.createElement('p'); instructions.textContent = words[8];
     const code = document.createElement('input'); code.readOnly = true; code.value = pass.code; code.setAttribute('aria-label',words[4]);
     const actions = document.createElement('div'); actions.className='admin-section-links';
-    const copy = copyButton(words[4],pass.code);
+    const feedback = document.createElement('p'); feedback.setAttribute('role','status');
+    const copy = copyButton(words[4],pass.code,feedback);
     const open = document.createElement('a'); open.className='g-button g-button--ghost g-button--compact';
     open.textContent=words[5]; open.href='/planner.html?' + new URLSearchParams({lang:locale.publicLanguage(lang)});
-    actions.append(copy,open); panel.append(instructions,code,actions);
+    actions.append(copy,open); panel.append(instructions,code,actions,feedback);
   }
 
   function render(summary) {
