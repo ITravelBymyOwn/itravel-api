@@ -1,0 +1,19 @@
+.sj-panel{display:grid;gap:12px;padding:16px;margin:0 0 18px;border:1px solid #a7dbe5;border-radius:17px;background:linear-gradient(130deg,#f7fdff,#eef7fa);color:#12354a}
+.sj-panel h4{margin:0;font-size:1rem;font-weight:750;color:#12354a}
+.sj-panel p{margin:0;line-height:1.45}
+.sj-panel .sj-note{font-size:.82rem;color:#426273}
+.sj-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.sj-card{display:flex;flex-direction:column;gap:8px;border:1px solid #cbe0e5;border-radius:13px;background:white;padding:13px;min-width:0}
+.sj-card strong{color:#12354a;font-size:.97rem;overflow-wrap:anywhere}
+.sj-card p,.sj-card small{font-size:.83rem;color:#355665;overflow-wrap:anywhere}
+.sj-panel .sj-warning{color:#8b4809}
+.sj-card a{font-size:.76rem;color:#086b84;text-decoration:underline}
+.sj-card button{margin-top:auto;border:0;border-radius:10px;background:#166b81;color:#fff;font-weight:700;padding:9px 12px;min-height:40px;cursor:pointer}
+.sj-card button:disabled{background:#d9e5e9;color:#375868;cursor:default}
+.sj-panel input,.sj-card select{width:100%;min-width:0;padding:9px;border:1px solid #a8c7d0;border-radius:9px;background:white;color:#12354a}
+.sj-panel :focus-visible{outline:3px solid #f17c4a;outline-offset:2px}
+.sj-guide{padding:10px;background:#fff;border:1px solid #cbe0e5;border-radius:10px}
+.sj-guide summary{cursor:pointer;font-weight:650;padding:5px}
+.sj-guide details{padding:5px 8px}
+.sj-guide p{font-size:.86rem}
+@media(max-width:540px){.sj-grid{grid-template-columns:1fr}.sj-panel{padding:12px}}
