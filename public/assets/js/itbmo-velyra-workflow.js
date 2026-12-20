@@ -55,7 +55,7 @@
     if(permission===null)return {key:'missing',title:'Falta permiso de contacto',description:'Registra una autorización explícita si existe. Una dirección pública no equivale a permiso.',action:'Ver requisitos'};
     if(permission?.blocked===true)return {key:'blocked',title:'No contactar',description:'Esta dirección está excluida. No utilizar el mensaje ni programar un envío.',action:'Ver exclusión'};
     if(permission?.blocked!==false||typeof permission.recipient!=='string'||!permission.recipient||!['explicit_request','documented_permission'].includes(permission.kind))return {key:'check',title:'Permiso no verificable',description:'Vuelve a consultar. No se ha confirmado que se pueda contactar.',action:'Consultar permiso'};
-    return {key:'internal_ready',title:'Permiso registrado · preparar seguimiento',description:'Texto y permiso registrados. Puedes programar una revisión interna; el envío externo sigue desactivado.',action:'Programar revisión'};
+    return {key:'internal_ready',title:'Permiso registrado · preparar seguimiento',description:'Texto y permiso registrados. Ensaya los controles de despacho o programa una revisión interna. El envío externo sigue desactivado.',action:'Ensayar despacho'};
   }
   const api=Object.freeze({prospectAction,todayAction,campaignActivity,campaignNext,communicationNext});
   if(typeof module==='object'&&module.exports)module.exports=api;

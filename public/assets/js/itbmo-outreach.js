@@ -245,7 +245,7 @@
         lookupEmail=value;
         status.textContent=data.blocked?'No contactar · '+exclusionReasons[data.reason]+'.':'No hay exclusión registrada. Esto no autoriza el contacto.';
         blockForm.hidden=data.blocked!==false;check.checked=false;reason.value='';
-        if(blocking){for(const panel of inboxRows.querySelectorAll('[data-astra-permission]'))panel.dispatchEvent(new Event('astra-refresh'));}
+        if(blocking){for(const panel of inboxRows.querySelectorAll('[data-astra-permission],[data-astra-rehearsal]'))panel.dispatchEvent(new Event('astra-refresh'));}
       }catch(e){status.textContent=e.message;blockForm.hidden=true;}finally{busy=false;lookup.disabled=block.disabled=false;}
     }
     form.addEventListener('submit',e=>{e.preventDefault();if(form.reportValidity())void query(false);});
@@ -279,6 +279,31 @@
       }catch(e){if(n===seq){onStatus(false);content.replaceChildren(node('p',e.message));}}
     }
     details.addEventListener('toggle',()=>{if(details.open)void render();});details.addEventListener('astra-refresh',()=>{if(details.open)void render();else onStatus(false);});
+    return details;
+  }
+  function dispatchRehearsalPanel(row){
+    const details=node('details');details.dataset.astraRehearsal='true';details.append(node('summary','Ensayar despacho (sin envío)'));
+    const content=node('div');details.append(content);
+    const key={...messageKey(row),version:row.version};
+    let seq=0,busy=false;
+    async function render(){
+      const n=++seq;content.replaceChildren(node('p','Comprobando requisitos…'));
+      try{
+        const data=await request('astra_dispatch_status',key);if(n!==seq)return;
+        content.replaceChildren();
+        const labels={permission_required:'Falta permiso de contacto.',recipient_blocked:'Dirección excluida: no contactar.',prior_dispatch:'Existe un despacho anterior. Revisa su historial antes de continuar.',simulated:'Ensayo registrado correctamente. Ningún correo fue enviado.',ready:'Texto aprobado y permiso registrado; no hay exclusiones ni despacho anterior registrado.'};
+        content.append(node('p',labels[data.state]||'Estado no verificable.'));
+        if(data.state==='simulated'){content.append(node('p','Fecha del ensayo: '+timeLabel(data.created_at)));return;}
+        if(data.state!=='ready')return;
+        const form=node('form');form.className='astra-inbox-editor';
+        const check=confirmation(form,' Confirmo que quiero probar los controles internos, sin enviar un correo.');
+        const submit=button('Ejecutar ensayo','submit');submit.classList.add('astra-primary');
+        const status=node('p');status.setAttribute('role','status');form.append(submit,status);content.append(form);
+        form.addEventListener('submit',async e=>{e.preventDefault();if(busy||!form.reportValidity())return;busy=true;submit.disabled=true;try{await request('astra_dispatch_rehearse',{...key,confirmed:check.checked});await render();}catch(err){status.textContent=err.message;submit.disabled=false;}finally{busy=false;}});
+      }catch(e){if(n===seq)content.replaceChildren(node('p',e.message));}
+    }
+    details.addEventListener('toggle',()=>{if(details.open)void render();});
+    details.addEventListener('astra-refresh',()=>{if(details.open)void render();});
     return details;
   }
   const scheduleId=row=>[row.plan_id,row.candidate_index,row.locale,row.version].join(':');
@@ -413,25 +438,25 @@
       const next=node('section');next.className='astra-communication-next';next.setAttribute('aria-label','Siguiente paso');
       const heading=node('strong'),description=node('p'),go=button('Consultar permiso');description.setAttribute('role','status');
       next.append(heading,description,go);
-      let permissionDetails,scheduleDetails,action;
+      let permissionDetails,scheduleDetails,rehearsalDetails,action;
       function renderStep(loaded=false,permission){
         action=workflow.communicationNext({current:row.current,reviewState:row.review_state,permissionLoaded:loaded,permission});
         next.dataset.state=action.key;heading.textContent=action.title;description.textContent=action.description;
         go.hidden=!action.action;go.textContent=action.action||'';
       }
       if(row.current&&row.review_state==='approved'){
-        permissionDetails=permissionPanel(row,renderStep);scheduleDetails=schedulePanel(row);
+        permissionDetails=permissionPanel(row,(loaded,permission)=>{renderStep(loaded,permission);rehearsalDetails?.dispatchEvent(new Event('astra-refresh'));});scheduleDetails=schedulePanel(row);rehearsalDetails=dispatchRehearsalPanel(row);
         go.addEventListener('click',()=>{
-          const target=action.key==='internal_ready'?scheduleDetails:permissionDetails;
+          const target=action.key==='internal_ready'?rehearsalDetails:permissionDetails;
           if(!target)return;
           if(target.open&&action.key==='check')target.dispatchEvent(new Event('astra-refresh'));
           else target.open=true;
           target.scrollIntoView({block:'nearest'});target.querySelector('summary')?.focus({preventScroll:true});
         });
-        card.append(permissionDetails,scheduleDetails);
+        card.append(permissionDetails,rehearsalDetails,scheduleDetails);
       }
       renderStep();card.insertBefore(next,form);
-    }else if(row.current&&row.review_state==='approved')card.append(permissionPanel(row),schedulePanel(row));
+    }else if(row.current&&row.review_state==='approved')card.append(permissionPanel(row),dispatchRehearsalPanel(row),schedulePanel(row));
     card.append(node('p','Actualizado: '+timeLabel(row.updated_at)+' · Versión '+row.version),history);
     return card;
   }

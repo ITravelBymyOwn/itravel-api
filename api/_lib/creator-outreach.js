@@ -1,3 +1,4 @@
+import {rehearsalInput,rehearsalRpc} from './astra-dispatch-rehearsal.mjs';
 import {messageValue,messageLocales} from './astra-message-rules.mjs';
 import {permissionInput,permissionRpc} from './astra-contact-permission.mjs';
 import {gmailConfiguration,checkGmail,gmailInternalPilot} from './astra-gmail-connection.mjs';
@@ -89,6 +90,8 @@ function payload(body, action) {
       return {id:body.id,version,...assessmentInput(body)};
     }
     case 'astra_message_value': {if(!astraPreview()||!messageLocales.includes(body.locale))throw Error('invalid');return {locale:body.locale};}
+    case 'astra_dispatch_status':
+    case 'astra_dispatch_rehearse': {if(!astraPreview())throw Error('invalid');return rehearsalInput(body,action);}
     case 'astra_permission_read':
     case 'astra_permission_record':
     case 'astra_permission_lookup':
@@ -421,6 +424,17 @@ export default async function creatorOutreach(req,res) {
       const admin=await supabaseFetch('/rpc/itbmo_accounting_admin',{method:'POST',body:JSON.stringify({p_profile:session.user_id})});
       if(!astraPreview()||admin!==true)return res.status(403).json({code:'FORBIDDEN'});
       return res.status(200).json({status:'ok',value:messageValue(data.locale)});
+    }
+    if(['astra_dispatch_status','astra_dispatch_rehearse'].includes(body.action)){
+      if(!astraPreview())return res.status(403).json({code:'FORBIDDEN'});
+      const admin=await supabaseFetch('/rpc/itbmo_accounting_admin',{method:'POST',body:JSON.stringify({p_profile:session.user_id})});
+      if(admin!==true)return res.status(403).json({code:'FORBIDDEN'});
+      const result=await rehearsalRpc(session.user_id,data,supabaseFetch);
+      if(result?.status==='forbidden')return res.status(403).json({code:'FORBIDDEN'});
+      if(result?.status==='invalid')return res.status(400).json({code:'INVALID'});
+      if(['campaign_conflict','missing','not_approved','market_blocked'].includes(result?.status))return res.status(409).json({code:result.status});
+      if(result?.status!=='ok')return res.status(502).json({code:'STORAGE'});
+      return res.status(200).json(result);
     }
     if(['astra_permission_read','astra_permission_record','astra_permission_lookup','astra_permission_block'].includes(body.action)){
       if(!astraPreview())return res.status(403).json({code:'FORBIDDEN'});

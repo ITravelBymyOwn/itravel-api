@@ -30,5 +30,5 @@ test('approved text requires permission check; uncertain and excluded contacts s
 });
 test('permission does not authorize send and only recommends internal review',()=>{
  const result=workflow.communicationNext({current:true,reviewState:'approved',permissionLoaded:true,permission:{blocked:false,recipient:'x@example.com',kind:'explicit_request'}});
- assert.equal(result.key,'internal_ready');assert.equal(result.action,'Programar revisión');assert.match(result.description,/envío externo sigue desactivado/);
+ assert.equal(result.key,'internal_ready');assert.equal(result.action,'Ensayar despacho');assert.match(result.description,/envío externo sigue desactivado/);
 });
