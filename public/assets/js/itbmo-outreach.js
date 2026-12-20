@@ -13,11 +13,25 @@
   Object.assign(errors,{missing:'La ficha ya no está disponible. Actualiza la lista.'});
   const marketControls=[];
   const regionNames=new Intl.DisplayNames(['es'],{type:'region',fallback:'code'});
-  let astraInitialized=false, marketCodes=[];
+  let astraInitialized=false, marketCodes=[],payoutMarketGroups={},starterMarkets=[];
   const todaySnapshot={due:null,contact:null,pending:null,campaigns:null};
   let todayBusy=false;
   Object.assign(errors,{MARKET_BLOCKED:'Ese mercado no está habilitado para compradores de Creem.',ASTRA_COMMUNICATIONS_PAUSED:'Los envíos están pausados en VELYRA durante las pruebas.'});
-  function selectMarket(form,label,name,required=false){const entries=marketCodes.map(code=>[code,marketLabel(code)]).sort((a,b)=>a[1].localeCompare(b[1],'es'));const select=field(form,label,name,{required},Object.fromEntries(entries));if(!marketCodes.length)marketControls.push(select);return select;}
+  function payoutClass(code){return Object.keys(payoutMarketGroups).find(key=>payoutMarketGroups[key]?.includes(code))||'unverified';}
+  const payoutLabels={documented:'PayPal documentado · verificar cuenta',conditional:'PayPal con condiciones · verificar ruta',unverified:'Método de cobro por confirmar',alternative_required:'Requiere alternativa a PayPal'};
+  function payoutLabel(code){return code?payoutLabels[payoutClass(code)]:'País del perfil por confirmar';}
+  function fillMarketSelect(select){
+    const prior=select.value;
+    select.replaceChildren(new Option(select.required?'Selecciona un mercado':'Sin especificar',''));
+    const entries=marketCodes.map(code=>[code,marketLabel(code)]).sort((a,b)=>a[1].localeCompare(b[1],'es'));
+    for(const key of ['documented','conditional','unverified','alternative_required']){
+      const rows=entries.filter(([code])=>payoutClass(code)===key);if(!rows.length)continue;
+      const group=node('optgroup');group.label=key==='documented'?'Prioritarios · PayPal documentado':payoutLabels[key];
+      for(const [code,label] of rows)group.append(new Option(label,code));select.append(group);
+    }
+    if(marketCodes.includes(prior))select.value=prior;
+  }
+  function selectMarket(form,label,name,required=false){const select=field(form,label,name,{required},{});marketControls.push(select);if(marketCodes.length)fillMarketSelect(select);return select;}
   function showView(name,target,generalInbox=false){
     if(!el('astra-communications').hidden&&(inboxBusy||!canLeaveInbox()))return false;
     if(name==='communications'&&generalInbox){inboxPlan=null;inboxLocale.value='';inboxState='pending';inboxOffset=0;}
@@ -68,8 +82,15 @@
     if(astraInitialized)return;astraInitialized=true;void refreshToday();
     try{
       const data=await request('astra_markets');marketCodes=data.markets;
-      const entries=marketCodes.map(code=>[code,marketLabel(code)]).sort((a,b)=>a[1].localeCompare(b[1],'es'));
-      for(const select of marketControls){const prior=select.value;select.replaceChildren(new Option(select.required?'Selecciona un mercado':'Sin especificar',''),...entries.map(([code,label])=>new Option(label,code)));if(marketCodes.includes(prior))select.value=prior;}
+      payoutMarketGroups=data.payout?.groups||{};starterMarkets=data.payout?.starters||[];
+      for(const select of marketControls)fillMarketSelect(select);
+      const starter=el('astra-starter-market');
+      starter.replaceChildren(new Option('Selecciona un mercado',''),...starterMarkets.map(({code,locale})=>new Option(marketLabel(code)+' · '+languages[locale]+(payoutClass(code)==='conditional'?' · verificar condiciones':''),code)));
+      starter.disabled=!starterMarkets.length;
+      el('astra-starter-go').disabled=!starter.value;
+      el('astra-payout-summary').textContent=data.payout?
+        (payoutMarketGroups.documented?.length||0)+' mercados con PayPal documentado; '+(payoutMarketGroups.conditional?.length||0)+' con condiciones o evidencia parcial. Ningún beneficiario está validado por esta lista.':'No se pudo confirmar la cobertura de cobro.';
+      for(const label of document.querySelectorAll('[data-payout-country]'))label.textContent=payoutLabel(label.dataset.payoutCountry);
       el('astra-market-count').textContent=marketCodes.length;el('astra-market-status').textContent='Mercados de compradores · revisión '+data.version+'. Ucrania requiere validación territorial.';
     }catch(e){el('astra-market-status').textContent=e.message+' No se habilitarán búsquedas.';}
   }
@@ -1166,6 +1187,17 @@
   selectMarket(campaignForm,'Mercado de la audiencia','market',true);
   field(campaignForm,'Idioma de comunicación','language',{required:true},campaignLanguages);
   field(campaignForm,'Objetivo de la campaña','goal',{required:true,minLength:5,maxLength:240,multiline:true,placeholder:'Ej. Encontrar blogs que recomienden viajes por cuenta propia.'});
+  el('astra-starter-market').addEventListener('change',()=>{el('astra-starter-go').disabled=!starterMarkets.some(x=>x.code===el('astra-starter-market').value);});
+  el('astra-starter-go').addEventListener('click',()=>{
+    const chosen=starterMarkets.find(x=>x.code===el('astra-starter-market').value);if(!chosen)return;
+    const inputs=campaignForm.elements;
+    if([inputs.name,inputs.market,inputs.language,inputs.goal].some(input=>input.value)&&!window.confirm('¿Reemplazar el borrador de campaña que estás editando?'))return;
+    if(!showView('results','campaign-new'))return;
+    inputs.name.value='Aliados de viajes · '+marketLabel(chosen.code);
+    inputs.market.value=chosen.code;inputs.language.value=chosen.locale;
+    inputs.goal.value='Identificar creadores de viajes por libre con audiencia en '+marketLabel(chosen.code)+', validar afinidad, fuentes públicas, canal de contacto y residencia/método de cobro antes de un convenio.';
+    inputs.name.focus();
+  });
   const createDraft=button('Crear borrador','submit');
   const createPlan=button('Crear borrador y generar estrategia','submit');
   createPlan.classList.add('astra-primary');
@@ -2177,6 +2209,7 @@
     article.append(node('h3',row.name),node('p',[channels[row.channel],marketLabel(row.country),languages[row.language],row.topic,
       row.audience == null ? null : new Intl.NumberFormat('es-CR').format(row.audience)+' de audiencia'].filter(Boolean).join(' · ')),
       node('p',[stages[row.stage],followupLabels[row.followup_state],row.next_on].filter(Boolean).join(' · ')),link);
+    const payoutNote=node('p',payoutLabel(row.country));payoutNote.dataset.payoutCountry=row.country||'';payoutNote.className='astra-form-status';article.append(payoutNote);
     const indicator=node('div');indicator.className='astra-prospect-overview';
     const scoreBox=node('div');scoreBox.className='astra-prospect-score';const coverageBox=node('div');coverageBox.className='astra-prospect-score';indicator.append(scoreBox,coverageBox);
     const nextTask=node('div');nextTask.className='astra-prospect-next';

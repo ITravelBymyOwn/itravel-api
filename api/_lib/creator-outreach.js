@@ -14,6 +14,7 @@ import { astraCampaign, campaignInput } from './astra-campaign-store.mjs';
 import { assessmentInput } from './astra-assessment.mjs';
 import { astraEvaluation, withAstraSummaries } from './astra-evaluation-store.mjs';
 import { astraPreview, ASTRA_MARKETS, ASTRA_MARKET_SOURCE, ASTRA_MARKET_VERSION, requireMarket } from './astra-policy.mjs';
+import { payoutMarketSnapshot } from './astra-payout-markets.mjs';
 import { outreachAddress, outreachInbound, outreachMail, outreachMailConfig } from './creator-outreach-mail.js';
 import { outreachAi } from './creator-outreach-ai.js';
 import { isCreatorQaDatabase } from './creator-portal.js';
@@ -512,7 +513,7 @@ export default async function creatorOutreach(req,res) {
       const admin = await supabaseFetch('/rpc/itbmo_accounting_admin',{method:'POST',
         body:JSON.stringify({p_profile:session.user_id})});
       if (admin !== true) return res.status(403).json({code:'FORBIDDEN'});
-      if (body.action==='astra_markets') return res.status(200).json({status:'ok',markets:ASTRA_MARKETS,source:ASTRA_MARKET_SOURCE,version:ASTRA_MARKET_VERSION});
+      if (body.action==='astra_markets') return res.status(200).json({status:'ok',markets:ASTRA_MARKETS,source:ASTRA_MARKET_SOURCE,version:ASTRA_MARKET_VERSION,payout:astraPreview()?payoutMarketSnapshot():null});
       if (body.action==='integrations_status') return res.status(200).json({status:'ok',rows:integrationReadiness(process.env)});
       const key = process.env.YOUTUBE_OUTREACH_API_KEY?.trim();
       if (!key) return res.status(200).json({status:'not_configured'});
