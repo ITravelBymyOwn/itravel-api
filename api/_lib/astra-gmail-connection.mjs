@@ -51,9 +51,26 @@ export function internalPilotMessage(){
 }
 export async function gmailInternalPilot(actor,action,{db,env=process.env,fetcher=fetch}){
  const base={recipient:GMAIL_ACCOUNT,from:GMAIL_ALIAS,external_send_enabled:false};
- if(!astraPreview(env)||!['status','send'].includes(action))return {...base,status:'unavailable'};
- const existing=await db(pilotPath+'&select=state,created_at,finished_at&limit=1');
+ if(!astraPreview(env)||!['status','send','verify_receipt'].includes(action))return {...base,status:'unavailable'};
+ const existing=await db(pilotPath+'&select=state,created_at,finished_at'+(action==='verify_receipt'?',provider_message_id':'')+'&limit=1');
  if(!Array.isArray(existing))return {...base,status:'storage_unavailable'};
+ if(action==='verify_receipt'){
+  const row=existing[0];
+  if(row?.state!=='accepted'||typeof row.provider_message_id!=='string'||! /^[a-zA-Z0-9_-]{1,128}$/.test(row.provider_message_id))return {...base,status:'receipt_not_available'};
+  const connection=await verifiedGmail(env,fetcher);
+  if(connection.status!=='verified')return {...base,status:connection.status};
+  try{
+   const query=new URLSearchParams({format:'metadata'});
+   for(const name of ['From','To','Reply-To','Subject'])query.append('metadataHeaders',name);
+   const response=await fetcher(BASE+'/messages/'+encodeURIComponent(row.provider_message_id)+'?'+query,{method:'GET',headers:{Authorization:'Bearer '+connection.access_token},redirect:'error',signal:AbortSignal.timeout(10000)});
+   if(!response.ok)return {...base,status:'receipt_not_available'};
+   const data=await response.json();
+   const header=name=>{const hs=data?.payload?.headers;if(!Array.isArray(hs))return null;const values=hs.filter(x=>x?.name?.toLowerCase()===name.toLowerCase());return values.length===1&&typeof values[0].value==='string'?values[0].value.trim():null;};
+   const address=(value,expected)=>typeof value==='string'&&(value.toLowerCase()===expected||value.toLowerCase()==='itbmo affiliates <'+expected+'>');
+   if(data?.id!==row.provider_message_id||!address(header('From'),GMAIL_ALIAS)||!address(header('To'),GMAIL_ACCOUNT)||!address(header('Reply-To'),GMAIL_ALIAS)||header('Subject')!=='VELYRA - prueba interna de conexion Gmail')return {...base,status:'receipt_headers_unverified'};
+   return {...base,status:Array.isArray(data.labelIds)&&data.labelIds.includes('INBOX')?'receipt_verified':'receipt_headers_verified'};
+  }catch{return {...base,status:'receipt_not_available'};}
+ }
  if(existing.length)return {...base,status:existing[0].state,created_at:existing[0].created_at,finished_at:existing[0].finished_at};
  if(action==='status')return {...base,status:'not_attempted'};
  const connection=await verifiedGmail(env,fetcher);

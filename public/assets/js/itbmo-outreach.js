@@ -197,6 +197,7 @@
     }
     const pilot=el('astra-gmail-pilot'),pilotStatus=el('astra-gmail-pilot-status');
     const pilotLabels={not_attempted:'Sin prueba registrada.',accepted:'Gmail aceptó la prueba. Comprueba el remitente y la recepción en el buzón corporativo.',reserved:'Intento registrado: revisar el buzón antes de continuar.',uncertain:'Resultado incierto: no repetir; revisar el buzón.',already_attempted:'Hay un intento registrado. Actualiza el estado.',storage_unavailable:'Registro no disponible.'};
+    const receipt=el('astra-gmail-receipt'),receiptStatus=el('astra-gmail-receipt-status');
     let pilotBusy=false;
     async function pilotAction(send=false){
       if(!pilot||pilotBusy)return;
@@ -205,10 +206,17 @@
       try{
         const data=await request(send?'astra_gmail_pilot_send':'astra_gmail_pilot_status',send?{confirmed:true}:{});
         pilotStatus.textContent=pilotLabels[data.status]||states[data.status]||'Prueba no disponible.';
+        if(receipt)receipt.disabled=data.status!=='accepted';
         pilot.disabled=data.status!=='not_attempted'&&!['not_configured','wrong_account','alias_unverified','scope_unverified','authorization_required','provider_error'].includes(data.status);
       }catch(e){pilotStatus.textContent=e.message;pilot.disabled=true;}finally{pilotBusy=false;}
     }
     pilot?.addEventListener('click',()=>void pilotAction(true));
+    receipt?.addEventListener('click',async()=>{
+      receipt.disabled=true;receiptStatus.textContent='Verificando únicamente el correo interno…';
+      try{const data=await request('astra_gmail_pilot_verify_receipt');
+        receiptStatus.textContent=({receipt_verified:'Recepción confirmada en bandeja de entrada; remitente, destino y respuesta correctos.',receipt_headers_verified:'Remitente, destino y respuesta correctos. Gmail no confirma bandeja de entrada; revisar manualmente.',receipt_headers_unverified:'No coinciden los encabezados esperados. Revisar manualmente.',receipt_not_available:'No se pudo confirmar la recepción. No se reenviará la prueba.'})[data.status]||states[data.status]||'Recepción no confirmada.';
+      }catch(e){receiptStatus.textContent=e.message;}finally{receipt.disabled=false;}
+    });
     check.addEventListener('click',()=>void gmailStatus(true));
     const mailSettings=el('astra-mail-settings')||queueDetails;mailSettings.addEventListener('toggle',()=>{if(mailSettings.open){void gmailStatus(false);void pilotAction(false);}});
   }

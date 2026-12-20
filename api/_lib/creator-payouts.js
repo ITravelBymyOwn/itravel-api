@@ -94,6 +94,7 @@ export async function creatorPayoutAction(body, { database, paypal, environment,
     if (environment !== 'sandbox') return { ok: false, code: 'LIVE_RECONCILIATION_REQUIRED' };
 
     if (velyraSandbox(env,environment) && payout.amount_cents < sandboxMinimum(env,environment)) return { ok:false, code:'PAYOUT_BELOW_MINIMUM' };
+    if (velyraSandbox(env,environment)) return {ok:false,code:'VELYRA_ADMIN_APPROVAL_REQUIRED'};
     const reserved = await database('/rpc/itbmo_start_creator_payout', {
       method: 'POST',
       body: JSON.stringify({ p_payout: payout.id, p_environment: environment, p_amount_cents: payout.amount_cents })
@@ -156,6 +157,10 @@ export async function runSandboxCreatorSettlement({ database, paypal, environmen
   );
   for (const balance of balances) {
     const amount = Number(balance.payable_cents);
+    if (velyraSandbox(env,environment)) {
+      results.push({creator_id:balance.creator_id,ok:true,state:'review_candidate',amount_cents:amount,payment_enabled:false});
+      continue;
+    }
     try {
       const prepared = await creatorPayoutAction({
         action: 'creator_payout_prepare', creator_id: balance.creator_id, amount_cents: amount

@@ -93,6 +93,7 @@ function payload(body, action) {
     case 'astra_permission_record':
     case 'astra_permission_lookup':
     case 'astra_permission_block': {if(!astraPreview())throw Error('invalid');return permissionInput(body,action);}
+    case 'astra_gmail_pilot_verify_receipt':
     case 'astra_gmail_pilot_status':
     case 'astra_gmail_pilot_send': {if(!astraPreview()||action==='astra_gmail_pilot_send'&&body.confirmed!==true)throw Error('invalid');return {};}
     case 'astra_gmail_status':
@@ -430,10 +431,10 @@ export default async function creatorOutreach(req,res) {
       if(result?.status!=='ok')return res.status(502).json({code:'STORAGE'});
       return res.status(200).json(result);
     }
-    if(['astra_gmail_pilot_status','astra_gmail_pilot_send'].includes(body.action)){
+    if(['astra_gmail_pilot_status','astra_gmail_pilot_send','astra_gmail_pilot_verify_receipt'].includes(body.action)){
       const admin=await supabaseFetch('/rpc/itbmo_accounting_admin',{method:'POST',body:JSON.stringify({p_profile:session.user_id})});
       if(!astraPreview()||admin!==true)return res.status(403).json({code:'FORBIDDEN'});
-      return res.status(200).json(await gmailInternalPilot(session.user_id,body.action.endsWith('_send')?'send':'status',{db:supabaseFetch}));
+      return res.status(200).json(await gmailInternalPilot(session.user_id,body.action.endsWith('_send')?'send':body.action.endsWith('_verify_receipt')?'verify_receipt':'status',{db:supabaseFetch}));
     }
     if(['astra_gmail_status','astra_gmail_check'].includes(body.action)){
       const admin=await supabaseFetch('/rpc/itbmo_accounting_admin',{method:'POST',body:JSON.stringify({p_profile:session.user_id})});

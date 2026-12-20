@@ -25,3 +25,11 @@ test('sandbox settlement query uses $50 but live is still blocked',async()=>{
  const result=await creatorPayoutAction({action:'creator_payout_submit',payout_id:id,amount_cents:5000},{database:async()=>[{id,state:'prepared',amount_cents:5000}],paypal:never,environment:'live',env});
  assert.equal(result.code,'LIVE_RECONCILIATION_REQUIRED');
 });
+test('VELYRA automatic sandbox settlement returns review candidates without reserving or sending',async()=>{
+ const result=await runSandboxCreatorSettlement({database:async(path,options)=>{assert.equal(options,undefined);return path.includes('payable_cents=gte.5000')?[{creator_id:id,payable_cents:5000}]:[];},paypal:never,environment:'sandbox',env});
+ assert.deepEqual(result.results,[{creator_id:id,ok:true,state:'review_candidate',amount_cents:5000,payment_enabled:false}]);
+});
+test('VELYRA prepared sandbox payout may not submit before admin approval workflow exists',async()=>{
+ const r=await creatorPayoutAction({action:'creator_payout_submit',payout_id:id,amount_cents:5000},{database:async(path,options)=>{assert.equal(options,undefined);return [{id,state:'prepared',amount_cents:5000}]},paypal:never,environment:'sandbox',env});
+ assert.equal(r.code,'VELYRA_ADMIN_APPROVAL_REQUIRED');
+});

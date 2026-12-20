@@ -59,3 +59,23 @@ test('missing or unverified OAuth never makes a claim or sends',async()=>{
  const result=await gmailInternalPilot('admin','send',{db:f.db,env:{...e,ASTRA_GMAIL_REFRESH_TOKEN:''},fetcher:()=>assert.fail()});
  assert.equal(result.status,'not_configured');assert.equal((await gmailInternalPilot('admin','status',{db:f.db,env:e,fetcher:()=>assert.fail()})).status,'not_attempted');
 });
+
+test('receipt check only reads metadata for the reserved accepted test message; no body or other mailbox search',async()=>{
+ const f=pilotFixtures();const opts={...f,env:e};
+ await gmailInternalPilot('admin','send',opts);
+ const fetcher=async(url,o)=>{
+  if(!url.includes('/messages/qa_message_1?'))return f.fetcher(url,o);
+  const u=new URL(url);assert.equal(o.method,'GET');assert.equal(u.searchParams.get('format'),'metadata');
+  assert.deepEqual(u.searchParams.getAll('metadataHeaders'),['From','To','Reply-To','Subject']);
+  return reply({id:'qa_message_1',labelIds:['INBOX','SENT'],payload:{headers:[
+   {name:'From',value:'ITBMO Affiliates <'+GMAIL_ALIAS+'>'},{name:'To',value:GMAIL_ACCOUNT},{name:'Reply-To',value:GMAIL_ALIAS},{name:'Subject',value:'VELYRA - prueba interna de conexion Gmail'}]}});
+ };
+ const r=await gmailInternalPilot('admin','verify_receipt',{db:f.db,fetcher,env:e});assert.equal(r.status,'receipt_verified');assert.equal(r.external_send_enabled,false);assert.ok(!JSON.stringify(r).includes('qa_message_1'));
+ const noInbox=async(url,o)=>url.includes('/messages/qa_message_1?')?reply({...await (await fetcher(url,o)).json(),labelIds:['SENT']}):fetcher(url,o);
+ assert.equal((await gmailInternalPilot('admin','verify_receipt',{db:f.db,fetcher:noInbox,env:e})).status,'receipt_headers_verified');
+ const wrong=async(url,o)=>url.includes('/messages/qa_message_1?')?reply({id:'other',labelIds:['INBOX']}):fetcher(url,o);
+ assert.equal((await gmailInternalPilot('admin','verify_receipt',{db:f.db,fetcher:wrong,env:e})).status,'receipt_headers_unverified');
+});
+test('receipt verification before a pilot makes no Google calls',async()=>{
+ const f=pilotFixtures();assert.equal((await gmailInternalPilot('admin','verify_receipt',{db:f.db,fetcher:()=>assert.fail(),env:e})).status,'receipt_not_available');
+});
