@@ -778,7 +778,39 @@
         const li=document.createElement('li');li.textContent=message;steps.append(li);
       }
       const note=document.createElement('p');note.textContent='Política aprobada: '+review.retention_days+' días de retención mínima y tarifa ordinaria a cargo de ITBMO. Saldo QA aún no recalculado con la nueva retención. Solo consulta: no autoriza ni envía pagos. No incluye conversión de moneda.';
-      panel.append(title,readiness,state,stats,cycle,steps,note);card.append(panel);
+      const proposal=document.createElement('div');proposal.className='creator-share';
+      const proposalTitle=document.createElement('h4');proposalTitle.textContent='Propuesta interna de liquidación';
+      const proposalStatus=document.createElement('p');proposalStatus.setAttribute('role','status');proposalStatus.textContent='Consulta la elegibilidad y el historial de revisión sin mover fondos.';
+      const controls=document.createElement('div');controls.className='admin-section-links';
+      const button=(label,fn)=>{const btn=document.createElement('button');btn.type='button';btn.className='g-button g-button--ghost g-button--compact';btn.textContent=label;btn.addEventListener('click',fn);return btn;};
+      const reasons={inactive:'Convenio no activo.',recipient_missing:'Falta destinatario PayPal válido en USD.',balance_review:'Saldo no verificable.',existing_payout:'Existe una liquidación en el mes o un lote abierto.',below_minimum:'No alcanza US$50.',retention_or_review:'Hay ventas con menos de 15 días, no confirmadas o pendientes de revisión.',eligible:'Candidato a propuesta interna.'};
+      const designations={none:'Sin propuesta registrada.',prepared:'Propuesta preparada; falta revisión administrativa.',approved_qa:'Revisión QA aprobada; no autoriza pago.',discarded:'Propuesta descartada.',stale:'Propuesta histórica: cambió la información. No puede aprobarse.'};
+      let busy=false;
+      async function run(mode,draft=null,confirm=false){
+        if(busy)return;busy=true;
+        controls.querySelectorAll('button,input').forEach(x=>x.disabled=true);
+        proposalStatus.textContent='Consultando…';
+        try{
+          const data=await request('creator_payout_review_qa',{code:row.code,mode,draft_id:draft,confirm});
+          const r=data.review;
+          if(!data.ok||!r){proposalStatus.textContent=reasons[r?.status]||'La revisión no está vigente o no pudo completarse. Actualiza antes de continuar.';controls.replaceChildren(button('Consultar propuesta',()=>run('inspect')));return;}
+          proposalStatus.textContent=(reasons[r.eligibility]||'')+' '+(designations[r.state]||'')+(r.amount_cents!=null?' Importe: '+usd(r.amount_cents)+' · Fecha prevista: '+r.proposed_date.split('-').reverse().join('/'):'');
+          controls.replaceChildren(button('Actualizar',()=>run('inspect')));
+          if(r.eligibility==='eligible'&&['none','stale'].includes(r.state))controls.append(button('Preparar propuesta QA',()=>run('prepare')));
+          if(r.state==='prepared'){
+            const label=document.createElement('label'),check=document.createElement('input');check.type='checkbox';
+            label.append(check,document.createTextNode(' Confirmo que revisé el importe y la fecha. Esta aprobación es solo de prueba.'));
+            const approve=button('Aprobar revisión QA',()=>run('approve',r.draft_id,check.checked));
+            const discard=button('Descartar propuesta',()=>run('discard',r.draft_id,check.checked));
+            approve.disabled=discard.disabled=true;check.addEventListener('change',()=>{approve.disabled=discard.disabled=!check.checked;});
+            controls.append(label,approve,discard);
+          }
+        }catch{proposalStatus.textContent='No se pudo confirmar el resultado. Consulta el estado antes de repetir.';controls.replaceChildren(button('Consultar propuesta',()=>run('inspect')));}
+        finally{busy=false;}
+      }
+      controls.append(button('Consultar propuesta',()=>run('inspect')));
+      proposal.append(proposalTitle,proposalStatus,controls);
+      panel.append(title,readiness,state,stats,cycle,steps,note,proposal);card.append(panel);
     }
     if (row.creator_pass) {
       const pass = document.createElement('div');

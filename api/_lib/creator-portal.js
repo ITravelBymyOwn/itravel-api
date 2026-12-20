@@ -102,7 +102,7 @@ export async function creatorPortal(req, res, body) {
     return res.status(401).json({ ok: false, code: 'REGISTERED_SESSION_REQUIRED' });
   }
 
-  const isAdmin = ['creator_summary', 'creator_create', 'creator_web_offer', 'creator_directory', 'creator_agreement_tasks', 'creator_agreement_retry', 'creator_quote_net', 'creator_net_queue', 'creator_net_reconcile', 'creator_pass_configure'].includes(body.action) &&
+  const isAdmin = ['creator_summary', 'creator_create', 'creator_web_offer', 'creator_directory', 'creator_agreement_tasks', 'creator_agreement_retry', 'creator_quote_net', 'creator_net_queue', 'creator_net_reconcile', 'creator_pass_configure', 'creator_payout_review_qa'].includes(body.action) &&
     await supabaseFetch('/rpc/itbmo_accounting_admin', {
       method: 'POST', body: JSON.stringify({ p_profile: session.user_id })
     }) === true;
@@ -165,6 +165,18 @@ export async function creatorPortal(req, res, body) {
     return res.status(403).json({ ok: false, code: 'ADMIN_ACCESS_REQUIRED' });
   }
 
+  if (body.action === 'creator_payout_review_qa') {
+    if (!astraPreview(process.env) || !isCreatorSandbox(process.env)) return res.status(404).json({ok:false,code:'CREATOR_PORTAL_UNAVAILABLE'});
+    const mode=body.mode;
+    if (typeof body.code!=='string' || !codePattern.test(body.code) || !['inspect','prepare','approve','discard'].includes(mode) ||
+        (['approve','discard'].includes(mode) && (body.confirm!==true || typeof body.draft_id!=='string' || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(body.draft_id)))) {
+      return res.status(400).json({ok:false,code:'INVALID_PAYOUT_REVIEW'});
+    }
+    const review=await supabaseFetch('/rpc/itbmo_creator_payout_review_qa',{
+      method:'POST',body:JSON.stringify({p_actor:session.user_id,p_code:body.code,p_action:mode,p_draft:body.draft_id||null,p_confirm:body.confirm===true})
+    });
+    return res.status(review?.status==='forbidden'?403:200).json({ok:review?.status==='ok',review});
+  }
   if (body.action === 'creator_pass_configure') {
     if (!astraPreview(process.env)) return res.status(404).json({ ok:false, code:'CREATOR_PORTAL_UNAVAILABLE' });
     if (typeof body.code !== 'string' || !codePattern.test(body.code) ||
