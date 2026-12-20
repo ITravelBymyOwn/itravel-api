@@ -1173,8 +1173,8 @@
     const next=node('section');next.className='astra-campaign-next';const nextTitle=node('strong','Consultando acciones disponibles…');const nextText=node('p');
     const nextButton=button('Ver siguiente acción');nextButton.classList.add('astra-primary');nextButton.disabled=true;
     next.append(nextTitle,nextText,nextButton);
-    let nextControl=null;
-    nextButton.addEventListener('click',()=>{if(nextControl&&!nextControl.disabled&&!nextControl.hidden){nextControl.scrollIntoView({block:'center'});nextControl.focus({preventScroll:true});}});
+    let nextControl=null,nextKey=null;
+    nextButton.addEventListener('click',()=>{if(nextControl&&!nextControl.disabled&&!nextControl.hidden){if(['refresh','review','candidates'].includes(nextKey)){nextControl.click();return;}nextControl.scrollIntoView({block:'center'});nextControl.focus({preventScroll:true});}});
 
 
 
@@ -1213,11 +1213,15 @@
       messageStatus.textContent=messageState?.ready?messageRows.filter(row=>draftFor(row)?.state==='complete').length+' borradores guardados en '+languages[locale]+' · '+readyMessages.length+' oportunidades listas para redactar. Sin envíos.':messageError||'Investiga y prioriza oportunidades para preparar mensajes.';
       if(workflow){
         const recommendation=workflow.campaignNext({current:state.current,busy,uncertain:uncertain||unclearTriage||eligible.some(c=>['running','uncertain'].includes(c.state))||messageRows.some(c=>c.drafts.some(d=>d.locale===locale&&['running','uncertain'].includes(d.state))),search:!run.disabled,triage:!prioritize.disabled,contact:!contactButton.disabled,draft:!messageButton.disabled,hasDraft:messageRows.some(c=>draftFor(c)?.state==='complete'),hasCandidates:state.candidates.length>0});
-        nextTitle.textContent=recommendation.title;nextText.textContent=recommendation.description;
+        nextTitle.textContent=recommendation.title;nextText.textContent=recommendation.description;nextKey=recommendation.key;
+        if(recommendation.key==='refresh'){
+          const affected=[uncertain?'búsquedas':null,unclearTriage?'priorización':null,eligible.some(c=>['running','uncertain'].includes(c.state))?'canales':null,messageRows.some(c=>c.drafts.some(d=>d.locale===locale&&['running','uncertain'].includes(d.state)))?'borradores':null].filter(Boolean);
+          if(affected.length)nextText.textContent+=' Revisar: '+affected.join(', ')+'.';
+        }
         nextControl={search:run,triage:prioritize,contact:contactButton,draft:messageButton,review:inbox,candidates:review,refresh:refreshButton}[recommendation.key]||null;
         nextButton.disabled=!nextControl||nextControl.disabled||nextControl.hidden;
         // Focus the existing action instead of running a potentially billable request from the shortcut.
-        nextButton.textContent=nextControl?'Ir a '+recommendation.title.toLowerCase():'Sin acción disponible';
+        nextButton.textContent=nextControl?({search:'Ver búsqueda',triage:'Ver priorización',contact:'Ver canales',draft:'Ver borradores',review:'Abrir bandeja',candidates:'Ver oportunidades',refresh:'Actualizar estado'}[nextKey]||'Ver acción'):'Sin acción disponible';
       }
 
       if(uncertain)results.append(node('p','Hay una búsqueda en curso o con resultado incierto. No se reintentará automáticamente para evitar duplicar cargos. Actualiza el estado.'));
