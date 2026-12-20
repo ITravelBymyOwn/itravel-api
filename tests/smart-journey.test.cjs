@@ -50,3 +50,20 @@ test('capacity estimates exclude reserved excursion days and preserve inputs',()
   assert.equal(engine.attractionCapacity(stay,items).tight,false);
   assert.equal(JSON.stringify(short),before);
 });
+
+test('Rovaniemi supports winter and summer without fake seasonal availability',()=>{
+  const city=engine.getCity('Rovaniemi','FI');assert.ok(city);
+  const winter=engine.visibleItems(city.attractions,'2027-01-05','es');
+  const summer=engine.visibleItems(city.attractions,'2027-07-05','es');
+  assert.ok(winter.some(x=>x.id==='aurora')&&winter.some(x=>x.id==='husky'));
+  assert.ok(!summer.some(x=>['aurora','husky','reindeer'].includes(x.id)));
+  assert.ok(summer.some(x=>x.id==='santa-village'));
+});
+test('photo manifest uses explicit legal metadata and never substitutes unrelated photos',()=>{
+  assert.equal(Object.keys(engine.photoManifest).length,6);
+  for(const city of engine.cities)for(const item of [...city.attractions,...city.excursions,...city.areas]){
+    const photo=engine.verifiedPhoto(city,item);
+    if(photo){assert.ok(photo.author&&photo.subject&&photo.checkedOn);assert.match(photo.source,/commons\.wikimedia\.org\/wiki\/File:/);assert.match(photo.licenseUrl,/creativecommons\.org/);}
+  }
+  assert.equal(engine.verifiedPhoto(engine.getCity('Barcelona','ES'),{id:'nonexistent'}),null);
+});

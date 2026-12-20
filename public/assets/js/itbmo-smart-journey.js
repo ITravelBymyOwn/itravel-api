@@ -90,7 +90,98 @@
       season:localized('Comprueba horarios, cierres y reservas según tus fechas.','Check opening hours, closures and reservations for your dates.','Öffnungszeiten, Schließtage und Reservierungen prüfen.','Vérifiez horaires, fermetures et réservations selon vos dates.','Confira horários, encerramentos e reservas nas suas datas.','Verifica orari, chiusure e prenotazioni per le date.'),
       lodging:localized('Compara zonas según tus imprescindibles y estaciones. No se comprueba disponibilidad ni precio.','Compare areas against must-sees and stations. Availability and price are not checked.','Viertel nach Highlights und Bahnhöfen vergleichen. Verfügbarkeit und Preis ungeprüft.','Comparez les quartiers selon les sites et gares. Disponibilité et prix non vérifiés.','Compare áreas segundo atrações e estações. Disponibilidade e preço não verificados.','Confronta zone secondo attrazioni e stazioni. Disponibilità e prezzo non verificati.')
     }}
+    ,{id:'FI-rovaniemi',countryCode:'FI',aliases:['rovaniemi'],modes:['public','car','tour'],source:'https://www.visitrovaniemi.fi/see-do/sights-and-attractions/',attractions:[
+      entry('santa-village','Santa Claus Village',localized('Cruza el Círculo Polar Ártico y explora el pueblo de Santa Claus.','Cross the Arctic Circle and explore Santa Claus Village.','Überquere den Polarkreis und erkunde das Weihnachtsmanndorf.','Traversez le cercle polaire arctique et explorez le village du Père Noël.','Cruze o Círculo Polar Ártico e explore a vila do Papai Noel.','Attraversa il Circolo Polare Artico ed esplora il villaggio di Babbo Natale.'),[120,240],{category:'culture',source:'https://www.visitrovaniemi.fi/santa-claus-village-at-the-arctic-circle/'}),
+      entry('arktikum','Arktikum',localized('Museo y centro científico sobre Laponia y el Ártico.','Museum and science centre about Lapland and the Arctic.','Museum und Wissenschaftszentrum über Lappland und die Arktis.','Musée et centre scientifique sur la Laponie et l’Arctique.','Museu e centro científico sobre a Lapônia e o Ártico.','Museo e centro scientifico sulla Lapponia e l’Artico.'),[90,150],{category:'museum'}),
+      entry('korundi','Korundi',localized('Centro cultural con arte contemporáneo y conciertos.','Cultural centre with contemporary art and concerts.','Kulturzentrum mit zeitgenössischer Kunst und Konzerten.','Centre culturel d’art contemporain et de concerts.','Centro cultural com arte contemporânea e concertos.','Centro culturale con arte contemporanea e concerti.'),[60,120],{category:'culture'}),
+      entry('husky','Husky sledding',localized('Paseo en trineo de huskies; depende de la nieve y las condiciones del operador.','Husky sled ride; depends on snow and operator conditions.','Huskyschlittenfahrt; abhängig von Schnee und Anbieter.','Balade en traîneau à chiens ; dépend de la neige et de l’opérateur.','Passeio de trenó com huskies; depende da neve e do operador.','Giro in slitta con husky; dipende da neve e operatore.'),[120,240],{category:'wildlife',months:[11,12,1,2,3,4],conditional:true,source:'https://www.visitrovaniemi.fi/santa-claus-village-at-the-arctic-circle/'}),
+      entry('reindeer','Reindeer sleigh ride',localized('Experiencia en trineo de renos; confirma nieve, bienestar animal y duración.','Reindeer sleigh experience; check snow, animal welfare and duration.','Rentierschlittenfahrt; Schnee, Tierwohl und Dauer prüfen.','Balade en traîneau à rennes ; vérifier neige, bien-être animal et durée.','Passeio de trenó de renas; confirme neve, bem-estar animal e duração.','Giro in slitta con renne; verifica neve, benessere animale e durata.'),[60,180],{category:'wildlife',months:[11,12,1,2,3,4],conditional:true,source:'https://www.visitrovaniemi.fi/santa-claus-village-at-the-arctic-circle/'}),
+      entry('aurora','Aurora borealis',localized('Salida nocturna para observar auroras; depende de nubosidad y actividad solar.','Night outing to observe auroras; depends on clouds and solar activity.','Nachtausflug für Polarlichter; abhängig von Wolken und Sonnenaktivität.','Sortie nocturne pour les aurores ; dépend des nuages et de l’activité solaire.','Saída noturna para auroras; depende de nuvens e atividade solar.','Uscita notturna per le aurore; dipende da nuvole e attività solare.'),[180,300],{category:'nature',months:[8,9,10,11,12,1,2,3,4],conditional:true,night:true,source:'https://www.visitrovaniemi.fi/seasons/northern-lights-season/'})
+    ],excursions:[
+      entry('ranua','Ranua Wildlife Park',localized('Parque de fauna ártica en el bosque; traslado y visita de varias horas.','Arctic wildlife park in the forest; allow several hours for travel and visit.','Arktischer Tierpark im Wald; mehrere Stunden für Fahrt und Besuch einplanen.','Parc animalier arctique en forêt ; prévoir plusieurs heures de trajet et visite.','Parque de fauna ártica na floresta; reserve várias horas para deslocamento e visita.','Parco faunistico artico nel bosco; prevedi diverse ore per viaggio e visita.'),[360,540],{modes:['car','tour'],conditional:true,source:'https://www.visitrovaniemi.fi/attraction/ranua-wildlife-park/'})
+    ],areas:[
+      entry('centre','Rovaniemi centre',localized('Base práctica para comer, caminar y acceder a excursiones.','Practical base for dining, walking and excursions.','Praktischer Ausgangspunkt für Essen, Spaziergänge und Ausflüge.','Base pratique pour manger, marcher et partir en excursion.','Base prática para refeições, caminhadas e excursões.','Base pratica per mangiare, camminare ed escursioni.'),null,{modes:['walk','public','tour']}),
+      entry('arctic-circle','Arctic Circle / Santa Claus Village',localized('Cerca de actividades navideñas; compara traslados al centro.','Near Christmas attractions; compare transfers to downtown.','Nahe Weihnachtsattraktionen; Transfers ins Zentrum vergleichen.','Proche des attractions de Noël ; comparer les trajets vers le centre.','Perto das atrações natalinas; compare traslados ao centro.','Vicino alle attrazioni natalizie; confronta trasferimenti in centro.'),null,{modes:['public','car','tour']})
+    ],guidance:{
+      transport:localized('Compara autobús, coche y tours con recogida. En invierno revisa clima y carreteras.','Compare bus, car and pickup tours. Check winter weather and roads.','Bus, Auto und Abholtouren vergleichen. Im Winter Wetter und Straßen prüfen.','Comparez bus, voiture et excursions avec prise en charge. Vérifiez météo et routes en hiver.','Compare ônibus, carro e passeios com coleta. Verifique clima e estradas no inverno.','Confronta autobus, auto e tour con prelievo. Verifica meteo e strade in inverno.'),
+      season:localized('Auroras de finales de agosto a principios de abril según condiciones; los trineos dependen de nieve.','Auroras from late August to early April subject to conditions; sledding depends on snow.','Polarlichter Ende August bis Anfang April je nach Bedingungen; Schlittenfahrten hängen vom Schnee ab.','Aurores de fin août à début avril selon conditions ; traîneaux selon enneigement.','Auroras do fim de agosto ao início de abril conforme condições; trenós dependem da neve.','Aurore da fine agosto a inizio aprile secondo condizioni; slitte dipendenti dalla neve.'),
+      lodging:localized('Compara centro, Círculo Polar y alojamientos fuera de la ciudad según recogidas, transporte y oscuridad.','Compare downtown, Arctic Circle and outlying lodging for pickups, transport and darkness.','Zentrum, Polarkreis und Unterkünfte außerhalb nach Abholung, Verkehr und Dunkelheit vergleichen.','Comparez centre, cercle polaire et hébergement extérieur selon navettes, transport et obscurité.','Compare centro, Círculo Polar e arredores conforme transporte, coleta e escuridão.','Confronta centro, Circolo Polare e alloggi esterni per trasporti, prelievi e oscurità.')
+    }}
+
   ];
+  const photoManifest=Object.freeze({
+  "IS-reykjavik/hallgrimskirkja": {
+    "title": "Hallgrimskirkja church view.jpg",
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3d/Hallgrimskirkja_church_view.jpg/500px-Hallgrimskirkja_church_view.jpg",
+    "author": "Alberto Moreno",
+    "license": "CC0 1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "subject": "Hallgrímskirkja",
+    "source": "https://commons.wikimedia.org/wiki/File:Hallgrimskirkja_church_view.jpg",
+    "checkedOn": "2026-12-20"
+  },
+  "ES-barcelona/sagrada": {
+    "title": "Fachada de la Sagrada Familia.jpg",
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4c/Fachada_de_la_Sagrada_Familia.jpg/500px-Fachada_de_la_Sagrada_Familia.jpg",
+    "author": "CrisCoSe",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "subject": "Sagrada Família",
+    "source": "https://commons.wikimedia.org/wiki/File:Fachada_de_la_Sagrada_Familia.jpg",
+    "checkedOn": "2026-12-20"
+  },
+  "IS-reykjavik/golden-circle": {
+    "title": "Gullfoss, Iceland 2013.JPG",
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1c/Gullfoss%2C_Iceland_2013.JPG/330px-Gullfoss%2C_Iceland_2013.JPG",
+    "author": "Delusion23",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "subject": "Gullfoss",
+    "source": "https://commons.wikimedia.org/wiki/File:Gullfoss%2C_Iceland_2013.JPG",
+    "checkedOn": "2026-12-20"
+  },
+  "IS-reykjavik/south-coast": {
+    "title": "Skógafoss Waterfall, Iceland, 20240720 1321 2984.jpg",
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/94/Sk%C3%B3gafoss_Waterfall%2C_Iceland%2C_20240720_1321_2984.jpg/500px-Sk%C3%B3gafoss_Waterfall%2C_Iceland%2C_20240720_1321_2984.jpg",
+    "author": "Jakub Hałun",
+    "license": "CC BY 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+    "subject": "Skógafoss",
+    "source": "https://commons.wikimedia.org/wiki/File:Sk%C3%B3gafoss_Waterfall%2C_Iceland%2C_20240720_1321_2984.jpg",
+    "checkedOn": "2026-12-20"
+  },
+  "ES-barcelona/girona": {
+    "title": "Girona Onyar 5.jpg",
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3d/Girona_Onyar_5.jpg/960px-Girona_Onyar_5.jpg",
+    "author": "kallerna",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "subject": "Onyar, Girona",
+    "source": "https://commons.wikimedia.org/wiki/File:Girona_Onyar_5.jpg",
+    "checkedOn": "2026-12-20"
+  },
+  "FI-rovaniemi/santa-village": {
+    "title": "Santa Claus Village 10.jpg",
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7d/Santa_Claus_Village_10.jpg/960px-Santa_Claus_Village_10.jpg",
+    "author": "Moskenes",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "subject": "Santa Claus Village",
+    "source": "https://commons.wikimedia.org/wiki/File:Santa_Claus_Village_10.jpg",
+    "checkedOn": "2026-12-20"
+  }
+});
+  function verifiedPhoto(city,item){
+    const p=photoManifest[city?.id+'/'+item?.id];if(!p)return null;
+    try{if(new URL(p.url).hostname!=='thumb.wikimedia.org'||new URL(p.source).hostname!=='commons.wikimedia.org'||new URL(p.licenseUrl).hostname!=='creativecommons.org'||!p.author||!p.subject||!p.checkedOn||!['CC0 1.0','CC BY 4.0','CC BY-SA 4.0','CC BY-SA 3.0'].includes(p.license))return null;}catch(_){return null;}
+    return p;
+  }
+  function photoFigure(city,item){
+    const p=verifiedPhoto(city,item);if(!p)return null;
+    const figure=make('figure',null,'sj-photo');const img=make('img');img.alt=p.subject;img.loading='lazy';img.decoding='async';img.referrerPolicy='no-referrer';
+    const caption=make('figcaption');const author=make('a',p.subject+' · '+p.author);author.href=p.source;author.target='_blank';author.rel='noopener noreferrer';const license=make('a',p.license);license.href=p.licenseUrl;license.target='_blank';license.rel='noopener noreferrer';caption.append(author,document.createTextNode(' · '),license);
+    figure.append(img,caption);img.onerror=()=>figure.remove();img.src=p.url;return figure;
+  }
   function getCity(city,code){return cities.find(c=>c.countryCode===String(code||'').toUpperCase()&&c.aliases.some(a=>norm(a)===norm(city)))||null;}
   function windowDate(start,i){if(!/^\d{4}-\d{2}-\d{2}$/.test(start||''))return null;const d=new Date(start+'T12:00:00Z');if(!Number.isFinite(+d)||d.toISOString().slice(0,10)!==start)return null;d.setUTCDate(d.getUTCDate()+i);return d.toISOString().slice(0,10);}
   function season(item,date){const m=Number(String(date||'').slice(5,7));if(!m||m>12)return 'conditional';if(item.months&&!item.months.includes(m))return 'unavailable';if(item.preferredMonths&&!item.preferredMonths.includes(m))return 'conditional';return item.conditional?'conditional':'available';}
@@ -113,7 +204,7 @@
   function visibleItems(items,date,lang,query=''){let q=norm(query);return items.filter(x=>season(x,date)!=='unavailable'&&(!q||norm(x.name+' '+L(x.description,lang)).includes(q)));}
   function make(tag,txt,cls){const e=document.createElement(tag);if(txt)e.textContent=txt;if(cls)e.className=cls;return e;}
   function section(host,title,lang){const outer=make('section',null,'sj-panel');outer.append(make('h4',title),make('p',L(copy.limited,lang),'sj-note'));host.prepend(outer);return outer;}
-  function card(item,city,lang){const el=make('div',null,'sj-card');el.append(make('strong',item.name),make('p',L(item.description,lang)));
+  function card(item,city,lang){const el=make('div',null,'sj-card');const fig=photoFigure(city,item);if(fig)el.append(fig);el.append(make('strong',item.name),make('p',L(item.description,lang)));
     if(item.minutes)el.append(make('small',item.minutes.map(x=>Number((x/60).toFixed(1))).join('–')+' '+L(copy.hours,lang)+' · '+L(copy.estimated,lang)));
     if(item.modes)el.append(make('small',item.modes.map(m=>L(copy.modes[m],lang)).join(' · ')));
     const src=make('a',L(copy.source,lang));src.href=item.source||city.source;src.target='_blank';src.rel='noopener noreferrer';el.append(src);return el;}
@@ -177,5 +268,5 @@
     const render=()=>{list.replaceChildren();for(const item of stayAttractions(stay,city,lang,search.value)){const c=card(item,city,lang);if(item.conditional)c.append(make('small',L(copy.conditional,lang),'sj-warning'));const label=make('label'),box=make('input');box.type='checkbox';box.checked=mustDo.value.split(/\n/).some(x=>norm(x)===norm(item.name));label.append(box,document.createTextNode(' '+L(copy.select,lang)+' '+item.name));box.onchange=()=>{const rows=mustDo.value.split(/\n/);if(box.checked){if(!rows.some(x=>norm(x)===norm(item.name)))mustDo.value=[mustDo.value.trim(),item.name].filter(Boolean).join('\n');}else mustDo.value=rows.filter(x=>norm(x)!==norm(item.name)).join('\n');mustDo.dispatchEvent(new Event('input',{bubbles:true}));};c.append(label);list.append(c);}};search.oninput=render;render();panel.append(make('p',L(copy.manual,lang),'sj-note'));
     if(lodgingText&&lodgingChoice){panel.append(make('h4',L(copy.stays,lang)));const areas=make('div',null,'sj-grid');for(const item of city.areas){const c=card(item,city,lang),b=make('button',L(copy.select,lang));b.type='button';b.onclick=()=>{if(lodgingText.value.trim()&&lodgingText.value.trim()!==item.name)return; if(['hotel','address'].includes(lodgingChoice.value))return;lodgingChoice.value='area';lodgingText.value=item.name;lodgingText.dispatchEvent(new Event('input',{bubbles:true}));};c.append(b);areas.append(c);}panel.append(areas);}freeGuide(panel,city,lang);return true;
   }
-  return Object.freeze({LANGS,cities,getCity,season,eligibleDays,visibleItems,stayAttractions,routeSelection,routeMustDo,attractionCapacity,mountRoutePreferences,mountExcursions,mountPreferences,L});
+  return Object.freeze({LANGS,cities,getCity,season,eligibleDays,visibleItems,stayAttractions,routeSelection,routeMustDo,attractionCapacity,mountRoutePreferences,mountExcursions,mountPreferences,verifiedPhoto,photoManifest,L});
 });
