@@ -15,13 +15,15 @@
   let astraInitialized=false, marketCodes=[];
   Object.assign(errors,{MARKET_BLOCKED:'Ese mercado no está habilitado para compradores de Creem.',ASTRA_COMMUNICATIONS_PAUSED:'Los envíos están pausados en VELYRA durante las pruebas.'});
   function selectMarket(form,label,name,required=false){const entries=marketCodes.map(code=>[code,marketLabel(code)]).sort((a,b)=>a[1].localeCompare(b[1],'es'));const select=field(form,label,name,{required},Object.fromEntries(entries));if(!marketCodes.length)marketControls.push(select);return select;}
-  function showView(name){
+  function showView(name,target){
     if(!el('astra-communications').hidden&&(inboxBusy||!canLeaveInbox()))return;
     for(const button of document.querySelectorAll('[data-astra-tab]')){const active=button.dataset.astraTab===name; if(active)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');el('astra-'+button.dataset.astraTab).hidden=!active;}
     if(name==='communications'){void loadInbox();void loadContactQueue();}
     if(name==='results'){if(el('campaign-manager').open)void loadCampaigns();else el('campaign-manager').open=true;}
+    if(target){const section=el(target);if(section){section.scrollIntoView({block:'start'});section.querySelector('input,select,button')?.focus({preventScroll:true});}}
+    else el('workspace').scrollIntoView({block:'start'});
   }
-  for(const button of document.querySelectorAll('[data-astra-tab],[data-astra-go]'))button.addEventListener('click',()=>showView(button.dataset.astraTab||button.dataset.astraGo));
+  for(const button of document.querySelectorAll('[data-astra-tab],[data-astra-go]'))button.addEventListener('click',()=>showView(button.dataset.astraTab||button.dataset.astraGo,button.dataset.astraTarget));
   function marketLabel(code){return typeof code==='string'&&/^[A-Z]{2}$/.test(code)?regionNames.of(code):'';}
   async function refreshCampaignNames(){const data=await request('campaign_list',{offset:0});el('astra-campaign-options').replaceChildren(...data.rows.slice(0,50).map(c=>new Option(c.name,c.name)));return data.rows;}
   async function initializeAstra(){
@@ -34,7 +36,7 @@
       el('astra-market-count').textContent=marketCodes.length;el('astra-market-status').textContent='Mercados de compradores · revisión '+data.version+'. Ucrania requiere validación territorial.';
     }else{el('astra-market-status').textContent=outcomes[0].reason.message+' No se habilitarán búsquedas.';}
     if(outcomes[1].status==='fulfilled'){const rows=outcomes[1].value.rows;el('astra-due-count').textContent=rows.length>30?'30+':rows.length;el('astra-due-status').textContent='Pendientes para hoy o vencidos.';}else el('astra-due-status').textContent=outcomes[1].reason.message;
-    if(outcomes[3].status==='fulfilled')el('astra-inbox-today').textContent=outcomes[3].value.count+' pendientes de revisión';
+    if(outcomes[3].status==='fulfilled')el('astra-inbox-today').textContent=outcomes[3].value.count;
     if(outcomes[2].status==='fulfilled'){const rows=outcomes[2].value;el('astra-campaign-count').textContent=rows.slice(0,50).filter(x=>x.state==='active').length;el('astra-campaign-count-status').textContent=rows.length>50?'Campañas activas entre las primeras 50.':'Campañas activas registradas.';}else el('astra-campaign-count-status').textContent=outcomes[2].reason.message;
   }
   Object.assign(errors,{partner_missing:'No se encontró una cuenta de colaborador registrada con ese código.',
@@ -138,7 +140,7 @@
       }catch(e){el('astra-gmail-status').textContent=e.message;}finally{check.disabled=false;}
     }
     check.addEventListener('click',()=>void gmailStatus(true));
-    queueDetails.addEventListener('toggle',()=>{if(queueDetails.open)void gmailStatus(false);});
+    const mailSettings=el('astra-mail-settings')||queueDetails;mailSettings.addEventListener('toggle',()=>{if(mailSettings.open)void gmailStatus(false);});
   }
   const scheduleId=row=>[row.plan_id,row.candidate_index,row.locale,row.version].join(':');
   function schedulePanel(row){
@@ -258,7 +260,7 @@
     try{const data=await request('astra_inbox_read',{state:inboxState,locale:inboxLocale.value,offset:inboxOffset,plan_id:inboxPlan});if(seq!==inboxSeq)return;
       if(data.count>0&&inboxOffset>=data.count){inboxOffset=Math.max(0,inboxOffset-20);inboxBusy=false;return loadInbox(message);}
       inboxBusy=false;renderInboxStates(data.counts);inboxStatus.textContent=(message?message+' ':'')+(data.count?data.count+' mensaje(s) en esta vista.':'No hay mensajes en esta vista.');
-      if(!inboxPlan&&!inboxLocale.value)el('astra-inbox-today').textContent=data.counts.pending+' pendientes de revisión';
+      if(!inboxPlan&&!inboxLocale.value)el('astra-inbox-today').textContent=data.counts.pending;
       for(const row of data.rows)inboxRows.append(inboxCard(row));
       if(!data.rows.length){const empty=node('div');empty.className='astra-inbox-empty';empty.append(node('h3','Bandeja al día'),node('p','Los borradores que genere VELYRA desde una campaña aparecerán aquí.'),button('Ir a campañas'));empty.lastChild.addEventListener('click',()=>showView('results'));inboxRows.append(empty);}
       const pages=el('astra-inbox-pages');for(const [label,ok,delta] of [['Anterior',inboxOffset>0,-20],['Siguiente',inboxOffset+20<data.count,20]])if(ok){const b=button(label);b.addEventListener('click',()=>{if(inboxBusy||!canLeaveInbox())return;inboxOffset+=delta;void loadInbox();});pages.append(b);}
@@ -1278,7 +1280,15 @@
       renderWebCandidates(triageState?.candidates??state.candidates,{market:record.market,language:record.locale,channel:'all',campaign:discoveryCampaign,checks:contactState?.candidates??[],messages:messageState?.candidates??[],messageLocale:messageLocale.value,planId:record.id});
       showView('discover');
     });
-    panel.append(node('summary','Investigación asistida de campaña'),node('p','Ejecuta las consultas de esta estrategia en secuencia y conserva resultados sin repetir búsquedas concluidas. Sin envíos automáticos.'),status,run,refreshButton,prioritize,review,progress,priorityStatus,contactButton,contactStatus,messageControls,messageStatus,results);
+    const steps=node('div');steps.className='astra-research-steps';
+    function phase(number,title,description,...content){const item=node('section');item.className='astra-phase';const heading=node('h4');const index=node('span',String(number));index.className='astra-step';heading.append(index,node('span',title));item.append(heading,node('p',description),...content);steps.append(item);}
+    phase(1,'Encontrar oportunidades','VELYRA ejecuta las búsquedas de la estrategia y conserva los resultados.',status,run,refreshButton,progress);
+    phase(2,'Priorizar prospectos','La IA estima la afinidad y explica su recomendación.',priorityStatus,prioritize,review);
+    phase(3,'Identificar canales','Localiza canales profesionales; los perfiles sociales requieren revisión manual.',contactStatus,contactButton);
+    phase(4,'Preparar mensajes','Genera borradores en el idioma seleccionado. No se envían.',messageControls,messageStatus);
+    const inbox=button('Ir a comunicaciones');inbox.addEventListener('click',()=>showView('communications'));
+    phase(5,'Revisar y dar seguimiento','Comprueba el contenido y aprueba internamente los mensajes.',inbox);
+    panel.append(node('summary','Continuar con VELYRA'),steps,results);
     return panel;
   }
   function renderStrategy(record,current,campaign){
@@ -1295,7 +1305,7 @@
       item.append(use);list.append(item);
     }
     section.append(node('h4','Búsquedas propuestas'),list);
-    if(current)section.append(campaignResearchPanel(record,campaign));
+    if(current){const research=campaignResearchPanel(record,campaign);research.open=true;section.append(research);}
     return section;
   }
   function campaignBriefPanel(campaign){
@@ -1346,7 +1356,7 @@
       }catch(error){status.textContent=error.message;}finally{busy=false;generate.disabled=false;if(budgetPanel.open)void loadAiBudget();}
     });
     panel.addEventListener('toggle',()=>{if(panel.open)void refresh();});
-    panel.append(node('summary','Estrategia e historial'),status,generate,results);
+    panel.append(node('summary','Estrategia y acciones de IA'),status,generate,results);
     return panel;
   }
   function attributionForm(campaign,{initialCode='',onAssigned}={}) {
@@ -1562,7 +1572,7 @@
           } catch(error) {campaignStatus.textContent=error.message;}
           finally {save.disabled=false;}
         });
-        const view=button('Ver historial de prospectos contactados');
+        const view=button('Ver actividad de prospectos');
         view.addEventListener('click',()=>{
           showView('manage');
           advanced.open=true;
@@ -1582,7 +1592,14 @@
         const meta=node('p',campaign.astra_market?marketLabel(campaign.astra_market)+' · '+languages[campaign.astra_locale]:'Campaña anterior · completa el mercado y el idioma');meta.className='astra-campaign-meta';article.append(meta);
         if(campaign.goal) article.append(node('p',campaign.goal));
         const strategy=campaignStrategyPanel(campaign);
-        article.append(campaignBriefPanel(campaign),strategy,campaignMembersPanel(campaign),stats,form,view,campaignFinance(campaign));
+        article.classList.add('astra-campaign-card');
+        const badge=node('span',campaignStates[campaign.state]||campaign.state);badge.className='astra-draft-pill';badge.dataset.state=campaign.state==='active'?'approved':campaign.state==='draft'?'pending':'historical';article.prepend(badge);
+        const primary=button('Continuar con VELYRA');primary.classList.add('astra-primary');
+        primary.addEventListener('click',()=>{strategy.open=true;strategy.scrollIntoView({block:'start'});});
+        const settings=node('details');settings.append(node('summary','Configuración y estado'),campaignBriefPanel(campaign),form);
+        const activity=node('details');activity.append(node('summary','Actividad y resultados'),stats,view,campaignFinance(campaign));
+        stats.className='astra-campaign-stats';
+        article.append(primary,strategy,campaignMembersPanel(campaign),activity,settings);
         if(campaign.id===openId)strategy.open=true;
         return article;
       }));
@@ -2057,7 +2074,9 @@
     const communication=group('Conversaciones y canales',contactDiscovery(row),activityPanel(row));
     const agreement=group('Convenio y activación',conversionPanel(row,row.id===expandedConversionId));
     agreement.open=row.id===expandedConversionId;
-    article.append(prospectCampaignPanel(row),evaluation,communication,agreement,details);
+    const primary=button(!snapshot||snapshot.prospect_version!==row.version||!snapshot.reviewed_at?'Evaluar oportunidad':'Revisar canales y contacto');primary.classList.add('astra-primary');
+    primary.addEventListener('click',()=>{const target=!snapshot||snapshot.prospect_version!==row.version||!snapshot.reviewed_at?evaluation:communication;target.open=true;const detail=target.querySelector('details');if(detail)detail.open=true;target.scrollIntoView({block:'nearest'});});
+    article.append(primary,prospectCampaignPanel(row),evaluation,communication,agreement,details);
     return article;
   }
   function sortedVisibleRows(){
