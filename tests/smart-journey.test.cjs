@@ -11,3 +11,19 @@ test('transit, long range extension, out-of-season and unknown dates never alloc
 test('catalog search is accent insensitive and localized',()=>{assert.equal(engine.visibleItems(bc.attractions,'2027-01-01','fr','basilique')[0].id,'sagrada');assert.equal(engine.visibleItems(bc.attractions,'2027-01-01','es','familia')[0].id,'sagrada');assert.ok(!engine.visibleItems(ice.attractions,'2027-07-01','en').some(x=>x.id==='aurora'))});
 test('repeated city nodes remain independent and planner input is immutable',()=>{const before=JSON.stringify(stay),other={...stay,id:'b',startDate:'2027-01-20',dayTrips:[],firstDayReadyTime:'08:00'};assert.deepEqual(engine.eligibleDays(other,ice.excursions[0]).map(x=>x.day),[1,2,3,4]);engine.eligibleDays(stay,ice.excursions[0]);assert.equal(JSON.stringify(stay),before)});
 test('provisional windows are opt-in and flagged, not presented as confirmed',()=>{const s={...stay,firstDayReadyTime:'',perDay:[],dayTrips:[]};assert.deepEqual(engine.eligibleDays(s,ice.excursions[0]),[]);const days=engine.eligibleDays(s,ice.excursions[0],{allowProvisional:true});assert.deepEqual(days.map(x=>x.day),[2,3,4]);assert.ok(days.every(x=>x.provisional))});
+
+// Guided manual entry must obey the same one-excursion-per-day rule.
+const fs=require('node:fs'), vm=require('node:vm');
+const plannerSource=fs.readFileSync(require('node:path').join(__dirname,'../public/planner.js'),'utf8');
+const helperSource=plannerSource.slice(plannerSource.indexOf('function _tripStoryAvailableDayTrips_('),plannerSource.indexOf('function _tripStoryDayTripStatus_('));
+const available=vm.runInNewContext(helperSource+';_tripStoryAvailableDayTrips_');
+test('manual and rescheduling day availability excludes other excursions but permits editing itself',()=>{
+  const s={days:4,dayTrips:[{day:1},{day:'3'}]};
+  assert.deepEqual(Array.from(available(s)),[2,4]);
+  assert.deepEqual(Array.from(available(s,0)),[1,2,4]);
+  assert.deepEqual(Array.from(available({...s,transitOnly:true})),[]);
+  assert.deepEqual(Array.from(available({days:1,dayTrips:[{day:1}]})),[]);
+  assert.deepEqual(s.dayTrips,[{day:1},{day:'3'}]);
+  assert.match(plannerSource,/if\(!_tripStoryAvailableDayTrips_\(st,dayTripEditIndex\)\.includes\(Number\(dt.day\)\)\)/);
+  assert.match(plannerSource,/if\(!_tripStoryAvailableDayTrips_\(st,i\)\.includes\(day\)\)/);
+});

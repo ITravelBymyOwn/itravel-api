@@ -24,3 +24,6 @@ Historical affiliate master: CJ account exists, Booking application on pause bef
 
 ## Test
 `node --test tests/smart-journey.test.cjs` (8 passing at initial pilot). Pilot unit coverage is not complete end-to-end validation.
+
+### Browser QA — 2026-12-20
+Reykjavík, 15–18 January 2027, signed-in Preview. Golden Circle selected and saved on day 1; day 1 was then omitted from smart recommendation choices. Manual entry still allowed another excursion on day 1 in the baseline guided planner. Corrected the manual day selector, save guard, add button, and existing excursion rescheduling; prior invalid drafts are not silently rewritten. Regression test added. Browser retest required after deployment.
