@@ -95,6 +95,10 @@
         <div class="admin-section-links"><button class="g-button g-button--compact" type="button" id="astra-queue-open" aria-pressed="true">Pendientes</button><button class="g-button g-button--compact" type="button" id="astra-queue-all" aria-pressed="false">Historial de tareas</button><button class="g-button g-button--compact" type="button" id="astra-queue-refresh">Actualizar</button></div>
         <p id="astra-queue-status" role="status"></p><div id="astra-queue-rows"></div><div id="astra-queue-pages" class="admin-section-links"></div>
       </details>
+      <details class="astra-contact-queue" id="astra-no-contact"><summary>No contactar · lista de exclusión</summary>
+        <p>Consulta o bloquea una dirección en todas las campañas de VELYRA en Preview. Una ausencia en esta lista no significa permiso de contacto.</p>
+        <div id="astra-no-contact-form"></div><p id="astra-no-contact-status" role="status"></p>
+      </details>
       <details class="astra-contact-queue astra-technical" id="astra-mail-settings"><summary>Configuración de Gmail y transporte de prueba</summary>
         <div id="astra-mail-readiness" class="astra-mail-readiness" role="status"></div>
         <div class="astra-mail-readiness" aria-label="Conexión de Gmail"><strong>Gmail · Correo de afiliados</strong><p><span id="astra-gmail-state" class="astra-draft-pill" data-state="historical">Sin verificar</span></p><p>Identidad: affiliates@itravelbymyown.com · Buzón: itravelbymyown@gmail.com</p><p>La autorización permite gestionar correo y enviar cuando exista una instrucción aprobada. Durante Preview solo se comprueba la cuenta, el permiso y el remitente; no se consulta ningún mensaje ni se realiza ningún envío.</p><button type="button" id="astra-gmail-check" class="g-button g-button--compact">Verificar conexión</button><p id="astra-gmail-status" role="status"></p></div>
