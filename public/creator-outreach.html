@@ -13,9 +13,9 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&amp;display=swap">
 
 <link rel="stylesheet" href="/assets/css/itbmo-admin.css?v=3">
-<link rel="stylesheet" href="/assets/css/itbmo-astra.css?v=velyra20.0">
+<link rel="stylesheet" href="/assets/css/itbmo-astra.css?v=velyra20.1">
 <script src="/assets/js/itbmo-velyra-workflow.js?v=20.0" defer></script>
-<script src="/assets/js/itbmo-outreach.js?v=velyra20.0" defer></script>
+<script src="/assets/js/itbmo-outreach.js?v=velyra20.1" defer></script>
 </head>
 <body class="astra-page">
 <main class="g-shell creator-main astra-shell" id="contenido">
@@ -41,14 +41,14 @@
     <button type="button" data-astra-tab="communications" aria-label="Comunicaciones" aria-controls="astra-communications"><strong>Comunicaciones</strong><small>Mensajes y seguimiento</small></button>
   </nav>
   <section id="astra-today" class="astra-view" aria-labelledby="today-title">
+    <section class="card astra-next-action" aria-labelledby="astra-next-title">
+      <div><span class="astra-overline">Siguiente acción recomendada</span><h2 id="astra-next-title">Consultando tu agenda…</h2><p id="astra-next-description" role="status"></p></div>
+      <button type="button" class="g-button astra-primary" id="astra-next-button" disabled>Esperando datos</button>
+    </section>
     <section class="card astra-start">
       <div><h2 id="today-title">¿Qué vamos a hacer hoy?</h2><p>Comienza por una campaña. VELYRA prepara la estrategia, encuentra oportunidades y redacta mensajes para que puedas decidir con tranquilidad.</p></div>
       <button class="g-button astra-primary" type="button" data-astra-go="results" data-astra-target="campaign-new">Crear campaña con IA</button>
       <button class="g-button astra-secondary" type="button" data-astra-go="results" data-astra-target="campaign-manager">Continuar una campaña</button>
-    </section>
-    <section class="card astra-next-action" aria-labelledby="astra-next-title">
-      <div><span class="astra-overline">Siguiente acción recomendada</span><h2 id="astra-next-title">Consultando tu agenda…</h2><p id="astra-next-description" role="status"></p></div>
-      <button type="button" class="g-button astra-primary" id="astra-next-button" disabled>Esperando datos</button>
     </section>
     <div class="astra-welcome astra-section-heading"><div><h2>Tu trabajo pendiente</h2><p>Atiende las recomendaciones y oportunidades que ya tienes.</p></div></div>
     <div class="astra-cards astra-action-grid">
