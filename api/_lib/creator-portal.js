@@ -101,7 +101,7 @@ export async function creatorPortal(req, res, body) {
     return res.status(401).json({ ok: false, code: 'REGISTERED_SESSION_REQUIRED' });
   }
 
-  const isAdmin = ['creator_summary', 'creator_create', 'creator_web_offer', 'creator_directory', 'creator_agreement_tasks', 'creator_agreement_retry', 'creator_quote_net', 'creator_net_queue', 'creator_net_reconcile'].includes(body.action) &&
+  const isAdmin = ['creator_summary', 'creator_create', 'creator_web_offer', 'creator_directory', 'creator_agreement_tasks', 'creator_agreement_retry', 'creator_quote_net', 'creator_net_queue', 'creator_net_reconcile', 'creator_pass_configure'].includes(body.action) &&
     await supabaseFetch('/rpc/itbmo_accounting_admin', {
       method: 'POST', body: JSON.stringify({ p_profile: session.user_id })
     }) === true;
@@ -114,6 +114,9 @@ export async function creatorPortal(req, res, body) {
       method: 'POST', body: JSON.stringify({ p_profile: session.user_id })
     }) : null;
     if (summary) {
+      if (astraPreview(process.env)) summary.creator_pass = await supabaseFetch('/rpc/itbmo_creator_pass', {
+        method: 'POST', body: JSON.stringify({ p_actor: session.user_id })
+      });
       const codes = (summary.codes || []).map(c => c.code).filter(c => codePattern.test(c));
       const pending = codes.length ? await supabaseFetch('/creator_net_review_queue?select=payment_id,redemption_id,review_state&code=in.(' + codes.join(',') + ')&review_state=in.(fiscal_pending,fee_pending,review_ready,refund_review)&limit=101') : [];
       summary.pending_net_sales = Math.min(pending.length, 100);
@@ -161,6 +164,17 @@ export async function creatorPortal(req, res, body) {
     return res.status(403).json({ ok: false, code: 'ADMIN_ACCESS_REQUIRED' });
   }
 
+  if (body.action === 'creator_pass_configure') {
+    if (!astraPreview(process.env)) return res.status(404).json({ ok:false, code:'CREATOR_PORTAL_UNAVAILABLE' });
+    if (typeof body.code !== 'string' || !codePattern.test(body.code) ||
+        !Number.isInteger(body.limit) || body.limit < 0 || body.limit > 5) {
+      return res.status(400).json({ ok:false, code:'INVALID_CREATOR_PASS_LIMIT' });
+    }
+    const pass = await supabaseFetch('/rpc/itbmo_creator_pass', {
+      method:'POST', body:JSON.stringify({ p_actor:session.user_id,p_partner_code:body.code,p_limit:body.limit })
+    });
+    return res.status(pass ? 200 : 404).json({ok:Boolean(pass),pass});
+  }
   if (body.action === 'creator_net_queue') {
     const rows = await supabaseFetch('/creator_net_review_queue?select=payment_id,code,paid_at,paid_amount,upper_bound_cents,review_state,commission_cents&review_state=not.in.(reconciled,zero_resolved)&order=paid_at.asc,payment_id.asc&limit=51');
     return res.status(200).json({ ok: true, sales: rows.slice(0,50), more: rows.length>50 });
@@ -218,7 +232,11 @@ export async function creatorPortal(req, res, body) {
         method: 'POST',
         body: JSON.stringify({ p_profile: partner.profile_id, p_environment: 'sandbox' })
       });
+      const pass = astraPreview(process.env) && partner.profile_id ? await supabaseFetch('/rpc/itbmo_creator_pass', {
+        method:'POST',body:JSON.stringify({p_actor:session.user_id,p_partner_code:partner.creator_code})
+      }) : null;
       return {
+        creator_pass:pass,
         name: partner.display_name, code: partner.creator_code, status: partner.status,
         commission_type: partner.commission_type, commission_value: partner.commission_value,
         agreement: summary?.codes.find(code => code.code === partner.creator_code) || null,

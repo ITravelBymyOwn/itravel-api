@@ -247,6 +247,43 @@
     panel.append(status);
   }
 
+  function creatorPassPanel(pass) {
+    const labels = {
+      es:['Tu pase de creador','Crea un itinerario gratuito para mostrarlo a tu audiencia. El código es personal, no acumulable y no genera comisión.','Disponibles esta semana','Próxima renovación','Copiar código personal','Abrir planner','Inactivo','Reservados','Usa tu código en el checkout con esta misma cuenta.'],
+      en:['Your Creator Pass','Create a free itinerary to showcase to your audience. Your code is personal, does not roll over and earns no commission.','Available this week','Next renewal','Copy personal code','Open planner','Inactive','Reserved','Use your code at checkout with this same account.'],
+      de:['Dein Creator-Pass','Erstelle eine kostenlose Reiseroute für dein Publikum. Dein Code ist persönlich, nicht übertragbar auf die nächste Woche und provisionsfrei.','Diese Woche verfügbar','Nächste Erneuerung','Persönlichen Code kopieren','Reiseplaner öffnen','Inaktiv','Reserviert','Verwende deinen Code beim Bezahlen mit diesem Konto.'],
+      fr:['Ton pass créateur','Crée un itinéraire gratuit à présenter à ton public. Ton code est personnel, non cumulable et sans commission.','Disponibles cette semaine','Prochain renouvellement','Copier le code personnel','Ouvrir le planificateur','Inactif','Réservés','Utilise ton code lors du paiement avec ce même compte.'],
+      'pt-BR':['Seu passe de criador','Crie um roteiro gratuito para mostrar ao seu público. Seu código é pessoal, não acumulável e não gera comissão.','Disponíveis nesta semana','Próxima renovação','Copiar código pessoal','Abrir planejador','Inativo','Reservados','Use seu código no checkout com esta mesma conta.'],
+      it:['Il tuo pass creator','Crea un itinerario gratuito da mostrare al tuo pubblico. Il codice è personale, non cumulabile e non genera commissioni.','Disponibili questa settimana','Prossimo rinnovo','Copia codice personale','Apri il planner','Inattivo','Prenotati','Usa il codice al checkout con questo stesso account.']
+    };
+    const words = labels[lang] || labels.en;
+    const panel = section(words[0]);
+    panel.classList.add('creator-share');
+    const description = document.createElement('p');
+    description.textContent = words[1];
+    const stat = document.createElement('div');
+    stat.className = 'stats';
+    const remaining = document.createElement('div'), amount = document.createElement('strong');
+    amount.textContent = pass.active ? count(pass.available) + ' / ' + count(pass.limit) : words[6];
+    remaining.append(words[2],amount);
+    const reset = document.createElement('div'), dateLabel = document.createElement('strong');
+    dateLabel.textContent = new Intl.DateTimeFormat(locale.catalog[lang].locale,{dateStyle:'medium',timeZone:'America/Costa_Rica'}).format(new Date(pass.next_reset));
+    reset.append(words[3],dateLabel);
+    const reserved = document.createElement('div'), reservedCount = document.createElement('strong');
+    reservedCount.textContent = count(pass.reserved);
+    reserved.append(words[7],reservedCount);
+    stat.append(remaining,reset,reserved);
+    panel.append(description,stat);
+    if (!pass.active || !pass.code) return;
+    const instructions = document.createElement('p'); instructions.textContent = words[8];
+    const code = document.createElement('input'); code.readOnly = true; code.value = pass.code; code.setAttribute('aria-label',words[4]);
+    const actions = document.createElement('div'); actions.className='admin-section-links';
+    const copy = copyButton(words[4],pass.code);
+    const open = document.createElement('a'); open.className='g-button g-button--ghost g-button--compact';
+    open.textContent=words[5]; open.href='/planner.html?' + new URLSearchParams({lang:locale.publicLanguage(lang)});
+    actions.append(copy,open); panel.append(instructions,code,actions);
+  }
+
   function render(summary) {
     el('dashboard').replaceChildren();
     el('dashboard').hidden = false;
@@ -283,6 +320,7 @@
       stats.append(item);
     }
     balance.append(stats, reload);
+    if (summary.creator_pass) creatorPassPanel(summary.creator_pass);
     const shareCode = summary.codes.find(code => code.active);
     if (shareCode) sharePanel(shareCode.code);
     else if (summary.codes.length) {
@@ -702,6 +740,26 @@
     }
     card.append(heading, label);
     if (row.status !== 'draft') card.append(totals);
+    if (row.creator_pass) {
+      const pass = document.createElement('div');
+      pass.className='creator-share';
+      const label=document.createElement('label'), select=document.createElement('select');
+      label.textContent='Creator Pass · itinerarios por semana';
+      for(let i=0;i<=5;i++){const option=document.createElement('option');option.value=String(i);option.textContent=i===0?'Pausado':String(i);select.append(option);}
+      select.value=String(row.creator_pass.limit);label.append(select);
+      const status=document.createElement('p');status.setAttribute('role','status');
+      const describe=p=>'Disponibles: '+p.available+' · Usados: '+p.used+' · Reservados: '+p.reserved;
+      status.textContent=describe(row.creator_pass);
+      const save=document.createElement('button');save.type='button';save.className='g-button g-button--ghost g-button--compact';save.textContent='Guardar cuota';
+      save.addEventListener('click',async()=>{save.disabled=true;select.disabled=true;
+        try {const data=await request('creator_pass_configure',{code:row.code,limit:Number(select.value)});
+          if(!data.ok) throw new Error('save');
+          status.textContent='Cuota guardada. '+describe(data.pass);
+        } catch {status.textContent='No se pudo guardar. Vuelve a intentarlo.';}
+        finally {save.disabled=false;select.disabled=false;}
+      });
+      pass.append(label,save,status);card.append(pass);
+    }
     card.append(links);
     return card;
   }

@@ -1,3 +1,4 @@
+import { astraPreview } from './_lib/astra-policy.mjs';
 import { reservePromotion, consumePromotion, getPromotionReservation } from './_lib/promo-engine.js';
 import { resolveSession } from './_lib/itbmo-foundation.js';
 import { instagramCampaignAction, instagramCampaignWebhook, instagramClaimRedirect } from './_lib/instagram-campaign.js';
@@ -46,6 +47,10 @@ export default async function handler(req, res) {
       if (!redemption || redemption.status !== 'reserved' || Number(redemption.final_amount) > 0) {
         return res.status(400).json({ ok:false, code:'PROMO_REDEMPTION_INVALID' });
       }
+      if (redemption.metadata?.source === 'creator_pass' &&
+          (!astraPreview(process.env) || session.auth_level !== 'supabase_auth')) {
+        return res.status(403).json({ ok:false, code:'PROMO_REDEMPTION_INVALID' });
+      }
       if (redemption.reservation_expires_at && new Date(redemption.reservation_expires_at).getTime() <= Date.now()) {
         return res.status(400).json({ ok:false, code:'PROMO_RESERVATION_EXPIRED' });
       }
@@ -63,3 +68,4 @@ export default async function handler(req, res) {
     return res.status(500).json({ ok:false, code:'PROMOTIONS_SERVICE_ERROR' });
   }
 }
+

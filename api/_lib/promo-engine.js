@@ -1,3 +1,4 @@
+import { astraPreview } from './astra-policy.mjs';
 import { resolveSession, supabaseFetch } from './itbmo-foundation.js';
 
 const CURRENCY = 'USD';
@@ -97,6 +98,18 @@ export async function reservePromotion({ session_token, trip_id, code }) {
   const isVerified = Boolean(profile?.email_verified);
 
   try {
+    if (/^CP-[A-F0-9]{32}$/.test(promoCode)) {
+      if (!astraPreview(process.env) || session.auth_level !== 'supabase_auth' || !isVerified) {
+        return { ok: false, code: 'PROMO_NOT_FOUND' };
+      }
+      const row = await supabaseFetch('/rpc/itbmo_reserve_creator_pass', {
+        method: 'POST', body: JSON.stringify({ p_code: promoCode, p_user_id: session.user_id,
+          p_trip_id: trip.id, p_session_id: session.id })
+      });
+      const reservation = normalizeReservation(row);
+      // Do not assign the creator's commercial attribution to their demonstration.
+      return reservation ? { ok: true, reservation } : { ok: false, code: 'PROMO_UNAVAILABLE' };
+    }
     const qaCheckout = process.env.VERCEL_ENV === 'preview' &&
       ['preview/creator-affiliates','preview/creem-checkout'].includes(process.env.VERCEL_GIT_COMMIT_REF) &&
       process.env.SUPABASE_URL?.replace(/\/$/, '') === 'https://gpfoqnnznncqisunmrlc.supabase.co';
