@@ -1,3 +1,4 @@
+import {messageValue,messageLocales} from './astra-message-rules.mjs';
 import {permissionInput,permissionRpc} from './astra-contact-permission.mjs';
 import {gmailConfiguration,checkGmail} from './astra-gmail-connection.mjs';
 import {replyLabInput,replyLab} from './astra-reply-lab.mjs';
@@ -86,6 +87,7 @@ function payload(body, action) {
       }
       return {id:body.id,version,...assessmentInput(body)};
     }
+    case 'astra_message_value': {if(!astraPreview()||!messageLocales.includes(body.locale))throw Error('invalid');return {locale:body.locale};}
     case 'astra_permission_read':
     case 'astra_permission_record':
     case 'astra_permission_lookup':
@@ -410,6 +412,11 @@ export default async function creatorOutreach(req,res) {
         return res.status(409).json({code:result.status});
       if(!['ok','not_configured','uncertain'].includes(result?.status))return res.status(502).json({code:'STORAGE'});
       return res.status(200).json(result);
+    }
+    if(body.action==='astra_message_value'){
+      const admin=await supabaseFetch('/rpc/itbmo_accounting_admin',{method:'POST',body:JSON.stringify({p_profile:session.user_id})});
+      if(!astraPreview()||admin!==true)return res.status(403).json({code:'FORBIDDEN'});
+      return res.status(200).json({status:'ok',value:messageValue(data.locale)});
     }
     if(['astra_permission_read','astra_permission_record','astra_permission_lookup','astra_permission_block'].includes(body.action)){
       if(!astraPreview())return res.status(403).json({code:'FORBIDDEN'});
