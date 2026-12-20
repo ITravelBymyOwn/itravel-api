@@ -177,6 +177,66 @@
     check.addEventListener('click',()=>void gmailStatus(true));
     const mailSettings=el('astra-mail-settings')||queueDetails;mailSettings.addEventListener('toggle',()=>{if(mailSettings.open)void gmailStatus(false);});
   }
+  const exclusionReasons={opt_out:'Solicitó no recibir mensajes',invalid_address:'Dirección inválida',admin_block:'Bloqueo preventivo'};
+  const permissionReasons={explicit_request:'Solicitó recibir información',documented_permission:'Permiso explícito documentado'};
+  Object.assign(errors,{already_recorded:'Esta versión ya tiene permiso registrado. Actualiza la tarjeta.',recipient_blocked:'Esta dirección está en la lista de exclusión.',not_approved:'El mensaje ya no tiene una aprobación vigente.'});
+  function confirmation(form,labelText){
+    const label=node('label',labelText);label.className='astra-check';const check=node('input');check.type='checkbox';check.required=true;label.prepend(check);form.append(label);return check;
+  }
+  if(el('astra-no-contact-form')){
+    const form=node('form');form.className='astra-inbox-editor';
+    const email=field(form,'Correo profesional','email',{type:'email',required:true,maxLength:254});
+    const lookup=button('Consultar lista','submit');form.append(lookup);el('astra-no-contact-form').append(form);
+    const status=el('astra-no-contact-status'),blockForm=node('form');blockForm.className='astra-inbox-editor';blockForm.hidden=true;
+    const reason=field(blockForm,'Motivo de exclusión','reason',{required:true},exclusionReasons);
+    const check=confirmation(blockForm,' Confirmo que debe quedar excluido de todas las campañas de VELYRA en Preview.');
+    const block=button('Registrar no contactar','submit');blockForm.append(block);el('astra-no-contact-form').append(blockForm);
+    let lookupEmail=null, busy=false;
+    email.addEventListener('input',()=>{lookupEmail=null;blockForm.hidden=true;status.textContent='';});
+    async function query(blocking){
+      if(busy)return;const value=email.value.trim().toLowerCase();if(blocking&&value!==lookupEmail)return;
+      busy=true;lookup.disabled=block.disabled=true;status.textContent='Consultando…';
+      try{
+        const data=await request(blocking?'astra_permission_block':'astra_permission_lookup',{email:value,...(blocking?{reason:reason.value,confirmed:check.checked}:{})});
+        if(email.value.trim().toLowerCase()!==value)return;
+        lookupEmail=value;
+        status.textContent=data.blocked?'No contactar · '+exclusionReasons[data.reason]+'.':'No hay exclusión registrada. Esto no autoriza el contacto.';
+        blockForm.hidden=data.blocked!==false;check.checked=false;reason.value='';
+        if(blocking){for(const panel of inboxRows.querySelectorAll('[data-astra-permission]'))if(panel.open)panel.dispatchEvent(new Event('astra-refresh'));}
+      }catch(e){status.textContent=e.message;blockForm.hidden=true;}finally{busy=false;lookup.disabled=block.disabled=false;}
+    }
+    form.addEventListener('submit',e=>{e.preventDefault();if(form.reportValidity())void query(false);});
+    blockForm.addEventListener('submit',e=>{e.preventDefault();if(blockForm.reportValidity())void query(true);});
+  }
+  function permissionPanel(row){
+    const details=node('details');details.dataset.astraPermission='true';details.append(node('summary','Verificar permiso de contacto'));
+    const content=node('div');details.append(content);
+    const key={...messageKey(row),version:row.version};
+    let seq=0;
+    async function render(){
+      const n=++seq;content.replaceChildren(node('p','Consultando permiso…'));
+      try{
+        const data=await request('astra_permission_read',key);if(n!==seq)return;
+        content.replaceChildren();
+        if(data.permission){
+          const p=data.permission;
+          const badge=node('span',p.blocked?'No contactar':'Permiso registrado');badge.className='astra-draft-pill';badge.dataset.state=p.blocked?'rejected':'approved';
+          content.append(badge,node('p',p.recipient+' · '+permissionReasons[p.kind]),node('p',p.evidence),node('p','Registrado: '+timeLabel(p.created_at)),node('p',p.blocked?'Excluido: '+exclusionReasons[p.block_reason]+'.':'Este registro no autoriza un envío. Envíos desactivados.'));
+          return;
+        }
+        content.append(node('p','Sin permiso registrado. Una dirección pública o un medio de contacto publicado no demuestra consentimiento.'));
+        const form=node('form');form.className='astra-inbox-editor';
+        const email=field(form,'Correo profesional verificado','email',{type:'email',required:true,maxLength:254});
+        const reason=field(form,'Cómo se obtuvo el permiso','reason',{required:true},permissionReasons);
+        const evidence=field(form,'Referencia de la autorización (sin datos sensibles)','evidence',{required:true,minLength:10,maxLength:300});
+        const check=confirmation(form,' Confirmo que verifiqué la dirección profesional y que existe autorización explícita para este contacto.');
+        const save=button('Registrar permiso','submit');save.classList.add('astra-primary');const status=node('p');status.setAttribute('role','status');form.append(save,status);content.append(form);
+        form.addEventListener('submit',async e=>{e.preventDefault();if(save.disabled||!form.reportValidity())return;save.disabled=true;try{await request('astra_permission_record',{...key,email:email.value,reason:reason.value,evidence:evidence.value,confirmed:check.checked});await render();}catch(err){status.textContent=err.message;save.disabled=false;}});
+      }catch(e){if(n===seq)content.replaceChildren(node('p',e.message));}
+    }
+    details.addEventListener('toggle',()=>{if(details.open)void render();});details.addEventListener('astra-refresh',()=>{if(details.open)void render();});
+    return details;
+  }
   const scheduleId=row=>[row.plan_id,row.candidate_index,row.locale,row.version].join(':');
   function schedulePanel(row){
     const details=node('details');details.dataset.astraSchedule=scheduleId(row);details.append(node('summary','Programar revisión de contacto'));
@@ -284,7 +344,7 @@
       for(const item of [...data.rows,data.original]){const entry=node('details');entry.append(node('summary','v'+item.version+' · '+eventLabels[item.event]+' · '+timeLabel(item.created_at)),node('p','Autor: '+(item.actor_name||'Administrador')+(item.note?' · Motivo: '+item.note:'')),node('strong',item.subject),Object.assign(node('p',item.body),{className:'astra-history-text'}));historyBody.append(entry);}
       if(data.rows.length===30)historyBody.append(node('p','Últimas 30 revisiones y propuesta original.'));
     }catch(e){historyBody.replaceChildren(node('p',e.message));}});
-    if(row.current&&row.review_state==='approved')card.append(schedulePanel(row));
+    if(row.current&&row.review_state==='approved')card.append(permissionPanel(row),schedulePanel(row));
     card.append(node('p','Actualizado: '+timeLabel(row.updated_at)+' · Versión '+row.version),history);
     return card;
   }
