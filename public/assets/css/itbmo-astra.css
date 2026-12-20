@@ -129,3 +129,25 @@
 @media(max-width:1000px){.astra-journey-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.astra-tabs button{padding:12px 8px}}
 @media(max-width:760px){.astra-header{padding:22px}.astra-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}.astra-tabs button{min-height:62px}.astra-start{grid-template-columns:minmax(0,1fr);padding:20px!important}.astra-start>div{grid-row:auto}.astra-journey-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.astra-journey-grid>button{min-height:170px}.astra-research-steps{grid-template-columns:minmax(0,1fr)}.astra-action-grid .astra-metric{min-height:0}.astra-market-note{padding:16px!important}}
 @media(max-width:360px){.astra-journey-grid{grid-template-columns:1fr}}
+/* El área activa debe tener espacio completo, incluso con varias campañas. */
+.astra-page .astra-tabs button,.astra-page .astra-journey-grid>button{width:100%;justify-self:stretch}
+.astra-page #campaign-rows{grid-template-columns:minmax(0,1fr)}
+.astra-page .admin-directory{align-items:start}
+.astra-page .admin-directory>article:has(>details[open]){grid-column:1/-1}
+.astra-page .astra-new-campaign form,.astra-page #discover,.astra-page #filters{max-width:none}
+.astra-page #campaign-new{grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.astra-page #campaign-new label:has(textarea){grid-column:1/-1}
+.astra-page #campaign-new textarea{min-height:90px;resize:vertical;font:inherit;padding:12px}
+.astra-page #campaign-new input,.astra-page #campaign-new select{min-height:46px}
+.astra-page #campaign-new button{min-height:44px;font-size:13px;padding-inline:18px}
+.astra-page #campaign-new .astra-primary{grid-column:2/-1;justify-self:end}
+.astra-page .astra-plan-result{background:#f3fafc}
+.astra-page .astra-campaign-card>button{min-height:44px;font-size:13px}
+.astra-page .astra-research-steps{grid-template-columns:repeat(2,minmax(0,1fr))}
+.astra-page .astra-phase:last-child{grid-column:1/-1}
+.astra-page .astra-phase>.g-button{font-size:12px}
+.astra-page .astra-phase h4{font-size:16px}
+.astra-page .astra-campaign-detail-results{margin:12px 0}
+.astra-page .astra-campaign-card>details>summary{font-weight:650;padding:6px 0}
+.astra-page #campaign-manager{scroll-margin-top:16px}
+@media(max-width:760px){.astra-page #campaign-new,.astra-page .astra-research-steps{grid-template-columns:minmax(0,1fr)}.astra-page #campaign-new .astra-primary{grid-column:auto;justify-self:stretch}}
