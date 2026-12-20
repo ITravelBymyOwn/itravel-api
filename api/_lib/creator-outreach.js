@@ -1,3 +1,4 @@
+import {permissionInput,permissionRpc} from './astra-contact-permission.mjs';
 import {gmailConfiguration,checkGmail} from './astra-gmail-connection.mjs';
 import {replyLabInput,replyLab} from './astra-reply-lab.mjs';
 import {planningInput,planningRpc,mailReadiness} from './astra-contact-planning.mjs';
@@ -85,6 +86,10 @@ function payload(body, action) {
       }
       return {id:body.id,version,...assessmentInput(body)};
     }
+    case 'astra_permission_read':
+    case 'astra_permission_record':
+    case 'astra_permission_lookup':
+    case 'astra_permission_block': {if(!astraPreview())throw Error('invalid');return permissionInput(body,action);}
     case 'astra_gmail_status':
     case 'astra_gmail_check': {if(!astraPreview())throw Error('invalid');return {};}
     case 'astra_reply_lab_read':
@@ -404,6 +409,15 @@ export default async function creatorOutreach(req,res) {
       if(['not_approved','campaign_blocked','recipient_blocked','already_dispatched'].includes(result?.status))
         return res.status(409).json({code:result.status});
       if(!['ok','not_configured','uncertain'].includes(result?.status))return res.status(502).json({code:'STORAGE'});
+      return res.status(200).json(result);
+    }
+    if(['astra_permission_read','astra_permission_record','astra_permission_lookup','astra_permission_block'].includes(body.action)){
+      if(!astraPreview())return res.status(403).json({code:'FORBIDDEN'});
+      const result=await permissionRpc(session.user_id,data,supabaseFetch);
+      if(result?.status==='forbidden')return res.status(403).json({code:'FORBIDDEN'});
+      if(result?.status==='invalid')return res.status(400).json({code:'INVALID'});
+      if(['campaign_conflict','missing','not_approved','already_recorded','recipient_blocked'].includes(result?.status))return res.status(409).json({code:result.status});
+      if(result?.status!=='ok')return res.status(502).json({code:'STORAGE'});
       return res.status(200).json(result);
     }
     if(['astra_gmail_status','astra_gmail_check'].includes(body.action)){
