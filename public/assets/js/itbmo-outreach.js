@@ -13,7 +13,7 @@
   const marketControls=[];
   const regionNames=new Intl.DisplayNames(['es'],{type:'region',fallback:'code'});
   let astraInitialized=false, marketCodes=[];
-  Object.assign(errors,{MARKET_BLOCKED:'Ese mercado no está habilitado para compradores de Creem.',ASTRA_COMMUNICATIONS_PAUSED:'Los envíos están pausados en ASTRA durante las pruebas.'});
+  Object.assign(errors,{MARKET_BLOCKED:'Ese mercado no está habilitado para compradores de Creem.',ASTRA_COMMUNICATIONS_PAUSED:'Los envíos están pausados en VELYRA durante las pruebas.'});
   function selectMarket(form,label,name,required=false){const entries=marketCodes.map(code=>[code,marketLabel(code)]).sort((a,b)=>a[1].localeCompare(b[1],'es'));const select=field(form,label,name,{required},Object.fromEntries(entries));if(!marketCodes.length)marketControls.push(select);return select;}
   function showView(name){
     if(!el('astra-communications').hidden&&(inboxBusy||!canLeaveInbox()))return;
@@ -260,7 +260,7 @@
       inboxBusy=false;renderInboxStates(data.counts);inboxStatus.textContent=(message?message+' ':'')+(data.count?data.count+' mensaje(s) en esta vista.':'No hay mensajes en esta vista.');
       if(!inboxPlan&&!inboxLocale.value)el('astra-inbox-today').textContent=data.counts.pending+' pendientes de revisión';
       for(const row of data.rows)inboxRows.append(inboxCard(row));
-      if(!data.rows.length){const empty=node('div');empty.className='astra-inbox-empty';empty.append(node('h3','Bandeja al día'),node('p','Los borradores que genere ASTRA desde una campaña aparecerán aquí.'),button('Ir a campañas'));empty.lastChild.addEventListener('click',()=>showView('results'));inboxRows.append(empty);}
+      if(!data.rows.length){const empty=node('div');empty.className='astra-inbox-empty';empty.append(node('h3','Bandeja al día'),node('p','Los borradores que genere VELYRA desde una campaña aparecerán aquí.'),button('Ir a campañas'));empty.lastChild.addEventListener('click',()=>showView('results'));inboxRows.append(empty);}
       const pages=el('astra-inbox-pages');for(const [label,ok,delta] of [['Anterior',inboxOffset>0,-20],['Siguiente',inboxOffset+20<data.count,20]])if(ok){const b=button(label);b.addEventListener('click',()=>{if(inboxBusy||!canLeaveInbox())return;inboxOffset+=delta;void loadInbox();});pages.append(b);}
     }catch(e){inboxStatus.textContent=e.message;}finally{if(seq===inboxSeq){inboxBusy=false;inboxRefresh.disabled=false;inboxLocale.disabled=false;for(const b of el('astra-inbox-states').querySelectorAll('button'))b.disabled=false;}}
   }
@@ -305,9 +305,9 @@
   for(const name of ['country','language','minimum','order','min_affinity','campaign'])advancedFields.append(filter.elements.namedItem(name).closest('label'));
   filter.append(advanced);
   filter.append(button('Aplicar filtros','submit'));
-  const priorityToggle=button('Ordenar esta página por prioridad ASTRA');
+  const priorityToggle=button('Ordenar esta página por prioridad VELYRA');
   priorityToggle.setAttribute('aria-pressed','false');
-  priorityToggle.addEventListener('click',()=>{priorityOrder=!priorityOrder;priorityToggle.setAttribute('aria-pressed',String(priorityOrder));priorityToggle.textContent=priorityOrder?'Restaurar orden de búsqueda':'Ordenar esta página por prioridad ASTRA';reorderVisibleRows();});
+  priorityToggle.addEventListener('click',()=>{priorityOrder=!priorityOrder;priorityToggle.setAttribute('aria-pressed',String(priorityOrder));priorityToggle.textContent=priorityOrder?'Restaurar orden de búsqueda':'Ordenar esta página por prioridad VELYRA';reorderVisibleRows();});
   filter.append(priorityToggle);
 
   const discovery=el('discover');
@@ -729,7 +729,7 @@
         discoveryCampaign=context.campaign;updateDiscoveryCampaign();
         intakeChannel.value=result.channel;intakeName.value=result.name.slice(0,100);intakeSource.value=url.href;
         // No inferred country, language, or audience. A public citation is preserved in the source field.
-        intake.elements.namedItem('note').value=('Hallazgo preliminar ASTRA · mercado objetivo '+marketLabel(context.market)+' · '+languages[context.language]+' · '+result.evidence+' · Revisar la fuente pública antes de evaluar. '+(result.triage?'Prioridad preliminar (no verificada): '+triageLabels[result.triage.priority]+' · '+result.triage.reason+'. ':'')+contactSummary).slice(0,600);
+        intake.elements.namedItem('note').value=('Hallazgo preliminar VELYRA · mercado objetivo '+marketLabel(context.market)+' · '+languages[context.language]+' · '+result.evidence+' · Revisar la fuente pública antes de evaluar. '+(result.triage?'Prioridad preliminar (no verificada): '+triageLabels[result.triage.priority]+' · '+result.triage.reason+'. ':'')+contactSummary).slice(0,600);
         el('intake').open=true;el('save-status').textContent='Revisa la fuente y confirma el perfil antes de guardar.';intakeName.focus();
       });
       discoveryResults.append(card);
@@ -740,7 +740,7 @@
     const search=keyword.value.trim();
     if(!marketCodes.includes(context.market)||!context.language||search.length<2)return;
     discoverButton.disabled=youtubeButton.disabled=true;
-    discoveryStatus.textContent='ASTRA está buscando fuentes públicas…';
+    discoveryStatus.textContent='VELYRA está buscando fuentes públicas…';
     discoveryResults.replaceChildren();researchActions.replaceChildren();researchStatus.textContent='';
     externalLinks.replaceChildren(...publicSearchLinks([search,marketLabel(context.market)].join(' '),context.language));
     try{
@@ -1204,7 +1204,7 @@
     run.addEventListener('click',async()=>{
       if(busy||run.disabled||!state)return;
       const pending=state.queries.filter(q=>['pending','blocked'].includes(q.state));
-      if(!window.confirm('ASTRA ejecutará hasta '+pending.length+' búsquedas web pendientes, una por una. Cada búsqueda consume IA (aprox. US$0,01 más tokens). No se enviarán mensajes. ¿Continuar?'))return;
+      if(!window.confirm('VELYRA ejecutará hasta '+pending.length+' búsquedas web pendientes, una por una. Cada búsqueda consume IA (aprox. US$0,01 más tokens). No se enviarán mensajes. ¿Continuar?'))return;
       busy=true;run.disabled=refreshButton.disabled=true;
       let stop='';
       try{
@@ -1221,7 +1221,7 @@
     prioritize.addEventListener('click',async()=>{
       if(busy||prioritize.disabled||!triageState)return;
       const pending=triageState.batches.filter(b=>['pending','blocked'].includes(b.state));
-      if(!window.confirm('ASTRA evaluará las oportunidades restantes en hasta '+pending.length+' consultas de IA, sin nuevas búsquedas web ni envíos. ¿Continuar?'))return;
+      if(!window.confirm('VELYRA evaluará las oportunidades restantes en hasta '+pending.length+' consultas de IA, sin nuevas búsquedas web ni envíos. ¿Continuar?'))return;
       busy=true;prioritize.disabled=run.disabled=refreshButton.disabled=true;let stop='';
       try{for(const b of pending){
         priorityStatus.textContent='Evaluando grupo '+(b.batch+1)+'…';
@@ -1234,7 +1234,7 @@
     });
     async function runContacts(queue){
       if(busy||!contactState?.current||!queue.length)return;
-      if(!window.confirm('ASTRA realizará '+queue.length+' búsqueda(s) web de páginas profesionales públicas, con consumo de IA. No enviará mensajes ni recopilará correos personales. ¿Continuar?'))return;
+      if(!window.confirm('VELYRA realizará '+queue.length+' búsqueda(s) web de páginas profesionales públicas, con consumo de IA. No enviará mensajes ni recopilará correos personales. ¿Continuar?'))return;
       busy=true;render();refreshButton.disabled=true;let stop='';
       try{for(const check of queue){
         contactStatus.textContent='Investigando canales de '+new URL(check.source_url).hostname+'…';
@@ -1253,7 +1253,7 @@
     messageLocale.addEventListener('change',()=>{if(state)render();});
     async function runMessages(queue,locale){
       if(busy||!messageState?.current||!queue.length)return;
-      if(!window.confirm('ASTRA preparará '+queue.length+' borrador(es) en '+languages[locale]+', con evidencia disponible y sin envíos. ¿Continuar?'))return;
+      if(!window.confirm('VELYRA preparará '+queue.length+' borrador(es) en '+languages[locale]+', con evidencia disponible y sin envíos. ¿Continuar?'))return;
       busy=true;render();refreshButton.disabled=true;let stop='';
       try{for(const candidate of queue){
         messageStatus.textContent='Preparando borrador para '+new URL(candidate.source_url).hostname+'…';
@@ -1286,7 +1286,7 @@
     const section=node('div');section.className='astra-plan-result';
     section.append(node('p',(current?'Estrategia del objetivo actual':'Histórica · versión guardada')+' · '+new Date(record.created_at).toLocaleString('es-CR')));
     if(!plan||!Array.isArray(plan.partner_types)||!Array.isArray(plan.queries))return section;
-    section.append(node('h4','Propuesta de ASTRA'),node('p',plan.summary),node('p','Tipos de aliado: '+plan.partner_types.join(' · ')),node('p',plan.opportunity),node('p','Siguiente paso: '+plan.next_step));
+    section.append(node('h4','Propuesta de VELYRA'),node('p',plan.summary),node('p','Tipos de aliado: '+plan.partner_types.join(' · ')),node('p',plan.opportunity),node('p','Siguiente paso: '+plan.next_step));
     const list=node('ul');
     for(const query of plan.queries){
       const item=node('li');const use=button('Investigar: '+query);
@@ -1338,7 +1338,7 @@
       finally{busy=false;generate.disabled=!fresh?.brief_revision||fresh.state==='closed'||!marketCodes.includes(fresh.market);}
     }
     generate.addEventListener('click',async()=>{
-      if(busy||generate.disabled||!fresh)return;busy=true;generate.disabled=true;status.textContent='ASTRA está preparando y guardando la estrategia…';
+      if(busy||generate.disabled||!fresh)return;busy=true;generate.disabled=true;status.textContent='VELYRA está preparando y guardando la estrategia…';
       try{
         const data=await request('astra_campaign_plan',{id:campaign.id,version:fresh.version});
         if(data.status==='ok'){await loadCampaigns(campaign.id);return;}
@@ -1607,7 +1607,7 @@
       campaignForm.reset();campaignOffset=0;
       planStatus.textContent='Borrador creado.';
       if(withPlan){
-        planStatus.textContent='Borrador creado. ASTRA está generando la estrategia…';
+        planStatus.textContent='Borrador creado. VELYRA está generando la estrategia…';
         const data=await request('astra_campaign_plan',{id:saved.id,version:saved.version});
         planStatus.textContent=data.status==='ok'?'Borrador y estrategia guardados.': 'Borrador guardado. '+planFailure(data)+' Puedes reintentar desde la campaña.';
       }
@@ -1822,7 +1822,7 @@
       } catch(error) {status.textContent=error.message;}
       finally {send.disabled=false;}
     });
-    panel.append(node('summary','Correo aprobado en QA · envío pausado en ASTRA'),status,form);
+    panel.append(node('summary','Correo aprobado en QA · envío pausado en VELYRA'),status,form);
     return panel;
   }
 
@@ -1913,7 +1913,7 @@
   const astraCriteria={travel_fit:'Afinidad con viajes independientes · 25%',audience_quality:'Audiencia documentada · 20%',conversion_potential:'Potencial de integración comercial · 20%',content_quality:'Contenido original y útil · 15%',market_fit:'Mercado e idioma confirmados · 10%',reliability:'Confiabilidad profesional · 10%'};
   const astraRecommendations={research:'Investigar antes de priorizar',priority_review:'Prioridad para revisión',review:'Revisar oportunidad',low_fit_review:'Encaje limitado · revisar'};
   function astraEvaluationPanel(row){
-    const panel=node('details');const summary=node('summary','Evaluación inteligente ASTRA');
+    const panel=node('details');const summary=node('summary','Evaluación inteligente VELYRA');
     const status=node('p');status.setAttribute('role','status');
     const latest=node('div');latest.className='astra-evaluation';
     const history=node('details');history.append(node('summary','Historial de evaluaciones'));
@@ -1967,8 +1967,8 @@
     }
     async function refresh(){
       const data=await request('astra_evaluation_read',{id:row.id});latest.replaceChildren();list.replaceChildren();
-      if(data.rows.length){renderEvaluation(latest,data.rows[0],data.current_version,true);for(const item of data.rows.slice(1)){const section=node('section');renderEvaluation(section,item,data.current_version,false);list.append(section);}row.astra_evaluation={...data.rows[0]};const chip=panel.closest('article')?.querySelector('.astra-score-chip');if(chip){const latest=data.rows[0];chip.replaceChildren(node('strong',latest.observed_score==null?'ASTRA · sin puntuación':'ASTRA · '+latest.observed_score+'/100'),node('span','Cobertura '+latest.coverage+'% · '+(latest.prospect_version!==data.current_version?'Histórica':latest.comparable?latest.reviewed_at?'Revisada':'Por revisar':'Provisional')));chip.dataset.state=latest.prospect_version!==data.current_version?'stale':latest.comparable?'scored':'research';}summary.textContent='Evaluación ASTRA · '+(data.rows[0].observed_score==null?'sin evidencia':data.rows[0].observed_score+'/100')+' · cobertura '+data.rows[0].coverage+'%';}
-      else latest.append(node('p','Aún no hay una evaluación ASTRA.'));
+      if(data.rows.length){renderEvaluation(latest,data.rows[0],data.current_version,true);for(const item of data.rows.slice(1)){const section=node('section');renderEvaluation(section,item,data.current_version,false);list.append(section);}row.astra_evaluation={...data.rows[0]};const chip=panel.closest('article')?.querySelector('.astra-score-chip');if(chip){const latest=data.rows[0];chip.replaceChildren(node('strong',latest.observed_score==null?'VELYRA · sin puntuación':'VELYRA · '+latest.observed_score+'/100'),node('span','Cobertura '+latest.coverage+'% · '+(latest.prospect_version!==data.current_version?'Histórica':latest.comparable?latest.reviewed_at?'Revisada':'Por revisar':'Provisional')));chip.dataset.state=latest.prospect_version!==data.current_version?'stale':latest.comparable?'scored':'research';}summary.textContent='Evaluación VELYRA · '+(data.rows[0].observed_score==null?'sin evidencia':data.rows[0].observed_score+'/100')+' · cobertura '+data.rows[0].coverage+'%';}
+      else latest.append(node('p','Aún no hay una evaluación VELYRA.'));
       history.hidden=data.rows.length<2;
     }
     panel.addEventListener('toggle',async()=>{if(!panel.open||loaded)return;loaded=true;try{await refresh();}catch(error){status.textContent=error.message;loaded=false;}});
@@ -2012,8 +2012,8 @@
     if(snapshot){
       const stale=snapshot.prospect_version!==row.version;
       indicator.dataset.state=stale?'stale':snapshot.comparable?'scored':'research';
-      indicator.append(node('strong',snapshot.observed_score==null?'ASTRA · sin puntuación':'ASTRA · '+snapshot.observed_score+'/100'),node('span','Cobertura '+snapshot.coverage+'% · '+(stale?'Histórica':snapshot.comparable?snapshot.reviewed_at?'Revisada':'Por revisar':'Provisional')));
-    }else indicator.append(node('span',scoresAvailable?'ASTRA · Sin evaluar':'ASTRA · Evaluación no disponible'));
+      indicator.append(node('strong',snapshot.observed_score==null?'VELYRA · sin puntuación':'VELYRA · '+snapshot.observed_score+'/100'),node('span','Cobertura '+snapshot.coverage+'% · '+(stale?'Histórica':snapshot.comparable?snapshot.reviewed_at?'Revisada':'Por revisar':'Provisional')));
+    }else indicator.append(node('span',scoresAvailable?'VELYRA · Sin evaluar':'VELYRA · Evaluación no disponible'));
     article.append(indicator);
     const details=node('details');
     const form=node('form');
