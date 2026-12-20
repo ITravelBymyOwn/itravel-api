@@ -74,3 +74,58 @@
 .astra-reply-card h3{margin:0 0 12px;color:var(--astra-ink)}
 .astra-reply-card h4{margin:14px 0 5px;color:var(--astra-ink)}
 .astra-reply-message{background:#f5f9fc;border-left:3px solid #1381a2;border-radius:5px;padding:12px;white-space:pre-wrap}
+
+/* VELYRA: task-first workspace and campaign action cards. */
+.astra-workspace{scroll-margin-top:12px}
+.astra-header{padding:26px 32px;background:linear-gradient(112deg,#123c5c,#126f86);margin-bottom:16px}
+.astra-header h1{font-size:clamp(30px,4vw,42px)}
+.astra-tabs{position:static;gap:8px;padding:8px;background:rgba(255,255,255,.78);border-radius:18px}
+.astra-tabs button{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:4px;text-align:left;border:1px solid transparent;padding:13px 14px;min-height:72px}
+.astra-tabs button strong{font-size:14px;font-weight:750;color:var(--astra-ink)}
+.astra-tabs button small{font-size:12px;font-weight:500;color:var(--astra-muted);line-height:1.35}
+.astra-tabs button:hover{background:#f0f8fb;border-color:#c3e1eb}
+.astra-tabs button[aria-current=page]{background:#e6f5f9;border-color:#a8d6e4;box-shadow:inset 0 -3px #127b9b}
+.astra-start{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px 24px;align-items:center;padding:26px!important;background:linear-gradient(120deg,#fff,#f0fbfd)!important}
+.astra-start>div{grid-row:span 2}
+.astra-start p,.astra-section-heading p,.astra-market-note p,.astra-new-campaign p{margin:5px 0;line-height:1.55}
+.astra-page .astra-secondary{background:#fff;color:#155a76;border:1px solid #b9dce7}
+.astra-section-heading{padding:0}
+.astra-action-grid .astra-metric{border-top:3px solid #99d5e3;min-height:180px}
+.astra-action-grid .astra-metric:first-child{border-top-color:#f17c4a;background:linear-gradient(#fff9f5,#fff)!important}
+.astra-action-grid .astra-metric strong{font-size:clamp(28px,4vw,40px);overflow-wrap:anywhere}
+.astra-action-grid .astra-metric .g-button{margin-top:auto}
+.astra-journey{padding:8px 0}
+.astra-journey-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin-top:12px}
+.astra-journey-grid>button{font:inherit;display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:10px;min-width:0;padding:18px 14px;min-height:195px;background:#fff;border:1px solid var(--astra-line);border-radius:16px;box-shadow:0 6px 18px #193f560c;cursor:pointer}
+.astra-journey-grid>button:hover{border-color:#84c6d8;background:#f8fdff;box-shadow:0 8px 20px #193f5618}
+.astra-step{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;flex:none;border-radius:10px;background:#e3f5fa;color:#135b79;font-size:14px;font-weight:800}
+.astra-journey-grid strong{font-size:16px;color:var(--astra-ink)}
+.astra-journey-grid small{font-size:13px;color:var(--astra-muted);line-height:1.5}
+.astra-card-link{font-size:12px;font-weight:750;color:#126c8a;margin-top:auto}
+.astra-market-note{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:18px 22px!important;flex-wrap:wrap}
+.astra-market-note h3,.astra-new-campaign h3{margin:0;color:var(--astra-ink)}
+.astra-market-note a{font-weight:650;font-size:13px;color:#145f82}
+.astra-new-campaign{padding:24px!important;scroll-margin-top:16px}
+.astra-new-campaign #campaign-new{margin-top:16px;scroll-margin-top:16px}
+.astra-page .astra-campaign-card{padding:22px!important;background:#fff!important}
+.astra-campaign-card>.astra-draft-pill{float:right;margin:0 0 8px 8px}
+.astra-campaign-card>.astra-primary{margin:12px 0}
+.astra-campaign-card>.astra-strategy[open]{clear:both}
+.astra-campaign-card>.astra-strategy,.astra-campaign-card>details{scroll-margin-top:16px}
+.astra-campaign-stats{display:grid;grid-template-columns:1fr auto;gap:8px 18px;padding:14px;background:#f1f8fb;border-radius:12px}
+.astra-campaign-stats dt{color:var(--astra-muted)}
+.astra-campaign-stats dd{margin:0;font-weight:750;color:var(--astra-ink)}
+.astra-research-steps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0}
+.astra-phase{background:white;border:1px solid var(--astra-line);border-radius:14px;padding:15px;min-width:0;overflow-wrap:anywhere}
+.astra-phase h4{display:flex;align-items:center;gap:10px;font-size:15px;margin:0 0 8px!important}
+.astra-phase p{font-size:13px;line-height:1.5;margin:6px 0 10px!important}
+.astra-phase button{margin:4px 4px 4px 0;max-width:100%}
+.astra-phase ul{display:block!important;padding-left:18px!important;list-style:disc!important;font-size:12px}
+.astra-phase .astra-message-controls{display:grid;gap:6px;min-width:0}
+.astra-phase .astra-message-controls>label{min-width:0}
+.astra-technical{background:#f8fafb}
+.astra-page .admin-directory>article>.astra-primary{margin:8px 0 12px}
+.astra-page button:disabled{opacity:.58;cursor:not-allowed}
+@media(max-width:1000px){.astra-journey-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.astra-tabs button{padding:12px 8px}}
+@media(max-width:760px){.astra-header{padding:22px}.astra-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}.astra-tabs button{min-height:62px}.astra-start{grid-template-columns:minmax(0,1fr);padding:20px!important}.astra-start>div{grid-row:auto}.astra-journey-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.astra-journey-grid>button{min-height:170px}.astra-research-steps{grid-template-columns:minmax(0,1fr)}.astra-action-grid .astra-metric{min-height:0}.astra-market-note{padding:16px!important}}
+@media(max-width:360px){.astra-journey-grid{grid-template-columns:1fr}}
