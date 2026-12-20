@@ -1,4 +1,9 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
+import { PAYOUT_POLICY } from './creator-payout-review.mjs';
+
+// Only the isolated VELYRA preview changes its QA payout threshold.
+const velyraSandbox = (env,environment) => environment==='sandbox' && env.VERCEL_ENV==='preview' && env.VERCEL_GIT_COMMIT_REF==='preview/astra';
+const sandboxMinimum = (env,environment) => velyraSandbox(env,environment) ? PAYOUT_POLICY.minimum_default_cents : Number(env.ITBMO_CREATOR_MIN_PAYOUT_CENTS || 2500);
 
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const batchId = /^[A-Z0-9]{1,50}$/i;
@@ -45,7 +50,7 @@ function itemState(item) {
   }
 }
 
-export async function creatorPayoutAction(body, { database, paypal, environment }) {
+export async function creatorPayoutAction(body, { database, paypal, environment, env=process.env }) {
   const action = body.action;
   if (action === 'creator_payout_balances') {
     const rows = await database(`${balanceView}?select=creator_id,creator_code,display_name,currency,pending_cents,payable_cents&paypal_environment=eq.${environment}&order=creator_code&limit=500`);
@@ -55,6 +60,7 @@ export async function creatorPayoutAction(body, { database, paypal, environment 
   if (action === 'creator_payout_prepare') {
     if (!uuid.test(body.creator_id || '') || !Number.isSafeInteger(body.amount_cents) ||
         body.amount_cents <= 0 || body.amount_cents > 2147483647) return { ok: false, code: 'INVALID_AMOUNT_OR_CREATOR' };
+    if (velyraSandbox(env,environment) && body.amount_cents < sandboxMinimum(env,environment)) return { ok:false, code:'PAYOUT_BELOW_MINIMUM' };
     const row = await database('/rpc/itbmo_prepare_creator_payout', {
       method: 'POST',
       body: JSON.stringify({ p_creator: body.creator_id, p_environment: environment, p_amount_cents: body.amount_cents })
@@ -87,6 +93,7 @@ export async function creatorPayoutAction(body, { database, paypal, environment 
     // This version deliberately does not transmit live funds from the payout endpoint.
     if (environment !== 'sandbox') return { ok: false, code: 'LIVE_RECONCILIATION_REQUIRED' };
 
+    if (velyraSandbox(env,environment) && payout.amount_cents < sandboxMinimum(env,environment)) return { ok:false, code:'PAYOUT_BELOW_MINIMUM' };
     const reserved = await database('/rpc/itbmo_start_creator_payout', {
       method: 'POST',
       body: JSON.stringify({ p_payout: payout.id, p_environment: environment, p_amount_cents: payout.amount_cents })
@@ -117,9 +124,9 @@ export async function creatorPayoutAction(body, { database, paypal, environment 
 }
 
 // A bounded QA settlement pass. Repeated calls reuse the monthly database record.
-export async function runSandboxCreatorSettlement({ database, paypal, environment }) {
+export async function runSandboxCreatorSettlement({ database, paypal, environment, env=process.env }) {
   if (environment !== 'sandbox') return { ok: false, code: 'SANDBOX_REQUIRED' };
-  const minimum = Number(process.env.ITBMO_CREATOR_MIN_PAYOUT_CENTS || 2500);
+  const minimum = sandboxMinimum(env,environment);
   if (!Number.isSafeInteger(minimum) || minimum < 1 || minimum > 2147483647) {
     return { ok: false, code: 'INVALID_PAYOUT_MINIMUM' };
   }
@@ -127,7 +134,7 @@ export async function runSandboxCreatorSettlement({ database, paypal, environmen
     '/creator_payouts?select=id&paypal_environment=eq.sandbox&state=eq.processing&order=created_at&limit=5'
   );
   const results = [];
-  const tools = { database, paypal, environment };
+  const tools = { database, paypal, environment, env };
   for (const job of jobs) {
     try {
       const result = await creatorPayoutAction({ action: 'creator_payout_reconcile', payout_id: job.id }, tools);

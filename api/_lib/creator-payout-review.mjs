@@ -1,6 +1,8 @@
 // Read-only settlement preview. Estimates are not provider quotes or payment authorizations.
 export const PAYOUT_POLICY = Object.freeze({
-  minimum_default_cents:2500,
+  minimum_default_cents:5000,
+  retention_days:15,
+  sender_pays_fee:true,
   rate_bps:200,
   cap_cents:100,
   currency:'USD',
@@ -31,6 +33,7 @@ export function payoutReview({partner,balance,jobs,minimum=PAYOUT_POLICY.minimum
     pending_cents:safe?pending:null,minimum_cents:Number.isSafeInteger(min)&&min>0?min:null,
     fee_estimate_cents:null,total_estimate_cents:null,payment_enabled:false,period,
     proposed_date:nextPayoutDate(now),approval:PAYOUT_POLICY.approval,
+    retention_days:PAYOUT_POLICY.retention_days,sender_pays_fee:PAYOUT_POLICY.sender_pays_fee,
     funding_verified:false,recipient_verified:false,cutoff_frozen:false};
   if(!safe)return base;
   if(jobs.some(x=>openStates.has(x?.state)))return {...base,status:'batch_in_progress'};

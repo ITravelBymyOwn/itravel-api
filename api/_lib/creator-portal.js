@@ -253,8 +253,7 @@ export async function creatorPortal(req, res, body) {
       return {
         creator_pass:pass,
         payout_review:astraPreview(process.env)?payoutReview({
-          partner,balance:balances?.find(x=>x.creator_id===partner.id),jobs:jobs?.filter(x=>x.creator_id===partner.id),
-          minimum:process.env.ITBMO_CREATOR_MIN_PAYOUT_CENTS || 2500
+          partner,balance:balances?.find(x=>x.creator_id===partner.id),jobs:jobs?.filter(x=>x.creator_id===partner.id)
         }):null,
         name: partner.display_name, code: partner.creator_code, status: partner.status,
         commission_type: partner.commission_type, commission_value: partner.commission_value,

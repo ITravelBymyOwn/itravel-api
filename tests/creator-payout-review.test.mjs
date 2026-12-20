@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {payoutReview,nextPayoutDate} from '../api/_lib/creator-payout-review.mjs';
-const base={partner:{payout_method:'paypal',payout_reference:'qa@example.com'},balance:{currency:'USD',payable_cents:2500,pending_cents:500},jobs:[],now:new Date('2026-12-19T18:00:00Z')};
+const base={partner:{payout_method:'paypal',payout_reference:'qa@example.com'},balance:{currency:'USD',payable_cents:5000,pending_cents:500},jobs:[],now:new Date('2026-12-19T18:00:00Z')};
 test('read-only monthly review with estimated sender fee',()=>{
- const r=payoutReview(base);assert.equal(r.status,'review_candidate');assert.equal(r.fee_estimate_cents,50);assert.equal(r.total_estimate_cents,2550);assert.equal(r.payment_enabled,false);assert.equal(JSON.stringify(r).includes('@'),false);
+ const r=payoutReview(base);assert.equal(r.status,'review_candidate');assert.equal(r.fee_estimate_cents,100);assert.equal(r.total_estimate_cents,5100);assert.equal(r.payment_enabled,false);assert.equal(JSON.stringify(r).includes('@'),false);
 });
 test('fee capped at USD one, no transfer enabled',()=>{
  const r=payoutReview({...base,balance:{...base.balance,payable_cents:50000}});assert.equal(r.fee_estimate_cents,100);assert.equal(r.total_estimate_cents,50100);
@@ -11,7 +11,7 @@ test('fee capped at USD one, no transfer enabled',()=>{
 test('zero, low, negative, alternate and missing recipient block review',()=>{
  for(const [delta,status] of [
   [{balance:{...base.balance,payable_cents:0}},'no_available_balance'],
-  [{balance:{...base.balance,payable_cents:2499}},'below_minimum'],
+  [{balance:{...base.balance,payable_cents:4999}},'below_minimum'],
   [{balance:{...base.balance,payable_cents:-1}},'balance_review'],
   [{partner:{payout_method:'bank'}},'alternative_review'],
   [{partner:{payout_method:'paypal',payout_reference:'invalid'}},'recipient_missing']
@@ -37,4 +37,8 @@ test('calendar advice never implies frozen cutoff, confirmed funding or verified
  const r=payoutReview(base);assert.equal(r.proposed_date,'2027-01-15');
  assert.equal(r.approval,'one_admin_explicit');assert.equal(r.funding_verified,false);
  assert.equal(r.recipient_verified,false);assert.equal(r.cutoff_frozen,false);assert.equal(r.payment_enabled,false);
+});
+
+test('approved policy is USD 50, 15-day hold and ordinary sender fee',()=>{
+ const r=payoutReview(base);assert.equal(r.minimum_cents,5000);assert.equal(r.retention_days,15);assert.equal(r.sender_pays_fee,true);
 });
