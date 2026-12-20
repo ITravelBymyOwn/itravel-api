@@ -183,3 +183,5 @@
 .astra-campaign-next p{grid-column:1;grid-row:2;margin:0!important;font-size:13px;line-height:1.45}
 .astra-campaign-next button{grid-column:2;grid-row:1/span 2;min-height:44px}
 @media(max-width:760px){.astra-next-action,.astra-campaign-next{grid-template-columns:1fr;padding:16px!important}.astra-next-action button,.astra-campaign-next button{grid-column:1;grid-row:auto;justify-self:stretch;width:100%}.astra-campaign-next p{grid-row:auto}.astra-campaign-strip>div{padding:10px 7px}.astra-prospect-score strong{font-size:21px}}
+
+#astra-no-contact-form form[hidden]{display:none}.astra-inbox-editor select{width:100%;box-sizing:border-box;border:1px solid #c5dce4;padding:10px 12px;font:inherit;font-weight:400;background:#fcfeff;color:#193f53;border-radius:8px}
