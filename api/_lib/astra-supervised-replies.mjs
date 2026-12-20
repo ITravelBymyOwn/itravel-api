@@ -1,3 +1,4 @@
+import {validateReply} from './astra-reply-lab.mjs';
 import {supervisedSendEnabled} from './astra-supervised-send.mjs';
 import {permissionInput} from './astra-contact-permission.mjs';
 import {verifiedGmail,GMAIL_ACCOUNT,GMAIL_ALIAS} from './astra-gmail-connection.mjs';
@@ -14,6 +15,10 @@ const headers=['From','To','Reply-To','Message-ID','In-Reply-To'];
 function metadata(){const p=new URLSearchParams({format:'metadata'});for(const h of headers)p.append('metadataHeaders',h);return '?'+p;}
 export function supervisedReplyInput(body,action){
  const data=permissionInput(body,'astra_permission_read');
+ if(action==='astra_supervised_analyze'){
+  if(body.confirmed!==true||typeof body.reply_id!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(body.reply_id))throw Error('invalid');
+  return {...data,reply_id:body.reply_id};
+ }
  if(!['astra_supervised_replies','astra_supervised_sync'].includes(action))throw Error('invalid');
  return {...data,sync:action==='astra_supervised_sync'};
 }
@@ -44,7 +49,7 @@ export async function supervisedReplies(d,{db,env=process.env,fetcher=fetch,conn
  if(!Array.isArray(records)||records.length!==1)return {status:'ok',state:'no_dispatch',rows:[]};
  const dispatch=records[0],results=await db('/outreach_astra_dispatch_results?dispatch_id=eq.'+dispatch.id+'&select=state,provider_id&limit=1');
  if(!Array.isArray(results)||results[0]?.state!=='accepted')return {status:'ok',state:'no_dispatch',rows:[]};
- const path='/outreach_astra_supervised_replies?dispatch_id=eq.'+dispatch.id+'&select=provider_id,received_at,body&order=received_at.asc&limit=51';
+ const path='/outreach_astra_supervised_replies?dispatch_id=eq.'+dispatch.id+'&select=provider_id,reply_id,received_at,body&order=received_at.asc&limit=51';
  let stored=await db(path);
  if(!Array.isArray(stored)||stored.length>50)return {status:'ok',state:'review_required',rows:[]};
  if(d.sync){
@@ -58,5 +63,24 @@ export async function supervisedReplies(d,{db,env=process.env,fetcher=fetch,conn
    if(!Array.isArray(stored)||stored.length>50)throw Error('storage');
   }catch{return {status:'ok',state:'review_required',rows:[]};}
  }
- return {status:'ok',state:'ready',rows:stored.map(({received_at,body})=>({received_at,body}))};
+ const ids=stored.map(x=>x.reply_id).filter(x=>typeof x==='string'&&/^[a-f0-9-]{36}$/i.test(x));
+ let analyses=[],claims=[];
+ if(ids.length){
+  [analyses,claims]=await Promise.all([db('/outreach_astra_reply_analysis_results?reply_id=in.('+ids.join(',')+')&select=reply_id,state,analysis'),db('/outreach_astra_reply_analysis_claims?reply_id=in.('+ids.join(',')+')&select=reply_id')]);
+  if(!Array.isArray(analyses)||!Array.isArray(claims))return {status:'ok',state:'review_required',rows:[]};
+ }
+ return {status:'ok',state:'ready',rows:stored.map(({reply_id,received_at,body})=>({reply_id,received_at,body,analysis:analyses.find(x=>x.reply_id===reply_id)|| (claims.some(x=>x.reply_id===reply_id)?{state:'uncertain'}:null)}))};
+}
+
+// Single explicit analysis, always advisory. No automated opt-out reversal, reply, or follow-up.
+export async function analyzeSupervisedReply(actor,d,{db,ai,env=process.env}){
+ if(!supervisedSendEnabled(env))return {status:'ok',state:'disabled'};
+ const claim=await db('/rpc/itbmo_astra_reply_analysis_claim',{method:'POST',body:JSON.stringify({p_actor:actor,p_reply:d.reply_id,p_plan:d.plan,p_index:d.index,p_locale:d.locale,p_version:d.version})});
+ if(claim?.status!=='claimed')return {status:claim?.status||'storage'};
+ let response;try{response=await ai(actor,'ai_suggest',{purpose:'reply',evidence:claim.body});}catch{}
+ const analysis=response?.status==='ok'?validateReply(response.suggestion):null;
+ const state=analysis?'complete':['limit','not_configured','forbidden'].includes(response?.status)?'blocked':'uncertain';
+ // AI is advisory and has no authority to contact or decide on behalf of ITBMO.
+ const result=await db('/outreach_astra_reply_analysis_results',{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify({reply_id:d.reply_id,state,analysis:analysis?{...analysis,requires_review:true}:null})});
+ return {status:'ok',state:Array.isArray(result)&&result.length===1?state:'uncertain'};
 }

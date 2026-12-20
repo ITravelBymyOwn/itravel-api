@@ -1,4 +1,4 @@
-import {supervisedReplyInput,supervisedReplies} from './astra-supervised-replies.mjs';
+import {supervisedReplyInput,supervisedReplies,analyzeSupervisedReply} from './astra-supervised-replies.mjs';
 import {supervisedSendInput,supervisedSend} from './astra-supervised-send.mjs';
 import {rehearsalInput,rehearsalRpc} from './astra-dispatch-rehearsal.mjs';
 import {messageValue,messageLocales} from './astra-message-rules.mjs';
@@ -92,6 +92,7 @@ function payload(body, action) {
       return {id:body.id,version,...assessmentInput(body)};
     }
     case 'astra_message_value': {if(!astraPreview()||!messageLocales.includes(body.locale))throw Error('invalid');return {locale:body.locale};}
+    case 'astra_supervised_analyze':
     case 'astra_supervised_replies':
     case 'astra_supervised_sync': {if(!astraPreview())throw Error('invalid');return supervisedReplyInput(body,action);}
     case 'astra_supervised_status':
@@ -431,9 +432,10 @@ export default async function creatorOutreach(req,res) {
       if(!astraPreview()||admin!==true)return res.status(403).json({code:'FORBIDDEN'});
       return res.status(200).json({status:'ok',value:messageValue(data.locale)});
     }
-    if(['astra_supervised_replies','astra_supervised_sync'].includes(body.action)){
+    if(['astra_supervised_replies','astra_supervised_sync','astra_supervised_analyze'].includes(body.action)){
       const admin=await supabaseFetch('/rpc/itbmo_accounting_admin',{method:'POST',body:JSON.stringify({p_profile:session.user_id})});
       if(!astraPreview()||admin!==true)return res.status(403).json({code:'FORBIDDEN'});
+      if(body.action==='astra_supervised_analyze')return res.status(200).json(await analyzeSupervisedReply(session.user_id,data,{db:supabaseFetch,ai:outreachAi}));
       return res.status(200).json(await supervisedReplies(data,{db:supabaseFetch}));
     }
     if(['astra_supervised_status','astra_supervised_send'].includes(body.action)){

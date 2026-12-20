@@ -2,7 +2,7 @@
 begin;
 set local role service_role;
 do $$
-declare d record; a uuid; v integer; r jsonb; claim_id uuid; t timestamptz; addr text:='qa-rehearsal-'||gen_random_uuid()||'@example.com';
+declare d record; a uuid; v integer; r jsonb; claim_id uuid; reply_id_qa uuid; t timestamptz; addr text:='qa-rehearsal-'||gen_random_uuid()||'@example.com';
 begin
  select x.plan_id,x.candidate_index,x.locale,x.actor,p.market,coalesce(z.version,0) as version into d
  from public.outreach_astra_message_drafts x
@@ -42,6 +42,12 @@ begin
  insert into public.outreach_astra_dispatch_results(dispatch_id,state,provider_id) values(claim_id,'accepted','QA-fake-'||claim_id);
  r:=public.itbmo_astra_supervised_dispatch(a,'status',d.plan_id,d.candidate_index,d.locale,v,d.market,false);
  if r->>'state'<>'accepted' then raise exception 'accepted lookup: %',r;end if;
+ insert into public.outreach_astra_supervised_replies(dispatch_id,provider_id,message_id,received_at,body) values(claim_id,'QA-reply-'||claim_id,'<QA-'||claim_id||'@example.com>',now(),'Synthetic QA reply') returning reply_id into reply_id_qa;
+ r:=public.itbmo_astra_reply_analysis_claim(a,reply_id_qa,d.plan_id,d.candidate_index,d.locale,v);
+ if r->>'status'<>'claimed' then raise exception 'reply analysis claim: %',r;end if;
+ r:=public.itbmo_astra_reply_analysis_claim(a,reply_id_qa,d.plan_id,d.candidate_index,d.locale,v);
+ if r->>'status'<>'already_claimed' then raise exception 'duplicate AI claim: %',r;end if;
+
  r:=public.itbmo_astra_contact_permission(a,'block',addr,'opt_out',null,null,null,null,null);
  if r->>'blocked'<>'true' then raise exception 'block: %',r;end if;
  r:=public.itbmo_astra_dispatch_rehearsal(a,'rehearse',d.plan_id,d.candidate_index,d.locale,v,d.market);

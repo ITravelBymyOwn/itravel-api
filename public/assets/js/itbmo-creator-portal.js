@@ -836,6 +836,44 @@
     return card;
   }
 
+  async function loadCreemFees(){
+    const status=el('creem-fee-status'),list=el('creem-fee-list'),refresh=el('creem-fee-refresh');
+    refresh.disabled=true;list.replaceChildren();status.textContent='Consultando ventas de prueba…';
+    try{
+      const data=await request('creator_payout_review_qa',{mode:'creem_list'});
+      if(!data.ok)throw Error('list');
+      status.textContent=data.review.rows.length?'':'No hay ventas atribuidas a colaboradores.';
+      for(const row of data.review.rows){
+        const card=document.createElement('div');card.className='creator-share';
+        const title=document.createElement('strong');title.textContent='Venta '+row.id.slice(0,8)+' · '+usd(Math.round(Number(row.amount)*100));
+        const details=document.createElement('p');details.textContent='Impuesto: '+(row.tax_cents==null?'Sin verificar':usd(Number(row.tax_cents)))+' · '+(row.evidence_count?'Evidencia QA registrada':'Sin evidencia registrada');
+        card.append(title,details);list.append(card);
+        if(row.status!=='paid'||row.provider_status!=='paid'||row.settlement!=='fee_pending')continue;
+        const form=document.createElement('form'), fee=document.createElement('input'),reference=document.createElement('input'), result=document.createElement('p');
+        fee.type='number';fee.min='0';fee.max=String(row.amount);fee.step='0.01';fee.required=true;
+        reference.required=true;reference.minLength=5;reference.maxLength=160;
+        const label=(text,input)=>{const n=document.createElement('label');n.textContent=text;n.append(input);return n;};
+        const preview=document.createElement('button');preview.type='submit';preview.className='g-button g-button--ghost g-button--compact';preview.textContent='Calcular comisión';
+        const record=document.createElement('button');record.type='button';record.className=preview.className;record.textContent='Registrar evidencia QA';record.hidden=true;
+        result.setAttribute('role','status');let payload=null;
+        const invalidate=()=>{payload=null;record.hidden=true;result.textContent='';};
+        fee.addEventListener('input',invalidate);reference.addEventListener('input',invalidate);
+        form.append(label('Cargo efectivo (USD)',fee),label('Referencia del estado del proveedor',reference),preview,record,result);card.append(form);
+        const run=async(mode,p)=>{preview.disabled=record.disabled=fee.disabled=reference.disabled=true;
+          try{const d=await request('creator_payout_review_qa',{mode,...p,confirm:mode==='creem_record'});
+            if(!d.ok)throw Error('review');
+            const r=d.review;result.textContent='Base neta: '+usd(r.base_cents)+' · Comisión: '+usd(r.commission_cents)+(r.state==='recorded_qa'?' · Evidencia QA registrada; sin asiento contable.':' · Solo cálculo.');
+            payload=r.state==='preview'?p:null;record.hidden=!payload;
+          }catch{result.textContent='No se pudo verificar la venta o el cargo. Revisa el estado antes de continuar.';payload=null;record.hidden=true;}
+          finally{preview.disabled=record.disabled=fee.disabled=reference.disabled=false;}
+        };
+        form.addEventListener('submit',e=>{e.preventDefault();if(!form.reportValidity())return;void run('creem_preview',{payment_id:row.id,fee_cents:Math.round(Number(fee.value)*100),statement_reference:reference.value.trim()});});
+        record.addEventListener('click',()=>{if(payload&&window.confirm('¿Registrar esta evidencia exclusivamente en QA? No se registrará ninguna comisión contable.'))void run('creem_record',payload);});
+      }
+    }catch{status.textContent='No se pudo consultar la evidencia Creem.';}
+    finally{refresh.disabled=false;}
+  }
+  el('creem-fee-refresh')?.addEventListener('click',loadCreemFees);
   let batchBusy=false,batchLoaded=false;
   async function loadBatch(mode='batch_inspect',id=null,confirm=false){
     if(batchBusy)return;batchBusy=true;
@@ -881,7 +919,7 @@
       if (version !== directoryVersion) return;
       if (!data.ok) throw new Error(errors[data.code] || unavailable);
       directoryLoaded = true;
-      if(data.payout_batch_qa===true){el('liquidaciones').hidden=false;el('batch-jump').hidden=false;if(!batchLoaded){batchLoaded=true;void loadBatch();}}
+      if(data.payout_batch_qa===true){el('liquidaciones').hidden=false;el('batch-jump').hidden=false;el('creem-fee-review').hidden=false;if(!batchLoaded){batchLoaded=true;void loadBatch();void loadCreemFees();}}
       directory.append(...data.creators.map(directoryCard));
       if (openLinkedTask) {
         openLinkedTask = false;

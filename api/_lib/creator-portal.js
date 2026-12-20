@@ -168,6 +168,12 @@ export async function creatorPortal(req, res, body) {
   if (body.action === 'creator_payout_review_qa') {
     if (!astraPreview(process.env) || !isCreatorSandbox(process.env)) return res.status(404).json({ok:false,code:'CREATOR_PORTAL_UNAVAILABLE'});
     const mode=body.mode;
+    if(['creem_list','creem_preview','creem_record'].includes(mode)){
+      const list=mode==='creem_list',record=mode==='creem_record';
+      if(!list&&(typeof body.payment_id!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(body.payment_id)||!Number.isInteger(body.fee_cents)||body.fee_cents<0||body.fee_cents>100000000||typeof body.statement_reference!=='string'||body.statement_reference.trim().length<5||body.statement_reference.length>160||record&&body.confirm!==true))return res.status(400).json({ok:false,code:'INVALID_CREEM_FEE_REVIEW'});
+      const review=await supabaseFetch('/rpc/itbmo_creator_creem_fee_review_qa',{method:'POST',body:JSON.stringify({p_actor:session.user_id,p_action:mode.slice(6),p_payment:list?null:body.payment_id,p_fee:list?null:body.fee_cents,p_reference:list?null:body.statement_reference,p_confirm:record})});
+      return res.status(review?.status==='forbidden'?403:200).json({ok:review?.status==='ok',review});
+    }
     if (['batch_inspect','batch_prepare','batch_approve','batch_discard'].includes(mode)) {
       const decision=mode==='batch_approve'||mode==='batch_discard';
       if(decision&&(body.confirm!==true||typeof body.batch_id!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(body.batch_id)))return res.status(400).json({ok:false,code:'INVALID_BATCH_REVIEW'});

@@ -332,7 +332,16 @@
         if(['ready','review_required','connection_unverified'].includes(result.state)){
           const refresh=button('Consultar respuestas en Gmail');refresh.addEventListener('click',()=>void render(true));content.append(refresh);
         }
-        for(const r of result.rows||[]){const card=node('div');card.append(node('strong',timeLabel(r.received_at)),Object.assign(node('p',r.body),{className:'astra-history-text'}));content.append(card);}
+        for(const r of result.rows||[]){
+          const card=node('div');card.append(node('strong',timeLabel(r.received_at)),Object.assign(node('p',r.body),{className:'astra-history-text'}));content.append(card);
+          if(r.analysis?.state==='complete'){
+            const a=r.analysis.analysis;card.append(node('strong','Análisis orientativo de VELYRA'),node('p',a.summary),node('p',a.recommendation),node('p',a.next_step));
+            if(a.intent==='unsubscribe')card.append(node('p','No contactar: registra la exclusión antes de continuar.'));
+          }else if(r.analysis)card.append(node('p','Análisis no disponible. Revisión humana necesaria.'));
+          else{
+            const analyze=button('Analizar respuesta con IA');analyze.addEventListener('click',async()=>{if(!window.confirm('¿Analizar este texto con IA? No se enviará respuesta.'))return;analyze.disabled=true;try{await request('astra_supervised_analyze',{...key,reply_id:r.reply_id,confirmed:true});await render();}catch(e){card.append(node('p',e.message));}});card.append(analyze);
+          }
+        }
         if(result.state==='ready'&&!result.rows?.length)content.append(node('p','No hay respuestas directas verificadas.'));
       }catch(e){content.replaceChildren(node('p',e.message));}finally{busy=false;}
     }
