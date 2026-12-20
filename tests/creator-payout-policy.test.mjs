@@ -8,9 +8,13 @@ test('VELYRA minimum blocks a direct prepare below $50, despite old environment 
  const result=await creatorPayoutAction({action:'creator_payout_prepare',creator_id:id,amount_cents:4999},{database:never,paypal:never,environment:'sandbox',env});
  assert.equal(result.code,'PAYOUT_BELOW_MINIMUM');
 });
-test('VELYRA allows sandbox preparation exactly at $50 without submitting',async()=>{
+test('VELYRA does not reserve even an eligible sandbox amount through the legacy preparation route',async()=>{
+ const result=await creatorPayoutAction({action:'creator_payout_prepare',creator_id:id,amount_cents:5000},{database:never,paypal:never,environment:'sandbox',env});
+ assert.deepEqual(result,{ok:false,code:'VELYRA_PAYOUT_REVIEW_ONLY'});
+});
+test('VELYRA guard does not change legacy sandbox preparation on other branches',async()=>{
  let calls=0;
- const result=await creatorPayoutAction({action:'creator_payout_prepare',creator_id:id,amount_cents:5000},{database:async()=>{calls++;return {id,state:'prepared',amount_cents:5000}},paypal:never,environment:'sandbox',env});
+ const result=await creatorPayoutAction({action:'creator_payout_prepare',creator_id:id,amount_cents:5000},{database:async()=>{calls++;return {id,state:'prepared',amount_cents:5000}},paypal:never,environment:'sandbox',env:{...env,VERCEL_GIT_COMMIT_REF:'preview/other'}});
  assert.equal(calls,1);assert.equal(result.state,'prepared');
 });
 test('old under-minimum reserved sandbox payout is blocked before payment',async()=>{

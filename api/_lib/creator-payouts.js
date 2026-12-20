@@ -61,6 +61,8 @@ export async function creatorPayoutAction(body, { database, paypal, environment,
     if (!uuid.test(body.creator_id || '') || !Number.isSafeInteger(body.amount_cents) ||
         body.amount_cents <= 0 || body.amount_cents > 2147483647) return { ok: false, code: 'INVALID_AMOUNT_OR_CREATOR' };
     if (velyraSandbox(env,environment) && body.amount_cents < sandboxMinimum(env,environment)) return { ok:false, code:'PAYOUT_BELOW_MINIMUM' };
+    // Until a persistent, versioned approval flow exists, do not reserve a balance through the legacy route.
+    if (velyraSandbox(env,environment)) return {ok:false,code:'VELYRA_PAYOUT_REVIEW_ONLY'};
     const row = await database('/rpc/itbmo_prepare_creator_payout', {
       method: 'POST',
       body: JSON.stringify({ p_creator: body.creator_id, p_environment: environment, p_amount_cents: body.amount_cents })

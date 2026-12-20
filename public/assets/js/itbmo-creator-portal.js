@@ -715,7 +715,7 @@
     const payment = document.createElement('a');
     payment.href = '/contabilidad?' + new URLSearchParams({ colaborador: row.code }) + '#pago-colaborador';
     payment.textContent = t('Registrar pago', 'Record payment');
-    if (row.available_cents > 0) links.append(payment);
+    if (row.available_cents > 0 && !row.payout_review) links.append(payment);
     if (row.agreement && ['draft', 'active'].includes(row.status)) {
       const agreement = document.createElement('button');
       agreement.type = 'button';
@@ -744,7 +744,8 @@
     if (row.payout_review) {
       const review=row.payout_review;
       const panel=document.createElement('div');panel.className='creator-share';
-      const title=document.createElement('h4');title.textContent='Liquidación de comisiones · simulación';
+      const title=document.createElement('h4');title.textContent='Liquidación de comisiones · solo revisión';
+      const readiness=document.createElement('p');readiness.textContent='Desembolsos deshabilitados en VELYRA Preview. La revisión no reserva fondos ni registra pagos. La autorización persistente y la habilitación de PayPal Payouts Live son requisitos separados.';
       const state=document.createElement('p');
       const labels={
         data_unavailable:'Datos no disponibles: revisar conciliación.',
@@ -777,7 +778,7 @@
         const li=document.createElement('li');li.textContent=message;steps.append(li);
       }
       const note=document.createElement('p');note.textContent='Política aprobada: '+review.retention_days+' días de retención mínima y tarifa ordinaria a cargo de ITBMO. Saldo QA aún no recalculado con la nueva retención. Solo consulta: no autoriza ni envía pagos. No incluye conversión de moneda.';
-      panel.append(title,state,stats,cycle,steps,note);card.append(panel);
+      panel.append(title,readiness,state,stats,cycle,steps,note);card.append(panel);
     }
     if (row.creator_pass) {
       const pass = document.createElement('div');
