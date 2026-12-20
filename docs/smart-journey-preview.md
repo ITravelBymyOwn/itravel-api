@@ -27,3 +27,6 @@ Historical affiliate master: CJ account exists, Booking application on pause bef
 
 ### Browser QA — 2026-12-20
 Reykjavík, 15–18 January 2027, signed-in Preview. Golden Circle selected and saved on day 1; day 1 was then omitted from smart recommendation choices. Manual entry still allowed another excursion on day 1 in the baseline guided planner. Corrected the manual day selector, save guard, add button, and existing excursion rescheduling; prior invalid drafts are not silently rewritten. Regression test added. Browser retest required after deployment.
+
+### Preview increment — pre-payment discovery
+Browser QA of previous commit verified occupied days disabled, default next free day, manual entry on day 2, rescheduling to day 3 freeing day 2, and all four occupied days disabling add. Added optional route-stage attraction selection with localized categories, search, season across stay, conservative time-budget warning and per-stay city-scoped IDs. The existing city-level mustDo field is seeded only when empty and not previously saved, without combining distinct countries. No LLM or network calls. Existing generator and checkout unchanged. Per-stay scheduling for repeats, wider catalog, verified photo rights, lodging optimization and paid end-to-end validation remain pending.

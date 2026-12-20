@@ -27,3 +27,26 @@ test('manual and rescheduling day availability excludes other excursions but per
   assert.match(plannerSource,/if\(!_tripStoryAvailableDayTrips_\(st,dayTripEditIndex\)\.includes\(Number\(dt.day\)\)\)/);
   assert.match(plannerSource,/if\(!_tripStoryAvailableDayTrips_\(st,i\)\.includes\(day\)\)/);
 });
+
+test('route selections are city-scoped and excluded when transit or out of season',()=>{
+  const s={...stay,smartJourney:{cityId:ice.id,attractionIds:['aurora','hallgrimskirkja','fake']}};
+  assert.deepEqual(engine.routeSelection(s).map(x=>x.id),['hallgrimskirkja','aurora']);
+  assert.deepEqual(engine.routeSelection({...s,startDate:'2027-07-01'}).map(x=>x.id),['hallgrimskirkja']);
+  assert.deepEqual(engine.routeSelection({...s,transitOnly:true}),[]);
+  assert.deepEqual(engine.routeSelection({...s,place:'Barcelona',countryCode:'ES'}),[]);
+  assert.ok(engine.stayAttractions({...s,startDate:'2027-08-31',days:2},ice,'en').some(x=>x.id==='aurora'));
+});
+test('chosen attractions seed the existing mustDo field without replacing existing or mixing countries',()=>{
+  const s={...stay,smartJourney:{cityId:ice.id,attractionIds:['aurora','hallgrimskirkja']}};
+  assert.equal(engine.routeMustDo([s],'Reykjavík',''),'Hallgrímskirkja\nAurora borealis');
+  assert.equal(engine.routeMustDo([s],'Reykjavík','My confirmed preferences'),'My confirmed preferences');
+  assert.equal(engine.routeMustDo([s,{...s,countryCode:'ES'}],'Reykjavík',''),'');
+  assert.equal(engine.routeMustDo([s,{...s,transitOnly:true}],'Reykjavík',''),'Hallgrímskirkja\nAurora borealis');
+});
+test('capacity estimates exclude reserved excursion days and preserve inputs',()=>{
+  const items=ice.attractions.filter(x=>x.id==='perlan');
+  const short={...stay,days:1,dayTrips:[{day:1}]}; const before=JSON.stringify(short);
+  assert.equal(engine.attractionCapacity(short,items).tight,true);
+  assert.equal(engine.attractionCapacity(stay,items).tight,false);
+  assert.equal(JSON.stringify(short),before);
+});
