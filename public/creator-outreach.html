@@ -13,8 +13,8 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&amp;display=swap">
 
 <link rel="stylesheet" href="/assets/css/itbmo-admin.css?v=3">
-<link rel="stylesheet" href="/assets/css/itbmo-astra.css?v=13">
-<script src="/assets/js/itbmo-outreach.js?v=velyra18.0" defer></script>
+<link rel="stylesheet" href="/assets/css/itbmo-astra.css?v=velyra19.0">
+<script src="/assets/js/itbmo-outreach.js?v=velyra19.0" defer></script>
 </head>
 <body class="astra-page">
 <main class="g-shell creator-main astra-shell" id="contenido">
@@ -33,30 +33,43 @@
 <a id="login" class="g-button" href="/creator-portal.html?lang=es" hidden>Iniciar sesión en Colaboradores</a>
 <div class="admin-workspace astra-workspace" id="workspace" hidden>
   <nav class="astra-tabs" aria-label="Secciones de VELYRA">
-    <button type="button" data-astra-tab="today" aria-controls="astra-today" aria-current="page">Hoy</button>
-    <button type="button" data-astra-tab="discover" aria-controls="astra-discover">Descubrir</button>
-    <button type="button" data-astra-tab="manage" aria-controls="astra-manage">Gestionar</button>
-    <button type="button" data-astra-tab="communications" aria-controls="astra-communications">Comunicaciones</button>
-    <button type="button" data-astra-tab="results" aria-controls="astra-results">Resultados</button>
+    <button type="button" data-astra-tab="today" aria-label="Hoy" aria-controls="astra-today" aria-current="page"><strong>Hoy</strong><small>Tu agenda</small></button>
+    <button type="button" data-astra-tab="results" aria-label="Campañas" aria-controls="astra-results"><strong>Campañas</strong><small>Objetivos y ventas</small></button>
+    <button type="button" data-astra-tab="discover" aria-label="Descubrir" aria-controls="astra-discover"><strong>Descubrir</strong><small>Encontrar aliados</small></button>
+    <button type="button" data-astra-tab="manage" aria-label="Prospectos" aria-controls="astra-manage"><strong>Prospectos</strong><small>Evaluar y activar</small></button>
+    <button type="button" data-astra-tab="communications" aria-label="Comunicaciones" aria-controls="astra-communications"><strong>Comunicaciones</strong><small>Mensajes y seguimiento</small></button>
   </nav>
   <section id="astra-today" class="astra-view" aria-labelledby="today-title">
-    <div class="astra-welcome"><div><h2 id="today-title">Tu agenda comercial</h2><p>Revisa lo que requiere atención y continúa con tus prioridades.</p></div>
-      <button class="g-button" type="button" data-astra-go="discover">Buscar oportunidades</button></div>
-    <div class="astra-cards">
-      <section class="card astra-metric"><h3>Seguimientos por atender</h3><strong id="astra-due-count">—</strong><p id="astra-due-status" role="status">Consultando…</p>
+    <section class="card astra-start">
+      <div><h2 id="today-title">¿Qué vamos a hacer hoy?</h2><p>Comienza por una campaña. VELYRA prepara la estrategia, encuentra oportunidades y redacta mensajes para que puedas decidir con tranquilidad.</p></div>
+      <button class="g-button astra-primary" type="button" data-astra-go="results" data-astra-target="campaign-new">Crear campaña con IA</button>
+      <button class="g-button astra-secondary" type="button" data-astra-go="results">Continuar una campaña</button>
+    </section>
+    <div class="astra-welcome astra-section-heading"><div><h2>Tu trabajo pendiente</h2><p>Atiende las recomendaciones y oportunidades que ya tienes.</p></div></div>
+    <div class="astra-cards astra-action-grid">
+      <section class="card astra-metric"><h3>Mensajes para revisar</h3><strong id="astra-inbox-today" role="status">—</strong><p>Revisa las propuestas antes de aprobarlas.</p><button class="g-button g-button--compact astra-primary" type="button" data-astra-go="communications">Abrir bandeja</button></section>
+      <section class="card astra-metric"><h3>Seguimientos por atender</h3><strong id="astra-due-count">—</strong><p id="astra-due-status" role="status">Consultando…</p><p id="astra-contact-today" role="status"></p>
         <button type="button" class="g-button g-button--compact" id="outreach-followup-due">Ver seguimientos</button></section>
       <section class="card astra-metric"><h3>Campañas activas</h3><strong id="astra-campaign-count">—</strong><p id="astra-campaign-count-status" role="status">Consultando…</p>
         <button type="button" class="g-button g-button--compact" data-astra-go="results">Ver campañas</button></section>
-      <section class="card astra-metric"><h3>Alcance comercial</h3><strong id="astra-market-count">—</strong><p id="astra-market-status" role="status">Consultando cobertura de compradores…</p>
-        <a href="https://docs.creem.io/merchant-of-record/supported-countries" target="_blank" rel="noopener noreferrer">Consultar cobertura de Creem</a></section>
     </div>
-    <section class="card astra-inbox-shortcut"><div><h3>Mensajes para revisar</h3><p id="astra-inbox-today" role="status">Consulta la bandeja de borradores.</p><p id="astra-contact-today" role="status"></p></div><button class="g-button g-button--compact" type="button" data-astra-go="communications">Abrir bandeja</button></section>
+    <section class="astra-journey" aria-labelledby="journey-title">
+      <h2 id="journey-title">De una idea a una colaboración</h2>
+      <div class="astra-journey-grid">
+        <button type="button" data-astra-go="results"><span class="astra-step">1</span><strong>Planifica</strong><small>Define el objetivo, país e idioma. La IA diseña la estrategia.</small><span class="astra-card-link">Ir a campañas</span></button>
+        <button type="button" data-astra-go="discover"><span class="astra-step">2</span><strong>Encuentra</strong><small>Busca perfiles y sitios con afinidad a ITBMO.</small><span class="astra-card-link">Buscar oportunidades</span></button>
+        <button type="button" data-astra-go="manage"><span class="astra-step">3</span><strong>Evalúa</strong><small>Contrasta fuentes, potencial y canales de contacto.</small><span class="astra-card-link">Ver prospectos</span></button>
+        <button type="button" data-astra-go="communications"><span class="astra-step">4</span><strong>Conversa</strong><small>Revisa mensajes, respuestas de prueba y próximas tareas.</small><span class="astra-card-link">Ver comunicaciones</span></button>
+        <button type="button" data-astra-go="manage"><span class="astra-step">5</span><strong>Activa</strong><small>Vincula al colaborador y atribuye ventas desde su campaña.</small><span class="astra-card-link">Gestionar colaboradores</span></button>
+      </div>
+    </section>
+    <section class="card astra-market-note"><div><h3>Mercados de compradores habilitados: <strong id="astra-market-count">—</strong></h3><p id="astra-market-status" role="status">Consultando cobertura de compradores…</p></div><a href="https://docs.creem.io/merchant-of-record/supported-countries" target="_blank" rel="noopener noreferrer">Consultar cobertura de Creem</a></section>
     <details class="card" id="outreach-integrations"><summary>Estado de las integraciones</summary><p id="outreach-integrations-status" role="status"></p><dl id="outreach-integrations-list"></dl></details>
     <details class="card" id="outreach-budget"><summary>Presupuesto y consumo de IA</summary><p id="outreach-budget-status" role="status"></p></details>
   </section>
   <section class="astra-view" id="astra-discover" aria-labelledby="discover-title" hidden>
     <section class="card astra-search">
-      <h2 id="discover-title">Encuentra aliados</h2><p>Elige un mercado permitido, el idioma y el tema de viaje. Investiga los perfiles antes de registrar una oportunidad.</p>
+      <h2 id="discover-title">Encuentra aliados</h2><p>Busca desde una campaña o explora un tema por tu cuenta. VELYRA propone candidatos con fuentes para revisar.</p><button type="button" class="g-button g-button--compact astra-secondary" data-astra-go="results">Volver a campañas</button>
       <form id="discover" class="admin-deal-fields"></form><p id="discover-status" role="status"></p>
       <div class="admin-section-links" id="discover-links"></div><div class="admin-section-links" id="discover-research"></div>
       <p id="discover-research-status" role="status"></p><div class="admin-directory" id="discover-results"></div>
@@ -64,7 +77,7 @@
     <details class="card" id="intake"><summary>Registrar prospecto manualmente</summary><form id="new" class="admin-deal-fields"></form><p id="save-status" role="status"></p></details>
   </section>
   <section class="astra-view" id="astra-manage" aria-labelledby="manage-title" hidden>
-    <section class="card"><div class="astra-welcome"><div><h2 id="manage-title">Prospectos y conversaciones</h2><p>Evalúa, registra contactos, gestiona convenios y haz seguimiento.</p></div><button class="g-button g-button--compact" type="button" data-astra-go="discover">Añadir prospecto</button></div>
+    <section class="card"><div class="astra-welcome"><div><h2 id="manage-title">Tu directorio de prospectos</h2><p>Evalúa el potencial, identifica el canal adecuado y convierte una oportunidad en un colaborador.</p></div><button class="g-button g-button--compact" type="button" data-astra-go="discover">Añadir prospecto</button></div>
       <form id="filters" class="admin-deal-fields"></form><p id="list-status" role="status"></p>
       <div class="admin-directory" id="rows"></div><div class="admin-section-links" id="pages"></div>
     </section>
@@ -74,12 +87,14 @@
       <div class="astra-welcome"><div><h2 id="communications-title">Centro de comunicaciones</h2><p>Revisa, ajusta y aprueba las propuestas de VELYRA.</p></div><span class="astra-draft-pill" data-state="historical">Envíos desactivados</span></div>
       <details class="astra-contact-queue" id="astra-contact-queue"><summary>Agenda de contacto · <span id="astra-contact-due">Consultar pendientes</span></summary>
         <p>Programa una revisión interna del canal y el mensaje. No se programan ni ejecutan envíos.</p>
-        <div id="astra-mail-readiness" class="astra-mail-readiness" role="status"></div>
-        <div class="astra-mail-readiness" aria-label="Conexión de Gmail"><strong>Gmail · Correo de afiliados</strong><p><span id="astra-gmail-state" class="astra-draft-pill" data-state="historical">Sin verificar</span></p><p>Identidad: affiliates@itravelbymyown.com · Buzón: itravelbymyown@gmail.com</p><p>La autorización permite gestionar correo y enviar cuando exista una instrucción aprobada. Durante Preview solo se comprueba la cuenta, el permiso y el remitente; no se consulta ningún mensaje ni se realiza ningún envío.</p><button type="button" id="astra-gmail-check" class="g-button g-button--compact">Verificar conexión</button><p id="astra-gmail-status" role="status"></p></div>
         <div class="admin-section-links"><button class="g-button g-button--compact" type="button" id="astra-queue-open" aria-pressed="true">Pendientes</button><button class="g-button g-button--compact" type="button" id="astra-queue-all" aria-pressed="false">Historial de tareas</button><button class="g-button g-button--compact" type="button" id="astra-queue-refresh">Actualizar</button></div>
         <p id="astra-queue-status" role="status"></p><div id="astra-queue-rows"></div><div id="astra-queue-pages" class="admin-section-links"></div>
       </details>
-      <details class="astra-contact-queue" id="astra-reply-lab"><summary>Inteligencia de respuestas · <span id="astra-reply-progress">Pruebas de seis idiomas</span></summary>
+      <details class="astra-contact-queue astra-technical" id="astra-mail-settings"><summary>Configuración de Gmail y transporte de prueba</summary>
+        <div id="astra-mail-readiness" class="astra-mail-readiness" role="status"></div>
+        <div class="astra-mail-readiness" aria-label="Conexión de Gmail"><strong>Gmail · Correo de afiliados</strong><p><span id="astra-gmail-state" class="astra-draft-pill" data-state="historical">Sin verificar</span></p><p>Identidad: affiliates@itravelbymyown.com · Buzón: itravelbymyown@gmail.com</p><p>La autorización permite gestionar correo y enviar cuando exista una instrucción aprobada. Durante Preview solo se comprueba la cuenta, el permiso y el remitente; no se consulta ningún mensaje ni se realiza ningún envío.</p><button type="button" id="astra-gmail-check" class="g-button g-button--compact">Verificar conexión</button><p id="astra-gmail-status" role="status"></p></div>
+      </details>
+      <details class="astra-contact-queue" id="astra-reply-lab"><summary>Simulador de respuestas · <span id="astra-reply-progress">Pruebas de seis idiomas</span></summary>
         <p>Simula respuestas de colaboradores y comprueba cómo VELYRA interpreta cada intención. No son respuestas recibidas ni alteran prospectos, campañas o ventas.</p>
         <div id="astra-reply-controls" class="admin-deal-fields"></div>
         <p id="astra-reply-status" role="status"></p><div id="astra-reply-card"></div>
@@ -93,8 +108,9 @@
     </section>
   </section>
   <section class="astra-view" id="astra-results" aria-labelledby="results-title" hidden>
-    <div class="astra-welcome"><div><h2 id="results-title">Campañas y resultados</h2><p>Define un objetivo, revisa el embudo y la contribución de las colaboraciones.</p></div></div>
-    <details class="card" id="campaign-manager"><summary>Crear y gestionar campañas</summary><form id="campaign-new" class="admin-deal-fields"></form>
+    <div class="astra-welcome"><div><h2 id="results-title">Tus campañas</h2><p>Organiza la búsqueda de aliados por objetivo. Cada campaña reúne su estrategia, oportunidades y resultados.</p></div></div>
+    <section class="card astra-new-campaign"><h3>Crear una campaña</h3><p>Define cuatro datos y deja que VELYRA proponga la estrategia.</p><form id="campaign-new" class="admin-deal-fields"></form></section>
+    <details class="card" id="campaign-manager"><summary>Campañas guardadas y resultados</summary>
       <p id="campaign-status" role="status"></p><div class="admin-directory" id="campaign-rows"></div><div class="admin-section-links" id="campaign-pages"></div>
     </details>
   </section>
