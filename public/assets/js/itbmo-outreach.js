@@ -1286,9 +1286,9 @@
     phase(2,'Priorizar prospectos','La IA estima la afinidad y explica su recomendación.',priorityStatus,prioritize,review);
     phase(3,'Identificar canales','Localiza canales profesionales; los perfiles sociales requieren revisión manual.',contactStatus,contactButton);
     phase(4,'Preparar mensajes','Genera borradores en el idioma seleccionado. No se envían.',messageControls,messageStatus);
-    const inbox=button('Ir a comunicaciones');inbox.addEventListener('click',()=>showView('communications'));
+    const inbox=button('Revisar mensajes de esta campaña');inbox.addEventListener('click',()=>{inboxPlan=record.id;inboxLocale.value='';inboxState='pending';inboxOffset=0;showView('communications');});
     phase(5,'Revisar y dar seguimiento','Comprueba el contenido y aprueba internamente los mensajes.',inbox);
-    panel.append(node('summary','Continuar con VELYRA'),steps,results);
+    const allResults=node('details');allResults.className='astra-campaign-detail-results';allResults.append(node('summary','Explorar resultados y fuentes en detalle'),results);panel.append(node('summary','Acciones de la campaña'),steps,allResults);
     return panel;
   }
   function renderStrategy(record,current,campaign){
@@ -1304,7 +1304,7 @@
       use.addEventListener('click',()=>{discoveryCampaign=campaign;updateDiscoveryCampaign();keyword.value=query;market.value=record.market;language.value=record.locale;showView('discover');keyword.focus();});
       item.append(use);list.append(item);
     }
-    section.append(node('h4','Búsquedas propuestas'),list);
+    const proposed=node('details');proposed.append(node('summary','Búsquedas propuestas por la IA'),list);section.append(proposed);
     if(current){const research=campaignResearchPanel(record,campaign);research.open=true;section.append(research);}
     return section;
   }
@@ -1342,7 +1342,7 @@
         else results.append(node('p','Todavía no hay una estrategia para este objetivo.'));
         const history=data.rows.filter(row=>row.id!==current?.id);
         if(history.length){const box=node('details');box.append(node('summary','Historial de estrategias ('+history.length+')'));for(const row of history)box.append(renderStrategy(row,false,campaign));results.append(box);}
-        generate.textContent=current?'Generar otra estrategia con IA':'Generar estrategia con IA';
+        generate.textContent=current?'Generar otra estrategia con IA':'Generar estrategia con IA';generate.classList.toggle('astra-primary',!current);generate.classList.toggle('astra-secondary',!!current);
         status.textContent=fresh.state==='closed'?'Campaña cerrada.':!fresh.brief_revision?'Configura primero el mercado, idioma y objetivo.':'La IA propone búsquedas; no contacta a nadie.';
       }catch(error){fresh=null;status.textContent=error.message;}
       finally{busy=false;generate.disabled=!fresh?.brief_revision||fresh.state==='closed'||!marketCodes.includes(fresh.market);}
