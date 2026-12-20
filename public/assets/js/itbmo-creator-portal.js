@@ -741,6 +741,35 @@
     }
     card.append(heading, label);
     if (row.status !== 'draft') card.append(totals);
+    if (row.payout_review) {
+      const review=row.payout_review;
+      const panel=document.createElement('div');panel.className='creator-share';
+      const title=document.createElement('h4');title.textContent='Liquidación de comisiones · simulación';
+      const state=document.createElement('p');
+      const labels={
+        data_unavailable:'Datos no disponibles: revisar conciliación.',
+        batch_in_progress:'Liquidación abierta: no preparar otro pago.',
+        balance_review:'Saldo requiere revisión.',
+        period_already_recorded:'Ya existe una liquidación para este mes.',
+        no_available_balance:'Sin saldo conciliado disponible.',
+        alternative_review:'Método alternativo por validar.',
+        recipient_missing:'Falta configurar el destinatario PayPal.',
+        below_minimum:'Saldo inferior al mínimo del piloto.',
+        review_candidate:'Candidato a revisión: aún no autorizado para pago.'
+      };
+      state.textContent=labels[review.status]||labels.data_unavailable;
+      const stats=document.createElement('div');stats.className='stats';
+      for(const [name,value] of [
+        ['Saldo disponible (QA)',review.payable_cents],['Retenido / revisión (QA)',review.pending_cents],
+        ['Mínimo piloto',review.minimum_cents],['Costo estimado PayPal',review.fee_estimate_cents],
+        ['Desembolso total estimado',review.total_estimate_cents]
+      ]){
+        const item=document.createElement('div'),amount=document.createElement('strong');
+        amount.textContent=value==null?'—':usd(value);item.append(name,amount);stats.append(item);
+      }
+      const note=document.createElement('p');note.textContent='Solo consulta. La tarifa estimada no es una cotización. No incluye conversión de moneda. Verificar ventas Creem y destinatario antes de autorizar una liquidación.';
+      panel.append(title,state,stats,note);card.append(panel);
+    }
     if (row.creator_pass) {
       const pass = document.createElement('div');
       pass.className='creator-share';

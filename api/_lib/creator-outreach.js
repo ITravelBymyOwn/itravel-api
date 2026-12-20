@@ -1,6 +1,6 @@
 import {messageValue,messageLocales} from './astra-message-rules.mjs';
 import {permissionInput,permissionRpc} from './astra-contact-permission.mjs';
-import {gmailConfiguration,checkGmail} from './astra-gmail-connection.mjs';
+import {gmailConfiguration,checkGmail,gmailInternalPilot} from './astra-gmail-connection.mjs';
 import {replyLabInput,replyLab} from './astra-reply-lab.mjs';
 import {planningInput,planningRpc,mailReadiness} from './astra-contact-planning.mjs';
 import {reviewInput,reviewRpc} from './astra-message-review.mjs';
@@ -92,6 +92,8 @@ function payload(body, action) {
     case 'astra_permission_record':
     case 'astra_permission_lookup':
     case 'astra_permission_block': {if(!astraPreview())throw Error('invalid');return permissionInput(body,action);}
+    case 'astra_gmail_pilot_status':
+    case 'astra_gmail_pilot_send': {if(!astraPreview()||action==='astra_gmail_pilot_send'&&body.confirmed!==true)throw Error('invalid');return {};}
     case 'astra_gmail_status':
     case 'astra_gmail_check': {if(!astraPreview())throw Error('invalid');return {};}
     case 'astra_reply_lab_read':
@@ -426,6 +428,11 @@ export default async function creatorOutreach(req,res) {
       if(['campaign_conflict','missing','not_approved','already_recorded','recipient_blocked'].includes(result?.status))return res.status(409).json({code:result.status});
       if(result?.status!=='ok')return res.status(502).json({code:'STORAGE'});
       return res.status(200).json(result);
+    }
+    if(['astra_gmail_pilot_status','astra_gmail_pilot_send'].includes(body.action)){
+      const admin=await supabaseFetch('/rpc/itbmo_accounting_admin',{method:'POST',body:JSON.stringify({p_profile:session.user_id})});
+      if(!astraPreview()||admin!==true)return res.status(403).json({code:'FORBIDDEN'});
+      return res.status(200).json(await gmailInternalPilot(session.user_id,body.action.endsWith('_send')?'send':'status',{db:supabaseFetch}));
     }
     if(['astra_gmail_status','astra_gmail_check'].includes(body.action)){
       const admin=await supabaseFetch('/rpc/itbmo_accounting_admin',{method:'POST',body:JSON.stringify({p_profile:session.user_id})});

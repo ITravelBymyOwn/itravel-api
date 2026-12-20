@@ -18,3 +18,44 @@ test('rejects other account before listing aliases; rejects unknown or excessive
 test('unverified alias or revoked grant cannot enable delivery',async()=>{
  let n=0;const r=await checkGmail(e,async()=>++n===1?reply({scope,access_token:'dummy-access-token'}):n===2?reply({emailAddress:GMAIL_ACCOUNT}):reply({sendAs:[{sendAsEmail:GMAIL_ALIAS,verificationStatus:'pending'}]}));assert.equal(r.status,'alias_unverified');assert.equal(r.delivery_enabled,false);assert.equal((await checkGmail(e,async()=>({ok:false,status:400}))).status,'authorization_required');
 });
+
+import {gmailInternalPilot,internalPilotMessage} from '../api/_lib/astra-gmail-connection.mjs';
+const pilotFixtures=()=>{let saved=null;const calls=[];
+ const db=async(path,options)=>{if(!options)return saved?[saved]:[];
+  if(path.includes('/rpc/')){if(saved)return false;saved={state:'reserved'};return true;}
+  if(path.includes('state=eq.reserved')){const change=JSON.parse(options.body);if(saved?.state!=='reserved')return [];saved={...saved,...change};return [saved];}
+  throw Error('unexpected db');
+ };
+ const fetcher=async(url,opt)=>{calls.push(url);
+  if(url.endsWith('/token'))return reply({scope,access_token:'dummy-access-token'});
+  if(url.endsWith('/profile'))return reply({emailAddress:GMAIL_ACCOUNT});
+  if(url.endsWith('/settings/sendAs'))return reply({sendAs:[{sendAsEmail:GMAIL_ALIAS,verificationStatus:'accepted'}]});
+  if(url.endsWith('/messages/send')){assert.equal(opt.method,'POST');assert.equal(JSON.parse(opt.body).raw,internalPilotMessage());return reply({id:'qa_message_1'});}
+  throw Error('unexpected provider');
+ };
+ return {db,fetcher,calls};};
+test('only fixed internal receiving mailbox and verified alias; no arbitrary addresses or cc/bcc',()=>{
+ const raw=Buffer.from(internalPilotMessage(),'base64url').toString('utf8');assert.match(raw,/^From: ITBMO Affiliates <affiliates@itravelbymyown\.com>\r\nTo: itravelbymyown@gmail\.com\r\n/);assert.doesNotMatch(raw,/\r\n(?:Cc|Bcc):/i);
+});
+test('internal pilot sends only once, status and public result omit token and provider ID',async()=>{
+ const f=pilotFixtures(),opts={...f,env:e};
+ assert.equal((await gmailInternalPilot('admin','status',opts)).status,'not_attempted');
+ assert.equal(f.calls.length,0);
+ const results=await Promise.all([gmailInternalPilot('admin','send',opts),gmailInternalPilot('admin','send',opts)]);
+ assert.equal(results.filter(r=>r.status==='accepted').length,1);assert.equal(f.calls.filter(x=>x.endsWith('/messages/send')).length,1);
+ const result=await gmailInternalPilot('admin','send',opts);assert.equal(result.status,'accepted');assert.equal(result.external_send_enabled,false);assert.ok(!JSON.stringify(result).includes('qa_message_1'));assert.ok(!JSON.stringify(result).includes('dummy'));
+});
+test('lost provider response prevents retry and production never touches storage or Google',async()=>{
+ const f=pilotFixtures();
+ const fetcher=async(url,opt)=>{if(url.endsWith('/messages/send')){f.calls.push(url);throw Error('network');}return f.fetcher(url,opt);};
+ const opts={db:f.db,fetcher,env:e};
+ assert.equal((await gmailInternalPilot('admin','send',opts)).status,'uncertain');
+ assert.equal((await gmailInternalPilot('admin','send',opts)).status,'uncertain');
+ assert.equal(f.calls.filter(x=>x.endsWith('/messages/send')).length,1);
+ assert.equal((await gmailInternalPilot('admin','send',{env:{...e,VERCEL_ENV:'production'},db:()=>assert.fail(),fetcher:()=>assert.fail()})).status,'unavailable');
+});
+test('missing or unverified OAuth never makes a claim or sends',async()=>{
+ const f=pilotFixtures();
+ const result=await gmailInternalPilot('admin','send',{db:f.db,env:{...e,ASTRA_GMAIL_REFRESH_TOKEN:''},fetcher:()=>assert.fail()});
+ assert.equal(result.status,'not_configured');assert.equal((await gmailInternalPilot('admin','status',{db:f.db,env:e,fetcher:()=>assert.fail()})).status,'not_attempted');
+});

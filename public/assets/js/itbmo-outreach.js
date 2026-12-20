@@ -171,11 +171,25 @@
     const check=el('astra-gmail-check');
     async function gmailStatus(verify=false){
       check.disabled=true;el('astra-gmail-status').textContent=verify?'Verificando cuenta y alias…':'';
-      try{const data=await request(verify?'astra_gmail_check':'astra_gmail_status');el('astra-gmail-state').textContent=states[data.status]||'Sin verificar';el('astra-gmail-status').textContent=data.status==='verified'?'Identidad de ITBMO verificada por Gmail. La recepción y el envío siguen deshabilitados.':verify?'No se leyó ningún mensaje ni se envió correo.':'';
+      try{const data=await request(verify?'astra_gmail_check':'astra_gmail_status');el('astra-gmail-state').textContent=states[data.status]||'Sin verificar';el('astra-gmail-status').textContent=data.status==='verified'?'Identidad de ITBMO verificada por Gmail. El contacto externo sigue deshabilitado.':verify?'No se leyó ningún mensaje ni se envió correo.':'';
       }catch(e){el('astra-gmail-status').textContent=e.message;}finally{check.disabled=false;}
     }
+    const pilot=el('astra-gmail-pilot'),pilotStatus=el('astra-gmail-pilot-status');
+    const pilotLabels={not_attempted:'Sin prueba registrada.',accepted:'Gmail aceptó la prueba. Comprueba el remitente y la recepción en el buzón corporativo.',reserved:'Intento registrado: revisar el buzón antes de continuar.',uncertain:'Resultado incierto: no repetir; revisar el buzón.',already_attempted:'Hay un intento registrado. Actualiza el estado.',storage_unavailable:'Registro no disponible.'};
+    let pilotBusy=false;
+    async function pilotAction(send=false){
+      if(!pilot||pilotBusy)return;
+      if(send&&!window.confirm('Enviar un único correo de prueba desde affiliates@itravelbymyown.com a itravelbymyown@gmail.com. No se contactará a prospectos. ¿Continuar?'))return;
+      pilotBusy=true;pilot.disabled=true;pilotStatus.textContent=send?'Preparando prueba interna…':'Consultando prueba interna…';
+      try{
+        const data=await request(send?'astra_gmail_pilot_send':'astra_gmail_pilot_status',send?{confirmed:true}:{});
+        pilotStatus.textContent=pilotLabels[data.status]||states[data.status]||'Prueba no disponible.';
+        pilot.disabled=data.status!=='not_attempted'&&!['not_configured','wrong_account','alias_unverified','scope_unverified','authorization_required','provider_error'].includes(data.status);
+      }catch(e){pilotStatus.textContent=e.message;pilot.disabled=true;}finally{pilotBusy=false;}
+    }
+    pilot?.addEventListener('click',()=>void pilotAction(true));
     check.addEventListener('click',()=>void gmailStatus(true));
-    const mailSettings=el('astra-mail-settings')||queueDetails;mailSettings.addEventListener('toggle',()=>{if(mailSettings.open)void gmailStatus(false);});
+    const mailSettings=el('astra-mail-settings')||queueDetails;mailSettings.addEventListener('toggle',()=>{if(mailSettings.open){void gmailStatus(false);void pilotAction(false);}});
   }
   const exclusionReasons={opt_out:'Solicitó no recibir mensajes',invalid_address:'Dirección inválida',admin_block:'Bloqueo preventivo'};
   const permissionReasons={explicit_request:'Solicitó recibir información',documented_permission:'Permiso explícito documentado'};

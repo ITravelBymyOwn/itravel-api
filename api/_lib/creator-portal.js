@@ -1,3 +1,4 @@
+import { payoutReview } from './creator-payout-review.mjs';
 import { astraPreview } from './astra-policy.mjs';
 import { simulateNetAgreement } from './commercial-net.mjs';
 import locale from '../../public/assets/js/itbmo-locale.js';
@@ -225,8 +226,22 @@ export async function creatorPortal(req, res, body) {
     ) : '';
     const filter = after ? '&creator_code=gt.' + encodeURIComponent(after) : '';
     const partners = await supabaseFetch(
-      '/creator_partners?select=profile_id,creator_code,display_name,status,commission_type,commission_value&order=creator_code.asc&limit=13' + filter + searchFilter
+      '/creator_partners?select=id,profile_id,creator_code,display_name,status,commission_type,commission_value,payout_method,payout_reference&order=creator_code.asc&limit=13' + filter + searchFilter
     );
+    let balances=null, jobs=null;
+    if (astraPreview(process.env) && partners.length) {
+      const ids=partners.slice(0,12).map(p=>p.id).filter(id=>/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id));
+      if(ids.length===Math.min(partners.length,12)){
+        try {
+          const period=new Date().toISOString().slice(0,7)+'-01';
+          [balances,jobs]=await Promise.all([
+            supabaseFetch('/creator_payout_balances?select=creator_id,currency,pending_cents,payable_cents&paypal_environment=eq.sandbox&creator_id=in.('+ids.join(',')+')'),
+            supabaseFetch('/creator_payouts?select=creator_id,state,period&paypal_environment=eq.sandbox&creator_id=in.('+ids.join(',')+')&or=(period.eq.'+period+',state.in.(prepared,submitting,processing,review))&limit=101')
+          ]);
+          if(!Array.isArray(balances)||!Array.isArray(jobs)||jobs.length>100){balances=null;jobs=null;}
+        }catch{balances=null;jobs=null;}
+      }
+    }
     const creators = await Promise.all(partners.slice(0, 12).map(async partner => {
       const summary = partner.profile_id && await supabaseFetch('/rpc/itbmo_creator_summary', {
         method: 'POST',
@@ -237,6 +252,10 @@ export async function creatorPortal(req, res, body) {
       }) : null;
       return {
         creator_pass:pass,
+        payout_review:astraPreview(process.env)?payoutReview({
+          partner,balance:balances?.find(x=>x.creator_id===partner.id),jobs:jobs?.filter(x=>x.creator_id===partner.id),
+          minimum:process.env.ITBMO_CREATOR_MIN_PAYOUT_CENTS || 2500
+        }):null,
         name: partner.display_name, code: partner.creator_code, status: partner.status,
         commission_type: partner.commission_type, commission_value: partner.commission_value,
         agreement: summary?.codes.find(code => code.code === partner.creator_code) || null,
