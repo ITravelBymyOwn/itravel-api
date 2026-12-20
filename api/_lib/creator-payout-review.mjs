@@ -25,7 +25,7 @@ export function nextPayoutDate(now=new Date(),day=PAYOUT_POLICY.proposed_payment
 }
 export function payoutReview({partner,balance,jobs,minimum=PAYOUT_POLICY.minimum_default_cents,now=new Date()}){
   const min=money(minimum), payable=money(balance?.payable_cents),pending=money(balance?.pending_cents);
-  const period=now.toISOString().slice(0,7)+'-01';
+  const period=nextPayoutDate(now)?.slice(0,7)+'-01';
   const method=partner?.payout_method==='paypal'?'paypal':partner?.payout_method?'other':'missing';
   const recipientOnFile=method==='paypal'&&email(partner?.payout_reference);
   const safe=Number.isSafeInteger(min)&&min>0&&balance?.currency==='USD'&&payable!==null&&pending!==null&&Array.isArray(jobs);

@@ -836,6 +836,37 @@
     return card;
   }
 
+  let batchBusy=false,batchLoaded=false;
+  async function loadBatch(mode='batch_inspect',id=null,confirm=false){
+    if(batchBusy)return;batchBusy=true;
+    const controls=el('batch-controls'),status=el('batch-status'),totals=el('batch-totals'),rows=el('batch-rows');
+    const button=(text,fn)=>{const b=document.createElement('button');b.type='button';b.className='g-button g-button--ghost g-button--compact';b.textContent=text;b.addEventListener('click',fn);return b;};
+    controls.querySelectorAll('button,input').forEach(x=>x.disabled=true);
+    status.textContent='Consultando propuesta mensual…';
+    const labels={none:'Sin lote preparado.',prepared:'Lote preparado para revisión.',approved_qa:'Lote aprobado en QA. No autoriza un pago.',discarded:'Lote descartado.',stale:'La propuesta dejó de estar vigente. Prepara una nueva.'};
+    const reasons={eligible:'Elegible',below_minimum:'Acumular hasta US$50',recipient_missing:'Validar método y destinatario',balance_review:'Revisar saldo',existing_payout:'Ya existe una liquidación',retention_or_review:'Retención o revisión pendiente',inactive:'Inactivo'};
+    try{
+      const data=await request('creator_payout_review_qa',{mode,batch_id:id,confirm});
+      controls.replaceChildren(button('Actualizar liquidación',()=>loadBatch()));totals.replaceChildren();rows.replaceChildren();
+      if(!data.ok){status.textContent=data.review?.status==='no_eligible'?'No hay saldos elegibles para preparar.':data.review?.status==='limit_review'?'Hay más de 100 colaboradores activos. Revisión por lotes necesaria.':'No se pudo confirmar la propuesta. Actualiza antes de continuar.';return;}
+      const r=data.review;status.textContent=(labels[r.state]||'Revisar estado')+' Próximo corte previsto: '+r.proposed_date.split('-').reverse().join('/')+' (Costa Rica).';
+      for(const [label,value] of [['Candidatos',r.candidates],['Comisiones',r.amount_cents==null?'—':usd(r.amount_cents)],['Tarifas estimadas',r.fee_estimate_cents==null?'—':usd(r.fee_estimate_cents)],['Fondos estimados',r.amount_cents==null?'—':usd(r.amount_cents+r.fee_estimate_cents)]]){
+        const item=document.createElement('div'),strong=document.createElement('strong');strong.textContent=String(value);item.append(label,strong);totals.append(item);
+      }
+      for(const row of r.rows||[]){
+        const p=document.createElement('p');p.textContent=row.code+' · '+(reasons[row.eligibility]||'Revisar')+' · Elegible: '+(row.eligible_cents==null?'—':usd(row.eligible_cents))+' · Retenido: '+(row.held_cents==null?'—':usd(row.held_cents));rows.append(p);
+      }
+      if(r.candidates>0&&['none','stale'].includes(r.state))controls.append(button('Preparar lote QA',()=>loadBatch('batch_prepare')));
+      if(r.state==='prepared'){
+        const label=document.createElement('label'),check=document.createElement('input');check.type='checkbox';label.append(check,document.createTextNode(' Confirmo la revisión del lote, sin autorizar desembolsos.'));
+        const approve=button('Aprobar lote QA',()=>loadBatch('batch_approve',r.batch_id,check.checked));
+        const discard=button('Descartar lote',()=>loadBatch('batch_discard',r.batch_id,check.checked));
+        approve.disabled=discard.disabled=true;check.addEventListener('change',()=>{approve.disabled=discard.disabled=!check.checked;});controls.append(label,approve,discard);
+      }
+    }catch{status.textContent='No se pudo confirmar la liquidación; actualiza antes de continuar.';controls.replaceChildren(button('Actualizar liquidación',()=>loadBatch()));}
+    finally{batchBusy=false;}
+  }
+
   async function loadDirectory(append = false) {
     const version = ++directoryVersion;
     if (!append) {
@@ -850,6 +881,7 @@
       if (version !== directoryVersion) return;
       if (!data.ok) throw new Error(errors[data.code] || unavailable);
       directoryLoaded = true;
+      if(data.payout_batch_qa===true){el('liquidaciones').hidden=false;el('batch-jump').hidden=false;if(!batchLoaded){batchLoaded=true;void loadBatch();}}
       directory.append(...data.creators.map(directoryCard));
       if (openLinkedTask) {
         openLinkedTask = false;

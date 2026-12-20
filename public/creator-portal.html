@@ -16,7 +16,7 @@
 <link rel="stylesheet" href="/assets/css/itbmo-language-menu.css?v=1">
 <script src="/assets/js/itbmo-locale.js?v=4" defer></script>
 <script src="/assets/js/itbmo-creator-locales.js?v=2" defer></script>
-<script src="/assets/js/itbmo-creator-portal.js?v=velyra24.1" defer></script>
+<script src="/assets/js/itbmo-creator-portal.js?v=velyra26" defer></script>
 <style>#language[hidden]{display:none!important}</style>
 </head>
 <body>
@@ -123,6 +123,7 @@
   <h1 id="admin-heading">Administrar colaboradores</h1>
   <nav id="admin-shortcuts" class="admin-section-links" aria-label="Tareas de Colaboradores">
     <a id="directory-jump" href="#directorio">Directorio y saldos</a>
+    <a id="batch-jump" href="#liquidaciones" hidden>Liquidaciones</a>
     <a id="agreement-jump" href="#convenios">Convenios</a>
     <a href="#simulador-rentabilidad">Simular rentabilidad</a><a href="#conciliar-comisiones">Conciliar comisiones</a>
     <a id="offer-jump" href="#promocion">Promoción web</a>
@@ -133,6 +134,14 @@
   <p id="agreement-task-status" role="status"></p>
   <ul id="agreement-task-list"></ul>
   <button id="agreement-task-refresh" class="g-button g-button--ghost g-button--compact" type="button">Actualizar tareas</button>
+</section>
+<section class="card" id="liquidaciones" aria-labelledby="batch-title" hidden>
+  <h2 id="batch-title">Liquidación mensual de comisiones</h2>
+  <p>VELYRA prepara una propuesta conjunta a partir de los saldos conciliados. Revisión QA: no reserva fondos ni envía dinero.</p>
+  <p id="batch-status" role="status"></p>
+  <div class="stats" id="batch-totals"></div>
+  <div id="batch-rows"></div>
+  <div class="admin-section-links" id="batch-controls"></div>
 </section>
 <section class="card" id="directorio" aria-labelledby="directory-title">
   <h2 id="directory-title">Directorio y saldos</h2>

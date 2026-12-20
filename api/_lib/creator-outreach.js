@@ -1,3 +1,5 @@
+import {supervisedReplyInput,supervisedReplies} from './astra-supervised-replies.mjs';
+import {supervisedSendInput,supervisedSend} from './astra-supervised-send.mjs';
 import {rehearsalInput,rehearsalRpc} from './astra-dispatch-rehearsal.mjs';
 import {messageValue,messageLocales} from './astra-message-rules.mjs';
 import {permissionInput,permissionRpc} from './astra-contact-permission.mjs';
@@ -90,6 +92,10 @@ function payload(body, action) {
       return {id:body.id,version,...assessmentInput(body)};
     }
     case 'astra_message_value': {if(!astraPreview()||!messageLocales.includes(body.locale))throw Error('invalid');return {locale:body.locale};}
+    case 'astra_supervised_replies':
+    case 'astra_supervised_sync': {if(!astraPreview())throw Error('invalid');return supervisedReplyInput(body,action);}
+    case 'astra_supervised_status':
+    case 'astra_supervised_send': {if(!astraPreview())throw Error('invalid');return supervisedSendInput(body,action);}
     case 'astra_dispatch_status':
     case 'astra_dispatch_rehearse': {if(!astraPreview())throw Error('invalid');return rehearsalInput(body,action);}
     case 'astra_permission_read':
@@ -424,6 +430,18 @@ export default async function creatorOutreach(req,res) {
       const admin=await supabaseFetch('/rpc/itbmo_accounting_admin',{method:'POST',body:JSON.stringify({p_profile:session.user_id})});
       if(!astraPreview()||admin!==true)return res.status(403).json({code:'FORBIDDEN'});
       return res.status(200).json({status:'ok',value:messageValue(data.locale)});
+    }
+    if(['astra_supervised_replies','astra_supervised_sync'].includes(body.action)){
+      const admin=await supabaseFetch('/rpc/itbmo_accounting_admin',{method:'POST',body:JSON.stringify({p_profile:session.user_id})});
+      if(!astraPreview()||admin!==true)return res.status(403).json({code:'FORBIDDEN'});
+      return res.status(200).json(await supervisedReplies(data,{db:supabaseFetch}));
+    }
+    if(['astra_supervised_status','astra_supervised_send'].includes(body.action)){
+      const admin=await supabaseFetch('/rpc/itbmo_accounting_admin',{method:'POST',body:JSON.stringify({p_profile:session.user_id})});
+      if(!astraPreview()||admin!==true)return res.status(403).json({code:'FORBIDDEN'});
+      const result=await supervisedSend(session.user_id,data,{db:supabaseFetch});
+      if(result?.status!=='ok')return res.status(409).json({code:result?.status||'STORAGE'});
+      return res.status(200).json(result);
     }
     if(['astra_dispatch_status','astra_dispatch_rehearse'].includes(body.action)){
       if(!astraPreview())return res.status(403).json({code:'FORBIDDEN'});

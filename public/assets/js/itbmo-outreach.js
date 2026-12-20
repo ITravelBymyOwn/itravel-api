@@ -293,7 +293,20 @@
         content.replaceChildren();
         const labels={permission_required:'Falta permiso de contacto.',recipient_blocked:'Dirección excluida: no contactar.',prior_dispatch:'Existe un despacho anterior. Revisa su historial antes de continuar.',simulated:'Ensayo registrado correctamente. Ningún correo fue enviado.',ready:'Texto aprobado y permiso registrado; no hay exclusiones ni despacho anterior registrado.'};
         content.append(node('p',labels[data.state]||'Estado no verificable.'));
-        if(data.state==='simulated'){content.append(node('p','Fecha del ensayo: '+timeLabel(data.created_at)));return;}
+        if(data.state==='simulated'){
+          content.append(node('p','Fecha del ensayo: '+timeLabel(data.created_at)));
+          const sendState=await request('astra_supervised_status',key);if(n!==seq)return;
+          const names={disabled:'Envío externo pendiente de habilitación.',accepted:'Gmail aceptó el mensaje; entrega no confirmada.',uncertain:'Resultado incierto. No reenviar. Requiere revisión.',prior_dispatch:'Ya existe un contacto para esta dirección.',recipient_blocked:'Dirección excluida.',connection_unverified:'Conexión Gmail pendiente de verificación.',ready:'Preparado para un único envío supervisado.'};
+          content.append(node('p',names[sendState.state]||'Envío no disponible.'));
+          if(sendState.enabled===true&&sendState.state==='ready'){
+            const form=node('form');form.className='astra-inbox-editor';
+            const check=confirmation(form,' Confirmo el texto aprobado y su destinatario autorizado. Quiero enviar este único correo real.');
+            const submit=button('Enviar mensaje autorizado','submit');submit.classList.add('astra-primary');
+            const status=node('p');status.setAttribute('role','status');form.append(submit,status);content.append(form);
+            form.addEventListener('submit',async e=>{e.preventDefault();if(busy||!form.reportValidity())return;busy=true;submit.disabled=true;try{await request('astra_supervised_send',{...key,confirmed:check.checked});await render();}catch(err){status.textContent='No se pudo confirmar el resultado. Actualiza antes de repetir.';submit.disabled=true;}finally{busy=false;}});
+          }
+          return;
+        }
         if(data.state!=='ready')return;
         const form=node('form');form.className='astra-inbox-editor';
         const check=confirmation(form,' Confirmo que quiero probar los controles internos, sin enviar un correo.');
@@ -305,6 +318,25 @@
     details.addEventListener('toggle',()=>{if(details.open)void render();});
     details.addEventListener('astra-refresh',()=>{if(details.open)void render();});
     return details;
+  }
+  function supervisedReplyPanel(row){
+    const details=node('details');details.append(node('summary','Respuestas del hilo autorizado'));
+    const content=node('div');details.append(content);const key={...messageKey(row),version:row.version};let busy=false;
+    async function render(sync=false){
+      if(busy)return;busy=true;content.replaceChildren(node('p','Consultando…'));
+      try{
+        const result=await request(sync?'astra_supervised_sync':'astra_supervised_replies',key);
+        content.replaceChildren();
+        const labels={disabled:'Recepción externa pendiente de habilitación.',no_dispatch:'Todavía no hay un despacho aceptado para esta versión.',review_required:'No fue posible verificar el hilo. Revisión manual requerida.',connection_unverified:'No se pudo verificar la cuenta Gmail.',ready:'Respuestas directas verificadas del hilo.'};
+        content.append(node('p',labels[result.state]||'Estado no verificable.'));
+        if(['ready','review_required','connection_unverified'].includes(result.state)){
+          const refresh=button('Consultar respuestas en Gmail');refresh.addEventListener('click',()=>void render(true));content.append(refresh);
+        }
+        for(const r of result.rows||[]){const card=node('div');card.append(node('strong',timeLabel(r.received_at)),Object.assign(node('p',r.body),{className:'astra-history-text'}));content.append(card);}
+        if(result.state==='ready'&&!result.rows?.length)content.append(node('p','No hay respuestas directas verificadas.'));
+      }catch(e){content.replaceChildren(node('p',e.message));}finally{busy=false;}
+    }
+    details.addEventListener('toggle',()=>{if(details.open)void render();});return details;
   }
   const scheduleId=row=>[row.plan_id,row.candidate_index,row.locale,row.version].join(':');
   function schedulePanel(row){
@@ -453,10 +485,10 @@
           else target.open=true;
           target.scrollIntoView({block:'nearest'});target.querySelector('summary')?.focus({preventScroll:true});
         });
-        card.append(permissionDetails,rehearsalDetails,scheduleDetails);
+        card.append(permissionDetails,rehearsalDetails,supervisedReplyPanel(row),scheduleDetails);
       }
       renderStep();card.insertBefore(next,form);
-    }else if(row.current&&row.review_state==='approved')card.append(permissionPanel(row),dispatchRehearsalPanel(row),schedulePanel(row));
+    }else if(row.current&&row.review_state==='approved')card.append(permissionPanel(row),dispatchRehearsalPanel(row),supervisedReplyPanel(row),schedulePanel(row));
     card.append(node('p','Actualizado: '+timeLabel(row.updated_at)+' · Versión '+row.version),history);
     return card;
   }

@@ -1,4 +1,4 @@
-import { payoutReview } from './creator-payout-review.mjs';
+import { payoutReview,nextPayoutDate } from './creator-payout-review.mjs';
 import { astraPreview } from './astra-policy.mjs';
 import { simulateNetAgreement } from './commercial-net.mjs';
 import locale from '../../public/assets/js/itbmo-locale.js';
@@ -168,6 +168,12 @@ export async function creatorPortal(req, res, body) {
   if (body.action === 'creator_payout_review_qa') {
     if (!astraPreview(process.env) || !isCreatorSandbox(process.env)) return res.status(404).json({ok:false,code:'CREATOR_PORTAL_UNAVAILABLE'});
     const mode=body.mode;
+    if (['batch_inspect','batch_prepare','batch_approve','batch_discard'].includes(mode)) {
+      const decision=mode==='batch_approve'||mode==='batch_discard';
+      if(decision&&(body.confirm!==true||typeof body.batch_id!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(body.batch_id)))return res.status(400).json({ok:false,code:'INVALID_BATCH_REVIEW'});
+      const review=await supabaseFetch('/rpc/itbmo_creator_payout_batch_qa',{method:'POST',body:JSON.stringify({p_actor:session.user_id,p_action:mode.slice(6),p_batch:decision?body.batch_id:null,p_confirm:decision})});
+      return res.status(review?.status==='forbidden'?403:200).json({ok:review?.status==='ok',review});
+    }
     if (typeof body.code!=='string' || !codePattern.test(body.code) || !['inspect','prepare','approve','discard'].includes(mode) ||
         (['approve','discard'].includes(mode) && (body.confirm!==true || typeof body.draft_id!=='string' || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(body.draft_id)))) {
       return res.status(400).json({ok:false,code:'INVALID_PAYOUT_REVIEW'});
@@ -245,7 +251,7 @@ export async function creatorPortal(req, res, body) {
       const ids=partners.slice(0,12).map(p=>p.id).filter(id=>/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id));
       if(ids.length===Math.min(partners.length,12)){
         try {
-          const period=new Date().toISOString().slice(0,7)+'-01';
+          const period=nextPayoutDate().slice(0,7)+'-01';
           [balances,jobs]=await Promise.all([
             supabaseFetch('/creator_payout_balances?select=creator_id,currency,pending_cents,payable_cents&paypal_environment=eq.sandbox&creator_id=in.('+ids.join(',')+')'),
             supabaseFetch('/creator_payouts?select=creator_id,state,period&paypal_environment=eq.sandbox&creator_id=in.('+ids.join(',')+')&or=(period.eq.'+period+',state.in.(prepared,submitting,processing,review))&limit=101')
@@ -275,7 +281,7 @@ export async function creatorPortal(req, res, body) {
         available_cents: summary?.available_cents ?? null
       };
     }));
-    return res.status(200).json({ ok: true, creators, more: partners.length > 12 });
+    return res.status(200).json({ ok: true, creators, more: partners.length > 12, payout_batch_qa:astraPreview(process.env) });
   }
 
   if (body.action === 'creator_web_offer') {

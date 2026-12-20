@@ -18,7 +18,7 @@ test('zero, low, negative, alternate and missing recipient block review',()=>{
  ]){const r=payoutReview({...base,...delta});assert.equal(r.status,status);assert.equal(r.fee_estimate_cents,null);assert.equal(r.payment_enabled,false);}
 });
 test('open or current-period payouts cannot be duplicated',()=>{
- for(const [jobs,status] of [[[{state:'submitting',period:'2026-11-01'}],'batch_in_progress'],[[{state:'paid',period:'2026-12-01'}],'period_already_recorded']]){
+ for(const [jobs,status] of [[[{state:'submitting',period:'2026-11-01'}],'batch_in_progress'],[[{state:'paid',period:'2027-01-01'}],'period_already_recorded']]){
   assert.equal(payoutReview({...base,jobs}).status,status);
  }
 });

@@ -1,3 +1,4 @@
+import {verifyPayoutReply} from './creator-payout-provider.mjs';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { PAYOUT_POLICY } from './creator-payout-review.mjs';
 
@@ -115,6 +116,15 @@ export async function creatorPayoutAction(body, { database, paypal, environment,
 
   if (action === 'creator_payout_reconcile' && batchId.test(payout.provider_batch_id || '')) {
     const details = await paypal(`${payoutEndpoint}/${payout.provider_batch_id}`);
+    if(velyraSandbox(env,environment)){
+      const checked=verifyPayoutReply(payout,details);
+      if(!checked.verified)return {ok:false,code:'PAYOUT_PROVIDER_REVIEW_REQUIRED',state:payout.state};
+      const state=checked.status;
+      if((payout.state==='paid'&&state!=='returned')||['failed','returned'].includes(payout.state))return {ok:true,state:payout.state};
+      const updated=await patch('&state=eq.'+payout.state,{state});
+      if(!Array.isArray(updated)||updated.length!==1)return {ok:false,code:'PAYOUT_STATE_CHANGED'};
+      return {ok:true,state,fee_cents:checked.fee_cents};
+    }
     const item = details?.items?.find(value => value.payout_item?.sender_item_id === payout.id);
     if (!item) return { ok: true, state: payout.state };
     const state = itemState(item);

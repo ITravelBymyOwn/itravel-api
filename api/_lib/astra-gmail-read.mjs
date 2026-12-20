@@ -33,7 +33,7 @@ export function matchGmailMetadata(m,c,dispatches){
  if(matches.length!==1)return null;
  return {id:m.id,thread_id:m.threadId,message_id:mid,reply_to:parent,sender:from,dispatch_id:matches[0].id};
 }
-function plainPart(p){
+export function plainPart(p){
  if(!p||p.filename||header(p,'content-disposition')||p.body?.attachmentId)return null;
  if(p.mimeType==='text/plain'){
   const s=p.body?.data;if(typeof s!=='string'||s.length>16000||!/^[A-Za-z0-9_-]+={0,2}$/.test(s))return null;

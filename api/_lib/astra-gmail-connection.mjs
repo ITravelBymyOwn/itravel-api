@@ -9,7 +9,7 @@ export function gmailConfiguration(env=process.env){
 }
 // Health check calls only token, profile and aliases; returns no token, IDs,
 // mailbox counts, credentials or addresses other than the approved ITBMO identities.
-async function verifiedGmail(env=process.env,fetcher=fetch){
+export async function verifiedGmail(env=process.env,fetcher=fetch){
  const common=gmailConfiguration(env);if(common.status!=='configured')return common;
  const result=(status,extra={})=>({...common,status,...extra});
  try{
