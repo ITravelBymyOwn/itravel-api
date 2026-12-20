@@ -18,3 +18,17 @@ test('photo evidence never returns data without allowed license and attribution'
  assert.equal(photoEvidence('x.jpg',{query:{pages:{1:{imageinfo:[{extmetadata:{LicenseShortName:{value:'All rights reserved'}}}]}}}}),null);
  assert.equal(photoEvidence('x.jpg',{}),null);
 });
+test('nearby fallback verifies city country and never publishes',async()=>{
+ const {nearbyResearch}=await import('../scripts/smart-catalog-research.mjs');
+ const val=id=>({mainsnak:{datavalue:{value:{id}}}});
+ const api=async(_base,params)=>{
+  if(params.titles)return {query:{pages:{1:{pageprops:{wikibase_item:'Q90'},coordinates:[{lat:48.85,lon:2.35}]}}}};
+  if(params.ids==='Q90')return {entities:{Q90:{claims:{P17:[val('Q142')],P31:[val('Q515')]}}}};
+  if(params.generator)return {query:{pages:{1:{pageprops:{wikibase_item:'Q90'}},2:{pageprops:{wikibase_item:'Q1'}}}}};
+  return {entities:{Q1:{id:'Q1',labels:{en:{value:'Museum'}},descriptions:{en:{value:'Museum'}}}}};
+ };
+ const result=await nearbyResearch({city_name:'Paris',country_code:'FR'},{api,resolveCountry:async()=>['Q142']});
+ assert.equal(result.status,'review');assert.equal(result.candidates.length,1);
+ const mismatch=await nearbyResearch({city_name:'Paris',country_code:'US'},{api,resolveCountry:async()=>['Q30']});
+ assert.equal(mismatch.reason,'unverified_city_identity');assert.equal(mismatch.candidates.length,0);
+});

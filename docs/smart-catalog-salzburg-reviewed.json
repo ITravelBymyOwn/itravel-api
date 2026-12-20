@@ -1,0 +1,321 @@
+{
+  "id": "AT-salzburg",
+  "countryCode": "AT",
+  "aliases": [
+    "Salzburg",
+    "Salzburgo",
+    "Salzbourg",
+    "Salisburgo"
+  ],
+  "source": "https://www.salzburg.info/en/sights/top10",
+  "modes": [
+    "walk",
+    "public",
+    "tour"
+  ],
+  "attractions": [
+    {
+      "id": "fortress",
+      "name": "Festung Hohensalzburg",
+      "category": "history",
+      "minutes": [
+        90,
+        150
+      ],
+      "description": {
+        "es": "Fortaleza medieval sobre la ciudad, con vistas panorámicas.",
+        "en": "Medieval fortress above the city with panoramic views.",
+        "de": "Mittelalterliche Festung über der Stadt mit Panoramablick.",
+        "fr": "Forteresse médiévale dominant la ville, avec panorama.",
+        "pt": "Fortaleza medieval acima da cidade, com vistas panorâmicas.",
+        "it": "Fortezza medievale sopra la città con viste panoramiche."
+      },
+      "source": "https://www.salzburg.info/en/sights/top10"
+    },
+    {
+      "id": "cathedral",
+      "name": "Salzburger Dom",
+      "category": "architecture",
+      "minutes": [
+        30,
+        60
+      ],
+      "description": {
+        "es": "Catedral barroca en el corazón del casco antiguo.",
+        "en": "Baroque cathedral in the historic center.",
+        "de": "Barockdom im Herzen der Altstadt.",
+        "fr": "Cathédrale baroque au cœur de la vieille ville.",
+        "pt": "Catedral barroca no centro histórico.",
+        "it": "Cattedrale barocca nel centro storico."
+      },
+      "source": "https://www.salzburg.info/en/salzburg/unesco-world-cultural-heritage"
+    },
+    {
+      "id": "mozart-birthplace",
+      "name": "Mozarts Geburtshaus",
+      "category": "museum",
+      "minutes": [
+        45,
+        90
+      ],
+      "description": {
+        "es": "Casa natal de Mozart, hoy museo sobre su vida.",
+        "en": "Mozart’s birthplace, now a museum about his life.",
+        "de": "Mozarts Geburtshaus mit einem Museum zu seinem Leben.",
+        "fr": "Maison natale de Mozart, devenue musée consacré à sa vie.",
+        "pt": "Casa natal de Mozart, hoje museu sobre sua vida.",
+        "it": "Casa natale di Mozart, oggi museo dedicato alla sua vita."
+      },
+      "source": "https://www.salzburg.info/en/sights/top10"
+    },
+    {
+      "id": "getreidegasse",
+      "name": "Getreidegasse",
+      "category": "culture",
+      "minutes": [
+        30,
+        60
+      ],
+      "description": {
+        "es": "Calle histórica con comercios y pasajes tradicionales.",
+        "en": "Historic street with shops and traditional passageways.",
+        "de": "Historische Gasse mit Geschäften und traditionellen Durchgängen.",
+        "fr": "Rue historique avec boutiques et passages traditionnels.",
+        "pt": "Rua histórica com lojas e passagens tradicionais.",
+        "it": "Via storica con negozi e passaggi tradizionali."
+      },
+      "source": "https://www.salzburg.info/en/sights/top10"
+    },
+    {
+      "id": "mirabell",
+      "name": "Schloss Mirabell & Mirabellgarten",
+      "category": "architecture",
+      "minutes": [
+        45,
+        90
+      ],
+      "description": {
+        "es": "Palacio y jardines barrocos al otro lado del río Salzach.",
+        "en": "Baroque palace and gardens across the Salzach River.",
+        "de": "Barockschloss und Garten auf der anderen Salzachseite.",
+        "fr": "Palais et jardins baroques de l’autre côté de la Salzach.",
+        "pt": "Palácio e jardins barrocos do outro lado do rio Salzach.",
+        "it": "Palazzo e giardini barocchi sull’altra riva del Salzach."
+      },
+      "source": "https://www.salzburg.info/en/salzburg/unesco-world-cultural-heritage"
+    },
+    {
+      "id": "st-peter",
+      "name": "Stift St. Peter",
+      "category": "history",
+      "minutes": [
+        30,
+        75
+      ],
+      "description": {
+        "es": "Abadía histórica y entorno monumental de San Pedro.",
+        "en": "Historic abbey and monumental surroundings of St Peter.",
+        "de": "Historisches Stift mit dem traditionsreichen Umfeld von St. Peter.",
+        "fr": "Abbaye historique et ensemble monumental de Saint-Pierre.",
+        "pt": "Abadia histórica e conjunto monumental de São Pedro.",
+        "it": "Abbazia storica e complesso monumentale di San Pietro."
+      },
+      "source": "https://www.salzburg.info/en/salzburg/unesco-world-cultural-heritage"
+    },
+    {
+      "id": "monchsberg",
+      "name": "Mönchsberg",
+      "category": "nature",
+      "minutes": [
+        60,
+        120
+      ],
+      "description": {
+        "es": "Colina con senderos y miradores sobre el centro histórico.",
+        "en": "Hill with walking paths and views over the Old Town.",
+        "de": "Stadtberg mit Wegen und Aussicht über die Altstadt.",
+        "fr": "Colline avec chemins et vues sur la vieille ville.",
+        "pt": "Colina com trilhas e vistas do centro histórico.",
+        "it": "Collina con sentieri e panorami sul centro storico."
+      },
+      "source": "https://www.salzburg.info/en/salzburg/unesco-world-cultural-heritage",
+      "conditional": true
+    },
+    {
+      "id": "hellbrunn",
+      "name": "Schloss Hellbrunn",
+      "category": "architecture",
+      "minutes": [
+        90,
+        150
+      ],
+      "description": {
+        "es": "Palacio de recreo con jardines y famosos juegos de agua; verifica temporada.",
+        "en": "Pleasure palace with gardens and trick fountains; check the season.",
+        "de": "Lustschloss mit Garten und Wasserspielen; Saison prüfen.",
+        "fr": "Palais de plaisance avec jardins et jeux d’eau ; vérifier la saison.",
+        "pt": "Palácio de recreio com jardins e jogos de água; confira a temporada.",
+        "it": "Villa di delizia con giardini e giochi d’acqua; verificare la stagione."
+      },
+      "source": "https://www.salzburg.info/en/sights/top10",
+      "conditional": true
+    }
+  ],
+  "excursions": [
+    {
+      "id": "hallstatt",
+      "name": "Hallstatt",
+      "category": "culture",
+      "minutes": [
+        360,
+        600
+      ],
+      "description": {
+        "es": "Pueblo histórico junto al lago, en la región de Salzkammergut.",
+        "en": "Historic lakeside village in the Salzkammergut region.",
+        "de": "Historischer Ort am See im Salzkammergut.",
+        "fr": "Village historique au bord du lac dans le Salzkammergut.",
+        "pt": "Vila histórica à beira do lago na região de Salzkammergut.",
+        "it": "Borgo storico sul lago nella regione del Salzkammergut."
+      },
+      "source": "https://www.salzburg.info/en/hotels-offers/guided-tours/bus-tours/hallstatt",
+      "modes": [
+        "tour",
+        "car"
+      ],
+      "conditional": true
+    },
+    {
+      "id": "berchtesgaden",
+      "name": "Berchtesgaden & Königssee",
+      "category": "nature",
+      "minutes": [
+        360,
+        540
+      ],
+      "description": {
+        "es": "Paisajes alpinos en Baviera y lago Königssee; revisa condiciones y conexiones.",
+        "en": "Bavarian alpine landscapes and Lake Königssee; check conditions and connections.",
+        "de": "Bayerische Alpenlandschaft und Königssee; Bedingungen und Verbindungen prüfen.",
+        "fr": "Paysages alpins bavarois et lac Königssee ; vérifier conditions et liaisons.",
+        "pt": "Paisagens alpinas na Baviera e lago Königssee; confira condições e conexões.",
+        "it": "Paesaggi alpini bavaresi e lago Königssee; verificare condizioni e collegamenti."
+      },
+      "source": "https://www.salzburg.info/en/hotels-offers/guided-tours/bus-tours",
+      "modes": [
+        "tour",
+        "car"
+      ],
+      "conditional": true
+    },
+    {
+      "id": "salt-mines",
+      "name": "Salzwelten Salzburg / Hallein",
+      "category": "history",
+      "minutes": [
+        180,
+        300
+      ],
+      "description": {
+        "es": "Excursión a las minas de sal de la zona de Hallein; verifica acceso y horarios.",
+        "en": "Visit the salt mines near Hallein; check access and hours.",
+        "de": "Ausflug zu den Salzminen bei Hallein; Zugang und Zeiten prüfen.",
+        "fr": "Excursion aux mines de sel près de Hallein ; vérifier accès et horaires.",
+        "pt": "Passeio às minas de sal perto de Hallein; confira acesso e horários.",
+        "it": "Escursione alle miniere di sale vicino a Hallein; verificare accesso e orari."
+      },
+      "source": "https://www.salzburg.info/en/sights/excursions",
+      "modes": [
+        "public",
+        "tour",
+        "car"
+      ],
+      "conditional": true
+    }
+  ],
+  "areas": [
+    {
+      "id": "altstadt",
+      "name": "Altstadt",
+      "category": "culture",
+      "minutes": null,
+      "description": {
+        "es": "Prioriza esta zona si quieres visitar el casco histórico a pie.",
+        "en": "Choose this area for walking around the historic center.",
+        "de": "Ideal für die Erkundung der Altstadt zu Fuß.",
+        "fr": "Idéal pour explorer le centre historique à pied.",
+        "pt": "Ideal para explorar o centro histórico a pé.",
+        "it": "Ideale per visitare il centro storico a piedi."
+      },
+      "source": "https://www.salzburg.info/en/salzburg/unesco-world-cultural-heritage",
+      "modes": [
+        "walk",
+        "public"
+      ]
+    },
+    {
+      "id": "mirabell-area",
+      "name": "Mirabell / Neustadt",
+      "category": "culture",
+      "minutes": null,
+      "description": {
+        "es": "Equilibrio entre jardines, centro histórico y conexiones de transporte.",
+        "en": "Balance between gardens, Old Town and transport connections.",
+        "de": "Guter Kompromiss zwischen Garten, Altstadt und Verkehrsanbindung.",
+        "fr": "Équilibre entre jardins, vieille ville et transports.",
+        "pt": "Equilíbrio entre jardins, centro histórico e transporte.",
+        "it": "Equilibrio tra giardini, centro storico e collegamenti."
+      },
+      "source": "https://www.salzburg.info/en/travel-info/arrival-traffic",
+      "modes": [
+        "walk",
+        "public"
+      ]
+    },
+    {
+      "id": "station",
+      "name": "Hauptbahnhof",
+      "category": "culture",
+      "minutes": null,
+      "description": {
+        "es": "Base práctica para trenes y excursiones regionales; compara traslado al centro.",
+        "en": "Practical base for trains and regional trips; compare downtown transfers.",
+        "de": "Praktisch für Bahn und regionale Ausflüge; Weg ins Zentrum prüfen.",
+        "fr": "Base pratique pour trains et excursions régionales ; comparer les trajets vers le centre.",
+        "pt": "Base prática para trens e passeios regionais; compare o trajeto ao centro.",
+        "it": "Base pratica per treni e gite regionali; confrontare i collegamenti con il centro."
+      },
+      "source": "https://www.salzburg.info/en/travel-info/infos/salzburg-main-station_az_7763",
+      "modes": [
+        "public",
+        "train"
+      ]
+    }
+  ],
+  "guidance": {
+    "transport": {
+      "es": "Explora el centro a pie y usa el transporte público para trayectos más largos.",
+      "en": "Walk around the center and use public transport for longer trips.",
+      "de": "Das Zentrum zu Fuß erkunden, längere Wege mit öffentlichen Verkehrsmitteln.",
+      "fr": "Explorez le centre à pied et utilisez les transports publics pour les trajets plus longs.",
+      "pt": "Explore o centro a pé e use transporte público nos trajetos mais longos.",
+      "it": "Esplora il centro a piedi e usa i mezzi pubblici per tragitti più lunghi."
+    },
+    "season": {
+      "es": "Verifica horarios, cierres y condiciones de montaña para tus fechas.",
+      "en": "Check opening hours, closures and mountain conditions for your dates.",
+      "de": "Öffnungszeiten, Schließungen und Bergbedingungen für die Reisedaten prüfen.",
+      "fr": "Vérifiez horaires, fermetures et conditions en montagne à vos dates.",
+      "pt": "Confira horários, fechamentos e condições nas montanhas nas suas datas.",
+      "it": "Verifica orari, chiusure e condizioni in montagna nelle tue date."
+    },
+    "lodging": {
+      "es": "Compara Altstadt, Mirabell y estación según tu ruta y medio de transporte.",
+      "en": "Compare Old Town, Mirabell and the station for your route and transport.",
+      "de": "Altstadt, Mirabell und Bahnhof nach Route und Verkehrsmittel vergleichen.",
+      "fr": "Comparez vieille ville, Mirabell et gare selon votre trajet et transport.",
+      "pt": "Compare centro histórico, Mirabell e estação conforme roteiro e transporte.",
+      "it": "Confronta centro storico, Mirabell e stazione secondo itinerario e trasporti."
+    }
+  }
+}

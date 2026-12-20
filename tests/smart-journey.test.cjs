@@ -91,3 +91,22 @@ assert.match(plannerSource,/filter\(el=>!el\.closest\('\.sj-panel'\)&&!/);
 assert.match(plannerSource,/onChange:selection=>\{st\.smartJourney=selection;saveBuilderSession\(\);\}/);
 assert.match(plannerSource,/filter\(el=>!el\.closest\('\.sj-panel'\)\)\.forEach/);
 });
+test('first manually reviewed remote city provides complete six-language descriptions and valid schema',()=>{
+ const assert=require('node:assert/strict');
+ const journey=require('../public/assets/js/itbmo-smart-journey.js');
+ const city=require('../docs/smart-catalog-salzburg-reviewed.json');
+ const registered=journey.registerCity(city,{place:'Salzburg',countryCode:'AT'});
+ assert.equal(registered.id,'AT-salzburg');
+ assert.equal(registered.attractions.length,8);
+ assert.equal(registered.excursions.length,3);
+ assert.equal(registered.areas.length,3);
+ assert.equal(journey.catalogPhotoQueue().filter(x=>x.cityId==='AT-salzburg').length,14);
+});
+test('remote city selections survive reload before catalog hydration',()=>{
+ const assert=require('node:assert/strict');
+ const journey=require('../public/assets/js/itbmo-smart-journey.js');
+ const saved={place:'RemoteQA',countryCode:'AT',smartJourney:{cityId:'AT-remoteqa',attractionIds:['a'],attractionNames:[{id:'a',name:'Saved museum'},{id:'b',name:'Not selected'}]}};
+ assert.equal(journey.routeMustDo([saved],'RemoteQA',''),'Saved museum');
+ assert.equal(journey.routeMustDo([saved],'RemoteQA','Manual preference'),'Manual preference');
+ assert.equal(journey.routeMustDo([{...saved,transitOnly:true}],'RemoteQA',''),'');
+});

@@ -537,10 +537,10 @@
   function requestCity(stay){
     const key=String(stay?.countryCode||'')+'|'+norm(stay?.place);
     if(!stay?.place||!stay?.countryCode||stay.transitOnly||typeof fetch!=='function')return Promise.resolve(null);
-    if(requests.has(key))return requests.get(key);
+    const previous=requests.get(key);if(previous&&Date.now()<previous.expires)return previous.task;
     const url='/api/destination-suggestions?catalog=1&countryCode='+encodeURIComponent(stay.countryCode)+'&q='+encodeURIComponent(stay.place);
     const task=fetch(url,{method:'POST',headers:{Accept:'application/json'},signal:AbortSignal.timeout(4500)}).then(r=>r.ok?r.json():null).then(r=>r?.city?registerCity(r.city,stay):null).catch(()=>null);
-    requests.set(key,task);return task;
+    requests.set(key,{task,expires:Date.now()+60000});return task;
   }
   function catalogPhotoQueue(){
     return cities.flatMap(city=>[...city.attractions,...city.excursions,...city.areas].filter(item=>!verifiedPhoto(city,item)).map(item=>({cityId:city.id,itemId:item.id,name:item.name,countryCode:city.countryCode,status:'pending',source:item.source||city.source})));
@@ -600,7 +600,14 @@
     const matching=stays.filter(st=>!st.transitOnly&&norm(st.place)===norm(place));
     // Existing generator preferences are city-level. Do not combine homonymous countries.
     if(new Set(matching.map(st=>String(st.countryCode||'').toUpperCase())).size!==1)return existing||'';
-    return [...new Set(matching.flatMap(st=>routeSelection(st).map(item=>item.name)))].join('\n');
+    return [...new Set(matching.flatMap(st=>{
+      if(getCity(st.place,st.countryCode))return routeSelection(st).map(item=>item.name);
+      // A reviewed remote city can be absent immediately after resuming a draft.
+      // Retain the exact saved names as ordinary manual preferences, not new recommendations.
+      const saved=st.smartJourney;
+      if(!saved?.cityId?.startsWith(String(st.countryCode||'').toUpperCase()+'-')||!Array.isArray(saved.attractionIds)||!Array.isArray(saved.attractionNames))return [];
+      return saved.attractionNames.filter(x=>x&&saved.attractionIds.includes(x.id)&&validText(x.name)).slice(0,100).map(x=>x.name);
+    }))].join('\n');
   }
   function attractionCapacity(stay,items){
     const busy=new Set((stay.dayTrips||[]).map(t=>Number(t.day)));
@@ -628,7 +635,7 @@
     const filter=make('select');filter.setAttribute('aria-label',L(copy.all,lang));const all=make('option',L(copy.all,lang));all.value='';filter.append(all);for(const k of [...new Set(city.attractions.map(x=>x.category))]){const o=make('option',L(copy.categories[k],lang)||k);o.value=k;filter.append(o);}
     const count=make('p',null,'sj-note');count.setAttribute('aria-live','polite');const list=make('div',null,'sj-grid');panel.append(search,filter,count,list);
     const render=()=>{const items=city.attractions.filter(x=>selected.has(x.id));count.textContent=L(copy.selected,lang)+': '+items.length+(attractionCapacity(stay,items).tight?' · '+L(copy.tight,lang):'');
-      list.replaceChildren();for(const item of stayAttractions(stay,city,lang,search.value,filter.value)){const c=card(item,city,lang);if(item.conditional)c.append(make('small',L(copy.conditional,lang),'sj-warning'));const label=make('label'),box=make('input');box.type='checkbox';box.checked=selected.has(item.id);label.append(box,document.createTextNode(' '+L(copy.select,lang)+' '+item.name));box.onchange=()=>{if(box.checked)selected.add(item.id);else selected.delete(item.id);onChange?.({cityId:city.id,attractionIds:[...selected]});render();};c.append(label);list.append(c);}
+      list.replaceChildren();for(const item of stayAttractions(stay,city,lang,search.value,filter.value)){const c=card(item,city,lang);if(item.conditional)c.append(make('small',L(copy.conditional,lang),'sj-warning'));const label=make('label'),box=make('input');box.type='checkbox';box.checked=selected.has(item.id);label.append(box,document.createTextNode(' '+L(copy.select,lang)+' '+item.name));box.onchange=()=>{if(box.checked)selected.add(item.id);else selected.delete(item.id);onChange?.({cityId:city.id,attractionIds:[...selected],attractionNames:city.attractions.filter(x=>selected.has(x.id)).map(x=>({id:x.id,name:x.name}))});render();};c.append(label);list.append(c);}
     };search.oninput=render;filter.onchange=render;render();freeGuide(panel,city,lang);return true;
   }
   function mountPreferences(host,{stay,lang,mustDo,lodgingText,lodgingChoice}){
