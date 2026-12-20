@@ -60,10 +60,34 @@ test('Rovaniemi supports winter and summer without fake seasonal availability',(
   assert.ok(summer.some(x=>x.id==='santa-village'));
 });
 test('photo manifest uses explicit legal metadata and never substitutes unrelated photos',()=>{
-  assert.equal(Object.keys(engine.photoManifest).length,6);
+  assert.equal(Object.keys(engine.photoManifest).length,9);
   for(const city of engine.cities)for(const item of [...city.attractions,...city.excursions,...city.areas]){
     const photo=engine.verifiedPhoto(city,item);
     if(photo){assert.ok(photo.author&&photo.subject&&photo.checkedOn);assert.match(photo.source,/commons\.wikimedia\.org\/wiki\/File:/);assert.match(photo.licenseUrl,/creativecommons\.org/);}
   }
   assert.equal(engine.verifiedPhoto(engine.getCity('Barcelona','ES'),{id:'nonexistent'}),null);
+});
+
+test('photo queue is exhaustive for missing photos and has stable unique keys',()=>{
+const q=engine.catalogPhotoQueue();assert.ok(q.length>0);assert.equal(new Set(q.map(x=>x.cityId+'/'+x.itemId)).size,q.length);
+const all=engine.cities.flatMap(c=>[...c.attractions,...c.excursions,...c.areas]);
+assert.equal(q.length+Object.keys(engine.photoManifest).length,all.length);
+assert.ok(q.every(x=>x.status==='pending'&&x.source.startsWith('https://')));
+});
+test('new source-backed cities are available in every locale',()=>{
+ for(const [name,country] of [['Parigi','FR'],['Kioto','JP'],['Cuzco','PE']]){
+  const c=engine.getCity(name,country);assert.ok(c);for(const a of c.attractions)for(const l of engine.LANGS)assert.ok(a.description[l]);
+ }
+});
+test('remote catalog validation rejects missing language, country mismatch and unsafe source',()=>{
+const base=structuredClone(engine.getCity('Paris','FR'));base.id='FR-testcity';base.aliases=['TestCity'];
+const stay={countryCode:'FR',place:'TestCity'};
+let bad=structuredClone(base);delete bad.attractions[0].description.de;assert.equal(engine.registerCity(bad,stay),null);
+bad=structuredClone(base);bad.source='javascript:alert(1)';assert.equal(engine.registerCity(bad,stay),null);
+assert.equal(engine.registerCity(base,{...stay,countryCode:'DE'}),null);assert.equal(engine.registerCity(base,stay).id,'FR-testcity');assert.equal(engine.getCity('TestCity','FR').id,'FR-testcity');engine.cities.pop();
+});
+test('smart catalog controls do not replay through legacy builder restore; checkbox saves full checkpoint',()=>{
+assert.match(plannerSource,/filter\(el=>!el\.closest\('\.sj-panel'\)&&!/);
+assert.match(plannerSource,/onChange:selection=>\{st\.smartJourney=selection;saveBuilderSession\(\);\}/);
+assert.match(plannerSource,/filter\(el=>!el\.closest\('\.sj-panel'\)\)\.forEach/);
 });

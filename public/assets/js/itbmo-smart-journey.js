@@ -1,5 +1,5 @@
 /* Smart Journey preview · deterministic catalog and free contextual guidance.
- * No network requests, booking availability claims or LLM calls.
+ * Preview-only catalog lookup for unknown cities; no LLM or booking availability claims.
  * UMD so the same functions can be tested with node and consumed by planner. */
 (function (root, factory) {
   const api=factory();
@@ -13,6 +13,7 @@
   const language=x=>LANGS.includes(String(x||'').toLowerCase().split('-')[0])?String(x).toLowerCase().split('-')[0]:'en';
   const L=(dict,lang)=>dict?.[language(lang)]||dict?.en||'';
   const copy={
+    pendingCatalog:localized('Aún no hay sugerencias verificadas para esta ciudad. Puedes continuar y añadir tus preferencias manualmente.','Verified suggestions are not available for this city yet. You can continue and add preferences manually.','Für diese Stadt gibt es noch keine geprüften Vorschläge. Du kannst fortfahren und Wünsche manuell ergänzen.','Les suggestions vérifiées ne sont pas encore disponibles pour cette ville. Continuez et ajoutez vos préférences manuellement.','Ainda não há sugestões verificadas para esta cidade. Continue e adicione suas preferências manualmente.','Non ci sono ancora suggerimenti verificati per questa città. Continua e aggiungi le preferenze manualmente.'),
     routeTitle:localized('Descubre qué hacer en esta ciudad','Discover what to do here','Entdecke Aktivitäten vor Ort','Découvrez quoi faire ici','Descubra o que fazer aqui','Scopri cosa fare qui'),
     routeHint:localized('Marca tus favoritos ahora. Podrás revisarlos al personalizar el viaje.','Mark your favorites now. You can review them when personalizing the trip.','Markiere jetzt Favoriten. Du kannst sie später prüfen.','Marquez vos favoris. Vous pourrez les revoir lors de la personnalisation.','Marque seus favoritos agora. Poderá revê-los na personalização.','Segna i preferiti ora. Potrai rivederli durante la personalizzazione.'),
     all:localized('Todas las categorías','All categories','Alle Kategorien','Toutes les catégories','Todas as categorias','Tutte le categorie'),
@@ -109,7 +110,343 @@
     }}
 
   ];
+  cities.push(...[
+  {
+    "id": "FR-paris",
+    "countryCode": "FR",
+    "aliases": [
+      "Paris",
+      "París",
+      "Parigi"
+    ],
+    "source": "https://parisjetaime.com/eng/article/the-essentials-a264",
+    "modes": [
+      "walk",
+      "public",
+      "tour"
+    ],
+    "attractions": [
+      {
+        "id": "eiffel",
+        "name": "Tour Eiffel",
+        "category": "architecture",
+        "minutes": [
+          60,
+          120
+        ],
+        "description": {
+          "es": "Torre emblemática con vistas del Sena.",
+          "en": "Iconic tower overlooking the Seine.",
+          "de": "Wahrzeichen mit Blick auf die Seine.",
+          "fr": "Tour emblématique avec vue sur la Seine.",
+          "pt": "Torre icônica com vista para o Sena.",
+          "it": "Torre iconica con vista sulla Senna."
+        }
+      },
+      {
+        "id": "louvre",
+        "name": "Louvre",
+        "category": "museum",
+        "minutes": [
+          120,
+          240
+        ],
+        "description": {
+          "es": "Museo de arte en un antiguo palacio.",
+          "en": "Art museum in a former palace.",
+          "de": "Kunstmuseum in einem ehemaligen Palast.",
+          "fr": "Musée d’art dans un ancien palais.",
+          "pt": "Museu de arte em um antigo palácio.",
+          "it": "Museo d’arte in un antico palazzo."
+        }
+      },
+      {
+        "id": "notre-dame",
+        "name": "Notre-Dame de Paris",
+        "category": "history",
+        "minutes": [
+          45,
+          90
+        ],
+        "description": {
+          "es": "Catedral gótica de la Île de la Cité.",
+          "en": "Gothic cathedral on the Île de la Cité.",
+          "de": "Gotische Kathedrale auf der Île de la Cité.",
+          "fr": "Cathédrale gothique de l’île de la Cité.",
+          "pt": "Catedral gótica na Île de la Cité.",
+          "it": "Cattedrale gotica sull’Île de la Cité."
+        }
+      },
+      {
+        "id": "montmartre",
+        "name": "Montmartre",
+        "category": "culture",
+        "minutes": [
+          90,
+          150
+        ],
+        "description": {
+          "es": "Barrio histórico de arte y calles en pendiente.",
+          "en": "Historic arts district with hillside streets.",
+          "de": "Historisches Künstlerviertel mit Hangstraßen.",
+          "fr": "Quartier artistique historique aux rues en pente.",
+          "pt": "Bairro artístico histórico com ruas íngremes.",
+          "it": "Quartiere artistico storico con strade in salita."
+        }
+      }
+    ],
+    "excursions": [],
+    "areas": [],
+    "guidance": {
+      "transport": {
+        "es": "Compara desplazamientos a pie, transporte local y tours según tu recorrido.",
+        "en": "Compare walking, local transport and tours for your route.",
+        "de": "Vergleiche Fußwege, Nahverkehr und Touren für deine Route.",
+        "fr": "Comparez marche, transports locaux et visites selon votre parcours.",
+        "pt": "Compare caminhadas, transporte local e passeios para seu roteiro.",
+        "it": "Confronta percorsi a piedi, trasporti locali e tour per il tuo itinerario."
+      },
+      "season": {
+        "es": "Confirma horarios y condiciones antes de reservar.",
+        "en": "Check schedules and conditions before booking.",
+        "de": "Prüfe Zeiten und Bedingungen vor der Buchung.",
+        "fr": "Vérifiez les horaires et conditions avant de réserver.",
+        "pt": "Confirme horários e condições antes de reservar.",
+        "it": "Verifica orari e condizioni prima di prenotare."
+      },
+      "lodging": {
+        "es": "Elige una zona bien conectada con tus prioridades y traslados.",
+        "en": "Choose an area well connected to your priorities and transfers.",
+        "de": "Wähle eine Gegend mit guter Anbindung für deine Ziele und Transfers.",
+        "fr": "Choisissez un quartier bien relié à vos priorités et transferts.",
+        "pt": "Escolha uma área bem conectada às suas prioridades e traslados.",
+        "it": "Scegli una zona ben collegata alle priorità e ai trasferimenti."
+      }
+    }
+  },
+  {
+    "id": "JP-kyoto",
+    "countryCode": "JP",
+    "aliases": [
+      "Kyoto",
+      "Kioto",
+      "Kyōto"
+    ],
+    "source": "https://www.kyoto.travel/en/getting-around/",
+    "modes": [
+      "walk",
+      "public",
+      "tour"
+    ],
+    "attractions": [
+      {
+        "id": "fushimi-inari",
+        "name": "Fushimi Inari Taisha",
+        "category": "culture",
+        "minutes": [
+          90,
+          180
+        ],
+        "description": {
+          "es": "Santuario con senderos entre puertas torii.",
+          "en": "Shrine with paths lined by torii gates.",
+          "de": "Schrein mit Wegen zwischen Torii-Toren.",
+          "fr": "Sanctuaire aux sentiers bordés de torii.",
+          "pt": "Santuário com caminhos entre portais torii.",
+          "it": "Santuario con sentieri tra portali torii."
+        }
+      },
+      {
+        "id": "kiyomizu",
+        "name": "Kiyomizu-dera",
+        "category": "history",
+        "minutes": [
+          60,
+          120
+        ],
+        "description": {
+          "es": "Templo histórico en la ladera de Higashiyama.",
+          "en": "Historic temple on the Higashiyama hillside.",
+          "de": "Historischer Tempel am Higashiyama-Hang.",
+          "fr": "Temple historique sur les hauteurs de Higashiyama.",
+          "pt": "Templo histórico na encosta de Higashiyama.",
+          "it": "Tempio storico sulle pendici di Higashiyama."
+        }
+      },
+      {
+        "id": "arashiyama",
+        "name": "Arashiyama",
+        "category": "nature",
+        "minutes": [
+          120,
+          240
+        ],
+        "description": {
+          "es": "Zona de paisajes fluviales y senderos de bambú.",
+          "en": "District of river scenery and bamboo paths.",
+          "de": "Gegend mit Flusslandschaften und Bambuswegen.",
+          "fr": "Quartier de paysages fluviaux et de sentiers de bambou.",
+          "pt": "Área de paisagens fluviais e trilhas de bambu.",
+          "it": "Zona di paesaggi fluviali e sentieri di bambù."
+        }
+      },
+      {
+        "id": "nishiki",
+        "name": "Nishiki Market",
+        "category": "food",
+        "minutes": [
+          45,
+          90
+        ],
+        "description": {
+          "es": "Mercado de especialidades gastronómicas locales.",
+          "en": "Market for local culinary specialties.",
+          "de": "Markt mit lokalen kulinarischen Spezialitäten.",
+          "fr": "Marché de spécialités culinaires locales.",
+          "pt": "Mercado de especialidades culinárias locais.",
+          "it": "Mercato di specialità gastronomiche locali."
+        }
+      }
+    ],
+    "excursions": [],
+    "areas": [],
+    "guidance": {
+      "transport": {
+        "es": "Compara desplazamientos a pie, transporte local y tours según tu recorrido.",
+        "en": "Compare walking, local transport and tours for your route.",
+        "de": "Vergleiche Fußwege, Nahverkehr und Touren für deine Route.",
+        "fr": "Comparez marche, transports locaux et visites selon votre parcours.",
+        "pt": "Compare caminhadas, transporte local e passeios para seu roteiro.",
+        "it": "Confronta percorsi a piedi, trasporti locali e tour per il tuo itinerario."
+      },
+      "season": {
+        "es": "Confirma horarios y condiciones antes de reservar.",
+        "en": "Check schedules and conditions before booking.",
+        "de": "Prüfe Zeiten und Bedingungen vor der Buchung.",
+        "fr": "Vérifiez les horaires et conditions avant de réserver.",
+        "pt": "Confirme horários e condições antes de reservar.",
+        "it": "Verifica orari e condizioni prima di prenotare."
+      },
+      "lodging": {
+        "es": "Elige una zona bien conectada con tus prioridades y traslados.",
+        "en": "Choose an area well connected to your priorities and transfers.",
+        "de": "Wähle eine Gegend mit guter Anbindung für deine Ziele und Transfers.",
+        "fr": "Choisissez un quartier bien relié à vos priorités et transferts.",
+        "pt": "Escolha uma área bem conectada às suas prioridades e traslados.",
+        "it": "Scegli una zona ben collegata alle priorità e ai trasferimenti."
+      }
+    }
+  },
+  {
+    "id": "PE-cusco",
+    "countryCode": "PE",
+    "aliases": [
+      "Cusco",
+      "Cuzco"
+    ],
+    "source": "https://www.peru.travel/es/atractivos/centro-historico-de-cusco",
+    "modes": [
+      "walk",
+      "public",
+      "tour"
+    ],
+    "attractions": [
+      {
+        "id": "plaza",
+        "name": "Plaza de Armas",
+        "category": "history",
+        "minutes": [
+          45,
+          90
+        ],
+        "description": {
+          "es": "Plaza central rodeada de arquitectura histórica.",
+          "en": "Central square surrounded by historic architecture.",
+          "de": "Zentraler Platz mit historischer Architektur.",
+          "fr": "Place centrale entourée d’architecture historique.",
+          "pt": "Praça central cercada de arquitetura histórica.",
+          "it": "Piazza centrale circondata da architettura storica."
+        }
+      },
+      {
+        "id": "saqsaywaman",
+        "name": "Saqsaywaman",
+        "category": "history",
+        "minutes": [
+          90,
+          150
+        ],
+        "description": {
+          "es": "Complejo arqueológico inca con grandes muros de piedra.",
+          "en": "Inca archaeological complex with massive stone walls.",
+          "de": "Inka-Ausgrabungsstätte mit mächtigen Steinmauern.",
+          "fr": "Complexe archéologique inca aux imposants murs de pierre.",
+          "pt": "Complexo arqueológico inca com grandes muros de pedra.",
+          "it": "Complesso archeologico inca con grandi mura in pietra."
+        }
+      }
+    ],
+    "excursions": [],
+    "areas": [],
+    "guidance": {
+      "transport": {
+        "es": "Compara desplazamientos a pie, transporte local y tours según tu recorrido.",
+        "en": "Compare walking, local transport and tours for your route.",
+        "de": "Vergleiche Fußwege, Nahverkehr und Touren für deine Route.",
+        "fr": "Comparez marche, transports locaux et visites selon votre parcours.",
+        "pt": "Compare caminhadas, transporte local e passeios para seu roteiro.",
+        "it": "Confronta percorsi a piedi, trasporti locali e tour per il tuo itinerario."
+      },
+      "season": {
+        "es": "Confirma horarios y condiciones antes de reservar.",
+        "en": "Check schedules and conditions before booking.",
+        "de": "Prüfe Zeiten und Bedingungen vor der Buchung.",
+        "fr": "Vérifiez les horaires et conditions avant de réserver.",
+        "pt": "Confirme horários e condições antes de reservar.",
+        "it": "Verifica orari e condizioni prima di prenotare."
+      },
+      "lodging": {
+        "es": "Elige una zona bien conectada con tus prioridades y traslados.",
+        "en": "Choose an area well connected to your priorities and transfers.",
+        "de": "Wähle eine Gegend mit guter Anbindung für deine Ziele und Transfers.",
+        "fr": "Choisissez un quartier bien relié à vos priorités et transferts.",
+        "pt": "Escolha uma área bem conectada às suas prioridades e traslados.",
+        "it": "Scegli una zona ben collegata alle priorità e ai trasferimenti."
+      }
+    }
+  }
+]);
   const photoManifest=Object.freeze({
+"FR-paris/eiffel": {
+    "title": "Paris eiffel.JPG",
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d1/Paris_eiffel.JPG/250px-Paris_eiffel.JPG",
+    "author": "Gisela huerta",
+    "license": "CC0 1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "subject": "Tour Eiffel",
+    "source": "https://commons.wikimedia.org/wiki/File:Paris_eiffel.JPG",
+    "checkedOn": "2026-12-20"
+  },
+  "JP-kyoto/fushimi-inari": {
+    "title": "20181110 Fushimi Inari Torii 1.jpg",
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a5/20181110_Fushimi_Inari_Torii_1.jpg/330px-20181110_Fushimi_Inari_Torii_1.jpg",
+    "author": "Balon Greyjoy",
+    "license": "CC0 1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "subject": "Fushimi Inari Taisha",
+    "source": "https://commons.wikimedia.org/wiki/File:20181110_Fushimi_Inari_Torii_1.jpg",
+    "checkedOn": "2026-12-20"
+  },
+  "PE-cusco/plaza": {
+    "title": "PLAZA DE ARMAS DE CUSCO.jpg",
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/66/PLAZA_DE_ARMAS_DE_CUSCO.jpg/250px-PLAZA_DE_ARMAS_DE_CUSCO.jpg",
+    "author": "RODRIGO1906",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "subject": "Plaza de Armas de Cusco",
+    "source": "https://commons.wikimedia.org/wiki/File:PLAZA_DE_ARMAS_DE_CUSCO.jpg",
+    "checkedOn": "2026-12-20"
+  },
   "IS-reykjavik/hallgrimskirkja": {
     "title": "Hallgrimskirkja church view.jpg",
     "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3d/Hallgrimskirkja_church_view.jpg/500px-Hallgrimskirkja_church_view.jpg",
@@ -182,6 +519,32 @@
     const caption=make('figcaption');const author=make('a',p.subject+' · '+p.author);author.href=p.source;author.target='_blank';author.rel='noopener noreferrer';const license=make('a',p.license);license.href=p.licenseUrl;license.target='_blank';license.rel='noopener noreferrer';caption.append(author,document.createTextNode(' · '),license);
     figure.append(img,caption);img.onerror=()=>figure.remove();img.src=p.url;return figure;
   }
+  // A city is registered only from the server's published catalog, with six
+  // complete descriptions; never accept content or HTML from traveler input.
+  const allowedCategories=new Set(Object.keys(copy.categories));
+  const validText=x=>typeof x==='string'&&x.trim().length>0&&x.length<=700;
+  const validSource=x=>{try{return new URL(x).protocol==='https:';}catch(_){return false;}};
+  function registerCity(c,stay){
+    if(!c||c.countryCode!==String(stay?.countryCode||'').toUpperCase()||!Array.isArray(c.aliases)||!c.aliases.some(a=>norm(a)===norm(stay?.place))||!validSource(c.source)||!/^([A-Z]{2})-[a-z0-9-]+$/.test(c.id)||!c.id.startsWith(c.countryCode+'-'))return null;
+    if(!['attractions','excursions','areas'].every(k=>Array.isArray(c[k])&&c[k].length<=100)||!c.attractions.length)return null;
+    const items=[...c.attractions,...c.excursions,...c.areas];
+    if(new Set(items.map(i=>i.id)).size!==items.length||!items.every(i=>i&&/^[a-z0-9-]+$/.test(i.id)&&validText(i.name)&&LANGS.every(l=>validText(i.description?.[l]))&&(!i.source||validSource(i.source))&&(!i.category||allowedCategories.has(i.category))&&(!i.minutes||(Array.isArray(i.minutes)&&i.minutes.length===2&&i.minutes.every(m=>Number.isFinite(m)&&m>0&&m<=1440)&&i.minutes[0]<=i.minutes[1]))))return null;
+    if(!['transport','season','lodging'].every(k=>LANGS.every(l=>validText(c.guidance?.[k]?.[l]))))return null;
+    const existing=getCity(stay.place,stay.countryCode);if(existing)return existing;
+    cities.push(c);return c;
+  }
+  const requests=new Map();
+  function requestCity(stay){
+    const key=String(stay?.countryCode||'')+'|'+norm(stay?.place);
+    if(!stay?.place||!stay?.countryCode||stay.transitOnly||typeof fetch!=='function')return Promise.resolve(null);
+    if(requests.has(key))return requests.get(key);
+    const url='/api/destination-suggestions?catalog=1&countryCode='+encodeURIComponent(stay.countryCode)+'&q='+encodeURIComponent(stay.place);
+    const task=fetch(url,{method:'POST',headers:{Accept:'application/json'},signal:AbortSignal.timeout(4500)}).then(r=>r.ok?r.json():null).then(r=>r?.city?registerCity(r.city,stay):null).catch(()=>null);
+    requests.set(key,task);return task;
+  }
+  function catalogPhotoQueue(){
+    return cities.flatMap(city=>[...city.attractions,...city.excursions,...city.areas].filter(item=>!verifiedPhoto(city,item)).map(item=>({cityId:city.id,itemId:item.id,name:item.name,countryCode:city.countryCode,status:'pending',source:item.source||city.source})));
+  }
   function getCity(city,code){return cities.find(c=>c.countryCode===String(code||'').toUpperCase()&&c.aliases.some(a=>norm(a)===norm(city)))||null;}
   function windowDate(start,i){if(!/^\d{4}-\d{2}-\d{2}$/.test(start||''))return null;const d=new Date(start+'T12:00:00Z');if(!Number.isFinite(+d)||d.toISOString().slice(0,10)!==start)return null;d.setUTCDate(d.getUTCDate()+i);return d.toISOString().slice(0,10);}
   function season(item,date){const m=Number(String(date||'').slice(5,7));if(!m||m>12)return 'conditional';if(item.months&&!item.months.includes(m))return 'unavailable';if(item.preferredMonths&&!item.preferredMonths.includes(m))return 'conditional';return item.conditional?'conditional':'available';}
@@ -252,7 +615,13 @@
     return {available,demand,tight:demand>available};
   }
   function mountRoutePreferences(host,{stay,lang,onChange}){
-    const city=getCity(stay?.place,stay?.countryCode);if(!city||stay.transitOnly||!host)return false;
+    const city=getCity(stay?.place,stay?.countryCode);if(!host||stay?.transitOnly)return false;
+    if(!city){
+      const note=make('p',L(copy.pendingCatalog,lang),'sj-note');host.append(note);
+      const frozen={place:stay.place,countryCode:stay.countryCode};
+      requestCity(frozen).then(found=>{if(!host.isConnected||stay.place!==frozen.place||stay.countryCode!==frozen.countryCode)return;if(found){note.remove();mountRoutePreferences(host,{stay,lang,onChange});}});
+      return true;
+    }
     const panel=make('details',null,'sj-panel');panel.append(make('summary',L(copy.routeTitle,lang)),make('p',L(copy.routeHint,lang),'sj-note'),make('p',L(copy.limited,lang),'sj-note'));host.append(panel);
     const selected=new Set(routeSelection(stay).map(x=>x.id));
     const search=make('input');search.type='search';search.placeholder=L(copy.search,lang);search.setAttribute('aria-label',search.placeholder);
@@ -268,5 +637,5 @@
     const render=()=>{list.replaceChildren();for(const item of stayAttractions(stay,city,lang,search.value)){const c=card(item,city,lang);if(item.conditional)c.append(make('small',L(copy.conditional,lang),'sj-warning'));const label=make('label'),box=make('input');box.type='checkbox';box.checked=mustDo.value.split(/\n/).some(x=>norm(x)===norm(item.name));label.append(box,document.createTextNode(' '+L(copy.select,lang)+' '+item.name));box.onchange=()=>{const rows=mustDo.value.split(/\n/);if(box.checked){if(!rows.some(x=>norm(x)===norm(item.name)))mustDo.value=[mustDo.value.trim(),item.name].filter(Boolean).join('\n');}else mustDo.value=rows.filter(x=>norm(x)!==norm(item.name)).join('\n');mustDo.dispatchEvent(new Event('input',{bubbles:true}));};c.append(label);list.append(c);}};search.oninput=render;render();panel.append(make('p',L(copy.manual,lang),'sj-note'));
     if(lodgingText&&lodgingChoice){panel.append(make('h4',L(copy.stays,lang)));const areas=make('div',null,'sj-grid');for(const item of city.areas){const c=card(item,city,lang),b=make('button',L(copy.select,lang));b.type='button';b.onclick=()=>{if(lodgingText.value.trim()&&lodgingText.value.trim()!==item.name)return; if(['hotel','address'].includes(lodgingChoice.value))return;lodgingChoice.value='area';lodgingText.value=item.name;lodgingText.dispatchEvent(new Event('input',{bubbles:true}));};c.append(b);areas.append(c);}panel.append(areas);}freeGuide(panel,city,lang);return true;
   }
-  return Object.freeze({LANGS,cities,getCity,season,eligibleDays,visibleItems,stayAttractions,routeSelection,routeMustDo,attractionCapacity,mountRoutePreferences,mountExcursions,mountPreferences,verifiedPhoto,photoManifest,L});
+  return Object.freeze({LANGS,cities,getCity,season,eligibleDays,visibleItems,stayAttractions,routeSelection,routeMustDo,attractionCapacity,mountRoutePreferences,mountExcursions,mountPreferences,verifiedPhoto,photoManifest,catalogPhotoQueue,registerCity,L});
 });

@@ -135,7 +135,43 @@ function localSuggestions(countryCode, query, lang = "en") {
   return suggestions;
 }
 
+// Preview-only catalog demand. No dates, account data, or paid API calls.
+// The exact QA project check prevents accidental writes to production.
+async function smartCatalog(req,res){
+  res.setHeader("Cache-Control","no-store");
+  const qa="https://gpfoqnnznncqisunmrlc.supabase.co";
+  if(process.env.VERCEL_ENV!=="preview"||process.env.VERCEL_GIT_COMMIT_REF!=="preview/astra"||String(process.env.SUPABASE_URL||"").replace(/\/$/,"")!==qa||!process.env.SUPABASE_SECRET_KEY)
+    return res.status(200).json({ok:false,status:"disabled"});
+  const country=String(req.query?.countryCode||"").toUpperCase();
+  const name=String(req.query?.q||"").trim();
+  if(!/^[A-Z]{2}$/.test(country)||name.length<1||name.length>120) return res.status(400).json({ok:false,status:"invalid"});
+  // Accept only an exact canonical GeoNames city label (not arbitrary user text or aliases).
+  const matches=(DATA[country]||[]).filter(row=>[row.en,row.es].some(label=>normalizeSearch(label)===normalizeSearch(name)));
+  if(matches.length!==1)return res.status(200).json({ok:false,status:"unresolved"});
+  const canonical=String(matches[0].en||matches[0].es).trim();
+  const slug=normalizeSearch(canonical).replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
+  if(!slug)return res.status(200).json({ok:false,status:"unresolved"});
+  // Prevent slug collision across different labels; exact lookup precedes queue registration.
+  const id=country+"-"+slug;
+  const headers={apikey:process.env.SUPABASE_SECRET_KEY,Authorization:"Bearer "+process.env.SUPABASE_SECRET_KEY,"Content-Type":"application/json"};
+  try{
+    const path=qa+"/rest/v1/smart_catalog_cities?id=eq."+encodeURIComponent(id)+"&select=id,city_name,status,payload";
+    const lookup=await fetch(path,{headers,signal:AbortSignal.timeout(1800)});
+    if(!lookup.ok)throw Error("lookup");
+    const row=(await lookup.json())[0];
+    if(row&&normalizeSearch(row.city_name)!==normalizeSearch(canonical))return res.status(200).json({ok:false,status:"unresolved"});
+    if(row?.status==="published")return res.status(200).json({ok:true,status:"published",city:row.payload});
+    if(req.method==="GET")return res.status(200).json({ok:true,status:row?.status||"missing"});
+    if(req.method!=="POST")return res.status(405).json({ok:false,status:"invalid"});
+    if(row)return res.status(200).json({ok:true,status:row.status});
+    const enqueue=await fetch(qa+"/rest/v1/rpc/smart_catalog_enqueue",{method:"POST",headers,body:JSON.stringify({p_id:id,p_country:country,p_city:canonical}),signal:AbortSignal.timeout(1800)});
+    if(!enqueue.ok)throw Error("enqueue");
+    return res.status(200).json({ok:true,status:await enqueue.json()});
+  }catch(_){return res.status(200).json({ok:false,status:"unavailable"});}
+}
+
 export default async function handler(req, res) {
+  if(String(req.query?.catalog||'')==='1')return smartCatalog(req,res);
   if (req.method !== "GET") {
     return res.status(405).json({ ok: false, error: "Method not allowed" });
   }
