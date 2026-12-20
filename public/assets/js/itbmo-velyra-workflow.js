@@ -45,7 +45,19 @@
     if(hasCandidates)return {key:'candidates',title:'Revisar oportunidades',description:'Comprueba los hallazgos y cualquier requisito pendiente.'};
     return {key:'refresh',title:'Revisar el estado de la campaña',description:'No hay acciones disponibles según los datos consultados.'};
   }
-  const api=Object.freeze({prospectAction,todayAction,campaignActivity,campaignNext});
+  // Advisory only. A checked permission is not approval to dispatch a message.
+  function communicationNext({current,reviewState,permissionLoaded=false,permission}={}){
+    if(current!==true)return {key:'historical',title:'Mensaje histórico',description:'Esta versión no puede utilizarse para contactar.',action:null};
+    if(reviewState==='pending')return {key:'review',title:'Revisar el mensaje',description:'Comprueba el texto, el idioma y el canal. Guarda cualquier ajuste antes de aprobar.',action:null};
+    if(reviewState==='rejected')return {key:'discarded',title:'Mensaje descartado',description:'No contactar desde esta versión.',action:null};
+    if(reviewState!=='approved')return {key:'unknown',title:'Estado no verificable',description:'Actualiza la bandeja antes de decidir.',action:null};
+    if(!permissionLoaded)return {key:'check',title:'Comprobar permiso de contacto',description:'El texto está aprobado internamente. Falta consultar la autorización de esta versión.',action:'Consultar permiso'};
+    if(permission===null)return {key:'missing',title:'Falta permiso de contacto',description:'Registra una autorización explícita si existe. Una dirección pública no equivale a permiso.',action:'Ver requisitos'};
+    if(permission?.blocked===true)return {key:'blocked',title:'No contactar',description:'Esta dirección está excluida. No utilizar el mensaje ni programar un envío.',action:'Ver exclusión'};
+    if(permission?.blocked!==false||typeof permission.recipient!=='string'||!permission.recipient||!['explicit_request','documented_permission'].includes(permission.kind))return {key:'check',title:'Permiso no verificable',description:'Vuelve a consultar. No se ha confirmado que se pueda contactar.',action:'Consultar permiso'};
+    return {key:'internal_ready',title:'Permiso registrado · preparar seguimiento',description:'Texto y permiso registrados. Puedes programar una revisión interna; el envío externo sigue desactivado.',action:'Programar revisión'};
+  }
+  const api=Object.freeze({prospectAction,todayAction,campaignActivity,campaignNext,communicationNext});
   if(typeof module==='object'&&module.exports)module.exports=api;
   else root.VelyraWorkflow=api;
 })(typeof window!=='undefined'?window:globalThis);

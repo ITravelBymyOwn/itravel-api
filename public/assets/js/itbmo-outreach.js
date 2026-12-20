@@ -245,21 +245,22 @@
         lookupEmail=value;
         status.textContent=data.blocked?'No contactar · '+exclusionReasons[data.reason]+'.':'No hay exclusión registrada. Esto no autoriza el contacto.';
         blockForm.hidden=data.blocked!==false;check.checked=false;reason.value='';
-        if(blocking){for(const panel of inboxRows.querySelectorAll('[data-astra-permission]'))if(panel.open)panel.dispatchEvent(new Event('astra-refresh'));}
+        if(blocking){for(const panel of inboxRows.querySelectorAll('[data-astra-permission]'))panel.dispatchEvent(new Event('astra-refresh'));}
       }catch(e){status.textContent=e.message;blockForm.hidden=true;}finally{busy=false;lookup.disabled=block.disabled=false;}
     }
     form.addEventListener('submit',e=>{e.preventDefault();if(form.reportValidity())void query(false);});
     blockForm.addEventListener('submit',e=>{e.preventDefault();if(blockForm.reportValidity())void query(true);});
   }
-  function permissionPanel(row){
+  function permissionPanel(row,onStatus=()=>{}){
     const details=node('details');details.dataset.astraPermission='true';details.append(node('summary','Verificar permiso de contacto'));
     const content=node('div');details.append(content);
     const key={...messageKey(row),version:row.version};
     let seq=0;
     async function render(){
-      const n=++seq;content.replaceChildren(node('p','Consultando permiso…'));
+      const n=++seq;onStatus(false);content.replaceChildren(node('p','Consultando permiso…'));
       try{
         const data=await request('astra_permission_read',key);if(n!==seq)return;
+        onStatus(Object.prototype.hasOwnProperty.call(data,'permission'),data.permission);
         content.replaceChildren();
         if(data.permission){
           const p=data.permission;
@@ -275,9 +276,9 @@
         const check=confirmation(form,' Confirmo que verifiqué la dirección profesional y que existe autorización explícita para este contacto.');
         const save=button('Registrar permiso','submit');save.classList.add('astra-primary');const status=node('p');status.setAttribute('role','status');form.append(save,status);content.append(form);
         form.addEventListener('submit',async e=>{e.preventDefault();if(save.disabled||!form.reportValidity())return;save.disabled=true;try{await request('astra_permission_record',{...key,email:email.value,reason:reason.value,evidence:evidence.value,confirmed:check.checked});await render();}catch(err){status.textContent=err.message;save.disabled=false;}});
-      }catch(e){if(n===seq)content.replaceChildren(node('p',e.message));}
+      }catch(e){if(n===seq){onStatus(false);content.replaceChildren(node('p',e.message));}}
     }
-    details.addEventListener('toggle',()=>{if(details.open)void render();});details.addEventListener('astra-refresh',()=>{if(details.open)void render();});
+    details.addEventListener('toggle',()=>{if(details.open)void render();});details.addEventListener('astra-refresh',()=>{if(details.open)void render();else onStatus(false);});
     return details;
   }
   const scheduleId=row=>[row.plan_id,row.candidate_index,row.locale,row.version].join(':');
@@ -408,7 +409,29 @@
       for(const item of [...data.rows,data.original]){const entry=node('details');entry.append(node('summary','v'+item.version+' · '+eventLabels[item.event]+' · '+timeLabel(item.created_at)),node('p','Autor: '+(item.actor_name||'Administrador')+(item.note?' · Motivo: '+item.note:'')),node('strong',item.subject),Object.assign(node('p',item.body),{className:'astra-history-text'}));historyBody.append(entry);}
       if(data.rows.length===30)historyBody.append(node('p','Últimas 30 revisiones y propuesta original.'));
     }catch(e){historyBody.replaceChildren(node('p',e.message));}});
-    if(row.current&&row.review_state==='approved')card.append(permissionPanel(row),schedulePanel(row));
+    if(workflow?.communicationNext){
+      const next=node('section');next.className='astra-communication-next';next.setAttribute('aria-label','Siguiente paso');
+      const heading=node('strong'),description=node('p'),go=button('Consultar permiso');description.setAttribute('role','status');
+      next.append(heading,description,go);
+      let permissionDetails,scheduleDetails,action;
+      function renderStep(loaded=false,permission){
+        action=workflow.communicationNext({current:row.current,reviewState:row.review_state,permissionLoaded:loaded,permission});
+        next.dataset.state=action.key;heading.textContent=action.title;description.textContent=action.description;
+        go.hidden=!action.action;go.textContent=action.action||'';
+      }
+      if(row.current&&row.review_state==='approved'){
+        permissionDetails=permissionPanel(row,renderStep);scheduleDetails=schedulePanel(row);
+        go.addEventListener('click',()=>{
+          const target=action.key==='internal_ready'?scheduleDetails:permissionDetails;
+          if(!target)return;
+          if(target.open&&action.key==='check')target.dispatchEvent(new Event('astra-refresh'));
+          else target.open=true;
+          target.scrollIntoView({block:'nearest'});target.querySelector('summary')?.focus({preventScroll:true});
+        });
+        card.append(permissionDetails,scheduleDetails);
+      }
+      renderStep();card.insertBefore(next,form);
+    }else if(row.current&&row.review_state==='approved')card.append(permissionPanel(row),schedulePanel(row));
     card.append(node('p','Actualizado: '+timeLabel(row.updated_at)+' · Versión '+row.version),history);
     return card;
   }

@@ -14,3 +14,21 @@ test('reviewed evidence only recommends checking contact channels',()=>{const re
 test('today recommendation prioritizes true pending tasks and unknowns are not zero',()=>{assert.equal(todayAction({due:3,contact:2,pending:6}).key,'due');assert.equal(todayAction({due:0,contact:2,pending:6}).key,'contact');assert.equal(todayAction({due:0,contact:0,pending:6}).key,'inbox');assert.equal(todayAction({due:0,contact:0,pending:null,campaigns:[]}).key,'refresh');assert.equal(todayAction({due:0,contact:0,pending:0,campaigns:[{state:'active'}]}).key,'campaign');assert.equal(todayAction({due:0,contact:0,pending:0,campaigns:[]}).key,'create');});
 test('activity bars represent individual recorded counts, unknown not zero; no assumed nested funnel',()=>{const rows=campaignActivity({prospects:5,contacted:3,replied:7,demos:0,invited:null,converted:'2'});assert.deepEqual(Array.from(rows,x=>x.count),[5,3,7,0,null,2]);assert.equal(rows[2].width,100);assert.equal(rows[4].width,null);assert.equal(rows[5].width,29);});
 test('current campaign workflow refuses stale or uncertain operations and never sends',()=>{assert.equal(campaignNext({current:false,search:true}).key,'inactive');assert.equal(campaignNext({current:true,busy:true,search:true}).key,'wait');assert.equal(campaignNext({current:true,uncertain:true,search:true}).key,'refresh');for(const k of ['search','triage','contact','draft'])assert.equal(campaignNext({current:true,[k]:true}).key,k);assert.equal(campaignNext({current:true,hasDraft:true}).key,'review');});
+
+test('communication guidance distinguishes pending, historical and discarded copy',()=>{
+ const next=workflow.communicationNext;
+ assert.equal(next({current:false,reviewState:'approved'}).key,'historical');
+ assert.equal(next({current:true,reviewState:'pending'}).key,'review');
+ assert.equal(next({current:true,reviewState:'rejected'}).key,'discarded');
+});
+test('approved text requires permission check; uncertain and excluded contacts stay blocked',()=>{
+ const next=workflow.communicationNext,base={current:true,reviewState:'approved'};
+ assert.equal(next(base).key,'check');
+ assert.equal(next({...base,permissionLoaded:true,permission:null}).key,'missing');
+ assert.equal(next({...base,permissionLoaded:true,permission:{blocked:true}}).key,'blocked');
+ for(const permission of [undefined,{}, {blocked:false},{blocked:false,recipient:'x@example.com',kind:'public'}])assert.equal(next({...base,permissionLoaded:true,permission}).key,'check');
+});
+test('permission does not authorize send and only recommends internal review',()=>{
+ const result=workflow.communicationNext({current:true,reviewState:'approved',permissionLoaded:true,permission:{blocked:false,recipient:'x@example.com',kind:'explicit_request'}});
+ assert.equal(result.key,'internal_ready');assert.equal(result.action,'Programar revisión');assert.match(result.description,/envío externo sigue desactivado/);
+});

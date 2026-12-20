@@ -185,3 +185,19 @@
 @media(max-width:760px){.astra-next-action,.astra-campaign-next{grid-template-columns:1fr;padding:16px!important}.astra-next-action button,.astra-campaign-next button{grid-column:1;grid-row:auto;justify-self:stretch;width:100%}.astra-campaign-next p{grid-row:auto}.astra-campaign-strip>div{padding:10px 7px}.astra-prospect-score strong{font-size:21px}}
 
 #astra-no-contact-form form[hidden]{display:none}.astra-inbox-editor select{width:100%;box-sizing:border-box;border:1px solid #c5dce4;padding:10px 12px;font:inherit;font-weight:400;background:#fcfeff;color:#193f53;border-radius:8px}
+
+/* Launch checklist and communication-specific next action. */
+.astra-launch h2{margin:0 0 14px;color:var(--astra-ink)}
+.astra-launch-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.astra-launch-grid>div{display:flex;flex-direction:column;align-items:flex-start;gap:8px;background:#f4fafc;border:1px solid #d8e8ed;border-radius:14px;padding:16px;min-width:0}
+.astra-launch-grid h3{font-size:17px;margin:2px 0!important;color:var(--astra-ink)}
+.astra-launch-grid p{font-size:14px;line-height:1.45;margin:0 0 6px!important;flex:1}
+.astra-launch-grid .g-button{margin-top:auto;white-space:normal}
+.astra-communication-next{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 12px;background:#eff8fa;border:1px solid #cbe4eb;border-radius:12px;padding:12px;margin:12px 0}
+.astra-communication-next strong{color:var(--astra-ink)}
+.astra-communication-next p{grid-column:1;font-size:13px;margin:0!important;line-height:1.45}
+.astra-communication-next button{grid-column:2;grid-row:1/span 2}
+.astra-communication-next button[hidden]{display:none}
+.astra-communication-next[data-state=blocked]{background:#fff1eb;border-color:#efb9a3}
+.astra-communication-next[data-state=internal_ready]{background:#edf8f3;border-color:#c6e3d9}
+@media(max-width:760px){.astra-launch-grid,.astra-communication-next{grid-template-columns:1fr}.astra-communication-next button{grid-column:1;grid-row:auto;justify-self:start}}
