@@ -14,3 +14,25 @@ Tarjeta de solo consulta en el directorio administrativo Preview/astra: saldo co
 2. Conciliación por moneda y elegibilidad, disponibilidad de fondos, método de pago validado, residencia y documentos fiscales mínimos. Confirmar con profesional fiscal costarricense tratamiento de comisiones y evidencia de pagos al extranjero; ser MoR de ventas no implica gestión fiscal de pagos externos.
 3. Preparar lote mensual con saldo aprobado, tarifas reales reportadas, doble revisión preferida, idempotencia y verificación del beneficiario, reconciliación de procesando/pagado/devuelto/error/resultado incierto. No pagar desde la IA.
 4. Pruebas Sandbox incluyendo Creem y PayPal, estados inciertos, reembolso parcial/post-pago, deduplicación simultánea, registros de contabilidad, portal en 6 idiomas y pruebas de permisos. Revisar exposición de métodos y estados antes de habilitar producción.
+
+## Diseño operativo de liquidación · decisión del administrador
+Esteban seleccionó que VELYRA prepare el lote y que uno de los dos administradores (Esteban o Laura) lo apruebe expresamente. No es autorización para enviar dinero ahora. La fecha nominal propuesta es el día 15 (zona America/Costa_Rica); el mínimo y la retención final están sujetos a confirmación. El saldo mostrado es el saldo de consulta, no un cierre congelado. El piloto conserva su configuración actual hasta que se aprueben y prueben las nuevas reglas.
+
+### Flujo de principio a fin
+1. Venta capturada y conciliada: registrar por proveedor importe, impuestos indirectos, cargos directos, descuentos, moneda y convenio vigente. Aplicar la comisión pactada sobre la base comercial acordada; Creator Pass y compras gratuitas no devengan comisión.
+2. Comisión pendiente durante la retención. Excluir capturas no confirmadas, disputas, devoluciones y datos no conciliados. Reversar proporcionalmente reembolsos parciales. Si un pago ya salió, crear ajuste auditable para liquidaciones futuras; nunca duplicar una reversión ni hacer un débito al beneficiario sin base contractual.
+3. Cortar al inicio del día de liquidación en Costa Rica. Acumular saldos por debajo del mínimo sin perderlos. Congelar las partidas elegibles en un lote único con identificador inmutable, moneda USD, método y beneficiario verificado; guardar versión del convenio y evidencia de conciliación. No ejecutar aún: faltan las pruebas del corte real.
+4. Tesorería: reservar el importe de las comisiones más tarifas. No sumar saldo Creem al saldo PayPal disponible: Creem liquida a la cuenta bancaria por separado. Conservar suficiente liquidez de ventas PayPal o retirar de Creem con anticipación, y verificar si la cuenta PayPal CR permite recarga desde el banco. Si no permite recarga, evaluar transferencia bancaria local en Costa Rica y alternativa internacional autorizada. No comprometer pagos a países no admitidos por Creem, ni a destinatarios sin método de recepción validado.
+5. VELYRA prepara un resumen con colaborador, importe neto, costo de envío estimado, total, bloqueos y fondos necesarios. Esteban o Laura aprueba; toda modificación de importe, beneficiario o método invalida esa aprobación y exige nueva revisión. No automatizar el envío sin aprobación.
+6. PayPal Payouts: antes de enviar, verificar acceso Live, saldo USD, país y destinatario. Identificador de lote e ítem idempotentes; resultado incierto requiere consulta de estado, no reenvío ciego. Estados: preparado, aprobado, en proceso, completado, rechazado/devuelto, revisión. El colaborador recibe aviso localizado al completarse el pago. Registrar la tarifa real por separado y conciliar contra la cuenta PayPal; no marcar pagado por mera aceptación del lote.
+7. Salida del programa, ajustes fiscales/retenciones, conversión y cargos de retiro del destinatario se definen en el convenio antes de incorporar prospectos reales. Consulta fiscal profesional en CR pendiente.
+
+### Tesorería y tarifas
+La tabla pública costarricense de PayPal incluye CR en el grupo de tarifa de 2% con máximo USD 1 por pago en serie USD. Es una estimación, no una garantía de tarifa contractual, ni incluye conversión. PayPal requiere saldo suficiente para cubrir las transferencias y el cargo en la moneda de envío; la recarga desde cuenta bancaria puede no estar habilitada para ciertas cuentas/países. Verificar en la cuenta real antes de activar.
+- https://www.paypal.com/cr/business/paypal-business-fees
+- https://developer.paypal.com/payouts/fees/
+- https://developer.paypal.com/payouts/supported-features/
+- https://www.paypal.com/cr/cshelp/article/how-do-i-add-money-to-my-paypal-account-from-my-bank-help114
+
+### Alcance del cambio de hoy
+La tarjeta en Preview agrega orientación de calendario, flujo, aprobación acordada y controles previos; no crea, congela, aprueba ni envía lotes. Los indicadores de fondos, beneficiario y corte siguen sin verificar. El portal externo no publica términos todavía. No se cambió main ni configuración de producción.

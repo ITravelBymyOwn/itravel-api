@@ -754,21 +754,30 @@
         no_available_balance:'Sin saldo conciliado disponible.',
         alternative_review:'Método alternativo por validar.',
         recipient_missing:'Falta configurar el destinatario PayPal.',
-        below_minimum:'Saldo inferior al mínimo del piloto.',
+        below_minimum:'Saldo inferior al mínimo configurado.',
         review_candidate:'Candidato a revisión: aún no autorizado para pago.'
       };
       state.textContent=labels[review.status]||labels.data_unavailable;
       const stats=document.createElement('div');stats.className='stats';
       for(const [name,value] of [
         ['Saldo disponible (QA)',review.payable_cents],['Retenido / revisión (QA)',review.pending_cents],
-        ['Mínimo piloto',review.minimum_cents],['Costo estimado PayPal',review.fee_estimate_cents],
-        ['Desembolso total estimado',review.total_estimate_cents]
+        ['Mínimo actual (QA)',review.minimum_cents],['Costo estimado PayPal',review.fee_estimate_cents],
+        ['Fondos necesarios (estimación)',review.total_estimate_cents]
       ]){
         const item=document.createElement('div'),amount=document.createElement('strong');
         amount.textContent=value==null?'—':usd(value);item.append(name,amount);stats.append(item);
       }
-      const note=document.createElement('p');note.textContent='Solo consulta. La tarifa estimada no es una cotización. No incluye conversión de moneda. Verificar ventas Creem y destinatario antes de autorizar una liquidación.';
-      panel.append(title,state,stats,note);card.append(panel);
+      const cycle=document.createElement('p');
+      cycle.textContent='Fecha mensual propuesta: '+(review.proposed_date?review.proposed_date.split('-').reverse().join('/'):'por definir')+' (Costa Rica). Saldo actual; todavía no congelado al corte.';
+      const steps=document.createElement('ol');
+      for(const message of ['Conciliar ventas, impuestos, cargos y reembolsos de PayPal y Creem.',
+        'Validar destinatario, país y saldo suficiente en PayPal para el lote y sus tarifas.',
+        'VELYRA prepara el lote; un administrador lo aprueba expresamente.',
+        'Enviar por PayPal Payouts y confirmar cada desembolso antes de contabilizarlo como pagado.']){
+        const li=document.createElement('li');li.textContent=message;steps.append(li);
+      }
+      const note=document.createElement('p');note.textContent='Solo consulta. Mínimo y retención de la política final pendientes de definir. El envío y la aprobación no están habilitados. La tarifa estimada no incluye conversión de moneda.';
+      panel.append(title,state,stats,cycle,steps,note);card.append(panel);
     }
     if (row.creator_pass) {
       const pass = document.createElement('div');
