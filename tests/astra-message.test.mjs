@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {composeMessage,validateMessage,messageLocales,bestContact} from '../api/_lib/astra-message-rules.mjs';
+import {composeMessage,validateMessage,messageLocales,bestContact,messageValue} from '../api/_lib/astra-message-rules.mjs';
 import {astraMessages,messageInput} from '../api/_lib/astra-message-store.mjs';
 const plan='12345678-1234-1234-1234-123456789012',source='https://travel.example.org/',contact={kind:'contact_form',url:'https://travel.example.org/contact'};
 const sample={es:['Sus guías ayudan a organizar viajes por libre.','Podríamos explorar un itinerario adaptable junto a sus rutas.'],en:['Your guides help readers plan independent trips.','We could explore an adaptable itinerary alongside your routes.'],de:['Ihre Reiseführer helfen bei der individuellen Reiseplanung.','Wir könnten ergänzend eine anpassbare Route anbieten.'],fr:['Vos guides aident à organiser des voyages indépendants.','Nous pourrions explorer un itinéraire adaptable en complément de vos circuits.'],'pt-BR':['Seus guias ajudam a planejar viagens independentes.','Poderíamos explorar um roteiro adaptável que complemente suas rotas.'],it:['Le vostre guide aiutano a organizzare viaggi indipendenti.','Potremmo esplorare un itinerario adattabile da affiancare ai vostri percorsi.']};
 for(const locale of messageLocales)test('localized subject and message '+locale,()=>{
  const [observation,idea]=sample[locale],d=composeMessage(locale,{observation,idea});
- assert.ok(d.subject.includes('ITBMO'));assert.ok(d.body.includes(observation));assert.ok(d.body.includes(idea));assert.ok(d.body.includes('I Travel By My Own'));assert.equal(d.body.split('\n\n').length,5);
+ assert.ok(d.subject.includes('ITBMO'));assert.ok(d.body.includes(observation));assert.ok(d.body.includes(idea));assert.ok(d.body.includes('I Travel By My Own'));assert.equal(d.body.split('\n\n').length,6);
 });
 test('rejects unsupported locales, numbers, links, email, newline and terms',()=>{
  assert.equal(composeMessage('nl',{observation:sample.es[0],idea:sample.es[1]}),null);
@@ -45,5 +45,23 @@ test('neutral localized CTAs and consistent US English',()=>{
  const es=composeMessage('es',{observation:sample.es[0],idea:sample.es[1]});
  const en=composeMessage('en',{observation:sample.en[0],idea:sample.en[1]});
  const de=composeMessage('de',{observation:sample.de[0],idea:sample.de[1]});
- assert.match(es.body,/¿Podríamos conversar/);assert.match(en.body,/personalized travel itineraries/);assert.match(de.body,/Wäre ein kurzer Austausch/);
+ assert.match(es.body,/¿Le interesaría conocer/);assert.match(en.body,/personalized itinerary/);assert.match(de.body,/Hätten Sie Interesse/);
 });
+
+const assertions={
+ es:[/itinerario personalizado/,/reservas/,/horarios y traslados/,/sin suscripción/,/no recibir más mensajes/],
+ en:[/personalized itinerary/,/bookings/,/schedules, and transfers/,/no subscription/,/not to receive further messages/],
+ de:[/persönlichen Reiseplan/,/Buchungen/,/Zeiten und Transfers/,/kein Abo/,/keine weiteren Nachrichten/],
+ fr:[/itinéraire personnalisé/,/réservations/,/horaires et déplacements/,/sans abonnement/,/ne souhaitez plus recevoir/],
+ 'pt-BR':[/roteiro personalizado/,/reservas/,/horários e deslocamentos/,/sem assinatura/,/não receber outras mensagens/],
+ it:[/itinerario personalizzato/,/prenotazioni/,/orari e spostamenti/,/senza abbonamento/,/non ricevere altri messaggi/]
+};
+for(const locale of messageLocales)test('commercial value proposition and opt-out remain localized '+locale,()=>{
+ const [observation,idea]=sample[locale], v=messageValue(locale), d=composeMessage(locale,{observation,idea});
+ for(const rx of assertions[locale])assert.match(d.body,rx);
+ assert.match(d.body,/Info Chat/);assert.ok(d.body.includes(v.intro));assert.ok(d.body.includes(v.cta));assert.ok(!d.body.includes(v.oldIntro));
+ assert.equal(d.body.match(/https:\/\/www\.itravelbymyown\.com/g).length,1);
+ assert.ok(d.body.length<1500);assert.ok(d.body.split('\n\n')[3]===idea);
+ const longest=composeMessage(locale,{observation:'a'.repeat(260),idea:'b'.repeat(260)});assert.ok(longest.body.length<=2000);
+});
+test('value proposition accepts only supported locale keys',()=>{for(const x of ['nl','__proto__','constructor',null,undefined])assert.equal(messageValue(x),null);});
