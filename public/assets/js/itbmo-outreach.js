@@ -306,6 +306,7 @@
     const actions=node('div');actions.className='admin-section-links';
     const status=node('p');status.className='astra-form-status';status.setAttribute('role','status');
     const save=button('Guardar cambios','submit');save.disabled=true;
+    const enrich=button('Actualizar propuesta de valor');
     const approve=button('Aprobar borrador');approve.classList.add('astra-primary');
     const reject=button('Descartar');
     const reopen=button('Reabrir para revisión');
@@ -319,9 +320,29 @@
     function sync(){
       const dirty=changed();card.dataset.dirty=String(dirty);save.disabled=acting||!dirty||!editable;
       approve.disabled=acting||dirty||!confirmed.checked||!editable;reject.disabled=acting||dirty||!editable;reopen.disabled=acting||!row.current;confirmed.disabled=acting||dirty;
+      enrich.disabled=acting||dirty||!editable;
       if(dirty)confirmed.checked=false;
     }
     for(const input of [subject,body])input.addEventListener('input',sync);confirmed.addEventListener('change',sync);
+    enrich.addEventListener('click',async()=>{
+      if(acting||inboxBusy||changed()||!editable)return;
+      acting=true;sync();status.textContent='Consultando presentación de ITBMO…';
+      try{
+        const result=await request('astra_message_value',{locale:row.locale});const v=result.value;
+        // Only update the exact original template. Never replace a personalized
+        // or manually modified introduction or closing without a separate review.
+        if(changed()||!v||typeof v.intro!=='string'||typeof v.cta!=='string')return;
+        const paragraphs=body.value.split('\n\n');
+        if(paragraphs.length!==5||!paragraphs[2].startsWith(v.oldIntro+' ')||paragraphs[3]!==v.oldCta||body.value.includes(v.intro)){
+          status.textContent='Este mensaje ya está actualizado o tiene un formato personalizado. Conserva el texto y revisa manualmente si hace falta.';return;
+        }
+        const idea=paragraphs[2].slice(v.oldIntro.length+1);
+        const updated=[paragraphs[0],paragraphs[1],v.intro,idea,v.cta,paragraphs[4]].join('\n\n');
+        if(updated.length>2000){status.textContent='El texto actualizado supera el límite; edítalo manualmente.';return;}
+        body.value=updated;status.textContent='Propuesta de valor actualizada en el editor. Revisa el contenido y guarda; no se ha enviado nada.';
+      }catch(e){status.textContent=e.message;}finally{acting=false;sync();}
+    });
+
     async function mutate(event,extras={}){
       if(acting||inboxBusy)return;
       if([...inboxRows.querySelectorAll('[data-dirty="true"]')].some(other=>other!==card)&&!window.confirm('Hay cambios sin guardar en otros mensajes. Al guardar este mensaje se perderán esos cambios. ¿Continuar?'))return;
@@ -336,7 +357,7 @@
     function reason(event){mode=event;note.value='';noteWrap.hidden=false;note.focus();noteSubmit.textContent=event==='reject'?'Confirmar descarte':'Confirmar reapertura';}
     reject.addEventListener('click',()=>reason('reject'));reopen.addEventListener('click',()=>reason('reopen'));cancel.addEventListener('click',()=>{noteWrap.hidden=true;mode=null;});
     noteSubmit.addEventListener('click',()=>{if(mode&&note.value.trim().length>=5&&note.reportValidity())void mutate(mode,{note:note.value});else status.textContent='Escribe un motivo de al menos cinco caracteres.';});
-    if(editable){actions.append(save,approve,reject);form.append(check);}else if(row.current){actions.append(reopen);if(row.review_state==='approved'){const copy=button('Copiar texto aprobado');copy.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(row.subject+'\n\n'+row.body);status.textContent='Texto copiado. No se ha enviado ningún mensaje.';}catch{body.focus();body.select();status.textContent='Selecciona y copia el texto; el asunto aparece arriba.';}});actions.append(copy);}}
+    if(editable){actions.append(enrich,save,approve,reject);form.append(check);}else if(row.current){actions.append(reopen);if(row.review_state==='approved'){const copy=button('Copiar texto aprobado');copy.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(row.subject+'\n\n'+row.body);status.textContent='Texto copiado. No se ha enviado ningún mensaje.';}catch{body.focus();body.select();status.textContent='Selecciona y copia el texto; el asunto aparece arriba.';}});actions.append(copy);}}
     form.append(actions,noteWrap,status);card.append(form);sync();
     const history=node('details');history.append(node('summary','Historial de versiones · versión '+row.version));const historyBody=node('div');history.append(historyBody);
     history.addEventListener('toggle',async()=>{if(!history.open)return;historyBody.replaceChildren(node('p','Consultando historial…'));try{
