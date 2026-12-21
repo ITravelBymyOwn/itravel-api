@@ -556,8 +556,16 @@
   }
 });
   function verifiedPhoto(city,item){
-    const p=photoManifest[city?.id+'/'+item?.id];if(!p)return null;
-    try{if(new URL(p.url).hostname!=='thumb.wikimedia.org'||new URL(p.source).hostname!=='commons.wikimedia.org'||new URL(p.licenseUrl).hostname!=='creativecommons.org'||!p.author||!p.subject||!p.checkedOn||!['CC0 1.0','CC BY 4.0','CC BY-SA 4.0','CC BY-SA 3.0'].includes(p.license))return null;}catch(_){return null;}
+    const local=photoManifest[city?.id+'/'+item?.id], remote=item?.photo;
+    // Remote photos may enter the planner only in a published city's approved
+    // payload, with an exact city/item binding. Raw research evidence is not a photo.
+    const p=local||(remote?.status==='ready'&&remote.cityId===city?.id&&remote.itemId===item?.id?remote:null);
+    if(!p)return null;
+    try{
+      const image=new URL(p.url),source=new URL(p.source),license=new URL(p.licenseUrl);
+      const licensePaths={'CC0 1.0':'/publicdomain/zero/1.0/','CC BY 4.0':'/licenses/by/4.0/','CC BY-SA 4.0':'/licenses/by-sa/4.0/','CC BY-SA 3.0':'/licenses/by-sa/3.0/'};
+      if([image,source,license].some(u=>u.protocol!=='https:'||u.username||u.password)||!['thumb.wikimedia.org','upload.wikimedia.org'].includes(image.hostname)||source.hostname!=='commons.wikimedia.org'||!source.pathname.startsWith('/wiki/File:')||license.hostname!=='creativecommons.org'||license.pathname!==licensePaths[p.license]||typeof p.author!=='string'||!p.author.trim()||typeof p.subject!=='string'||!p.subject.trim()||!/^\d{4}-\d{2}-\d{2}$/.test(p.checkedOn||''))return null;
+    }catch(_){return null;}
     return p;
   }
   function photoFigure(city,item){
