@@ -21,7 +21,7 @@ with reviewed as (
     count(*) filter(where item->'cardDraft'->'sourceEvidence'->'languageEvidence'->language->>'description'='source') as source_text,
     count(*) filter(where item->'cardDraft'->'sourceEvidence'->'languageEvidence'->language->>'description'='type_template') as template_text,
     count(*) filter(where quality is not null and not (coalesce(item->'cardDraft'->'sourceEvidence'->'languageEvidence'->language->>'description','missing') in ('source','type_template'))) as missing_text
-  from items cross join unnest(array['es','en','de','fr','pt','it']) l(language)
+  from items cross join lateral unnest((select catalog_languages from public.smart_catalog_worker_control where id)) l(language)
   group by language
 ), gaps as (
   select gap,count(*) as candidate_count
@@ -39,8 +39,8 @@ select jsonb_build_object(
  'not_assessed',(select count(*) from items where quality is null),
  'classified',(select count(*) from items where quality->>'classification'='source_type_hint'),
  'location_supported',(select count(*) from items where quality->>'location'='source_supported'),
- 'six_language_drafts',(select count(*) from items where quality->'missingLanguages'='[]'::jsonb),
- 'six_language_source_only',(select count(*) from items where quality->'fallbackLanguages'='[]'::jsonb),
+ 'configured_language_drafts',(select count(*) from items where not exists(select 1 from unnest((select catalog_languages from public.smart_catalog_worker_control where id)) l where nullif(item->'cardDraft'->'description'->>l,'') is null or nullif(item->'cardDraft'->'labelByLanguage'->>l,'') is null)),
+ 'configured_language_source_only',(select count(*) from items where not exists(select 1 from unnest((select catalog_languages from public.smart_catalog_worker_control where id)) l where coalesce(item->'cardDraft'->'sourceEvidence'->'languageEvidence'->l->>'description','missing')<>'source' or coalesce(item->'cardDraft'->'sourceEvidence'->'languageEvidence'->l->>'name','missing')<>'source')),
  'ready_for_publication',(select count(*) from items where quality->>'readyForPublication'='true'),
  'categories',(select coalesce(jsonb_agg(to_jsonb(t) order by candidate_count desc),'[]'::jsonb) from category_counts t),
  'languages',(select coalesce(jsonb_agg(to_jsonb(t) order by language),'[]'::jsonb) from language_counts t),
