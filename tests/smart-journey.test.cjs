@@ -211,3 +211,19 @@ test('suggested excursions protect confirmed reservation dates in all six langua
   assert.equal(engine.reservationDates({...s,routePreferences:{identity:'ES:other',reservations:'2027-03-11'}}).size,0);
   assert.equal(engine.reservationDates({...s,routePreferences:{identity:'ES:barcelona',reservations:'14:00'}}).size,0);
 });
+
+test('session revalidation does not broadcast sign-in or clear another active planner for the same account',()=>{
+  const code=plannerSource.slice(plannerSource.indexOf('function _preserveSamePlannerUser_('),plannerSource.indexOf('async function restoreITBMOSession('));
+  const same=vm.runInNewContext(code+';_preserveSamePlannerUser_');
+  assert.equal(same({id:'qa'},{id:'qa'}),true);
+  assert.equal(same({id:'qa'},{id:'other'}),false);
+  assert.equal(same(null,{id:'qa'}),false);
+  assert.match(plannerSource,/restoreITBMOSession\(\{broadcast=false,preserveActiveForSameUser=false\}/);
+  assert.match(plannerSource,/restoreITBMOSession\(\{broadcast:false,preserveActiveForSameUser:true\}\)/);
+  assert.match(plannerSource,/if\(preserveActiveForSameUser && _preserveSamePlannerUser_\(previousUser,currentUser\)\)return;/);
+  assert.match(plannerSource,/if\(!\$checkoutModal \|\| !currentTripId\) return;/);
+  const checkout=plannerSource.slice(plannerSource.indexOf('async function renderPayPalButtonsIfAvailable('),plannerSource.indexOf('createOrder: async()=>')+2800);
+  assert.match(checkout,/const checkoutTripId=currentTripId/);
+  assert.match(checkout,/trip_id:checkoutTripId/g);
+  assert.match(checkout,/if\(currentTripId!==checkoutTripId\)throw new Error\('CHECKOUT_TRIP_CHANGED'\)/);
+});
