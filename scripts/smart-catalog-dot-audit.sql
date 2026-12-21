@@ -1,0 +1,45 @@
+-- Read-only audit for dot. Execute ONLY in Supabase QA (gpfoqnnznncqisunmrlc).
+-- No secrets, user data, or manual mutation. Cron success means dispatch only.
+with
+city_counts as (select status,count(*) n from public.smart_catalog_cities group by status),
+photo_counts as (select status,count(*) n from public.smart_catalog_photo_queue group by status),
+review as (select payload from public.smart_catalog_cities where status='review'),
+quality as (select payload->'qualitySummary' q from review),
+facts as (select payload->'operationalSummary' f from review),
+backfill as (select payload->'operationalBackfill' b from review),
+control as (select budget_day,attempts_today,last_city_claim_at,photo_budget_day,photo_attempts_today,last_photo_claim_at from public.smart_catalog_worker_control where id),
+jobs as (
+ select j.jobname,j.active,j.schedule,
+ (select max(d.start_time) from cron.job_run_details d where d.jobid=j.jobid and d.status='succeeded') last_dispatch_success,
+ (select count(*) from cron.job_run_details d where d.jobid=j.jobid and d.start_time>now()-interval '24 hours' and d.status='failed') failed_dispatches_24h
+ from cron.job j where j.jobname in ('itbmo-smart-catalog-qa-v2','itbmo-smart-catalog-photo-prepare-qa','itbmo-smart-catalog-operational-qa')
+),
+storage_usage as (select count(*) objects,coalesce(sum((metadata->>'size')::bigint),0) bytes from storage.objects where bucket_id='itbmo-smart-catalog-photo-qa')
+select jsonb_build_object(
+ 'checked_at',now(),
+ 'city_statuses',(select jsonb_object_agg(status,n) from city_counts),
+ 'photo_statuses',(select jsonb_object_agg(status,n) from photo_counts),
+ 'control',(select to_jsonb(control) from control),
+ 'cron_dispatch',(select jsonb_agg(to_jsonb(jobs)) from jobs),
+ 'drafts',jsonb_build_object(
+  'assessed',(select coalesce(sum((q->>'assessed')::int),0) from quality),
+  'six_language_drafts',(select coalesce(sum((q->>'sixLanguageDrafts')::int),0) from quality),
+  'route_review_candidates',(select coalesce(sum((q->>'routeReviewCandidates')::int),0) from quality),
+  'publication_ready',(select coalesce(sum((q->>'readyForPublication')::int),0) from quality)),
+ 'operational_evidence',jsonb_build_object(
+  'cities_checked',(select count(*) from facts where f->>'version'='1'),
+  'candidates_checked',(select coalesce(sum((f->>'checked')::int),0) from facts),
+  'candidates_with_evidence',(select coalesce(sum((f->>'withEvidence')::int),0) from facts),
+  'closure_evidence_candidates',(select coalesce(sum((f->'fields'->>'dissolutionOrDemolition')::int),0) from facts),
+  'legacy_backlog',(select count(*) from review where not(payload ? 'operationalSummary') and not(payload ? 'operationalBackfill')),
+  'retry',(select count(*) from backfill where b->>'state'='retry'),
+  'needs_review_or_exhausted',(select count(*) from backfill where b->>'state'='needs_review' or (b->>'state'='running' and (b->>'attempts')::int>=3 and (b->>'nextAttemptAt')::timestamptz<=now()))),
+ 'storage',(select to_jsonb(storage_usage) from storage_usage),
+ 'database_bytes',pg_database_size(current_database()),
+ 'alerts',jsonb_build_object(
+  'refill_queue',coalesce((select n from city_counts where status='queued'),0)<300,
+  'missing_or_disabled_cron',(select count(*) from jobs where active)<3,
+  'cron_dispatch_failures',(select coalesce(sum(failed_dispatches_24h),0) from jobs)>0,
+  'city_claim_stale',coalesce((select budget_day=current_date and attempts_today<96 and (last_city_claim_at is null or last_city_claim_at<now()-interval '60 minutes') from control),false),
+  'photo_storage_over_internal_64MiB',(select bytes>=64*1024*1024 from storage_usage))
+) audit;
