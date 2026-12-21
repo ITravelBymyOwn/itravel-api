@@ -289,3 +289,37 @@ test('legacy upgrade verifies original QIDs and country, preserving old photo on
  assert.equal(result.candidates[0].legacyPhotoEvidence.file,'old.jpg');assert.equal(result.candidates[0].photoEvidence,undefined);
  assert.equal(await rehydrateLegacyPayload(payload,'ES',{api}),null);
 });
+
+test('operational evidence preserves source semantics, provenance and unknown live availability',async()=>{
+ const {operationalEvidence,candidate}=await import('../supabase/functions/smart-catalog-worker/research.mjs');
+ const stmt=(value,extra={})=>({rank:'normal',mainsnak:{datavalue:{value}},...extra});
+ const entity={id:'Q123',lastrevid:123,claims:{
+  P6375:[stmt({text:'Example 1',language:'en'},{references:[{}]})],
+  P2846:[stmt({id:'Q456'}),stmt({id:'Q789'},{rank:'deprecated'}),stmt({id:'Q999'},{qualifiers:{P518:[{}]}})],
+  P856:[stmt('https://example.org/'),stmt('javascript:alert(1)')],
+  P576:[stmt({time:'+1980-00-00T00:00:00Z',precision:9})]
+ }};
+ const e=operationalEvidence(entity,'2026-12-21T00:00:00Z');
+ assert.equal(e.fields.address.claims[0].references,1);
+ assert.deepEqual(e.fields.accessibility.claims.map(c=>c.value),['Q456']);
+ assert.equal(e.fields.officialWebsite.claims.length,1);
+ assert.equal(e.availability,'closure_evidence_requires_review');
+ assert.equal(e.verified,false);
+ const card=candidate(entity).cardDraft;
+ assert.equal(card.hours,null);assert.equal(card.accessibility,null);assert.equal(card.booking,null);
+});
+test('operational batch matches stored identity, preserves manual fields, leaves missing entities retryable',async()=>{
+ const {enrichOperationalPayload}=await import('../supabase/functions/smart-catalog-worker/research.mjs');
+ const a=candidate({id:'Q123'}),b=candidate({id:'Q456'}),c=candidate({id:'Q789'});
+ for(const x of [a,b,c])delete x.cardDraft.operationalEvidence;
+ a.cardDraft.hours='manual';c.cardDraft.approvedAt='2026-12-21';
+ const result=await enrichOperationalPayload({status:'review',candidates:[a,b,c]},{api:async(_base,p)=>{
+  assert.equal(p.ids,'Q123|Q456');
+  return {entities:{Q123:{id:'Q123',claims:{P281:[{mainsnak:{datavalue:{value:'00100'}}}]}},Q456:{id:'Q456',missing:''}}};
+ }});
+ assert.equal(result.operationalSummary.checked,1);
+ assert.equal(result.operationalSummary.fields.postalCode,1);
+ assert.equal(result.operationalPending,1);
+ assert.equal(result.candidates[0].cardDraft.hours,'manual');
+ assert.equal(result.candidates[2].cardDraft.operationalEvidence,undefined);
+});
