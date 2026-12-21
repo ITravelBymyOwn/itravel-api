@@ -110,3 +110,37 @@ test('remote city selections survive reload before catalog hydration',()=>{
  assert.equal(journey.routeMustDo([saved],'RemoteQA','Manual preference'),'Manual preference');
  assert.equal(journey.routeMustDo([{...saved,transitOnly:true}],'RemoteQA',''),'');
 });
+test('remote catalog hydrates all three independently resumed panels and ignores detached screens',async()=>{
+ const city=structuredClone(require('../docs/smart-catalog-salzburg-reviewed.json'));
+ city.id='AT-resumedqa';city.aliases=['ResumedQA'];
+ const stay={place:'ResumedQA',countryCode:'AT',days:4,startDate:'2027-01-19',dayTrips:[]};
+ const origDoc=global.document,origFetch=global.fetch;
+ class El {
+   constructor(tag){this.tag=tag;this.children=[];this.isConnected=true;this.value='';this.textContent='';}
+   append(...x){this.children.push(...x);}
+   prepend(...x){this.children.unshift(...x);}
+   replaceChildren(...x){this.children=x;}
+   setAttribute(){}
+   remove(){this.isConnected=false;}
+ }
+ let resolveFetch,calls=0;
+ global.document={createElement:t=>new El(t),createTextNode:t=>t};
+ global.fetch=()=>{calls++;return new Promise(r=>{resolveFetch=r;});};
+ try{
+   const route=new El('div'),trips=new El('div'),prefs=new El('div'),detached=new El('div');
+   const common={stay,lang:'en'};
+   assert.ok(engine.mountRoutePreferences(route,{...common,onChange(){}}));
+   assert.ok(engine.mountExcursions(trips,{...common,onSelect(){}}));
+   assert.ok(engine.mountPreferences(prefs,{...common,mustDo:new El('textarea'),lodgingText:new El('input'),lodgingChoice:new El('select')}));
+   engine.mountExcursions(detached,{...common,onSelect(){}});
+   detached.isConnected=false;
+   assert.equal(calls,1);
+   assert.match(route.children[0].textContent,/Looking for verified/);
+   resolveFetch({ok:true,json:async()=>({city})});
+   await new Promise(r=>setImmediate(r));
+   assert.ok(route.children.some(x=>x.tag==='details'));
+   assert.ok(trips.children.some(x=>x.tag==='section'));
+   assert.ok(prefs.children.some(x=>x.tag==='section'));
+   assert.equal(detached.children.length,1);
+ }finally{global.document=origDoc;global.fetch=origFetch;}
+});
