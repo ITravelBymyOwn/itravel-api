@@ -252,3 +252,40 @@ test('structured search cannot approve a file without matching media depicts; re
  assert.equal(valid.validation.readyForPublication,false);
  assert.equal(assessIdentityCandidate({...input,file:'Other.jpg',media:media('Q828336')}),null);
 });
+
+test('planning defaults are not confirmed duration and non-visit entities never enter route candidates',async()=>{
+ const {enrichCandidate}=await import('../supabase/functions/smart-catalog-worker/research.mjs');
+ const val=id=>({mainsnak:{datavalue:{value:{id}}}});
+ const point={mainsnak:{datavalue:{value:{latitude:48.8,longitude:2.3}}}};
+ const make=types=>candidate({id:'Q123',labels:{en:{value:'Place'}},claims:{P31:types.map(val),P625:[point],P131:[val('Q90')],P17:[val('Q142')]}});
+ const ctx={cityQid:'Q90',countryQid:'Q142',method:'wikidata'};
+ const museum=enrichCandidate(make(['Q33506']),ctx).cardDraft;
+ assert.deepEqual(museum.planningDraft.visitMinutesEstimate.range,[90,150]);
+ assert.equal(museum.planningDraft.visitMinutesEstimate.verified,false);assert.equal(museum.minutes,null);assert.equal(museum.planningDraft.usableForLiveItinerary,false);
+ assert.equal(museum.planningDraft.identity.qid,'Q123');
+ const battle=enrichCandidate(make(['Q178561','Q33506']),ctx).cardDraft;
+ assert.equal(battle.planningDraft.routeEligibility,'exclude_or_review');assert.equal(battle.planningDraft.visitMinutesEstimate,null);assert.ok(battle.quality.hardBlockers.includes('non_visit_type'));
+ const cathedral=enrichCandidate(make(['Q56242215']),ctx).cardDraft;
+ assert.deepEqual(cathedral.categories,['architecture','heritage']);assert.equal(cathedral.description.es,'Catedral católica.');
+ const neighborhood=enrichCandidate(make(['Q123705']),ctx).cardDraft;
+ assert.equal(neighborhood.planningDraft.sectionHint,'area_candidate');assert.equal(neighborhood.planningDraft.visitMinutesEstimate,null);
+ const unlocated=enrichCandidate(make(['Q33506']),{cityQid:'Q999',method:'wikipedia_nearby'}).cardDraft;
+ assert.equal(unlocated.planningDraft.visitMinutesEstimate,null);
+});
+test('backfill does not overwrite previously confirmed planning fields',async()=>{
+ const {enrichResearchPayload}=await import('../supabase/functions/smart-catalog-worker/research.mjs');
+ const c=candidate({id:'Q123'});c.cardDraft.minutes=[30,60];c.cardDraft.description={es:'Verified description'};
+ const out=enrichResearchPayload({status:'review',candidates:[c]});
+ assert.deepEqual(out.candidates[0].cardDraft.minutes,[30,60]);assert.equal(out.candidates[0].cardDraft.description.es,'Verified description');
+});
+
+test('legacy upgrade verifies original QIDs and country, preserving old photo only as evidence',async()=>{
+ const {rehydrateLegacyPayload}=await import('../supabase/functions/smart-catalog-worker/research.mjs');
+ const val=value=>({mainsnak:{datavalue:{value}}});
+ const payload={status:'review',cityQid:'Q220',candidates:[{qid:'Q123',status:'review',source:'https://www.wikidata.org/wiki/Q123',photoCandidate:'old.jpg',photoEvidence:{file:'old.jpg'}}]};
+ const api=async(_base,p)=>p.ids==='Q220|Q123'?{entities:{Q220:{id:'Q220',claims:{P17:[val({id:'Q38'})]}},Q123:{id:'Q123',labels:{en:{value:'Museum'}},claims:{P31:[val({id:'Q33506'})],P131:[val({id:'Q220'})],P17:[val({id:'Q38'})],P625:[val({latitude:41.9,longitude:12.5})],P18:[val('new.jpg')]}}}}:{entities:{Q38:{id:'Q38',claims:{P297:[val('IT')]}}}};
+ const result=await rehydrateLegacyPayload(payload,'IT',{api});
+ assert.equal(result.legacyUpgrade.hydrated,1);assert.equal(result.candidates[0].cardDraft.quality.location,'source_supported');assert.equal(result.candidates[0].cardDraft.quality.readyForPublication,false);
+ assert.equal(result.candidates[0].legacyPhotoEvidence.file,'old.jpg');assert.equal(result.candidates[0].photoEvidence,undefined);
+ assert.equal(await rehydrateLegacyPayload(payload,'ES',{api}),null);
+});
