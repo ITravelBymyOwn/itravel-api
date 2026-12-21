@@ -671,7 +671,10 @@
     const result={...defaults,...existing};
     if(existing?.saved)return result;
     for(const [key,value] of Object.entries(seed||{})){
-      if(existing?.[key]==null||existing[key]===''||existing[key]===defaults[key])result[key]=value;
+      // The travel engine initializes unsaved lodging as 'recommend', whereas
+      // the guided form uses an empty value until the traveler chooses.
+      const implicitLodgingDefault=key==='lodgingChoice'&&existing?.[key]==='recommend';
+      if(existing?.[key]==null||existing[key]===''||existing[key]===defaults[key]||implicitLodgingDefault)result[key]=value;
     }
     return result;
   }
