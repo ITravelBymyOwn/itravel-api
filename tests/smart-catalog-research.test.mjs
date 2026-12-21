@@ -101,3 +101,23 @@ test('rate-limited city query does not immediately call another Wikimedia source
  const out=await researchWithFallback({city_name:'Rome',country_code:'IT'},{primary:async()=>{throw Error('Source HTTP 429')},fallback:async()=>assert.fail('must not query another Wikimedia source after 429')});
  assert.equal(out.status,'failed');assert.equal(out.reason,'rate_limited');
 });
+
+test('worker and planner share the complete versioned taxonomy and explicit evidence hints',async()=>{
+ const {CATEGORY_IDS,PHOTO_POLICY}=await import('../supabase/functions/smart-catalog-worker/research.mjs');
+ const {default:planner}=await import('../public/assets/js/itbmo-smart-journey.js');
+ assert.deepEqual(CATEGORY_IDS,planner.categoryIds);
+ assert.equal(CATEGORY_IDS.length,26);
+ const x=candidate({id:'Q123',claims:{P31:['Q33506','Q330284','Q167346'].map(id=>({mainsnak:{datavalue:{value:{id}}}}))}}).cardDraft;
+ assert.deepEqual(x.categories,['museum','shopping','nature']);assert.equal(x.categoryHint,null);assert.equal(x.status,'review');
+ assert.equal(x.tourism_relevance,undefined);assert.ok(x.reviewRequired.includes('tourism_relevance'));
+ assert.equal(PHOTO_POLICY.maxBytes,60000);
+});
+test('photo evidence rejects oversized thumbs and mismatched or insecure licenses',()=>{
+ const photo={thumbwidth:480,thumburl:'https://upload.wikimedia.org/test.jpg',descriptionurl:'https://commons.wikimedia.org/wiki/File:Test.jpg',extmetadata:{LicenseShortName:{value:'CC BY 4.0'},LicenseUrl:{value:'https://creativecommons.org/licenses/by/4.0/'},Artist:{value:'Photographer'}}};
+ const make=x=>({query:{pages:{a:{imageinfo:[x]}}}});
+ assert.equal(photoEvidence('Test.jpg',make(photo)).optimization.status,'pending');
+ assert.equal(photoEvidence('Test.jpg',make({...photo,thumbwidth:1000})),null);
+ const wrong=structuredClone(photo);wrong.extmetadata.LicenseUrl.value='https://creativecommons.org/licenses/by-sa/4.0/';
+ assert.equal(photoEvidence('Test.jpg',make(wrong)),null);
+ assert.equal(photoEvidence('Test.jpg',make({...photo,thumburl:'http://upload.wikimedia.org/test.jpg'})),null);
+});
