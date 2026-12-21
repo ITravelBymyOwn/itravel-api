@@ -10,8 +10,9 @@
   const LANGS=['es','en','de','fr','pt','it'];
   const localized=(...v)=>Object.fromEntries(LANGS.map((l,i)=>[l,v[i]]));
   const norm=x=>String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
-  const language=x=>LANGS.includes(String(x||'').toLowerCase().split('-')[0])?String(x).toLowerCase().split('-')[0]:'en';
-  const L=(dict,lang)=>dict?.[language(lang)]||dict?.en||'';
+  const validLocale=x=>typeof x==='string'&&/^[a-z]{2,3}(-[a-z0-9]{2,8}){0,2}$/.test(x);
+  const language=x=>{const l=String(x||'').toLowerCase().replace(/_/g,'-');return validLocale(l)?l:'en';};
+  const L=(dict,lang)=>{const l=language(lang);return dict?.[l]||dict?.[l.split('-')[0]]||dict?.en||'';};
   const copy={
     loadingCatalog:localized('Buscando sugerencias verificadas…','Looking for verified suggestions…','Geprüfte Vorschläge werden gesucht…','Recherche de suggestions vérifiées…','A procurar sugestões verificadas…','Ricerca di suggerimenti verificati…'),
     pendingCatalog:localized('Aún no hay sugerencias verificadas para esta ciudad. Puedes continuar y añadir tus preferencias manualmente.','Verified suggestions are not available for this city yet. You can continue and add preferences manually.','Für diese Stadt gibt es noch keine geprüften Vorschläge. Du kannst fortfahren und Wünsche manuell ergänzen.','Les suggestions vérifiées ne sont pas encore disponibles pour cette ville. Continuez et ajoutez vos préférences manuellement.','Ainda não há sugestões verificadas para esta cidade. Continue e adicione suas preferências manualmente.','Non ci sono ancora suggerimenti verificati per questa città. Continua e aggiungi le preferenze manualmente.'),
@@ -603,7 +604,7 @@
     if(!['attractions','excursions','areas'].every(k=>Array.isArray(c[k])&&c[k].length<=100)||!c.attractions.length)return null;
     const items=[...c.attractions,...c.excursions,...c.areas];
     if(items.some(i=>!i||typeof i!=='object'))return null;
-    if(new Set(items.map(i=>i.id)).size!==items.length||!items.every(i=>i&&/^[a-z0-9-]+$/.test(i.id)&&validText(i.name)&&(!i.labelByLanguage||(typeof i.labelByLanguage==='object'&&!Array.isArray(i.labelByLanguage)&&Object.entries(i.labelByLanguage).every(([k,v])=>LANGS.includes(k)&&validText(v))))&&LANGS.every(l=>validText(i.description?.[l]))&&(!i.source||validSource(i.source))&&validCategories(i)&&(!i.minutes||(Array.isArray(i.minutes)&&i.minutes.length===2&&i.minutes.every(m=>Number.isFinite(m)&&m>0&&m<=1440)&&i.minutes[0]<=i.minutes[1]))))return null;
+    if(new Set(items.map(i=>i.id)).size!==items.length||!items.every(i=>i&&/^[a-z0-9-]+$/.test(i.id)&&validText(i.name)&&(!i.labelByLanguage||(typeof i.labelByLanguage==='object'&&!Array.isArray(i.labelByLanguage)&&Object.entries(i.labelByLanguage).every(([k,v])=>validLocale(k)&&validText(v))))&&LANGS.every(l=>validText(i.description?.[l]))&&(!i.source||validSource(i.source))&&validCategories(i)&&(!i.minutes||(Array.isArray(i.minutes)&&i.minutes.length===2&&i.minutes.every(m=>Number.isFinite(m)&&m>0&&m<=1440)&&i.minutes[0]<=i.minutes[1]))))return null;
     if(!['transport','season','lodging'].every(k=>LANGS.every(l=>validText(c.guidance?.[k]?.[l]))))return null;
     const existing=getCity(stay.place,stay.countryCode);if(existing)return existing;
     cities.push(c);return c;
