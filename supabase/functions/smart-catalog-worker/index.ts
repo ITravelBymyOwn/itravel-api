@@ -1,4 +1,4 @@
-import { researchWithFallback, researchCatalogPhoto, enrichResearchPayload } from "./research.mjs";
+import { researchWithFallback, researchCatalogPhoto, enrichResearchPayload, validateCatalogPhotoIdentity } from "./research.mjs";
 const QA="https://gpfoqnnznncqisunmrlc.supabase.co";
 const respond=(status:number,data:unknown)=>new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
 Deno.serve(async (req:Request)=>{
@@ -12,6 +12,34 @@ Deno.serve(async (req:Request)=>{
     const res=await fetch(QA+"/rest/v1/rpc/"+name,{method:"POST",headers:{apikey:key!,Authorization:"Bearer "+key,"Content-Type":"application/json"},body:JSON.stringify(args),signal:AbortSignal.timeout(10000)});
     if(!res.ok)throw Error("rpc_"+res.status);
     return res.json();
+  }
+  // Backfill current quality-review items without touching approval or source queue leases.
+  const requestUrl=new URL(req.url);
+  if(requestUrl.searchParams.get("mode")==="validate_photo_identity"){
+    const city=requestUrl.searchParams.get("city"),item=requestUrl.searchParams.get("item");
+    if(!city||!item||!(/^[A-Za-z0-9-]{1,120}$/).test(city)||!(/^[A-Za-z0-9-]{1,120}$/).test(item))return respond(400,{ok:false});
+    const headers={apikey:key,Authorization:"Bearer "+key};
+    const rest=async(path:string,params:Record<string,string>,init:RequestInit={})=>{
+      const r=await fetch(QA+"/rest/v1/"+path+"?"+new URLSearchParams(params),{...init,headers:{...headers,...init.headers},signal:AbortSignal.timeout(10000)});
+      if(!r.ok)throw Error("rest_"+r.status);return r.status===204?null:r.json();
+    };
+    try{
+      const cfg=await rest("smart_catalog_worker_control",{select:"token_hash",id:"eq.true"});
+      const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(token))),x=>x.toString(16).padStart(2,"0")).join("");
+      if(!Array.isArray(cfg)||cfg.length!==1||cfg[0].token_hash!==hash)return respond(401,{ok:false});
+      const rows=await rest("smart_catalog_photo_queue",{select:"city_id,item_id,subject,status,evidence,updated_at",city_id:"eq."+city,item_id:"eq."+item,status:"eq.quality_review"});
+      if(rows.length!==1)return respond(409,{ok:false,reason:"not_in_review"});
+      const prev=rows[0];
+      if(prev.evidence?.identityResearch?.version===2)return respond(200,{ok:true,reason:"already_validated",count:prev.evidence.identityResearch.candidates.length});
+      const cities=await rest("smart_catalog_cities",{select:"city_name,country_code",id:"eq."+city});
+      if(cities.length!==1)return respond(409,{ok:false,reason:"no_city"});
+      const validation=await validateCatalogPhotoIdentity({...prev,...cities[0]});
+      if(!validation)return respond(409,{ok:false,reason:"identity_not_bound"});
+      // Compare original update timestamp; a reviewer may have changed the row.
+      const updated=await rest("smart_catalog_photo_queue",{city_id:"eq."+city,item_id:"eq."+item,status:"eq.quality_review",updated_at:"eq."+prev.updated_at},{method:"PATCH",headers:{"Content-Type":"application/json",Prefer:"return=representation"},body:JSON.stringify({evidence:{...prev.evidence,identityResearch:validation},updated_at:new Date().toISOString()})});
+      if(!Array.isArray(updated)||updated.length!==1)return respond(409,{ok:false,reason:"review_changed"});
+      return respond(200,{ok:true,mode:"identity_review",city,item,identity:validation.identity,reason:validation.reason,candidates:validation.candidates.map((x:any)=>({file:x.file,source:x.source,validation:x.validation})),publication:"not_published"});
+    }catch(e){return respond(422,{ok:false,reason:e instanceof Error&&/^Source HTTP [0-9]{3}$/.test(e.message)?e.message:"identity_validation_failed"});}
   }
   async function cityWork(){
     const claim=await rpc("smart_catalog_claim_v2",{p_token:token});
