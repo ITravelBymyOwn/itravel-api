@@ -169,3 +169,10 @@ test('route seed replaces untouched defaults but never confirmed or explicit pai
  assert.deepEqual(engine.mergeRoutePreferenceSeed(defaults,{...defaults,saved:true},seed),{...defaults,saved:true});
  assert.equal(engine.mergeRoutePreferenceSeed(defaults,{...defaults,localTransport:'car'},seed).localTransport,'car');
 });
+
+test('actual engine lodging default recommend does not mask a selected pre-checkout lodging type',()=>{
+ const defaults={saved:false,lodgingChoice:'',lodgingText:''};
+ const seed={lodgingChoice:'area',lodgingText:'Eixample'};
+ assert.deepEqual(engine.mergeRoutePreferenceSeed(defaults,{saved:false,lodgingChoice:'recommend'},seed),{saved:false,...seed});
+ assert.equal(engine.mergeRoutePreferenceSeed(defaults,{saved:true,lodgingChoice:'recommend'},seed).lodgingChoice,'recommend');
+});
