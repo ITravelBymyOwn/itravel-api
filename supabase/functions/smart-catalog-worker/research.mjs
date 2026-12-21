@@ -63,13 +63,15 @@ export function enrichCandidate(item,{cityQid=null,method=null,countryQid=null,o
  const d=item?.cardDraft;
  if(!d||!qid(item?.qid)||d.id!==item.qid.toLowerCase())return item;
  const typeQids=[...new Set((Array.isArray(d.typeQids)?d.typeQids:[]).filter(qid))];
- const rules=typeQids.filter(t=>Object.hasOwn(TYPE_RULES,t));
+ const ancestorQids=Array.isArray(d.sourceEvidence?.categoryAncestors)?d.sourceEvidence.categoryAncestors.map(x=>x?.ancestor).filter(qid):[];
+ const rules=[...new Set([...typeQids,...ancestorQids])].filter(t=>Object.hasOwn(TYPE_RULES,t));
  const categories=[...new Set(rules.flatMap(t=>TYPE_RULES[t].categories))];
  const admin=Array.isArray(d.sourceEvidence?.administrativeQids)?d.sourceEvidence.administrativeQids:[];
  const countries=Array.isArray(d.sourceEvidence?.countryQids)?d.sourceEvidence.countryQids:[];
+ const indirect=Array.isArray(d.sourceEvidence?.administrativePaths)&&d.sourceEvidence.administrativePaths.some(x=>admin.includes(x?.via)&&x?.city===cityQid);
  const conflict=qid(countryQid)&&countries.length>0&&!countries.includes(countryQid);
  const location=!conflict&&qid(cityQid)&&validCoordinates(d.coordinates)&&
-  (admin.includes(cityQid)||method==='wikidata')?'source_supported':conflict?'country_conflict':'unverified';
+  (admin.includes(cityQid)||indirect||method==='wikidata')?'source_supported':conflict?'country_conflict':'unverified';
  const labels={},description={},languageEvidence={};
  const canonical=LANGS.find(l=>validText(item.labels?.[l],250));
  // Multiple classes can be contradictory. Only synthesize wording with exactly one known type.
@@ -90,7 +92,7 @@ export function enrichCandidate(item,{cityQid=null,method=null,countryQid=null,o
  for(const l of fallbackLanguages)gaps.push('translation_'+l);
  const hardBlockers=['tourism_relevance','section',...(!canonical?['identity_name']:[]),...(location!=='source_supported'?['location']:[]),...(!categories.length?['category']:[]),...missingLanguages.map(l=>'translation_'+l)];
  const quality={version:1,location,classification:categories.length?'source_type_hint':'unclassified',missingLanguages,fallbackLanguages,hardBlockers,planningGaps:gaps,readyForPublication:false,stage:hardBlockers.length>2?'needs_enrichment':'editorial_review'};
- return {...item,cardDraft:{...d,categories,categoryHint:categories.length===1?categories[0]:null,labelByLanguage:labels,description,reviewRequired:gaps,quality,sourceEvidence:{...d.sourceEvidence,locationMethod:location==='source_supported'?(admin.includes(cityQid)?'direct_administrative_claim':'wikidata_query_path'):null,cityQid,observedAt,languageEvidence},status:'review'}};
+ return {...item,cardDraft:{...d,categories,categoryHint:categories.length===1?categories[0]:null,labelByLanguage:labels,description,reviewRequired:gaps,quality,sourceEvidence:{...d.sourceEvidence,locationMethod:location==='source_supported'?(admin.includes(cityQid)?'direct_administrative_claim':indirect?'two_step_administrative_claim':'wikidata_query_path'):null,cityQid,observedAt,languageEvidence},status:'review'}};
 }
 export function enrichResearchPayload(payload,{countryQid=null,observedAt=null}={}){
  if(payload?.status!=='review'||!Array.isArray(payload.candidates))return payload;
@@ -126,6 +128,34 @@ const countryIds=async code=>{
  return claimValues(entities?.entities?.[id],'P297').includes(code)?[id]:[];
 };
 const claimValues=(entity,property)=>(entity?.claims?.[property]||[]).map(c=>c?.mainsnak?.datavalue?.value).filter(Boolean);
+// A single shared lookup for unresolved class and administrative parents.
+ // Do not recursively traverse unknown graphs; absence/failure is only a gap.
+export async function enrichNearbyHierarchy(candidates,cityQid,api=getApi){
+ if(!qid(cityQid))return;
+ const distinct=[...new Set(candidates.flatMap(item=>(item.cardDraft?.typeQids||[]).filter(t=>qid(t)&&!Object.hasOwn(TYPE_RULES,t))))];
+ const admin=[...new Set(candidates.flatMap(item=>(item.cardDraft?.sourceEvidence?.administrativeQids||[]).filter(t=>qid(t)&&t!==cityQid)))];
+ const idsToFetch=[...new Set([...admin.slice(0,20),...distinct])].slice(0,50);
+ if(!idsToFetch.length)return;
+ let data;
+ try{data=await api(wdApi,{action:'wbgetentities',ids:idsToFetch.join('|'),props:'claims'});}catch(e){return sourceError(e)==='Source HTTP 429'?'rate_limited':'unavailable';}
+ for(const item of candidates){
+  const d=item.cardDraft;if(!d)continue;
+  const ancestors=[];
+  for(const type of d.typeQids||[]){
+   const source=data?.entities?.[type];if(!idsToFetch.includes(type)||source?.id!==type)continue;
+   for(const ancestor of uniqueIds(source,'P279'))if(Object.hasOwn(TYPE_RULES,ancestor))ancestors.push({type,ancestor});
+  }
+  const paths=[];
+  for(const via of d.sourceEvidence?.administrativeQids||[]){
+   const source=data?.entities?.[via];if(!idsToFetch.includes(via)||source?.id!==via)continue;
+   if(uniqueIds(source,'P131').includes(cityQid))paths.push({via,city:cityQid});
+  }
+  d.sourceEvidence.categoryAncestors=ancestors;
+  d.sourceEvidence.administrativePaths=paths;
+  d.categories=[...new Set([...d.categories,...ancestors.flatMap(x=>TYPE_RULES[x.ancestor].categories)])];
+  d.categoryHint=d.categories.length===1?d.categories[0]:null;
+ }
+}
 export async function nearbyResearch(job,{api=getApi,resolveCountry=countryIds,fetchPhoto=commons,expectedCityQid=null}={}){
  const hits=await api(wikiApi,{action:'query',titles:job.city_name,redirects:'1',prop:'pageprops|coordinates',ppprop:'wikibase_item',colimit:'1'});
  const page=Object.values(hits?.query?.pages||{})[0],id=page?.pageprops?.wikibase_item,coord=page?.coordinates?.[0];
@@ -135,13 +165,15 @@ export async function nearbyResearch(job,{api=getApi,resolveCountry=countryIds,f
  const entity=cityData?.entities?.[id],types=claimValues(entity,'P31').map(v=>v.id);
  const cityTypes=['Q515','Q1549591','Q3957','Q15284','Q486972','Q174844','Q2983893','Q200250'];
  if(country.length!==1||!claimValues(entity,'P17').some(v=>v.id===country[0])||!types.some(t=>cityTypes.includes(t)))return {status:'review',reason:'unverified_city_identity',candidates:[]};
- const nearby=await api(wikiApi,{action:'query',generator:'geosearch',ggscoord:coord.lat+'|'+coord.lon,ggsradius:'10000',ggslimit:'25',prop:'pageprops',ppprop:'wikibase_item'});
- const places=[...new Set(Object.values(nearby?.query?.pages||{}).map(p=>p?.pageprops?.wikibase_item).filter(p=>qid(p)&&p!==id))].slice(0,25);
+ const nearby=await api(wikiApi,{action:'query',generator:'geosearch',ggscoord:coord.lat+'|'+coord.lon,ggsradius:'10000',ggslimit:'50',prop:'pageprops',ppprop:'wikibase_item'});
+ const places=[...new Set(Object.values(nearby?.query?.pages||{}).map(p=>p?.pageprops?.wikibase_item).filter(p=>qid(p)&&p!==id))].slice(0,50);
  if(!places.length)return {status:'review',reason:'no_candidates',cityQid:id,candidates:[]};
  const data=await api(wdApi,{action:'wbgetentities',ids:places.join('|'),props:'labels|descriptions|claims',languages:LANGS.join('|')});
- const candidates=places.map(p=>candidate(data?.entities?.[p])).filter(Boolean);
- await enrichPhotos(candidates,fetchPhoto);
- return {status:'review',cityQid:id,countryQid:country[0],reason:'nearby_candidates_need_tourism_review',candidates};
+ const pool=places.map(p=>candidate(data?.entities?.[p])).filter(Boolean);
+ const hierarchyStatus=await enrichNearbyHierarchy(pool,id,api);
+ const candidates=pool.sort((a,b)=>Number(!!b.cardDraft?.categories?.length)-Number(!!a.cardDraft?.categories?.length)).slice(0,25);
+ if(hierarchyStatus!=='rate_limited')await enrichPhotos(candidates,fetchPhoto);
+ return {status:'review',cityQid:id,countryQid:country[0],reason:'nearby_candidates_need_tourism_review',...(hierarchyStatus?{hierarchyStatus}:{}),candidates};
 }
 export async function research(job,{query=sparql,fetchPhoto=commons,fetchEntities=async ids=>json('https://www.wikidata.org/w/api.php?action=wbgetentities&format=json&props=labels%7Cdescriptions%7Cclaims&languages=es%7Cen%7Cde%7Cfr%7Cpt%7Cit&ids='+ids.join('%7C'),{headers:{'User-Agent':USER_AGENT}})}={}){
  const resolved=ids(await query(cityQuery(job.city_name,job.country_code)),'city');
