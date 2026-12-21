@@ -20,6 +20,22 @@
     all:localized('Todas las categorías','All categories','Alle Kategorien','Toutes les catégories','Todas as categorias','Tutte le categorie'),
     selected:localized('Seleccionados','Selected','Ausgewählt','Sélectionnés','Selecionados','Selezionati'),
     tight:localized('Selección ambiciosa para el tiempo disponible. Revisa tus prioridades.','Ambitious selection for the available time. Review your priorities.','Ambitionierte Auswahl für die verfügbare Zeit. Prüfe deine Prioritäten.','Sélection ambitieuse pour le temps disponible. Revoyez vos priorités.','Seleção ambiciosa para o tempo disponível. Reveja prioridades.','Selezione ambiziosa per il tempo disponibile. Rivedi le priorità.'),
+    routeExtra:localized('Personaliza esta estancia','Personalize this stay','Personalisiere diesen Aufenthalt','Personnalisez ce séjour','Personalize esta estadia','Personalizza questo soggiorno'),
+    routeExtraHint:localized('Opcional. Guardaremos tus respuestas para el itinerario.','Optional. We will save your answers for the itinerary.','Optional. Deine Antworten werden für die Reiseroute gespeichert.','Facultatif. Vos réponses seront enregistrées pour l’itinéraire.','Opcional. Guardaremos as suas respostas para o itinerário.','Facoltativo. Salveremo le tue risposte per l’itinerario.'),
+    notSet:localized('Sin decidir','Undecided','Noch offen','À décider','Por decidir','Da decidere'),
+    fields:{
+      mustDo:localized('Otros imprescindibles','Other must-sees','Weitere Highlights','Autres incontournables','Outros imperdíveis','Altri imperdibili'),
+      lodgingChoice:localized('Tipo de alojamiento','Lodging status','Unterkunftsstatus','Type d’hébergement','Tipo de hospedagem','Tipo di alloggio'),
+      lodgingText:localized('Alojamiento o zona','Lodging or area','Unterkunft oder Viertel','Hébergement ou quartier','Hospedagem ou área','Alloggio o zona'),
+      localTransport:localized('Transporte local','Local transport','Nahverkehr','Transport local','Transporte local','Trasporto locale'),
+      pace:localized('Ritmo','Pace','Tempo','Rythme','Ritmo','Ritmo'),
+      reservations:localized('Reservas confirmadas (fecha y hora)','Confirmed reservations (date and time)','Bestätigte Reservierungen (Datum und Uhrzeit)','Réservations confirmées (date et heure)','Reservas confirmadas (data e hora)','Prenotazioni confermate (data e ora)'),
+      avoid:localized('Qué quieres evitar','What to avoid','Was du vermeiden möchtest','Ce que vous souhaitez éviter','O que quer evitar','Cosa evitare'),
+      notes:localized('Otras preferencias','Other preferences','Weitere Wünsche','Autres préférences','Outras preferências','Altre preferenze')
+    },
+    lodgingValues:{recommend:localized('Aún no tengo','Not booked yet','Noch nicht gebucht','Pas encore réservé','Ainda não tenho','Non ancora prenotato'),hotel:localized('Hotel o alojamiento','Hotel or lodging','Hotel oder Unterkunft','Hôtel ou hébergement','Hotel ou hospedagem','Hotel o alloggio'),area:localized('Zona','Area','Viertel','Quartier','Área','Zona'),address:localized('Dirección','Address','Adresse','Adresse','Endereço','Indirizzo')},
+    paceValues:{relaxed:localized('Relajado','Relaxed','Entspannt','Détendu','Relaxado','Rilassato'),balanced:localized('Equilibrado','Balanced','Ausgewogen','Équilibré','Equilibrado','Equilibrato'),intense:localized('Intenso','Intense','Intensiv','Intense','Intenso','Intenso')},
+    transportValues:{walk:localized('A pie','Walking','Zu Fuß','À pied','A pé','A piedi'),public:localized('Transporte público','Public transport','ÖPNV','Transports publics','Transporte público','Trasporto pubblico'),car:localized('Automóvil','Car','Auto','Voiture','Automóvel','Auto'),taxi:localized('Taxi','Taxi','Taxi','Taxi','Táxi','Taxi'),mixed:localized('Mixto','Mixed','Gemischt','Mixte','Misto','Misto')},
     categories:{architecture:localized('Arquitectura','Architecture','Architektur','Architecture','Arquitetura','Architettura'),culture:localized('Cultura','Culture','Kultur','Culture','Cultura','Cultura'),museum:localized('Museos','Museums','Museen','Musées','Museus','Musei'),wildlife:localized('Fauna','Wildlife','Wildtiere','Faune','Fauna','Fauna'),nature:localized('Naturaleza','Nature','Natur','Nature','Natureza','Natura'),history:localized('Historia','History','Geschichte','Histoire','História','Storia'),food:localized('Gastronomía','Food','Gastronomie','Gastronomie','Gastronomia','Gastronomia')},
     excursions:localized('Descubre excursiones','Discover day trips','Tagesausflüge entdecken','Découvrir les excursions','Descubra excursões','Scopri le escursioni'),
     attractions:localized('Elige tus imprescindibles','Choose your must-sees','Wähle deine Highlights','Choisissez vos incontournables','Escolha os imperdíveis','Scegli le tappe imperdibili'),
@@ -622,6 +638,52 @@
       return saved.attractionNames.filter(x=>x&&saved.attractionIds.includes(x.id)&&validText(x.name)).slice(0,100).map(x=>x.name);
     }))].join('\n');
   }
+  const stayIdentity=stay=>String(stay?.countryCode||'').toUpperCase()+':'+norm(stay?.place);
+  const routeTextFields=['mustDo','lodgingText','reservations','avoid','notes'];
+  function routeDraft(stay){
+    const saved=stay?.routePreferences;
+    if(stay?.transitOnly||!saved||saved.identity!==stayIdentity(stay))return {};
+    const out={};
+    for(const key of routeTextFields)if(typeof saved[key]==='string')out[key]=saved[key].slice(0,2000);
+    if(['recommend','hotel','area','address'].includes(saved.lodgingChoice))out.lodgingChoice=saved.lodgingChoice;
+    if(['walk','public','car','taxi','mixed'].includes(saved.localTransport))out.localTransport=saved.localTransport;
+    if(['relaxed','balanced','intense'].includes(saved.pace))out.pace=saved.pace;
+    return out;
+  }
+  function routePreferenceSeed(stays,place){
+    const matches=(stays||[]).filter(s=>!s.transitOnly&&norm(s.place)===norm(place));
+    if(!matches.length||new Set(matches.map(s=>String(s.countryCode||'').toUpperCase())).size!==1)return {};
+    const drafts=matches.map(routeDraft), seed={};
+    const lines=(...values)=>[...new Map(values.flatMap(v=>String(v||'').split(/\n/)).map(v=>v.trim()).filter(Boolean).map(v=>[norm(v),v])).values()].join('\n');
+    seed.mustDo=lines(routeMustDo(matches,place,''),...drafts.map(d=>d.mustDo));
+    for(const key of ['reservations','avoid','notes'])seed[key]=lines(...drafts.map(d=>d[key]));
+    // The current paid preferences contract is city-level. Only transfer a
+    // scalar if all explicit stay values agree; do not guess between stays.
+    for(const key of ['lodgingChoice','lodgingText','localTransport','pace']){
+      const values=[...new Set(drafts.map(d=>d[key]?.trim()).filter(Boolean))];
+      if(values.length===1)seed[key]=values[0];
+    }
+    if(seed.lodgingText&&!seed.lodgingChoice)seed.lodgingChoice='';
+    if(seed.lodgingChoice==='recommend')delete seed.lodgingText;
+    return Object.fromEntries(Object.entries(seed).filter(([,v])=>Boolean(v)));
+  }
+  function mountRouteDetails(host,{stay,lang,onChange}){
+    if(!host||!stay||stay.transitOnly)return false;
+    const panel=make('details',null,'sj-panel');
+    panel.append(make('summary',L(copy.routeExtra,lang)),make('p',L(copy.routeExtraHint,lang),'sj-note'));
+    const values=routeDraft(stay), form=make('div',null,'gj-form');
+    const save=()=>onChange?.({...values,identity:stayIdentity(stay)});
+    for(const key of ['lodgingChoice','lodgingText','localTransport','pace','mustDo','reservations','avoid','notes']){
+      const label=make('label',L(copy.fields[key],lang));let field;
+      if(key==='localTransport'||key==='pace'||key==='lodgingChoice'){
+        field=make('select');const none=make('option',L(copy.notSet,lang));none.value='';field.append(none);
+        for(const [v,dict] of Object.entries(key==='pace'?copy.paceValues:key==='lodgingChoice'?copy.lodgingValues:copy.transportValues)){const o=make('option',L(dict,lang));o.value=v;field.append(o);}
+      }else{field=make(key==='lodgingText'?'input':'textarea');field.maxLength=2000;}
+      field.value=values[key]||'';field.addEventListener('input',()=>{values[key]=field.value;save();});
+      field.addEventListener('change',()=>{values[key]=field.value;save();});label.append(field);form.append(label);
+    }
+    panel.open=Object.values(values).some(Boolean);panel.append(form);host.append(panel);return true;
+  }
   function attractionCapacity(stay,items){
     const busy=new Set((stay.dayTrips||[]).map(t=>Number(t.day)));
     let available=0;
@@ -653,5 +715,5 @@
     const render=()=>{list.replaceChildren();for(const item of stayAttractions(stay,city,lang,search.value)){const c=card(item,city,lang);if(item.conditional)c.append(make('small',L(copy.conditional,lang),'sj-warning'));const label=make('label'),box=make('input');box.type='checkbox';box.checked=mustDo.value.split(/\n/).some(x=>norm(x)===norm(item.name));label.append(box,document.createTextNode(' '+L(copy.select,lang)+' '+item.name));box.onchange=()=>{const rows=mustDo.value.split(/\n/);if(box.checked){if(!rows.some(x=>norm(x)===norm(item.name)))mustDo.value=[mustDo.value.trim(),item.name].filter(Boolean).join('\n');}else mustDo.value=rows.filter(x=>norm(x)!==norm(item.name)).join('\n');mustDo.dispatchEvent(new Event('input',{bubbles:true}));};c.append(label);list.append(c);}};search.oninput=render;render();panel.append(make('p',L(copy.manual,lang),'sj-note'));
     if(lodgingText&&lodgingChoice){panel.append(make('h4',L(copy.stays,lang)));const areas=make('div',null,'sj-grid');for(const item of city.areas){const c=card(item,city,lang),b=make('button',L(copy.select,lang));b.type='button';b.onclick=()=>{if(lodgingText.value.trim()&&lodgingText.value.trim()!==item.name)return; if(['hotel','address'].includes(lodgingChoice.value))return;lodgingChoice.value='area';lodgingText.value=item.name;lodgingText.dispatchEvent(new Event('input',{bubbles:true}));};c.append(b);areas.append(c);}panel.append(areas);}freeGuide(panel,city,lang);return true;
   }
-  return Object.freeze({LANGS,cities,getCity,season,eligibleDays,visibleItems,stayAttractions,routeSelection,routeMustDo,attractionCapacity,mountRoutePreferences,mountExcursions,mountPreferences,verifiedPhoto,photoManifest,catalogPhotoQueue,registerCity,L});
+  return Object.freeze({LANGS,cities,getCity,season,eligibleDays,visibleItems,stayAttractions,routeSelection,routeMustDo,routeDraft,routePreferenceSeed,mountRouteDetails,attractionCapacity,mountRoutePreferences,mountExcursions,mountPreferences,verifiedPhoto,photoManifest,catalogPhotoQueue,registerCity,L});
 });
