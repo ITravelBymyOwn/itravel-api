@@ -264,3 +264,11 @@ test('unknown durations are flagged rather than silently presented as known, and
  assert.equal(engine.attractionCapacity(stay,[item]).unknownDurations,1);
  assert.equal(engine.stayAttractions(stay,city,'de','Einzigartiges Bauwerk').length,1);
 });
+
+test('catalog localization accepts future locale keys and regional fallback without changing existing language output',()=>{
+ const journey=require('../public/assets/js/itbmo-smart-journey.js');
+ assert.equal(journey.L({en:'Museum',ja:'博物館'},'ja'),'博物館');
+ assert.equal(journey.L({en:'Museum',pt:'Museu'},'pt-BR'),'Museu');
+ assert.equal(journey.L({en:'Museum','zh-hans':'博物馆'},'zh-Hans'),'博物馆');
+ assert.equal(journey.L({en:'Museum'},'nl'),'Museum');
+});
