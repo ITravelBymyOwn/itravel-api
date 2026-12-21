@@ -194,3 +194,18 @@ test('hierarchy source errors and wrong QID do not invent evidence',async()=>{
  await enrichNearbyHierarchy([item],'Q90',async()=>{throw Error('Source HTTP 429')});
  assert.deepEqual(enrichCandidate(item,{}).cardDraft.categories,[]);
 });
+
+test('UK city status is accepted only with current matching country; ended country claims do not validate a city',async()=>{
+ const {nearbyResearch}=await import('../supabase/functions/smart-catalog-worker/research.mjs');
+ const val=id=>({mainsnak:{datavalue:{value:{id}}}});
+ const api=async(_base,params)=>{
+  if(params.titles)return {query:{pages:{1:{pageprops:{wikibase_item:'Q18125'},coordinates:[{lat:53.48,lon:-2.24}]}}}};
+  if(params.ids==='Q18125')return {entities:{Q18125:{claims:{P31:[val('Q1867820')],P17:[val('Q145'),{...val('Q30'),qualifiers:{P582:[{}]}}]}}}};
+  if(params.generator)return {query:{pages:{}}};
+  throw Error('unexpected call');
+ };
+ const good=await nearbyResearch({city_name:'Manchester',country_code:'GB'},{api,resolveCountry:async()=>['Q145']});
+ assert.equal(good.reason,'no_candidates');assert.equal(good.cityQid,'Q18125');
+ const bad=await nearbyResearch({city_name:'Manchester',country_code:'US'},{api,resolveCountry:async()=>['Q30']});
+ assert.equal(bad.reason,'unverified_city_identity');
+});
