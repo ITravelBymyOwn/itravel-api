@@ -227,3 +227,12 @@ test('session revalidation does not broadcast sign-in or clear another active pl
   assert.match(checkout,/trip_id:checkoutTripId/g);
   assert.match(checkout,/if\(currentTripId!==checkoutTripId\)throw new Error\('CHECKOUT_TRIP_CHANGED'\)/);
 });
+
+test('approved remote catalog photos are bound to the exact city and item; raw evidence stays hidden',()=>{
+ const city={id:'IT-rome'},item={id:'colosseum'},photo={status:'ready',cityId:city.id,itemId:item.id,url:'https://upload.wikimedia.org/wikipedia/commons/thumb/x/example.jpg',source:'https://commons.wikimedia.org/wiki/File:Example.jpg',license:'CC BY-SA 4.0',licenseUrl:'https://creativecommons.org/licenses/by-sa/4.0/',subject:'Colosseum',author:'Photographer',checkedOn:'2026-12-20'};
+ assert.equal(engine.verifiedPhoto(city,{...item,photo}),photo);
+ assert.equal(engine.verifiedPhoto(city,{...item,photo:{...photo,status:'quality_review'}}),null);
+ assert.equal(engine.verifiedPhoto(city,{...item,photo:{...photo,cityId:'IT-florence'}}),null);
+ assert.equal(engine.verifiedPhoto(city,{...item,photo:{...photo,licenseUrl:'https://creativecommons.org/licenses/by/4.0/'}}),null);
+ assert.equal(engine.verifiedPhoto(city,{...item,photo:{...photo,url:'http://upload.wikimedia.org/example.jpg'}}),null);
+});
