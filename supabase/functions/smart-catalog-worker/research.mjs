@@ -102,14 +102,21 @@ export async function researchCatalogPhoto(job,{api=getApi}={}){
  const subject=clean(job?.subject),city=clean(job?.city_name);
  if(!subject||!city||!(/^[A-Z]{2}$/.test(job?.country_code||'')))return {status:'unavailable',reason:'invalid_subject',candidates:[]};
  try{
-  const data=await api('https://commons.wikimedia.org/w/api.php?',{action:'query',generator:'search',gsrnamespace:'6',gsrlimit:'5',gsrsearch:'"'+subject+'" "'+city+'" filetype:bitmap',prop:'imageinfo',iiprop:'url|extmetadata|mime',iiurlwidth:'480'});
+  const region=clean(new Intl.DisplayNames(['en'],{type:'region'}).of(job.country_code));
+  const search=async scope=>api('https://commons.wikimedia.org/w/api.php?',{action:'query',generator:'search',gsrnamespace:'6',gsrlimit:'5',gsrsearch:'"'+subject+'" "'+scope+'" filetype:bitmap',prop:'imageinfo',iiprop:'url|extmetadata|mime',iiurlwidth:'480'});
   const candidates=[];
-  for(const page of Object.values(data?.query?.pages||{}).slice(0,5)){
-   const info=page?.imageinfo?.[0],title=page?.title;
-   if(typeof title!=='string'||!title.startsWith('File:')||!['image/jpeg','image/png','image/webp'].includes(info?.mime)||Number(info?.thumbwidth)<330)continue;
-   const evidence=photoEvidence(title.slice(5),{query:{pages:{single:page}}});
-   if(evidence&&!candidates.some(x=>x.source===evidence.source))candidates.push(evidence);
-  }
+  const collect=data=>{
+   for(const page of Object.values(data?.query?.pages||{}).slice(0,5)){
+    const info=page?.imageinfo?.[0],title=page?.title;
+    if(typeof title!=='string'||!title.startsWith('File:')||!['image/jpeg','image/png','image/webp'].includes(info?.mime)||!Number.isFinite(Number(info?.thumbwidth))||Number(info?.thumbwidth)<330)continue;
+    const evidence=photoEvidence(title.slice(5),{query:{pages:{single:page}}});
+    if(evidence&&!candidates.some(x=>x.source===evidence.source))candidates.push(evidence);
+   }
+  };
+  collect(await search(city));
+  // An excursion may be outside its parent city. One country-scoped fallback
+  // is allowed; all matches still require human/independent visual review.
+  if(!candidates.length&&region&&region.toLowerCase()!==city.toLowerCase())collect(await search(region));
   return candidates.length?{status:'quality_review',subject,city,candidates}:{status:'unavailable',reason:'no_verified_license_candidates',candidates:[]};
  }catch(e){return {status:'failed',reason:sourceError(e),candidates:[]};}
 }
