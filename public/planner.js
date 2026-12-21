@@ -9930,10 +9930,21 @@ function _v3BuildPhysicalStayUnits_(contract={}){
 
 function _v3StayContract_(contract,unit){
   const days=new Set(unit.days||[]);
-  const placePreference=Object.entries(contract.place_preferences||{}).find(([place])=>{const key=_v3PhysicalKey_(place);return key===unit.physical_key||key===_v3PhysicalKey_(unit.base_destination||'');})?.[1]||null;
+  const entries=Object.entries(contract.place_preferences||{});
+  const physicalKey=unit.physical_key||_v3PhysicalKey_(unit.physical_destination);
+  const baseKey=_v3PhysicalKey_(unit.base_destination||unit.physical_destination);
+  const exactPreference=entries.find(([place])=>_v3PhysicalKey_(place)===physicalKey)?.[1]||null;
+  const basePreference=entries.find(([place])=>_v3PhysicalKey_(place)===baseKey)?.[1]||null;
+  const placePreference=exactPreference||(physicalKey===baseKey?basePreference:null);
+  // Excursions inherit traveler mobility context, never the base's POIs or reservations.
+  const baseMobilityContext=baseKey!==physicalKey&&basePreference?{
+    pace:basePreference.pace||null,localTransport:basePreference.localTransport||null,
+    avoid:basePreference.avoid||null,notes:basePreference.notes||null
+  }:null;
   const tieRecommendedBase=String(unit?.tie_structure?.base_strategy?.anchor||'').trim();
-  const unitLodging=placePreference
-    ? (placePreference.lodgingChoice==='recommend' ? (tieRecommendedBase||'recommend me') : (placePreference.lodgingText||placePreference.lodgingChoice||null))
+  const lodgingPreference=basePreference||placePreference;
+  const unitLodging=lodgingPreference
+    ? (lodgingPreference.lodgingChoice==='recommend' ? (tieRecommendedBase||'recommend me') : (lodgingPreference.lodgingText||lodgingPreference.lodgingChoice||null))
     : (_arePoiAliases_(unit.base_destination||unit.physical_destination,contract.planning_unit)?contract.lodging_base:null);
   return {
     version:'ITBMO_PHYSICAL_STAY_CONTRACT_V2',
@@ -9953,6 +9964,13 @@ function _v3StayContract_(contract,unit){
     boundary_context:{previous_destination:unit.previous_destination,next_destination:unit.next_destination,inbound:unit.inbound_boundary,outbound:unit.outbound_boundary},
     lodging_base:unitLodging,
     place_preference:placePreference,
+    base_mobility_context:baseMobilityContext,
+    preference_execution_policy:{
+      scope:'Apply physical-place preferences first. For excursions inherit traveler-related mobility and pace from the base unless expressly overridden; never import base-city attractions, reservations or location-specific requirements.',
+      mobility:'Treat explicit walking or slope limits as operational constraints. Check cumulative walking as well as individual legs, favor accessible approaches/transport, provide genuine pauses, omit optional challenging attractions and do not assume accessibility without evidence.',
+      pace:'Relaxed pace means fewer substantial experiences, generous transitions, and real downtime; do not fill the whole physical window or compensate by stacking walking-intensive activities.',
+      confirmed_reservations:'Keep the confirmed date/time exactly. Plan realistic door-to-door access and an arrival/check-in buffer of at least 15 minutes before timed admission when feasible, or more if specified. Drop optional preceding activities before compromising the reservation; if incompatible with hard boundaries, explicitly flag the conflict rather than silently shifting it.'
+    },
     global_preferences:contract.global_preferences,
     special_conditions:contract.special_conditions,
     travelers:contract.travelers,
@@ -10223,6 +10241,7 @@ V288 HARD NIGHT OUTPUT: For EACH commitment above, create an explicit substantiv
 Plan ONLY the useful time supplied for this physical planning unit. Its type is ${unit.unit_type||'BASE_STAY'}, its overnight/base destination is ${unit.base_destination||unit.physical_destination}, and its physical tourism destination is ${unit.physical_destination||unit.base_destination}. This is one chronological fragment of a continuous trip.
 - Never regenerate USER_FIXED/fixed boundary movements; ITBMO inserts those deterministically. For a TIE-discovered REGIONAL unit with no supplied fixed excursion legs, you DO own the non-fixed regional access, micro-stop movements and realistic return to the overnight base inside the planning window.
 - Every row must remain inside one supplied planning_window and use that window's original global day number. For ordinary BASE/DAY_TRIP units, respect the window physical location. For a TIE REGIONAL unit, the window is the authoritative clock boundary anchored to the base and the supplied route_manifest/allowed_physical_locations define the regional corridor inside it.
+- Apply preference_execution_policy to the entire stay, including the excursion and all transitions. Explicit mobility restrictions and confirmed reservations outrank optional experiences and generic tourist density.
 - If unit_type is DAY_TRIP, maximize a coherent, traveler-friendly visit inside the supplied excursion window only. The deterministic outbound/return movements define its boundaries; do not invent extra tourism in the base before or after it.
 - If unit_type is BASE_STAY, plan only the supplied BASE windows. Day Trips are generated by independent physical units and must not be recreated here.
 - If tie_structure is supplied, it is the authoritative strategic brief for this unit. Protect its day identity, experience cluster, selected defining/major experience_inventory anchors owned by this day, CORE/HIGH route_manifest stops, structural slack, night overlays and verification needs. V129: base_strategy is already resolved upstream; lodging_base therefore represents either the traveler-fixed lodging/base or ITBMO's jointly optimized base area. Do not substitute or re-optimize that base. corridor_candidates are decision evidence, not a second itinerary: execute only the selected owner-day structure and do not resurrect omitted corridors. For BASE days, use the owner-day selected experiences/day directive as one geographically sensible urban/local corridor from the lodging base, minimizing backtracking; for REGIONAL days, route_manifest remains the executable strategic corridor. For a REGIONAL unit, treat CORE/HIGH corridor anchors—including a strong route-closing/terminal experience—as structurally senior to OPTIONAL/DROP_FIRST micro-stops: preserve honest anchor dwell first, then fit supporting stops into remaining feasible capacity. OPTIONAL/DROP_FIRST micro-stops may be omitted when physical feasibility, daylight, fatigue or a stronger anchor requires it. V129: among otherwise comparable marginal opportunities that genuinely fit, favor the stop that adds a distinctive facet or meaningfully completes the selected corridor narrative with low detour; this is a tie-breaker, never a requirement to add another stop. Do not invent live confirmation for verification_required items. Do not spend long blocks on supporting filler while an owned defining/major anchor remains unrealized.
