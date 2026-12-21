@@ -90,3 +90,14 @@ test('photo search falls back once to the country for excursions outside the bas
  const r=await researchCatalogPhoto({subject:'Costa Brava',city_name:'Barcelona',country_code:'ES'},{api:async(base,params)=>{queries.push(params.gsrsearch);return {query:{pages:{}}};}});
  assert.equal(r.status,'unavailable');assert.equal(queries.length,2);assert.ok(queries[0].includes('Barcelona'));assert.ok(queries[1].includes('Spain'));
 });
+
+test('catalog card drafts retain source fields and mark missing planning information for review',()=>{
+ const snak=value=>({mainsnak:{datavalue:{value}}});
+ const result=candidate({id:'Q123',labels:{en:{value:'Museum'}},descriptions:{en:{value:'Art museum'}},claims:{P31:[snak({id:'Q33506'})],P625:[snak({latitude:48.8,longitude:2.3,globe:'http://www.wikidata.org/entity/Q2'})],P856:[snak('https://example.org/')]}}).cardDraft;
+ assert.equal(result.categoryHint,'museum');assert.deepEqual(result.coordinates,{lat:48.8,lon:2.3});assert.equal(result.minutes,null);assert.equal(result.section,null);assert.equal(result.status,'review');assert.ok(result.reviewRequired.includes('translation_es'));assert.ok(result.reviewRequired.includes('booking'));
+ assert.equal(candidate({id:'Q124',claims:{P31:[snak({id:'Q570116'})]}}).cardDraft.categoryHint,null);
+});
+test('rate-limited city query does not immediately call another Wikimedia source',async()=>{
+ const out=await researchWithFallback({city_name:'Rome',country_code:'IT'},{primary:async()=>{throw Error('Source HTTP 429')},fallback:async()=>assert.fail('must not query another Wikimedia source after 429')});
+ assert.equal(out.status,'failed');assert.equal(out.reason,'rate_limited');
+});
