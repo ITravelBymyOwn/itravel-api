@@ -23,8 +23,47 @@ const TYPE_RULES=Object.freeze({
  Q43501:{categories:['wildlife'],text:['Zoológico.','Zoo.','Zoo.','Zoo.','Jardim zoológico.','Zoo.']},
  Q207694:{categories:['museum','art'],text:['Museo de arte.','Art museum.','Kunstmuseum.','Musée d’art.','Museu de arte.','Museo d’arte.']},
  Q16970:{categories:['architecture'],text:['Iglesia.','Church building.','Kirchengebäude.','Église.','Igreja.','Chiesa.']},
- Q174782:{categories:['urban'],text:['Plaza.','Public square.','Öffentlicher Platz.','Place publique.','Praça pública.','Piazza pubblica.']}
+ Q174782:{categories:['urban'],text:['Plaza.','Public square.','Öffentlicher Platz.','Place publique.','Praça pública.','Piazza pubblica.']},
+ Q24354:{categories:['culture','architecture'],text:['Teatro.','Theatre building.','Theatergebäude.','Théâtre.','Teatro.','Teatro.']},
+ Q153562:{categories:['culture','architecture'],text:['Teatro de ópera.','Opera house.','Opernhaus.','Opéra.','Casa de ópera.','Teatro d’opera.']},
+ Q56242215:{categories:['architecture','heritage'],text:['Catedral católica.','Catholic cathedral.','Katholische Kathedrale.','Cathédrale catholique.','Catedral católica.','Cattedrale cattolica.']},
+ Q24699794:{categories:['museum','architecture'],text:['Edificio de museo.','Museum building.','Museumsgebäude.','Bâtiment de musée.','Edifício de museu.','Edificio museale.']},
+ Q21000333:{categories:['shopping','urban'],text:['Calle comercial.','Shopping street.','Einkaufsstraße.','Rue commerçante.','Rua comercial.','Via commerciale.']},
+ Q11315:{categories:['shopping'],text:['Centro comercial.','Shopping centre.','Einkaufszentrum.','Centre commercial.','Centro comercial.','Centro commerciale.']},
+ Q212198:{categories:['food'],text:['Pub.','Pub.','Pub.','Pub.','Pub.','Pub.']},
+ Q123705:{categories:['urban'],text:['Barrio.','Neighborhood.','Stadtviertel.','Quartier.','Bairro.','Quartiere.']}
 });
+// Budgeting defaults, NOT facts about a specific venue. Used only in internal
+// review; never populate confirmed minutes or availability.
+const DRAFT_MINUTES=Object.freeze({
+ Q33506:[90,150],Q22698:[45,90],Q330284:[30,60],Q167346:[60,120],Q194195:[180,360],
+ Q4989906:[20,45],Q1081138:[45,90],Q179700:[10,25],Q23413:[60,120],Q839954:[60,120],
+ Q43501:[120,180],Q207694:[90,150],Q16970:[30,60],Q174782:[15,30],Q56242215:[30,60],
+ Q24699794:[90,150],Q21000333:[30,90],Q11315:[60,120]
+});
+// Non-visit entities are retained for audit, not silently deleted. A battle
+// isn't a museum; a hotel isn't a lodging area; a demolished building isn't an
+// available attraction. If combined with an actual venue class, force review.
+const NON_VISIT_TYPES=Object.freeze({
+ Q184188:'administrative_entity',Q194203:'administrative_entity',Q19953632:'former_administrative_entity',
+ Q3024240:'historical_country',Q178561:'historical_event',Q188055:'historical_event',
+ Q19860854:'destroyed_structure',Q27686:'individual_lodging_business',
+ Q55488:'transport_facility',Q22808403:'transport_facility'
+});
+export function planningDraft({rules,typeQids,location,coordinates,qid:entityQid,cityQid,countryQid}){
+ const exclusions=[...new Set(typeQids.map(t=>NON_VISIT_TYPES[t]).filter(Boolean))];
+ const known=rules.filter(t=>Object.hasOwn(DRAFT_MINUTES,t));
+ const ranges=known.map(t=>DRAFT_MINUTES[t]);
+ // Multiple compatible ranges can still differ; do not choose one silently.
+ const range=ranges.length&&ranges.every(r=>r[0]===ranges[0][0]&&r[1]===ranges[0][1])?ranges[0]:null;
+ const supported=location==='source_supported'&&validCoordinates(coordinates);
+ return {version:1,identity:{namespace:'wikidata',qid:entityQid,source:'https://www.wikidata.org/wiki/'+entityQid,cityQid:qid(cityQid)?cityQid:null,countryQid:qid(countryQid)?countryQid:null,locationStatus:location},
+ routeEligibility:exclusions.length?'exclude_or_review':supported&&rules.length?'review_candidate':'needs_evidence',
+ exclusionReasons:exclusions,
+ sectionHint:!exclusions.length&&supported&&rules.length?(rules.includes('Q123705')?'area_candidate':'attraction_candidate'):null,
+ visitMinutesEstimate:supported&&!exclusions.length&&range&&!rules.includes('Q123705')?{range,method:'type_budget_default',types:known,verified:false}:null,
+ availability:'unknown',requiresEditorialReview:true,usableForLiveItinerary:false};
+}
 // Always exclude deprecated claims; preferred claims override normal ones.
 function rankedClaims(entity,property){
  const rows=(Array.isArray(entity?.claims?.[property])?entity.claims[property]:[]).filter(c=>c?.rank!=='deprecated'&&!c?.qualifiers?.P582?.length&&c?.mainsnak?.datavalue?.value!==undefined);
@@ -92,15 +131,17 @@ export function enrichCandidate(item,{cityQid=null,method=null,countryQid=null,o
  if(!categories.length)gaps.push('category');
  for(const l of fallbackLanguages)gaps.push('translation_'+l);
  const hardBlockers=['tourism_relevance','section',...(!canonical?['identity_name']:[]),...(location!=='source_supported'?['location']:[]),...(!categories.length?['category']:[]),...missingLanguages.map(l=>'translation_'+l)];
- const quality={version:1,location,classification:categories.length?'source_type_hint':'unclassified',missingLanguages,fallbackLanguages,hardBlockers,planningGaps:gaps,readyForPublication:false,stage:hardBlockers.length>2?'needs_enrichment':'editorial_review'};
- return {...item,cardDraft:{...d,categories,categoryHint:categories.length===1?categories[0]:null,labelByLanguage:labels,description,reviewRequired:gaps,quality,sourceEvidence:{...d.sourceEvidence,locationMethod:location==='source_supported'?(admin.includes(cityQid)?'direct_administrative_claim':indirect?'two_step_administrative_claim':'wikidata_query_path'):null,cityQid,observedAt,languageEvidence},status:'review'}};
+ const planning=planningDraft({rules,typeQids,location,coordinates:d.coordinates,qid:item.qid,cityQid,countryQid});
+ if(planning.exclusionReasons.length){hardBlockers.push('non_visit_type');gaps.push('non_visit_type');}
+ const quality={version:2,location,classification:categories.length?'source_type_hint':'unclassified',missingLanguages,fallbackLanguages,hardBlockers,planningGaps:gaps,readyForPublication:false,stage:planning.exclusionReasons.length?'exclude_or_review':hardBlockers.length>2?'needs_enrichment':'editorial_review'};
+ return {...item,cardDraft:{...d,categories,categoryHint:categories.length===1?categories[0]:null,labelByLanguage:labels,description,reviewRequired:gaps,quality,planningDraft:planning,sourceEvidence:{...d.sourceEvidence,locationMethod:location==='source_supported'?(admin.includes(cityQid)?'direct_administrative_claim':indirect?'two_step_administrative_claim':'wikidata_query_path'):null,cityQid,observedAt:observedAt||d.sourceEvidence?.observedAt||null,languageEvidence},status:'review'}};
 }
 export function enrichResearchPayload(payload,{countryQid=null,observedAt=null}={}){
  if(payload?.status!=='review'||!Array.isArray(payload.candidates))return payload;
  const context={cityQid:payload.cityQid,method:payload.method,countryQid,observedAt};
- const candidates=payload.candidates.map(x=>enrichCandidate(x,context));
+ const candidates=payload.candidates.map(x=>x?.status==='review'&&x?.cardDraft?.status==='review'&&!x.cardDraft.reviewedAt&&!x.cardDraft.approvedAt&&!['minutes','season','booking','accessibility','hours','photo'].some(k=>x.cardDraft[k]!=null)?enrichCandidate(x,context):x);
  const qualities=candidates.map(x=>x.cardDraft?.quality).filter(Boolean);
- return {...payload,candidates,qualitySummary:{version:1,assessed:qualities.length,classified:qualities.filter(x=>x.classification==='source_type_hint').length,locationSupported:qualities.filter(x=>x.location==='source_supported').length,sixLanguageDrafts:qualities.filter(x=>!x.missingLanguages.length).length,sourceOnlyLanguages:qualities.filter(x=>!x.fallbackLanguages.length).length,needsEnrichment:qualities.filter(x=>x.stage==='needs_enrichment').length,editorialReview:qualities.filter(x=>x.stage==='editorial_review').length,readyForPublication:0}};
+ return {...payload,candidates,qualitySummary:{version:2,assessed:qualities.length,classified:qualities.filter(x=>x.classification==='source_type_hint').length,locationSupported:qualities.filter(x=>x.location==='source_supported').length,sixLanguageDrafts:qualities.filter(x=>!x.missingLanguages.length).length,sourceOnlyLanguages:qualities.filter(x=>!x.fallbackLanguages.length).length,needsEnrichment:qualities.filter(x=>x.stage==='needs_enrichment').length,editorialReview:qualities.filter(x=>x.stage==='editorial_review').length,readyForPublication:0,planningDrafts:candidates.filter(x=>x.cardDraft?.planningDraft?.visitMinutesEstimate).length,excludedOrReview:candidates.filter(x=>x.cardDraft?.planningDraft?.exclusionReasons?.length).length,routeReviewCandidates:candidates.filter(x=>x.cardDraft?.planningDraft?.routeEligibility==='review_candidate').length}};
 }
 async function json(url,opts={}){const r=await fetch(url,{...opts,signal:AbortSignal.timeout(12000)});if(!r.ok)throw Error(`Source HTTP ${r.status}`);return r.json();}
 export function photoEvidence(file,data){
@@ -241,4 +282,34 @@ export async function researchCatalogPhoto(job,{api=getApi}={}){
   if(!candidates.length&&region&&region.toLowerCase()!==city.toLowerCase())collect(await search(region));
   return candidates.length?{status:'quality_review',subject,city,candidates}:{status:'unavailable',reason:'no_verified_license_candidates',candidates:[]};
  }catch(e){return {status:'failed',reason:sourceError(e),candidates:[]};}
+}
+
+// Upgrade old review records from exact saved QIDs, without a fresh discovery
+// search or replacing any approved/editorially structured card.
+export async function rehydrateLegacyPayload(payload,countryCode,{api=getApi,observedAt=new Date().toISOString()}={}){
+ if(payload?.status!=='review'||!qid(payload.cityQid)||!Array.isArray(payload.candidates)||payload.candidates.length>25||!(/^[A-Z]{2}$/).test(countryCode))return null;
+ const old=payload.candidates.filter(x=>x?.status==='review'&&!x.cardDraft&&qid(x.qid)&&x.source==='https://www.wikidata.org/wiki/'+x.qid);
+ if(!old.length)return null;
+ const ids=[...new Set([payload.cityQid,...old.map(x=>x.qid)])];
+ const data=await api(wdApi,{action:'wbgetentities',ids:ids.join('|'),props:'labels|descriptions|claims',languages:LANGS.join('|')});
+ const city=data?.entities?.[payload.cityQid];
+ if(city?.id!==payload.cityQid)return null;
+ const countries=uniqueIds(city,'P17');
+ if(countries.length!==1)return null;
+ const check=await api(wdApi,{action:'wbgetentities',ids:countries[0],props:'claims'});
+ const country=check?.entities?.[countries[0]];
+ if(country?.id!==countries[0]||!rankedClaims(country,'P297').includes(countryCode))return null;
+ let hydrated=0;
+ const candidates=payload.candidates.map(x=>{
+  if(!old.includes(x))return x;
+  const entity=data?.entities?.[x.qid];if(entity?.id!==x.qid)return x;
+  const fresh=candidate(entity);if(!fresh)return x;
+  hydrated++;
+  // Previous photo evidence stays historical; never assign an old license to a
+  // different image, or imply prior visual approval.
+  const same=x.photoCandidate===fresh.photoCandidate;
+  return {...fresh,...(same&&x.photoEvidence?{photoEvidence:x.photoEvidence}:x.photoEvidence?{legacyPhotoEvidence:x.photoEvidence}:{}),rehydratedFromLegacy:true};
+ });
+ if(!hydrated)return null;
+ return enrichResearchPayload({...payload,candidates,countryQid:countries[0],method:'wikipedia_nearby',legacyUpgrade:{version:1,hydrated,checkedOn:observedAt}}, {countryQid:countries[0],observedAt});
 }
