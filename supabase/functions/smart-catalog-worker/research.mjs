@@ -6,28 +6,98 @@ const qid=x=>/^Q[1-9][0-9]*$/.test(x||'');
 const literal=x=>JSON.stringify(String(x));
 const USER_AGENT='ITBMO-Catalog/0.1 (https://itravelbymyown.com; affiliates@itravelbymyown.com)';
 const wikidata='https://query.wikidata.org/sparql';
+// Exact source classes; broad tourism relevance and family suitability are
+// separate checks. A generic tourist attraction has no category inferred.
+const TYPE_RULES=Object.freeze({
+ Q33506:{categories:['museum'],text:['Museo.','Museum.','Museum.','Musée.','Museu.','Museo.']},
+ Q22698:{categories:['nature'],text:['Parque.','Park.','Park.','Parc.','Parque.','Parco.']},
+ Q330284:{categories:['shopping'],text:['Mercado.','Marketplace.','Marktplatz.','Marché.','Mercado.','Mercato.']},
+ Q167346:{categories:['nature'],text:['Jardín botánico.','Botanical garden.','Botanischer Garten.','Jardin botanique.','Jardim botânico.','Orto botanico.']},
+ Q194195:{categories:['family'],text:['Parque de atracciones.','Amusement park.','Freizeitpark.','Parc d’attractions.','Parque de diversões.','Parco divertimenti.']},
+ Q4989906:{categories:['heritage'],text:['Monumento.','Monument.','Denkmal.','Monument.','Monumento.','Monumento.']},
+ Q1081138:{categories:['history','heritage'],text:['Sitio histórico.','Historic site.','Historische Stätte.','Site historique.','Local histórico.','Sito storico.']},
+ Q179700:{categories:['art'],text:['Estatua.','Statue.','Statue.','Statue.','Estátua.','Statua.']},
+ Q23413:{categories:['architecture','history'],text:['Castillo.','Castle.','Burg.','Château.','Castelo.','Castello.']},
+ Q839954:{categories:['archaeology','history'],text:['Sitio arqueológico.','Archaeological site.','Archäologische Stätte.','Site archéologique.','Sítio arqueológico.','Sito archeologico.']},
+ Q43501:{categories:['wildlife'],text:['Zoológico.','Zoo.','Zoo.','Zoo.','Jardim zoológico.','Zoo.']},
+ Q207694:{categories:['museum','art'],text:['Museo de arte.','Art museum.','Kunstmuseum.','Musée d’art.','Museu de arte.','Museo d’arte.']},
+ Q16970:{categories:['architecture'],text:['Iglesia.','Church building.','Kirchengebäude.','Église.','Igreja.','Chiesa.']},
+ Q174782:{categories:['urban'],text:['Plaza.','Public square.','Öffentlicher Platz.','Place publique.','Praça pública.','Piazza pubblica.']}
+});
+// Always exclude deprecated claims; preferred claims override normal ones.
+function rankedClaims(entity,property){
+ const rows=(Array.isArray(entity?.claims?.[property])?entity.claims[property]:[]).filter(c=>c?.rank!=='deprecated'&&c?.mainsnak?.datavalue?.value!==undefined);
+ return (rows.some(c=>c.rank==='preferred')?rows.filter(c=>c.rank==='preferred'):rows).map(c=>c.mainsnak.datavalue.value);
+}
+const uniqueIds=(entity,property)=>[...new Set(rankedClaims(entity,property).map(v=>v?.id).filter(qid))];
+const validText=(x,max=500)=>typeof x==='string'&&!!x.trim()&&x.length<=max&&!/[<>\u0000-\u001f]/.test(x);
+const validCoordinates=c=>Number.isFinite(c?.lat)&&Number.isFinite(c?.lon)&&Math.abs(c.lat)<=90&&Math.abs(c.lon)<=180;
 export function cityQuery(city,country){
  if(!/^[A-Z]{2}$/.test(country)||typeof city!=='string'||!city.trim()||city.length>120)throw Error('invalid city');
  return `SELECT DISTINCT ?city WHERE { ?country wdt:P297 ${literal(country)}. ?city wdt:P17 ?country; wdt:P31/wdt:P279* wd:Q515; rdfs:label ?name. VALUES ?name { ${LANGS.map(lang=>literal(city)+"@"+lang).join(" ")} } } LIMIT 2`;
 }
 export function attractionsQuery(city){
  if(!qid(city))throw Error('invalid QID');
- return `SELECT DISTINCT ?item ?sitelinks WHERE { VALUES ?type { wd:Q33506 wd:Q570116 wd:Q4989906 wd:Q1081138 wd:Q22698 wd:Q179700 wd:Q330284 wd:Q167346 wd:Q194195 } ?item wdt:P131+ wd:${city}; wdt:P31/wdt:P279* ?type; wdt:P625 ?coord; wikibase:sitelinks ?sitelinks. } ORDER BY DESC(?sitelinks) ?item LIMIT 25`;
+ return `SELECT DISTINCT ?item ?sitelinks WHERE { VALUES ?type { wd:Q570116 ${Object.keys(TYPE_RULES).map(x=>'wd:'+x).join(' ')} } ?item wdt:P131+ wd:${city}; wdt:P31/wdt:P279* ?type; wdt:P625 ?coord; wikibase:sitelinks ?sitelinks. } ORDER BY DESC(?sitelinks) ?item LIMIT 25`;
 }
 export function candidate(entity){
  if(!qid(entity?.id))return null;
- const labels={},descriptions={};for(const lang of LANGS){const l=entity.labels?.[lang]?.value,d=entity.descriptions?.[lang]?.value;if(typeof l==='string'&&l.trim())labels[lang]=l;if(typeof d==='string'&&d.trim())descriptions[lang]=d;}
- const photo=entity.claims?.P18?.[0]?.mainsnak?.datavalue?.value;
- const types=[...new Set((entity.claims?.P31||[]).map(c=>c?.mainsnak?.datavalue?.value?.id).filter(qid))];
- const directCategories={Q33506:['museum'],Q22698:['nature'],Q330284:['shopping'],Q167346:['nature'],Q194195:['family']}; // exact Wikidata instance-of only, no guessed subclasses
- const categoryHints=[...new Set(types.flatMap(t=>directCategories[t]||[]))];
- const coordinate=entity.claims?.P625?.[0]?.mainsnak?.datavalue?.value;
+ const labels={},descriptions={};for(const lang of LANGS){const l=entity.labels?.[lang]?.value,d=entity.descriptions?.[lang]?.value;if(validText(l,250))labels[lang]=l.trim();if(validText(d))descriptions[lang]=d.trim();}
+ const photo=rankedClaims(entity,'P18')[0];
+ const types=uniqueIds(entity,'P31');
+ const categoryHints=[...new Set(types.flatMap(t=>TYPE_RULES[t]?.categories||[]))];
+ const rawCoordinates=rankedClaims(entity,'P625');
+ const coordinate=rawCoordinates.length===1?rawCoordinates[0]:null;
  const coordinates=Number.isFinite(coordinate?.latitude)&&Number.isFinite(coordinate?.longitude)&&Math.abs(coordinate.latitude)<=90&&Math.abs(coordinate.longitude)<=180&&(!coordinate.globe||coordinate.globe.endsWith('/Q2'))?{lat:coordinate.latitude,lon:coordinate.longitude}:null;
- const website=entity.claims?.P856?.[0]?.mainsnak?.datavalue?.value;
- let officialWebsite=null;try{if(typeof website==='string'&&new URL(website).protocol==='https:')officialWebsite=website;}catch(_){}
+ const websites=[...new Set(rankedClaims(entity,'P856'))];
+ const website=websites.length===1?websites[0]:null;
+ let officialWebsite=null;try{if(typeof website==='string'){const u=new URL(website);if(u.protocol==='https:'&&!u.username&&!u.password)officialWebsite=website;}}catch(_){}
  const missingLanguages=LANGS.filter(l=>!labels[l]||!descriptions[l]);
- const cardDraft={id:entity.id.toLowerCase(),labelByLanguage:labels,description:descriptions,categoryHint:categoryHints.length===1?categoryHints[0]:null,categories:categoryHints,taxonomyVersion:2,typeQids:types,coordinates,officialWebsite,minutes:null,season:null,booking:null,accessibility:null,section:null,photo:null,hours:null,transport:null,physicalDifficulty:null,familySuitability:null,excursionType:null,sourceEvidence:{identity:'https://www.wikidata.org/wiki/'+entity.id,categoryTypes:types},reviewRequired:['tourism_relevance','location','category','section','duration','season','booking','accessibility','hours','transport','physical_difficulty','family_suitability','photo_subject_and_license',...missingLanguages.map(l=>'translation_'+l)],status:'review'};
+ const cardDraft={id:entity.id.toLowerCase(),labelByLanguage:labels,description:descriptions,categoryHint:categoryHints.length===1?categoryHints[0]:null,categories:categoryHints,taxonomyVersion:2,typeQids:types,coordinates,officialWebsite,minutes:null,season:null,booking:null,accessibility:null,section:null,photo:null,hours:null,transport:null,physicalDifficulty:null,familySuitability:null,excursionType:null,sourceEvidence:{identity:'https://www.wikidata.org/wiki/'+entity.id,categoryTypes:types,administrativeQids:uniqueIds(entity,'P131'),countryQids:uniqueIds(entity,'P17')},reviewRequired:['tourism_relevance','location','category','section','duration','season','booking','accessibility','hours','transport','physical_difficulty','family_suitability','photo_subject_and_license',...missingLanguages.map(l=>'translation_'+l)],status:'review'};
  return {qid:entity.id,source:`https://www.wikidata.org/wiki/${entity.id}`,license:'CC0',labels,descriptions,missingLanguages,photoCandidate:typeof photo==='string'?photo:null,photoStatus:typeof photo==='string'?'license_review':'pending',cardDraft,status:'review'};
+}
+// No tokens and no external requests: derive only what the existing evidence
+// supports. A template is a draft classification description, not a translation
+// of arbitrary source prose. Never infer availability or promote a record.
+export function enrichCandidate(item,{cityQid=null,method=null,countryQid=null,observedAt=null}={}){
+ const d=item?.cardDraft;
+ if(!d||!qid(item?.qid)||d.id!==item.qid.toLowerCase())return item;
+ const typeQids=[...new Set((Array.isArray(d.typeQids)?d.typeQids:[]).filter(qid))];
+ const rules=typeQids.filter(t=>Object.hasOwn(TYPE_RULES,t));
+ const categories=[...new Set(rules.flatMap(t=>TYPE_RULES[t].categories))];
+ const admin=Array.isArray(d.sourceEvidence?.administrativeQids)?d.sourceEvidence.administrativeQids:[];
+ const countries=Array.isArray(d.sourceEvidence?.countryQids)?d.sourceEvidence.countryQids:[];
+ const conflict=qid(countryQid)&&countries.length>0&&!countries.includes(countryQid);
+ const location=!conflict&&qid(cityQid)&&validCoordinates(d.coordinates)&&
+  (admin.includes(cityQid)||method==='wikidata')?'source_supported':conflict?'country_conflict':'unverified';
+ const labels={},description={},languageEvidence={};
+ const canonical=LANGS.find(l=>validText(item.labels?.[l],250));
+ // Multiple classes can be contradictory. Only synthesize wording with exactly one known type.
+ const template=rules.length===1?TYPE_RULES[rules[0]].text:null;
+ for(const [i,l] of LANGS.entries()){
+  const actualName=validText(item.labels?.[l],250),actualDescription=validText(item.descriptions?.[l]);
+  if(actualName)labels[l]=item.labels[l];
+  else if(canonical)labels[l]=item.labels[canonical];
+  if(actualDescription)description[l]=item.descriptions[l];
+  else if(template)description[l]=template[i];
+  languageEvidence[l]={name:actualName?'source':canonical?'canonical_name_fallback':'missing',description:actualDescription?'source':template?'type_template':'missing'};
+ }
+ const missingLanguages=LANGS.filter(l=>!labels[l]||!description[l]);
+ const fallbackLanguages=LANGS.filter(l=>languageEvidence[l].name!=='source'||languageEvidence[l].description!=='source');
+ const gaps=['tourism_relevance','section','duration','season','booking','accessibility','hours','transport','physical_difficulty','family_suitability','photo_subject_and_license'];
+ if(location!=='source_supported')gaps.push('location');
+ if(!categories.length)gaps.push('category');
+ for(const l of fallbackLanguages)gaps.push('translation_'+l);
+ const hardBlockers=['tourism_relevance','section',...(!canonical?['identity_name']:[]),...(location!=='source_supported'?['location']:[]),...(!categories.length?['category']:[]),...missingLanguages.map(l=>'translation_'+l)];
+ const quality={version:1,location,classification:categories.length?'source_type_hint':'unclassified',missingLanguages,fallbackLanguages,hardBlockers,planningGaps:gaps,readyForPublication:false,stage:hardBlockers.length>2?'needs_enrichment':'editorial_review'};
+ return {...item,cardDraft:{...d,categories,categoryHint:categories.length===1?categories[0]:null,labelByLanguage:labels,description,reviewRequired:gaps,quality,sourceEvidence:{...d.sourceEvidence,locationMethod:location==='source_supported'?(admin.includes(cityQid)?'direct_administrative_claim':'wikidata_query_path'):null,cityQid,observedAt,languageEvidence},status:'review'}};
+}
+export function enrichResearchPayload(payload,{countryQid=null,observedAt=null}={}){
+ if(payload?.status!=='review'||!Array.isArray(payload.candidates))return payload;
+ const context={cityQid:payload.cityQid,method:payload.method,countryQid,observedAt};
+ const candidates=payload.candidates.map(x=>enrichCandidate(x,context));
+ const qualities=candidates.map(x=>x.cardDraft?.quality).filter(Boolean);
+ return {...payload,candidates,qualitySummary:{version:1,assessed:qualities.length,classified:qualities.filter(x=>x.classification==='source_type_hint').length,locationSupported:qualities.filter(x=>x.location==='source_supported').length,sixLanguageDrafts:qualities.filter(x=>!x.missingLanguages.length).length,sourceOnlyLanguages:qualities.filter(x=>!x.fallbackLanguages.length).length,needsEnrichment:qualities.filter(x=>x.stage==='needs_enrichment').length,editorialReview:qualities.filter(x=>x.stage==='editorial_review').length,readyForPublication:0}};
 }
 async function json(url,opts={}){const r=await fetch(url,{...opts,signal:AbortSignal.timeout(12000)});if(!r.ok)throw Error(`Source HTTP ${r.status}`);return r.json();}
 export function photoEvidence(file,data){
@@ -37,9 +107,9 @@ export function photoEvidence(file,data){
  try{
  const l=new URL(licenseUrl),t=new URL(info.thumburl),d=new URL(info.descriptionurl);
  const paths={'CC0':'/publicdomain/zero/1.0/','CC0 1.0':'/publicdomain/zero/1.0/','CC BY 4.0':'/licenses/by/4.0/','CC BY-SA 4.0':'/licenses/by-sa/4.0/','CC BY-SA 3.0':'/licenses/by-sa/3.0/'};
- if([l,t,d].some(u=>u.protocol!=='https:'||u.username||u.password)||l.hostname!=='creativecommons.org'||l.pathname!==paths[license]||!['upload.wikimedia.org','thumb.wikimedia.org'].includes(t.hostname)||d.hostname!=='commons.wikimedia.org'||!d.pathname.startsWith('/wiki/File:')||!Number.isFinite(Number(info.thumbwidth))||Number(info.thumbwidth)<PHOTO_POLICY.minimumWidth||Number(info.thumbwidth)>PHOTO_POLICY.researchWidth)return null;
+ if([l,t,d].some(u=>u.protocol!=='https:'||u.username||u.password)||l.hostname!=='creativecommons.org'||l.pathname.replace(/\/?$/,'/')!==paths[license]||!['upload.wikimedia.org','thumb.wikimedia.org'].includes(t.hostname)||d.hostname!=='commons.wikimedia.org'||!d.pathname.startsWith('/wiki/File:')||!Number.isFinite(Number(info.thumbwidth))||Number(info.thumbwidth)<PHOTO_POLICY.minimumWidth||Number(info.thumbwidth)>PHOTO_POLICY.researchWidth)return null;
  }catch(_){return null;}
- return {file,license,licenseUrl,authorMetadata:author,thumbUrl:info.thumburl,source:info.descriptionurl,thumbWidth:info.thumbwidth,optimization:{format:PHOTO_POLICY.format,targetBytes:PHOTO_POLICY.targetBytes,maxBytes:PHOTO_POLICY.maxBytes,status:'pending'},status:'review'};
+ return {file,license,licenseUrl:'https://creativecommons.org'+({'CC0':'/publicdomain/zero/1.0/','CC0 1.0':'/publicdomain/zero/1.0/','CC BY 4.0':'/licenses/by/4.0/','CC BY-SA 4.0':'/licenses/by-sa/4.0/','CC BY-SA 3.0':'/licenses/by-sa/3.0/'})[license],authorMetadata:author,thumbUrl:info.thumburl,source:info.descriptionurl,thumbWidth:info.thumbwidth,optimization:{format:PHOTO_POLICY.format,targetBytes:PHOTO_POLICY.targetBytes,maxBytes:PHOTO_POLICY.maxBytes,status:'pending'},status:'review'};
 }
 async function commons(file){return json('https://commons.wikimedia.org/w/api.php?action=query&format=json&prop=imageinfo&iiprop=url%7Cextmetadata&iiurlwidth='+PHOTO_POLICY.researchWidth+'&titles='+encodeURIComponent('File:'+file),{headers:{'User-Agent':USER_AGENT}});}
 async function sparql(query){return json(wikidata+'?format=json&query='+encodeURIComponent(query),{headers:{'User-Agent':USER_AGENT,Accept:'application/sparql-results+json'}});}
@@ -71,7 +141,7 @@ export async function nearbyResearch(job,{api=getApi,resolveCountry=countryIds,f
  const data=await api(wdApi,{action:'wbgetentities',ids:places.join('|'),props:'labels|descriptions|claims',languages:LANGS.join('|')});
  const candidates=places.map(p=>candidate(data?.entities?.[p])).filter(Boolean);
  await enrichPhotos(candidates,fetchPhoto);
- return {status:'review',cityQid:id,reason:'nearby_candidates_need_tourism_review',candidates};
+ return {status:'review',cityQid:id,countryQid:country[0],reason:'nearby_candidates_need_tourism_review',candidates};
 }
 export async function research(job,{query=sparql,fetchPhoto=commons,fetchEntities=async ids=>json('https://www.wikidata.org/w/api.php?action=wbgetentities&format=json&props=labels%7Cdescriptions%7Cclaims&languages=es%7Cen%7Cde%7Cfr%7Cpt%7Cit&ids='+ids.join('%7C'),{headers:{'User-Agent':USER_AGENT}})}={}){
  const resolved=ids(await query(cityQuery(job.city_name,job.country_code)),'city');
@@ -85,7 +155,7 @@ export async function research(job,{query=sparql,fetchPhoto=commons,fetchEntitie
 
 // Shared, bounded photo evidence collection; never promotes an image to published.
 async function enrichPhotos(candidates,fetchPhoto){
- const selected=candidates.filter(x=>x.photoCandidate).slice(0,5);
+ const selected=candidates.filter(x=>x.photoCandidate).sort((a,b)=>Number(!!b.cardDraft?.categories?.length)-Number(!!a.cardDraft?.categories?.length)).slice(0,5);
  for(let i=0;i<selected.length;i+=2){
   await Promise.all(selected.slice(i,i+2).map(async item=>{
    try{item.photoEvidence=photoEvidence(item.photoCandidate,await fetchPhoto(item.photoCandidate));}catch(_){item.photoEvidence=null;}
