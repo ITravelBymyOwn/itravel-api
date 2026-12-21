@@ -1,4 +1,4 @@
-import {LIMITS,webpMetadata} from './policy.mjs';
+import {LIMITS,webpMetadata,approvedInput} from './policy.mjs';
 export const BUCKET='itbmo-smart-catalog-photo-qa';
 // Only this previously verified output is permitted to be persisted by the pilot.
 export const PILOT_HASH='b7726eb997dde8e6437a6648f4e000e8b46d3f24cbd3bfbef67b06c554744944';
@@ -8,6 +8,15 @@ export async function persistPilot({projectUrl,key,bytes,photo,cityId,itemId},fe
  if(projectUrl!==QA||!key||cityId!=='ES-barcelona'||itemId!=='boqueria')throw Error('storage_pilot_guard');
  const file=webpMetadata(bytes),hash=await digest(bytes);
  if(hash!==PILOT_HASH||!file.targetMet)throw Error('storage_pilot_hash_mismatch');
+ return storeVerified({key,bytes,photo,cityId,itemId,file,hash},fetcher);
+}
+// Only a verified, leased ready record supplied by the worker can be prepared.
+export async function persistApproved({projectUrl,key,bytes,row},fetcher=fetch){
+ if(projectUrl!==QA||!key||!row||typeof row.city_id!=='string'||typeof row.item_id!=='string'||!row.city_id||!row.item_id)throw Error('storage_guard');
+ const photo=approvedInput(row),file=webpMetadata(bytes),hash=await digest(bytes);
+ return storeVerified({key,bytes,photo,cityId:row.city_id,itemId:row.item_id,file,hash},fetcher);
+}
+async function storeVerified({key,bytes,photo,cityId,itemId,file,hash},fetcher){
  const path=`sha256/${hash}.webp`;
  const call=(endpoint,opts={})=>fetcher(`${QA}/storage/v1/${endpoint}`,{...opts,redirect:'error',signal:AbortSignal.timeout(10000),headers:{apikey:key,Authorization:`Bearer ${key}`,...opts.headers}});
  const checkBucket=async()=>{
