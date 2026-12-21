@@ -34,3 +34,22 @@ test('private storage pilot cannot target production, unapproved entity or a dif
  await assert.rejects(persistPilot({...base,itemId:'other'},never),/storage_pilot_guard/);
  await assert.rejects(persistPilot(base,never),/storage_pilot_hash_mismatch/);
 });
+
+test('general approved-photo storage is restricted and reuses verified bytes',async()=>{
+ const {persistApproved,BUCKET}=await import('../supabase/functions/smart-catalog-photo-prepare/storage.mjs');
+ const bytes=image('WEBP',480,320);
+ const base={projectUrl:'https://gpfoqnnznncqisunmrlc.supabase.co',key:'test-only',bytes,row:{...row,city_id:'country-city',item_id:'place'}};
+ const never=()=>assert.fail('unapproved input must not contact storage');
+ await assert.rejects(persistApproved({...base,row:{...base.row,status:'quality_review'}},never),/unapproved_photo/);
+ await assert.rejects(persistApproved({...base,projectUrl:'https://production.supabase.co'},never),/storage_guard/);
+ let stored=false,posts=0;
+ const fetcher=async(url,init)=>{
+   const path=new URL(url).pathname;
+   if(path.endsWith('/bucket'))return Response.json([{id:BUCKET,public:false,file_size_limit:60000,allowed_mime_types:['image/webp']}]);
+   if(path.includes('/object/authenticated/'))return stored?new Response(bytes,{headers:{'content-type':'image/webp'}}):new Response(null,{status:404});
+   if(init.method==='POST'){posts++;assert.equal(init.headers['x-upsert'],'false');assert.equal(init.headers['Content-Type'],'image/webp');stored=true;return Response.json({ok:true});}
+   assert.fail('unexpected request');
+ };
+ const first=await persistApproved(base,fetcher);assert.equal(first.reused,false);
+ const second=await persistApproved(base,fetcher);assert.equal(second.reused,true);assert.equal(first.sha256,second.sha256);assert.equal(posts,1);
+});
