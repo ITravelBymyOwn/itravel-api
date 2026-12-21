@@ -25,3 +25,12 @@ test('download rejects redirects, type mismatches and over-budget payloads',asyn
  await assert.rejects(downloadJpeg(row.evidence.photo.url,async()=>new Response(jpeg,{headers:{'Content-Type':'text/html'}})));
  await assert.rejects(downloadJpeg(row.evidence.photo.url,async()=>new Response(new Uint8Array(1000001),{headers:{'Content-Type':'image/jpeg'}})));
 });
+
+test('private storage pilot cannot target production, unapproved entity or a different binary',async()=>{
+ const {persistPilot}=await import('../supabase/functions/smart-catalog-photo-prepare/storage.mjs');
+ const base={projectUrl:'https://gpfoqnnznncqisunmrlc.supabase.co',key:'test-only',bytes:image('WEBP',480,320),photo:approvedInput(row),cityId:'ES-barcelona',itemId:'boqueria'};
+ const never=()=>assert.fail('no external request permitted for rejected input');
+ await assert.rejects(persistPilot({...base,projectUrl:'https://not-qa.supabase.co'},never),/storage_pilot_guard/);
+ await assert.rejects(persistPilot({...base,itemId:'other'},never),/storage_pilot_guard/);
+ await assert.rejects(persistPilot(base,never),/storage_pilot_hash_mismatch/);
+});
