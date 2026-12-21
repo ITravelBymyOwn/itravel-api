@@ -16,7 +16,16 @@ export function candidate(entity){
  if(!qid(entity?.id))return null;
  const labels={},descriptions={};for(const lang of LANGS){const l=entity.labels?.[lang]?.value,d=entity.descriptions?.[lang]?.value;if(typeof l==='string'&&l.trim())labels[lang]=l;if(typeof d==='string'&&d.trim())descriptions[lang]=d;}
  const photo=entity.claims?.P18?.[0]?.mainsnak?.datavalue?.value;
- return {qid:entity.id,source:`https://www.wikidata.org/wiki/${entity.id}`,license:'CC0',labels,descriptions,missingLanguages:LANGS.filter(l=>!labels[l]||!descriptions[l]),photoCandidate:typeof photo==='string'?photo:null,photoStatus:typeof photo==='string'?'license_review':'pending',status:'review'};
+ const types=[...new Set((entity.claims?.P31||[]).map(c=>c?.mainsnak?.datavalue?.value?.id).filter(qid))];
+ const directCategories={Q33506:'museum',Q22698:'nature'}; // exact Wikidata instance-of only, no guessed subclasses
+ const categoryHints=[...new Set(types.map(t=>directCategories[t]).filter(Boolean))];
+ const coordinate=entity.claims?.P625?.[0]?.mainsnak?.datavalue?.value;
+ const coordinates=Number.isFinite(coordinate?.latitude)&&Number.isFinite(coordinate?.longitude)&&Math.abs(coordinate.latitude)<=90&&Math.abs(coordinate.longitude)<=180&&(!coordinate.globe||coordinate.globe.endsWith('/Q2'))?{lat:coordinate.latitude,lon:coordinate.longitude}:null;
+ const website=entity.claims?.P856?.[0]?.mainsnak?.datavalue?.value;
+ let officialWebsite=null;try{if(typeof website==='string'&&new URL(website).protocol==='https:')officialWebsite=website;}catch(_){}
+ const missingLanguages=LANGS.filter(l=>!labels[l]||!descriptions[l]);
+ const cardDraft={id:entity.id.toLowerCase(),labelByLanguage:labels,description:descriptions,categoryHint:categoryHints.length===1?categoryHints[0]:null,typeQids:types,coordinates,officialWebsite,minutes:null,season:null,booking:null,accessibility:null,section:null,photo:null,reviewRequired:['tourism_relevance','location','category','section','duration','season','booking','accessibility','photo_subject_and_license',...missingLanguages.map(l=>'translation_'+l)],status:'review'};
+ return {qid:entity.id,source:`https://www.wikidata.org/wiki/${entity.id}`,license:'CC0',labels,descriptions,missingLanguages,photoCandidate:typeof photo==='string'?photo:null,photoStatus:typeof photo==='string'?'license_review':'pending',cardDraft,status:'review'};
 }
 async function json(url,opts={}){const r=await fetch(url,{...opts,signal:AbortSignal.timeout(12000)});if(!r.ok)throw Error(`Source HTTP ${r.status}`);return r.json();}
 export function photoEvidence(file,data){
@@ -83,6 +92,7 @@ export async function researchWithFallback(job,{primary=research,fallback=nearby
  let result,primaryError;
  try{result=await primary(job);}catch(e){primaryError=sourceError(e);}
  if(result?.candidates?.length)return {...result,method:'wikidata'};
+ if(primaryError==='Source HTTP 429')return {status:'failed',reason:'rate_limited',primary:primaryError,candidates:[]};
  // An ambiguous lookup can mean multiple same-name cities in one country. Keep
  // that ambiguity visible rather than allowing a secondary provider to pick one.
  if(result?.reason==='ambiguous_city')return {...result,method:'wikidata'};
