@@ -236,3 +236,24 @@ test('approved remote catalog photos are bound to the exact city and item; raw e
  assert.equal(engine.verifiedPhoto(city,{...item,photo:{...photo,licenseUrl:'https://creativecommons.org/licenses/by/4.0/'}}),null);
  assert.equal(engine.verifiedPhoto(city,{...item,photo:{...photo,url:'http://upload.wikimedia.org/example.jpg'}}),null);
 });
+
+test('all agreed taxonomy facets are accepted and multiple categories never duplicate a place',()=>{
+ const city=structuredClone(engine.getCity('Paris','FR'));
+ city.id='FR-taxonomytest';city.aliases=['TaxonomyTest'];
+ city.attractions[0].categories=['heritage','art','imperdibles','science','craft','industrial','rural','eco','sport','archaeology','hidden','unique','family','shopping','urban','adventure'];
+ const stay={countryCode:'FR',place:'TaxonomyTest',startDate:'2027-01-01',days:3};
+ assert.ok(engine.registerCity(city,stay));
+ for(const k of city.attractions[0].categories)assert.equal(engine.stayAttractions(stay,city,'es','',k).filter(x=>x.id===city.attractions[0].id).length,1);
+ assert.ok(engine.categoryOptions(city.attractions,'attractions').includes('science'));
+ assert.ok(!engine.categoryOptions(city.attractions,'attractions').includes('lodging'));
+ assert.deepEqual(engine.itemCategories({category:'nature',categories:['nature'],months:[1]},'attractions'),['nature','seasonal']);
+ engine.cities.pop();
+});
+test('taxonomy validation rejects duplicates, malformed arrays and unknown categories',()=>{
+ const base=structuredClone(engine.getCity('Paris','FR'));base.id='FR-taxonomytest';base.aliases=['TaxonomyTest'];
+ const stay={countryCode:'FR',place:'TaxonomyTest'};
+ for(const categories of [['science','science'],['unknown'],'science',null]){
+  const city=structuredClone(base);city.attractions[0].categories=categories;assert.equal(engine.registerCity(city,stay),null);
+ }
+ const city=structuredClone(base);city.attractions[0]=null;assert.equal(engine.registerCity(city,stay),null);
+});
