@@ -1,4 +1,4 @@
-import { researchWithFallback, researchCatalogPhoto, enrichResearchPayload, validateCatalogPhotoIdentity } from "./research.mjs";
+import { researchWithFallback, researchCatalogPhoto, enrichResearchPayload, validateCatalogPhotoIdentity, rehydrateLegacyPayload } from "./research.mjs";
 const QA="https://gpfoqnnznncqisunmrlc.supabase.co";
 const respond=(status:number,data:unknown)=>new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
 Deno.serve(async (req:Request)=>{
@@ -15,9 +15,10 @@ Deno.serve(async (req:Request)=>{
   }
   // Backfill current quality-review items without touching approval or source queue leases.
   const requestUrl=new URL(req.url);
-  if(requestUrl.searchParams.get("mode")==="validate_photo_identity"){
+  const mode=requestUrl.searchParams.get("mode");
+  if(mode==="validate_photo_identity"||mode==="enrich_review_batch"||mode==="rehydrate_review"){
     const city=requestUrl.searchParams.get("city"),item=requestUrl.searchParams.get("item");
-    if(!city||!item||!(/^[A-Za-z0-9-]{1,120}$/).test(city)||!(/^[A-Za-z0-9-]{1,120}$/).test(item))return respond(400,{ok:false});
+    if(mode==="validate_photo_identity"&&(!city||!item||!(/^[A-Za-z0-9-]{1,120}$/).test(city)||!(/^[A-Za-z0-9-]{1,120}$/).test(item)))return respond(400,{ok:false});
     const headers={apikey:key,Authorization:"Bearer "+key};
     const rest=async(path:string,params:Record<string,string>,init:RequestInit={})=>{
       const r=await fetch(QA+"/rest/v1/"+path+"?"+new URLSearchParams(params),{...init,headers:{...headers,...init.headers},signal:AbortSignal.timeout(10000)});
@@ -27,6 +28,31 @@ Deno.serve(async (req:Request)=>{
       const cfg=await rest("smart_catalog_worker_control",{select:"token_hash",id:"eq.true"});
       const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(token))),x=>x.toString(16).padStart(2,"0")).join("");
       if(!Array.isArray(cfg)||cfg.length!==1||cfg[0].token_hash!==hash)return respond(401,{ok:false});
+      if(mode==="rehydrate_review"){
+        if(!city||!(/^[A-Za-z0-9-]{1,120}$/).test(city))return respond(400,{ok:false});
+        const rows=await rest("smart_catalog_cities",{select:"id,status,payload,updated_at,country_code",id:"eq."+city,status:"eq.review"});
+        if(rows.length!==1)return respond(409,{ok:false,reason:"not_in_review"});
+        const row=rows[0];if(row.payload?.legacyUpgrade)return respond(200,{ok:true,reason:"already_hydrated"});
+        const payload=await rehydrateLegacyPayload(row.payload,row.country_code);
+        if(!payload)return respond(200,{ok:true,reason:"no_verified_legacy_upgrade"});
+        const updated=await rest("smart_catalog_cities",{id:"eq."+city,status:"eq.review",updated_at:"eq."+row.updated_at},{method:"PATCH",headers:{"Content-Type":"application/json",Prefer:"return=representation"},body:JSON.stringify({payload,updated_at:new Date().toISOString()})});
+        if(updated?.length!==1)return respond(409,{ok:false,reason:"review_changed"});
+        return respond(200,{ok:true,city,hydrated:payload.legacyUpgrade.hydrated,quality:payload.qualitySummary,publication:"not_published"});
+      }
+      if(mode==="enrich_review_batch"){
+        const ids=(requestUrl.searchParams.get("cities")||"").split(",");
+        if(ids.length<1||ids.length>5||ids.some(id=>!(/^[A-Za-z0-9-]{1,120}$/).test(id)))return respond(400,{ok:false});
+        const rows=await rest("smart_catalog_cities",{select:"id,status,payload,updated_at",id:"in.("+ids.join(",")+")",status:"eq.review"});
+        const results=[];
+        for(const row of rows){
+          const prev=row.payload;
+          if(prev?.status!=="review"||!Array.isArray(prev.candidates)||prev.candidates.length>25||prev.qualitySummary?.version===2||prev.reviewedAt||prev.approvedAt){results.push({city:row.id,reason:"skip"});continue;}
+          const payload=enrichResearchPayload(prev,{countryQid:prev.countryQid||null});
+          const updated=await rest("smart_catalog_cities",{id:"eq."+row.id,status:"eq.review",updated_at:"eq."+row.updated_at},{method:"PATCH",headers:{"Content-Type":"application/json",Prefer:"return=representation"},body:JSON.stringify({payload,updated_at:new Date().toISOString()})});
+          results.push({city:row.id,reason:updated?.length===1?"enriched":"review_changed",quality:payload.qualitySummary});
+        }
+        return respond(200,{ok:true,mode:"enrich_review_batch",results,publication:"not_published"});
+      }
       const rows=await rest("smart_catalog_photo_queue",{select:"city_id,item_id,subject,status,evidence,updated_at",city_id:"eq."+city,item_id:"eq."+item,status:"eq.quality_review"});
       if(rows.length!==1)return respond(409,{ok:false,reason:"not_in_review"});
       const prev=rows[0];
@@ -57,7 +83,7 @@ Deno.serve(async (req:Request)=>{
     return {status:result,candidates:payload.candidates?.length||0};
   }
   const [city,photo]=await Promise.allSettled([cityWork(),photoWork()]);
-  const result=(r:PromiseSettledResult<unknown>)=>r.status==="fulfilled"?r.value:{status:"retry_later"};
+  const result=(r:PromiseSettledResult<unknown>)=>r.status==="fulfilled"?r.value:{status:"retry_later",reason:r.reason instanceof Error&&/^rpc_[0-9]{3}$/.test(r.reason.message)?r.reason.message:"worker_error"};
   if(city.status==="fulfilled"&&(city.value as {status:string}).status==="unauthorized")return respond(401,{ok:false});
   return respond(city.status==="rejected"&&photo.status==="rejected"?503:200,{ok:city.status==="fulfilled"||photo.status==="fulfilled",city:result(city),photo:result(photo)});
 });
