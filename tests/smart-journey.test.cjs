@@ -152,7 +152,7 @@ test('pre-payment details survive JSON resume and seed paid preferences without 
  assert.deepEqual(engine.routePreferenceSeed([{...copy,place:'Akureyri'}],'Akureyri'),{});
  assert.deepEqual(engine.routePreferenceSeed([{...copy,transitOnly:true}],'Reykjavík'),{});
  assert.deepEqual(engine.routePreferenceSeed([copy,{...copy,countryCode:'CA'}],'Reykjavík'),{});
- assert.match(plannerSource,/routePreferenceSeed\(engine.state.tripStory\?\.stays/);
+ assert.match(plannerSource,/routePreferenceSeed\?\.\(engine.state.tripStory\?\.stays/);
  assert.match(plannerSource,/onChange:details=>\{st\.routePreferences=details;saveBuilderSession\(\);\}/);
 });
 test('repeated stays do not guess conflicting scalar details and manual destinations work',()=>{
@@ -160,4 +160,12 @@ test('repeated stays do not guess conflicting scalar details and manual destinat
  const other={...st,routePreferences:{...st.routePreferences,pace:'intense',lodgingText:'B',mustDo:'Museum\nPark'}};
  assert.deepEqual(engine.routePreferenceSeed([st,other],'Unknown'),{mustDo:'Museum\nPark',lodgingChoice:'hotel'});
  assert.equal(engine.routeDraft({...st,place:'Other'}).pace,undefined);
+});
+
+test('route seed replaces untouched defaults but never confirmed or explicit paid choices',()=>{
+ const defaults={saved:false,localTransport:'recommend',pace:'balanced',lodgingChoice:''};
+ const seed={localTransport:'public',pace:'relaxed',lodgingChoice:'area'};
+ assert.deepEqual(engine.mergeRoutePreferenceSeed(defaults,defaults,seed),{saved:false,...seed});
+ assert.deepEqual(engine.mergeRoutePreferenceSeed(defaults,{...defaults,saved:true},seed),{...defaults,saved:true});
+ assert.equal(engine.mergeRoutePreferenceSeed(defaults,{...defaults,localTransport:'car'},seed).localTransport,'car');
 });
