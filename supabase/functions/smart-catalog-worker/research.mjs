@@ -26,7 +26,7 @@ const TYPE_RULES=Object.freeze({
 });
 // Always exclude deprecated claims; preferred claims override normal ones.
 function rankedClaims(entity,property){
- const rows=(Array.isArray(entity?.claims?.[property])?entity.claims[property]:[]).filter(c=>c?.rank!=='deprecated'&&c?.mainsnak?.datavalue?.value!==undefined);
+ const rows=(Array.isArray(entity?.claims?.[property])?entity.claims[property]:[]).filter(c=>c?.rank!=='deprecated'&&!c?.qualifiers?.P582?.length&&c?.mainsnak?.datavalue?.value!==undefined);
  return (rows.some(c=>c.rank==='preferred')?rows.filter(c=>c.rank==='preferred'):rows).map(c=>c.mainsnak.datavalue.value);
 }
 const uniqueIds=(entity,property)=>[...new Set(rankedClaims(entity,property).map(v=>v?.id).filter(qid))];
@@ -162,9 +162,9 @@ export async function nearbyResearch(job,{api=getApi,resolveCountry=countryIds,f
  if(!qid(id)||!Number.isFinite(coord?.lat)||!Number.isFinite(coord?.lon))return {status:'review',reason:'ambiguous_or_missing_city',candidates:[]};
  if(expectedCityQid&&id!==expectedCityQid)return {status:'review',reason:'conflicting_city_identity',candidates:[]};
  const [country,cityData]=await Promise.all([resolveCountry(job.country_code),api(wdApi,{action:'wbgetentities',ids:id,props:'claims|labels',languages:'en|es'})]);
- const entity=cityData?.entities?.[id],types=claimValues(entity,'P31').map(v=>v.id);
- const cityTypes=['Q515','Q1549591','Q3957','Q15284','Q486972','Q174844','Q2983893','Q200250'];
- if(country.length!==1||!claimValues(entity,'P17').some(v=>v.id===country[0])||!types.some(t=>cityTypes.includes(t)))return {status:'review',reason:'unverified_city_identity',candidates:[]};
+ const entity=cityData?.entities?.[id],types=uniqueIds(entity,'P31');
+ const cityTypes=['Q515','Q1549591','Q3957','Q15284','Q486972','Q174844','Q2983893','Q200250','Q1867820'];
+ if(country.length!==1||!uniqueIds(entity,'P17').includes(country[0])||!types.some(t=>cityTypes.includes(t)))return {status:'review',reason:'unverified_city_identity',candidates:[]};
  const nearby=await api(wikiApi,{action:'query',generator:'geosearch',ggscoord:coord.lat+'|'+coord.lon,ggsradius:'10000',ggslimit:'50',prop:'pageprops',ppprop:'wikibase_item'});
  const places=[...new Set(Object.values(nearby?.query?.pages||{}).map(p=>p?.pageprops?.wikibase_item).filter(p=>qid(p)&&p!==id))].slice(0,50);
  if(!places.length)return {status:'review',reason:'no_candidates',cityQid:id,candidates:[]};
