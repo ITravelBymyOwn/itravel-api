@@ -168,3 +168,29 @@ test('Commons license URL without slash is accepted and canonicalized, without r
  photo.extmetadata.LicenseUrl.value='https://creativecommons.org/licenses/by/3.0';
  assert.equal(photoEvidence('Test.jpg',make(photo)),null);
 });
+
+test('nearby hierarchy enriches source-confirmed parent classes and locality in one bounded batch',async()=>{
+ const {enrichNearbyHierarchy,enrichCandidate}=await import('../supabase/functions/smart-catalog-worker/research.mjs');
+ const val=id=>({mainsnak:{datavalue:{value:{id}}}});
+ const point={mainsnak:{datavalue:{value:{latitude:48.8,longitude:2.3}}}};
+ const item=candidate({id:'Q123',labels:{en:{value:'Place'}},claims:{P31:[val('Q555')],P131:[val('Q666')],P625:[point]}});
+ let calls=0;
+ await enrichNearbyHierarchy([item],'Q90',async(_base,params)=>{
+  calls++;assert.equal(params.props,'claims');assert.equal(params.ids,'Q666|Q555');
+  return {entities:{Q555:{id:'Q555',claims:{P279:[val('Q33506')]}},Q666:{id:'Q666',claims:{P131:[val('Q90')]}}}};
+ });
+ assert.equal(calls,1);
+ const d=enrichCandidate(item,{cityQid:'Q90',method:'wikipedia_nearby'}).cardDraft;
+ assert.deepEqual(d.categories,['museum']);assert.equal(d.quality.location,'source_supported');
+ assert.equal(d.sourceEvidence.locationMethod,'two_step_administrative_claim');
+ assert.equal(d.description.es,'Museo.');assert.equal(d.quality.readyForPublication,false);
+});
+test('hierarchy source errors and wrong QID do not invent evidence',async()=>{
+ const {enrichNearbyHierarchy,enrichCandidate}=await import('../supabase/functions/smart-catalog-worker/research.mjs');
+ const val=id=>({mainsnak:{datavalue:{value:{id}}}});
+ const item=candidate({id:'Q123',claims:{P31:[val('Q555')]}});
+ await enrichNearbyHierarchy([item],'Q90',async()=>({entities:{Q555:{id:'Q666',claims:{P279:[val('Q33506')]}}}}));
+ assert.deepEqual(enrichCandidate(item,{}).cardDraft.categories,[]);
+ await enrichNearbyHierarchy([item],'Q90',async()=>{throw Error('Source HTTP 429')});
+ assert.deepEqual(enrichCandidate(item,{}).cardDraft.categories,[]);
+});
