@@ -11,3 +11,8 @@ Applied migrations are archived under docs/qa-migrations (not automatically appl
 
 ## First real review: Salzburg
 The primary source failed and the fallback completed, returning 24 geographically scoped candidates. All had at least one missing language field; irrelevant results were excluded. Official Salzburg tourism sources were used to prepare 8 attractions, 3 excursions and 3 strategic accommodation areas; all 14 descriptions and guides were authored in ES/EN/DE/FR/PT/IT. Published manually in QA only, original research preserved separately in research_evidence; 14 photo tasks pending. Duration ranges are planning estimates, not operating times. Sources and exact reviewed payload: smart-catalog-salzburg-reviewed.json.
+
+## Research reliability increment
+- Primary lookup uses exact Wikidata labels across ES/EN/DE/FR/PT/IT. Empty primary results or unavailable source use one fallback; multiple matching city QIDs do not trigger guessing. A known primary QID is checked against fallback identity.
+- Both paths gather at most five photo metadata candidates per run (two concurrent requests maximum), still subject to manual license, subject and attribution review. No automatic publication or LLM calls.
+- Regression: 31 combined Smart Journey / catalog tests passing with Node 24. Production remains untouched.

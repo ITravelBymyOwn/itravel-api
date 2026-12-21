@@ -6,7 +6,7 @@ const USER_AGENT='ITBMO-Catalog/0.1 (https://itravelbymyown.com; affiliates@itra
 const wikidata='https://query.wikidata.org/sparql';
 export function cityQuery(city,country){
  if(!/^[A-Z]{2}$/.test(country)||typeof city!=='string'||!city.trim()||city.length>120)throw Error('invalid city');
- return `SELECT DISTINCT ?city WHERE { ?country wdt:P297 ${literal(country)}. ?city wdt:P17 ?country; wdt:P31/wdt:P279* wd:Q515; rdfs:label ?name. VALUES ?name { ${literal(city)}@en ${literal(city)}@es } } LIMIT 2`;
+ return `SELECT DISTINCT ?city WHERE { ?country wdt:P297 ${literal(country)}. ?city wdt:P17 ?country; wdt:P31/wdt:P279* wd:Q515; rdfs:label ?name. VALUES ?name { ${LANGS.map(lang=>literal(city)+"@"+lang).join(" ")} } } LIMIT 2`;
 }
 export function attractionsQuery(city){
  if(!qid(city))throw Error('invalid QID');
@@ -41,10 +41,11 @@ const countryIds=async code=>{
  return claimValues(entities?.entities?.[id],'P297').includes(code)?[id]:[];
 };
 const claimValues=(entity,property)=>(entity?.claims?.[property]||[]).map(c=>c?.mainsnak?.datavalue?.value).filter(Boolean);
-export async function nearbyResearch(job,{api=getApi,resolveCountry=countryIds}={}){
+export async function nearbyResearch(job,{api=getApi,resolveCountry=countryIds,fetchPhoto=commons,expectedCityQid=null}={}){
  const hits=await api(wikiApi,{action:'query',titles:job.city_name,redirects:'1',prop:'pageprops|coordinates',ppprop:'wikibase_item',colimit:'1'});
  const page=Object.values(hits?.query?.pages||{})[0],id=page?.pageprops?.wikibase_item,coord=page?.coordinates?.[0];
  if(!qid(id)||!Number.isFinite(coord?.lat)||!Number.isFinite(coord?.lon))return {status:'review',reason:'ambiguous_or_missing_city',candidates:[]};
+ if(expectedCityQid&&id!==expectedCityQid)return {status:'review',reason:'conflicting_city_identity',candidates:[]};
  const [country,cityData]=await Promise.all([resolveCountry(job.country_code),api(wdApi,{action:'wbgetentities',ids:id,props:'claims|labels',languages:'en|es'})]);
  const entity=cityData?.entities?.[id],types=claimValues(entity,'P31').map(v=>v.id);
  const cityTypes=['Q515','Q1549591','Q3957','Q15284','Q486972','Q174844','Q2983893','Q200250'];
@@ -54,17 +55,42 @@ export async function nearbyResearch(job,{api=getApi,resolveCountry=countryIds}=
  if(!places.length)return {status:'review',reason:'no_candidates',cityQid:id,candidates:[]};
  const data=await api(wdApi,{action:'wbgetentities',ids:places.join('|'),props:'labels|descriptions|claims',languages:LANGS.join('|')});
  const candidates=places.map(p=>candidate(data?.entities?.[p])).filter(Boolean);
+ await enrichPhotos(candidates,fetchPhoto);
  return {status:'review',cityQid:id,reason:'nearby_candidates_need_tourism_review',candidates};
 }
 export async function research(job,{query=sparql,fetchPhoto=commons,fetchEntities=async ids=>json('https://www.wikidata.org/w/api.php?action=wbgetentities&format=json&props=labels%7Cdescriptions%7Cclaims&languages=es%7Cen%7Cde%7Cfr%7Cpt%7Cit&ids='+ids.join('%7C'),{headers:{'User-Agent':USER_AGENT}})}={}){
  const resolved=ids(await query(cityQuery(job.city_name,job.country_code)),'city');
- if(resolved.length!==1)return {status:'review',reason:'ambiguous_or_missing_city',candidates:[]};
+ if(resolved.length!==1)return {status:'review',reason:resolved.length>1?'ambiguous_city':'ambiguous_or_missing_city',candidates:[]};
  const places=ids(await query(attractionsQuery(resolved[0])),'item').slice(0,25);
  if(!places.length)return {status:'review',reason:'no_candidates',cityQid:resolved[0],candidates:[]};
  const data=await fetchEntities(places);const candidates=places.map(id=>candidate(data.entities?.[id])).filter(Boolean);
- // At most five image metadata lookups per run, sequential, no bulk scraping.
- for(const item of candidates.filter(x=>x.photoCandidate).slice(0,5)){
-  try{item.photoEvidence=photoEvidence(item.photoCandidate,await fetchPhoto(item.photoCandidate));}catch(_){item.photoEvidence=null;}
- }
+ await enrichPhotos(candidates,fetchPhoto);
  return {status:'review',cityQid:resolved[0],candidates};
+}
+
+// Shared, bounded photo evidence collection; never promotes an image to published.
+async function enrichPhotos(candidates,fetchPhoto){
+ const selected=candidates.filter(x=>x.photoCandidate).slice(0,5);
+ for(let i=0;i<selected.length;i+=2){
+  await Promise.all(selected.slice(i,i+2).map(async item=>{
+   try{item.photoEvidence=photoEvidence(item.photoCandidate,await fetchPhoto(item.photoCandidate));}catch(_){item.photoEvidence=null;}
+  }));
+ }
+}
+const sourceError=x=>x instanceof Error&&/^Source HTTP [0-9]{3}$/.test(x.message)?x.message:'source_timeout_or_transport';
+// A transport failure or empty result gets one fallback, but a known QID must match.
+export async function researchWithFallback(job,{primary=research,fallback=nearbyResearch}={}){
+ let result,primaryError;
+ try{result=await primary(job);}catch(e){primaryError=sourceError(e);}
+ if(result?.candidates?.length)return {...result,method:'wikidata'};
+ // An ambiguous lookup can mean multiple same-name cities in one country. Keep
+ // that ambiguity visible rather than allowing a secondary provider to pick one.
+ if(result?.reason==='ambiguous_city')return {...result,method:'wikidata'};
+ try{
+  const secondary=await fallback(job,{expectedCityQid:result?.cityQid||null});
+  if(result?.cityQid&&secondary?.cityQid&&result.cityQid!==secondary.cityQid)return {status:'review',reason:'conflicting_city_identity',candidates:[]};
+  return {...secondary,method:'wikipedia_nearby',primaryReason:result?.reason||primaryError};
+ }catch(e){
+  return {status:'failed',reason:'source_unavailable',primary:result?.reason||primaryError,fallback:sourceError(e)};
+ }
 }

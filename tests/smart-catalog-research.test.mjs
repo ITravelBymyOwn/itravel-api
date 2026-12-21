@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {cityQuery,attractionsQuery,candidate,research,photoEvidence} from '../scripts/smart-catalog-research.mjs';
+import {cityQuery,attractionsQuery,candidate,research,photoEvidence,researchWithFallback} from '../scripts/smart-catalog-research.mjs';
 test('queries bound and reject invalid QIDs/country',()=>{
  assert.throws(()=>cityQuery('Paris','XX }'));assert.throws(()=>attractionsQuery('Q1 }'));
  assert.match(cityQuery('Paris','FR'),/LIMIT 2/);assert.match(attractionsQuery('Q90'),/LIMIT 25/);
@@ -31,4 +31,41 @@ test('nearby fallback verifies city country and never publishes',async()=>{
  assert.equal(result.status,'review');assert.equal(result.candidates.length,1);
  const mismatch=await nearbyResearch({city_name:'Paris',country_code:'US'},{api,resolveCountry:async()=>['Q30']});
  assert.equal(mismatch.reason,'unverified_city_identity');assert.equal(mismatch.candidates.length,0);
+});
+
+test('city query supports exact labels in all six languages',()=>{
+ const query=cityQuery('München','DE');
+ for(const lang of ['es','en','de','fr','pt','it'])assert.ok(query.includes('"München"@'+lang));
+});
+test('fallback is used for missing and empty primary results with known identity preserved',async()=>{
+ let n=0;
+ const out=await researchWithFallback({city_name:'Paris',country_code:'FR'},{primary:async()=>({status:'review',reason:'no_candidates',cityQid:'Q90',candidates:[]}),fallback:async(_job,{expectedCityQid})=>{n++;assert.equal(expectedCityQid,'Q90');return {status:'review',cityQid:'Q90',candidates:[{qid:'Q1'}]};}});
+ assert.equal(n,1);assert.equal(out.method,'wikipedia_nearby');assert.equal(out.primaryReason,'no_candidates');assert.equal(out.status,'review');
+});
+test('ambiguous primary identity is never guessed, successful candidates skip fallback',async()=>{
+ for(const result of [{status:'review',reason:'ambiguous_city',candidates:[]},{status:'review',cityQid:'Q90',candidates:[{qid:'Q1'}]}]){
+  const out=await researchWithFallback({}, {primary:async()=>result,fallback:async()=>assert.fail('must not call fallback')});
+  assert.equal(out.method,'wikidata');assert.equal(out.status,'review');
+ }
+});
+test('conflicting city identity is rejected and failures remain retryable',async()=>{
+ const conflict=await researchWithFallback({}, {primary:async()=>({status:'review',cityQid:'Q90',reason:'no_candidates',candidates:[]}),fallback:async()=>({status:'review',cityQid:'Q91',candidates:[{qid:'Q1'}]})});
+ assert.equal(conflict.reason,'conflicting_city_identity');assert.deepEqual(conflict.candidates,[]);
+ const fail=await researchWithFallback({}, {primary:async()=>{throw Error('Source HTTP 503')},fallback:async()=>{throw Error('private message')}});
+ assert.deepEqual(fail,{status:'failed',reason:'source_unavailable',primary:'Source HTTP 503',fallback:'source_timeout_or_transport'});
+});
+test('nearby fallback searches image rights metadata in bounded review-only mode',async()=>{
+ const {nearbyResearch}=await import('../scripts/smart-catalog-research.mjs');
+ const val=id=>({mainsnak:{datavalue:{value:{id}}}}), ids=Array.from({length:8},(_,i)=>'Q'+(100+i));
+ let photoCalls=0;
+ const api=async(_base,params)=>{
+  if(params.titles)return {query:{pages:{1:{pageprops:{wikibase_item:'Q90'},coordinates:[{lat:48.85,lon:2.35}]}}}};
+  if(params.ids==='Q90')return {entities:{Q90:{claims:{P17:[val('Q142')],P31:[val('Q515')]}}}};
+  if(params.generator)return {query:{pages:Object.fromEntries(ids.map((id,i)=>[i,{pageprops:{wikibase_item:id}}]))}};
+  return {entities:Object.fromEntries(ids.map(id=>[id,{id,claims:{P18:[{mainsnak:{datavalue:{value:id+'.jpg'}}}]}}]))};
+ };
+ const out=await nearbyResearch({city_name:'Paris',country_code:'FR'},{api,resolveCountry:async()=>['Q142'],fetchPhoto:async()=>{photoCalls++;return {};},expectedCityQid:'Q90'});
+ assert.equal(photoCalls,5);assert.equal(out.candidates.length,8);assert.ok(out.candidates.every(x=>x.status==='review'&&x.photoStatus==='license_review'));
+ const conflict=await nearbyResearch({city_name:'Paris',country_code:'FR'},{api,resolveCountry:async()=>['Q142'],expectedCityQid:'Q91'});
+ assert.equal(conflict.reason,'conflicting_city_identity');
 });
