@@ -434,6 +434,36 @@
   }
 ]);
   const photoManifest=Object.freeze({
+  "ES-barcelona/park-guell": {
+    "title": "Barcelona - Parc Güell - Panorama View on Main square (Parc Güell) 1900-14 by Antoni Gaudí 04.jpg",
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/83/Barcelona_-_Parc_G%C3%BCell_-_Panorama_View_on_Main_square_(Parc_G%C3%BCell)_1900-14_by_Antoni_Gaud%C3%AD_04.jpg/960px-Barcelona_-_Parc_G%C3%BCell_-_Panorama_View_on_Main_square_(Parc_G%C3%BCell)_1900-14_by_Antoni_Gaud%C3%AD_04.jpg",
+    "author": "Txllxt TxllxT",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "subject": "Park Güell",
+    "source": "https://commons.wikimedia.org/wiki/File:Barcelona_-_Parc_G%C3%BCell_-_Panorama_View_on_Main_square_(Parc_G%C3%BCell)_1900-14_by_Antoni_Gaud%C3%AD_04.jpg",
+    "checkedOn": "2026-12-20"
+  },
+  "ES-barcelona/casa-batllo": {
+    "title": "Casa Batlló, Barcelona.jpg",
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3f/Casa_Batll%C3%B3,_Barcelona.jpg/960px-Casa_Batll%C3%B3,_Barcelona.jpg",
+    "author": "Teodoir",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "subject": "Casa Batlló",
+    "source": "https://commons.wikimedia.org/wiki/File:Casa_Batll%C3%B3%2C_Barcelona.jpg",
+    "checkedOn": "2026-12-20"
+  },
+  "ES-barcelona/boqueria": {
+    "title": "Barcelona - Mercat de Sant Josep (la Boqueria) - Entrance.jpg",
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/96/Barcelona_-_Mercat_de_Sant_Josep_(la_Boqueria)_-_Entrance.jpg/960px-Barcelona_-_Mercat_de_Sant_Josep_(la_Boqueria)_-_Entrance.jpg",
+    "author": "Didier Descouens",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "subject": "La Boqueria",
+    "source": "https://commons.wikimedia.org/wiki/File:Barcelona_-_Mercat_de_Sant_Josep_(la_Boqueria)_-_Entrance.jpg",
+    "checkedOn": "2026-12-20"
+  },
 "FR-paris/eiffel": {
     "title": "Paris eiffel.JPG",
     "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d1/Paris_eiffel.JPG/250px-Paris_eiffel.JPG",
