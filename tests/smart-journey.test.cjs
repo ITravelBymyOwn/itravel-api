@@ -257,3 +257,10 @@ test('taxonomy validation rejects duplicates, malformed arrays and unknown categ
  }
  const city=structuredClone(base);city.attractions[0]=null;assert.equal(engine.registerCity(city,stay),null);
 });
+
+test('unknown durations are flagged rather than silently presented as known, and localized names are searchable',()=>{
+ const city=structuredClone(engine.getCity('Paris','FR'));const item=city.attractions[0];item.minutes=null;item.labelByLanguage={de:'Einzigartiges Bauwerk'};
+ const stay={countryCode:'FR',place:'Paris',startDate:'2027-01-01',days:3};
+ assert.equal(engine.attractionCapacity(stay,[item]).unknownDurations,1);
+ assert.equal(engine.stayAttractions(stay,city,'de','Einzigartiges Bauwerk').length,1);
+});
