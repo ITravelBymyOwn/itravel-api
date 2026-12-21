@@ -176,3 +176,24 @@ test('actual engine lodging default recommend does not mask a selected pre-check
  assert.deepEqual(engine.mergeRoutePreferenceSeed(defaults,{saved:false,lodgingChoice:'recommend'},seed),{saved:false,...seed});
  assert.equal(engine.mergeRoutePreferenceSeed(defaults,{saved:true,lodgingChoice:'recommend'},seed).lodgingChoice,'recommend');
 });
+
+test('physical stay contract inherits traveler mobility without importing base must-dos or reservations into excursions',()=>{
+  const source=plannerSource.slice(plannerSource.indexOf('function _v3StayContract_('),plannerSource.indexOf('// An excursion can contain a lunch'));
+  const build=vm.runInNewContext('function _v3PhysicalKey_(s){return String(s||"").toLowerCase()};function _arePoiAliases_(a,b){return a===b};'+source+';_v3StayContract_');
+  const base={pace:'relaxed',localTransport:'public',avoid:'Steep hills',notes:'Prefer short walks',lodgingChoice:'area',lodgingText:'Eixample',mustDo:'Sagrada Família',reservations:'Feb 11 14:00'};
+  const excursion={pace:'balanced',mustDo:'Cathedral'};
+  const contract={place_preferences:{Barcelona:base,Girona:excursion}};
+  const unit={physical_destination:'Girona',physical_key:'girona',base_destination:'Barcelona',unit_type:'DAY_TRIP',days:[3],windows:[]};
+  const out=build(contract,unit);
+  assert.equal(out.place_preference.mustDo,'Cathedral');
+  assert.equal(out.lodging_base,'Eixample');
+  assert.equal(out.base_mobility_context.avoid,'Steep hills');
+  assert.equal(out.base_mobility_context.pace,'relaxed');
+  assert.equal(out.base_mobility_context.mustDo,undefined);
+  assert.equal(out.base_mobility_context.reservations,undefined);
+  assert.match(out.preference_execution_policy.confirmed_reservations,/at least 15 minutes/);
+  assert.equal(build({place_preferences:{Barcelona:base}},unit).place_preference,null);
+  const same=build(contract,{...unit,physical_destination:'Barcelona',physical_key:'barcelona',unit_type:'BASE_STAY'});
+  assert.equal(same.place_preference.reservations,'Feb 11 14:00');
+  assert.equal(same.base_mobility_context,null);
+});
