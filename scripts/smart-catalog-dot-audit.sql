@@ -7,12 +7,27 @@ review as (select payload from public.smart_catalog_cities where status='review'
 quality as (select payload->'qualitySummary' q from review),
 facts as (select payload->'operationalSummary' f from review),
 backfill as (select payload->'operationalBackfill' b from review),
-control as (select budget_day,attempts_today,last_city_claim_at,photo_budget_day,photo_attempts_today,last_photo_claim_at from public.smart_catalog_worker_control where id),
+control as (select budget_day,attempts_today,last_city_claim_at,photo_budget_day,photo_attempts_today,last_photo_claim_at,catalog_languages from public.smart_catalog_worker_control where id),
+language_rows as (select unnest(catalog_languages) lang from control),
+review_cards as (select x.item->'cardDraft' d from review cross join lateral jsonb_array_elements(case when jsonb_typeof(payload->'candidates')='array' then payload->'candidates' else '[]'::jsonb end) x(item) where x.item ? 'cardDraft'),
+language_coverage as (
+ select lang,count(*) filter(where d->'sourceEvidence'->'languageEvidence'->lang->>'description'='source') source_descriptions,
+ count(*) filter(where d->'sourceEvidence'->'languageEvidence'->lang->>'description'='type_template') template_descriptions,
+ count(*) filter(where nullif(d->'description'->>lang,'') is null or nullif(d->'labelByLanguage'->>lang,'') is null) incomplete_cards
+ from review_cards cross join language_rows group by lang
+),
+published_language_gaps as (
+ select lang,count(*) cities_with_gaps from language_rows cross join public.smart_catalog_cities c
+ where status='published' and (
+ exists(select 1 from jsonb_array_elements(coalesce(payload->'attractions','[]'::jsonb)||coalesce(payload->'excursions','[]'::jsonb)||coalesce(payload->'areas','[]'::jsonb)) item where nullif(item->'description'->>lang,'') is null)
+ or exists(select 1 from unnest(array['transport','season','lodging']) g where nullif(payload->'guidance'->g->>lang,'') is null))
+ group by lang
+),
 jobs as (
  select j.jobname,j.active,j.schedule,
  (select max(d.start_time) from cron.job_run_details d where d.jobid=j.jobid and d.status='succeeded') last_dispatch_success,
  (select count(*) from cron.job_run_details d where d.jobid=j.jobid and d.start_time>now()-interval '24 hours' and d.status='failed') failed_dispatches_24h
- from cron.job j where j.jobname in ('itbmo-smart-catalog-qa-v2','itbmo-smart-catalog-photo-prepare-qa','itbmo-smart-catalog-operational-qa')
+ from cron.job j where j.jobname in ('itbmo-smart-catalog-qa-v2','itbmo-smart-catalog-photo-prepare-qa','itbmo-smart-catalog-operational-qa','itbmo-smart-catalog-language-qa')
 ),
 storage_usage as (select count(*) objects,coalesce(sum((metadata->>'size')::bigint),0) bytes from storage.objects where bucket_id='itbmo-smart-catalog-photo-qa')
 select jsonb_build_object(
@@ -21,6 +36,10 @@ select jsonb_build_object(
  'photo_statuses',(select jsonb_object_agg(status,n) from photo_counts),
  'control',(select to_jsonb(control) from control),
  'cron_dispatch',(select jsonb_agg(to_jsonb(jobs)) from jobs),
+ 'language_coverage',(select jsonb_agg(to_jsonb(language_coverage) order by lang) from language_coverage),
+ 'published_language_gaps',(select coalesce(jsonb_agg(to_jsonb(published_language_gaps)),'[]'::jsonb) from published_language_gaps),
+ 'languages_pending_refresh',(select count(*) from review,control where not(to_jsonb(catalog_languages) <@ coalesce(payload->'requestedLanguages','["es","en","de","fr","pt","it"]'::jsonb))),
+ 'languages_exhausted',(select count(*) from review,control where payload->'languageBackfill'->>'signature'=array_to_string(catalog_languages,',') and (payload->'languageBackfill'->>'state'='needs_review' or (payload->'languageBackfill'->>'attempts')::int>=3 and payload->'languageBackfill'->>'state' in ('running','retry'))),
  'drafts',jsonb_build_object(
   'assessed',(select coalesce(sum((q->>'assessed')::int),0) from quality),
   'six_language_drafts',(select coalesce(sum((q->>'sixLanguageDrafts')::int),0) from quality),
@@ -38,7 +57,7 @@ select jsonb_build_object(
  'database_bytes',pg_database_size(current_database()),
  'alerts',jsonb_build_object(
   'refill_queue',coalesce((select n from city_counts where status='queued'),0)<300,
-  'missing_or_disabled_cron',(select count(*) from jobs where active)<3,
+  'missing_or_disabled_cron',(select count(*) from jobs where active)<4,
   'cron_dispatch_failures',(select coalesce(sum(failed_dispatches_24h),0) from jobs)>0,
   'city_claim_stale',coalesce((select budget_day=current_date and attempts_today<96 and (last_city_claim_at is null or last_city_claim_at<now()-interval '60 minutes') from control),false),
   'photo_storage_over_internal_64MiB',(select bytes>=64*1024*1024 from storage_usage))
