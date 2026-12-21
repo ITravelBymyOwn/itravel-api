@@ -209,3 +209,46 @@ test('UK city status is accepted only with current matching country; ended count
  const bad=await nearbyResearch({city_name:'Manchester',country_code:'US'},{api,resolveCountry:async()=>['Q30']});
  assert.equal(bad.reason,'unverified_city_identity');
 });
+
+test('exact identity is bound to known city, subject and country; never from search text',async()=>{
+ const {verifiedIdentity,normalizeAuthor}=await import('../supabase/functions/smart-catalog-worker/photo-identity.mjs');
+ const job={city_id:'ES-barcelona',item_id:'eixample',subject:'Eixample',country_code:'ES'};
+ assert.equal(verifiedIdentity(job).qid,'Q64124');
+ assert.equal(verifiedIdentity({...job,city_id:'ES-alella'}),null);
+ assert.equal(verifiedIdentity({...job,subject:'Other'}),null);
+ assert.equal(normalizeAuthor('<bdi><a href="https://commons.wikimedia.org/wiki/User:A">Ana &amp; Ben</a></bdi>'),'Ana & Ben');
+ assert.equal(normalizeAuthor('<script>bad</script>'),null);
+});
+
+test('exact P18 research validates file, country, community evidence and prominent depicts without approving publication',async()=>{
+ const {researchIdentityPhoto}=await import('../supabase/functions/smart-catalog-worker/photo-identity.mjs');
+ const job={city_id:'PE-cusco',item_id:'saqsaywaman',subject:'Saqsaywaman',country_code:'PE'};
+ const statement=(v,rank='normal')=>({rank,mainsnak:{datavalue:{value:v}}});
+ const page={pageid:12,title:'File:Site.jpg',categories:[{title:'Category:Quality images'}],imageinfo:[{mime:'image/jpeg',thumbwidth:480,thumburl:'https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Site.jpg/480px-Site.jpg',descriptionurl:'https://commons.wikimedia.org/wiki/File:Site.jpg',extmetadata:{LicenseShortName:{value:'CC BY-SA 4.0'},LicenseUrl:{value:'https://creativecommons.org/licenses/by-sa/4.0/'},Artist:{value:'Photographer'}}}]};
+ let calls=0;
+ const api=async(base,params)=>{
+  calls++;
+  if(base.includes('wikidata.org'))return {entities:{Q828336:{id:'Q828336',claims:{P17:[statement({id:'Q419'})],P18:[statement('Site.jpg'),statement('old.jpg','deprecated')]}}}};
+  if(params.titles){assert.equal(params.titles,'File:Site.jpg');return {query:{pages:{12:page}}};}
+  if(params.generator){assert.match(params.gsrsearch,/haswbstatement:P180=Q828336/);return {query:{pages:{}}};}
+  assert.equal(params.ids,'M12');return {entities:{M12:{id:'M12',statements:{P180:[statement({id:'Q828336'},'preferred')]}}}};
+ };
+ const r=await researchIdentityPhoto(job,{api,photoEvidence,checkedOn:'2026-12-21'});
+ assert.equal(calls,4);assert.equal(r.status,'quality_review');assert.equal(r.candidates.length,1);assert.equal(r.candidates[0].validation.priority,'high');assert.equal(r.candidates[0].validation.visualReview,'required');assert.equal(r.candidates[0].validation.readyForPublication,false);
+ const wrong=await researchIdentityPhoto(job,{photoEvidence,api:async()=>({entities:{Q828336:{id:'Q828336',claims:{P17:[statement({id:'Q29'})]}}}})});
+ assert.equal(wrong.reason,'country_unverified');assert.equal(wrong.candidates.length,0);
+});
+
+test('structured search cannot approve a file without matching media depicts; restrictive attribution is blocked',async()=>{
+ const {assessIdentityCandidate}=await import('../supabase/functions/smart-catalog-worker/photo-identity.mjs');
+ const identity={qid:'Q828336'};
+ const page={pageid:12,title:'File:Site.jpg',categories:[{title:'Category:Quality images'}],imageinfo:[{mime:'image/jpeg',extmetadata:{Restrictions:{value:'permission required'}}}]};
+ const evidence={file:'Site.jpg',source:'https://commons.wikimedia.org/wiki/File:Site.jpg',authorMetadata:'Photographer'};
+ const input={identity,file:'Site.jpg',page,evidence,viaP18:false,checkedOn:'2026-12-21'};
+ const media=id=>({id:'M12',statements:{P180:[{rank:'preferred',mainsnak:{datavalue:{value:{id}}}}]}});
+ assert.equal(assessIdentityCandidate({...input,media:media('Q123')}),null);
+ const valid=assessIdentityCandidate({...input,media:media('Q828336')});
+ assert.equal(valid.validation.priority,'blocked');assert.equal(valid.validation.method,'commons_depicts_exact_qid');
+ assert.equal(valid.validation.readyForPublication,false);
+ assert.equal(assessIdentityCandidate({...input,file:'Other.jpg',media:media('Q828336')}),null);
+});
