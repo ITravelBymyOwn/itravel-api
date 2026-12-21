@@ -69,3 +69,17 @@ test('nearby fallback searches image rights metadata in bounded review-only mode
  const conflict=await nearbyResearch({city_name:'Paris',country_code:'FR'},{api,resolveCountry:async()=>['Q142'],expectedCityQid:'Q91'});
  assert.equal(conflict.reason,'conflicting_city_identity');
 });
+
+test('independent photo queue requires a licensed bitmap and preserves review status',async()=>{
+ const {researchCatalogPhoto}=await import('../supabase/functions/smart-catalog-worker/research.mjs');
+ const page={title:'File:Example.jpg',imageinfo:[{mime:'image/jpeg',thumbwidth:480,thumburl:'https://upload.wikimedia.org/example.jpg',descriptionurl:'https://commons.wikimedia.org/wiki/File:Example.jpg',extmetadata:{LicenseShortName:{value:'CC BY-SA 4.0'},LicenseUrl:{value:'https://creativecommons.org/licenses/by-sa/4.0/'},Artist:{value:'Photographer'}}}]};
+ const invalid=structuredClone(page);invalid.title='File:Other.jpg';invalid.imageinfo[0].extmetadata.LicenseShortName.value='All rights reserved';
+ const res=await researchCatalogPhoto({subject:'Museum',city_name:'Rome',country_code:'IT'},{api:async(base,params)=>{assert.equal(params.gsrlimit,'5');assert.equal(params.gsrnamespace,'6');return {query:{pages:{valid:page,invalid}}};}});
+ assert.equal(res.status,'quality_review');assert.equal(res.candidates.length,1);assert.equal(res.candidates[0].status,'review');
+});
+test('photo queue source outage is retryable and invalid jobs never query external sources',async()=>{
+ const {researchCatalogPhoto}=await import('../supabase/functions/smart-catalog-worker/research.mjs');
+ const job={subject:'Museum',city_name:'Rome',country_code:'IT'};
+ const outage=await researchCatalogPhoto(job,{api:async()=>{throw Error('Source HTTP 429')}});assert.equal(outage.status,'failed');
+ const invalid=await researchCatalogPhoto({...job,country_code:'invalid'},{api:async()=>assert.fail('invalid job called source')});assert.equal(invalid.status,'unavailable');
+});
