@@ -1678,7 +1678,13 @@ function openRequestedMyTripsView(){
 }
 function waitITBMO(ms){ return new Promise(resolve=>setTimeout(resolve,ms)); }
 
-async function restoreITBMOSession({broadcast=true}={}){
+// Revalidating an already-stored session is not a new sign-in. Broadcasting
+// it on every page load can reset another Planner tab in the middle of payment.
+function _preserveSamePlannerUser_(previous,next){
+  return Boolean(previous?.id && next?.id && String(previous.id)===String(next.id));
+}
+async function restoreITBMOSession({broadcast=false,preserveActiveForSameUser=false}={}){
+  const previousUser=currentUser;
   const callback=getSupabaseCallback();
   if(callback.error){ authReady=true; currentUser=null; renderAuthState(); setAccountMessage(callback.error,'error'); clearAuthCallbackFromUrl(); return; }
   if(callback.accessToken && callback.type === 'recovery'){
@@ -1692,7 +1698,7 @@ async function restoreITBMOSession({broadcast=true}={}){
   // Keep authenticated UI stable while the server validates the token.
   // Transient API/Supabase failures must never behave like an explicit logout.
   const cachedUser=getCachedUser();
-  if(cachedUser){
+  if(cachedUser && !(preserveActiveForSameUser && previousUser)){
     currentUser=cachedUser;
     renderAuthState();
   }
@@ -1706,6 +1712,7 @@ async function restoreITBMOSession({broadcast=true}={}){
         storeSessionToken(token,Boolean(currentUser.is_registered),{broadcast});
         authReady=true;
         renderAuthState();
+        if(preserveActiveForSameUser && _preserveSamePlannerUser_(previousUser,currentUser))return;
         if(!openRequestedMyTripsView()){
           // V265: retain only this browser's interrupted paid-generation pointer.
           const interruptedTripId=getStoredActiveTripId();
@@ -1734,9 +1741,10 @@ async function restoreITBMOSession({broadcast=true}={}){
 
   // Preserve token and cached identity after transient infrastructure failures.
   console.warn('ITBMO session validation temporarily unavailable:',lastError);
-  currentUser=cachedUser || currentUser || null;
+  currentUser=(preserveActiveForSameUser&&previousUser)||cachedUser||currentUser||null;
   authReady=true;
   renderAuthState();
+  if(preserveActiveForSameUser && previousUser)return;
   if(currentUser){
     if(!openRequestedMyTripsView()){
           // V265: retain only this browser's interrupted paid-generation pointer.
@@ -1757,6 +1765,8 @@ function clearPlannerUIForLogout({preservePaidRecovery=false}={}){
   if(!preservePaidRecovery) _clearPostPaymentProgressLocal_(tripIdToClear);
   if(!preservePaidRecovery) try{ _tripStoryClearDraft_(); }catch(_){ }
   closeAstraCoach({remember:false});
+  // Never leave an orphan checkout associated with a trip that is being detached.
+  closeCheckoutModal();
 
   savedDestinations=[];
   itineraries={};
@@ -1912,7 +1922,7 @@ async function syncPlannerAuthFromAnotherTab(event){
   }
 
   if(token && (!currentUser || announcedState==='signed_in')){
-    await restoreITBMOSession({broadcast:false});
+    await restoreITBMOSession({broadcast:false,preserveActiveForSameUser:true});
   }
 }
 
@@ -15523,7 +15533,7 @@ async function applyPromotionCode(){
 }
 
 function openCheckoutModal(){
-  if(!$checkoutModal) return;
+  if(!$checkoutModal || !currentTripId) return;
   applyCommerceI18n();
   const loadingMessage=plannerDraftCopy('checkoutLoading') || (getLang()==='es'?'Cargando opciones seguras de pago…':'Loading secure payment options…');
   setCheckoutStatus(loadingMessage);
@@ -15655,6 +15665,10 @@ async function confirmPlanningStart(){
   }
 
   const tripAtEntry = currentTripId;
+  if(!tripAtEntry){
+    alert(authCopy('tripFail'));
+    return;
+  }
   await refreshInstagramCampaignStatus();
   if (currentTripId !== tripAtEntry) return;
   const instagramBenefit = Boolean(currentTripId && paymentGateSatisfiedTripId !== currentTripId &&
@@ -16035,6 +16049,8 @@ async function verifyPayPalPayment(){
   finally{button.disabled=false;}
 }
 async function renderPayPalButtonsIfAvailable(){
+  const checkoutTripId=currentTripId;
+  if(!checkoutTripId)return;
   showPayPalVerification(false);
   if(!$paypalButtonContainer) return;
   if(!ITBMO_COMMERCE_CONFIG.paypal.enabled){
@@ -16045,6 +16061,7 @@ async function renderPayPalButtonsIfAvailable(){
 
   try{
     const paypal = await loadPayPalSdk();
+    if(currentTripId!==checkoutTripId)return;
     if(!paypal?.Buttons) throw new Error('PAYPAL_SDK_LOAD_FAILED');
     paypalSdkUnavailable=false;
 
@@ -16054,28 +16071,32 @@ async function renderPayPalButtonsIfAvailable(){
     await paypal.Buttons({
       style:{layout:'vertical',shape:'rect',height:45,label:'paypal'},
       createOrder: async()=>{
+        if(currentTripId!==checkoutTripId)throw new Error('CHECKOUT_TRIP_CHANGED');
         const token=getStoredSessionToken();
         const data=await paymentApi({
           action:'paypal_create_order',
           session_token:token,
-          trip_id:currentTripId,
+          trip_id:checkoutTripId,
           billing_country:qs('#checkout-billing-country')?.value,
           expected_amount:Number(activePromoReservation?.final_amount ?? commerceServerConfig?.base_price).toFixed(2),
           promo_redemption_id:activePromoReservation?.redemption_id || null
         });
+        if(currentTripId!==checkoutTripId)throw new Error('CHECKOUT_TRIP_CHANGED');
         if(data?.paid){await completePaymentGate();throw new Error('PAYPAL_ALREADY_PAID');}
         if(!data?.order_id) throw new Error('PAYPAL_ORDER_ID_MISSING');
         return data.order_id;
       },
       onApprove: async(data)=>{
+        if(currentTripId!==checkoutTripId)throw new Error('CHECKOUT_TRIP_CHANGED');
         setCheckoutStatus(_commerceCopy_().processing);
         const token=getStoredSessionToken();
         const result=await paymentApi({
           action:'paypal_capture_order',
           session_token:token,
-          trip_id:currentTripId,
+          trip_id:checkoutTripId,
           order_id:data.orderID
         });
+        if(currentTripId!==checkoutTripId)return; // do not unlock a different trip
         if(!result?.paid) throw new Error('PAYPAL_CAPTURE_NOT_PAID');
         const paidAmount = Number(result.amount);
         if (!result.already_captured && paidAmount > 0 && result.payment_id) {
