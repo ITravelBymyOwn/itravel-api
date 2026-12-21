@@ -577,11 +577,36 @@
   function windowDate(start,i){if(!/^\d{4}-\d{2}-\d{2}$/.test(start||''))return null;const d=new Date(start+'T12:00:00Z');if(!Number.isFinite(+d)||d.toISOString().slice(0,10)!==start)return null;d.setUTCDate(d.getUTCDate()+i);return d.toISOString().slice(0,10);}
   function season(item,date){const m=Number(String(date||'').slice(5,7));if(!m||m>12)return 'conditional';if(item.months&&!item.months.includes(m))return 'unavailable';if(item.preferredMonths&&!item.preferredMonths.includes(m))return 'conditional';return item.conditional?'conditional':'available';}
   function minutes(time){if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(time||''))return null;const [h,m]=time.split(':').map(Number);return h*60+m;}
+  // A confirmed local reservation may be free text in any supported language.
+  // Protect recognizable dates conservatively for excursion suggestions, without
+  // claiming to parse every possible phrase or blocking manual traveler choices.
+  let reservationMonthNames=null;
+  function reservationDates(stay){
+    const raw=norm(routeDraft(stay).reservations||'');if(!raw)return new Set();
+    const dates=Array.from({length:Math.min(30,Number(stay.days)||0)},(_,i)=>windowDate(stay.startDate,i)).filter(Boolean);
+    const reserved=new Set();
+    const mark=(day,month,year)=>{for(const date of dates){const [y,m,d]=date.split('-').map(Number);if(d===Number(day)&&m===Number(month)&&(!year||y===Number(year)))reserved.add(date);}};
+    for(const m of raw.matchAll(/(?<!\d)(\d{4})-(\d{2})-(\d{2})(?!\d)/g))mark(m[3],m[2],m[1]);
+    // Ambiguous international numeric dates protect both plausible readings.
+    for(const m of raw.matchAll(/(?<![\d\/-])(\d{1,2})([\/.])(\d{1,2})\2(\d{4})(?!\d)/g)){mark(m[1],m[3],m[4]);mark(m[3],m[1],m[4]);}
+    for(const m of raw.matchAll(/(?<![\d\/-])(\d{1,2})\/(\d{1,2})(?![\d\/-])/g)){mark(m[1],m[2]);mark(m[2],m[1]);}
+    const monthNames=reservationMonthNames||(reservationMonthNames=new Map());
+    if(!monthNames.size)for(let month=1;month<=12;month++)for(const lang of LANGS)for(const style of ['short','long']){
+      const name=norm(new Intl.DateTimeFormat(lang,{month:style,timeZone:'UTC'}).format(new Date(Date.UTC(2027,month-1,1)))).replace(/\./g,'');
+      if(name&&/^[a-z]+$/.test(name))monthNames.set(name,month);
+    }
+    const words=raw.replace(/[.,]/g,' ').replace(/\s+/g,' '),months=[...monthNames.keys()].sort((a,b)=>b.length-a.length).join('|');
+    const dayFirst=new RegExp('(?:^|[^a-z0-9])(\\d{1,2}) (?:de |di )?('+months+')(?: (?:de )?(\\d{4}))?(?![a-z0-9])','g');
+    const monthFirst=new RegExp('(?:^|[^a-z0-9])('+months+') (\\d{1,2})(?: (\\d{4}))?(?![a-z0-9])','g');
+    for(const m of words.matchAll(dayFirst))mark(m[1],monthNames.get(m[2]),m[3]);
+    for(const m of words.matchAll(monthFirst))mark(m[2],monthNames.get(m[1]),m[3]);
+    return reserved;
+  }
   function eligibleDays(stay,item,{nextStay=null,allowProvisional=false}={}){
     if(stay?.transitOnly||item.extension||!Array.isArray(item.minutes))return [];
-    const used=new Set((stay.dayTrips||[]).map(t=>Number(t.day)));const result=[];
+    const used=new Set((stay.dayTrips||[]).map(t=>Number(t.day)));const reserved=reservationDates(stay);const result=[];
     for(let i=0;i<Math.min(30,Number(stay.days)||0);i++){
-      const d=windowDate(stay.startDate,i);if(!d||used.has(i+1)||season(item,d)==='unavailable')continue;
+      const d=windowDate(stay.startDate,i);if(!d||used.has(i+1)||reserved.has(d)||season(item,d)==='unavailable')continue;
       // Only offer definitely bounded windows, with conservative boundary days
       // excluded when their transfer time is not yet known.
       const w=stay.perDay?.[i]||{};let start=minutes(w.start),end=minutes(w.end),provisional=start===null||end===null;
@@ -726,5 +751,5 @@
     const render=()=>{list.replaceChildren();for(const item of stayAttractions(stay,city,lang,search.value)){const c=card(item,city,lang);if(item.conditional)c.append(make('small',L(copy.conditional,lang),'sj-warning'));const label=make('label'),box=make('input');box.type='checkbox';box.checked=mustDo.value.split(/\n/).some(x=>norm(x)===norm(item.name));label.append(box,document.createTextNode(' '+L(copy.select,lang)+' '+item.name));box.onchange=()=>{const rows=mustDo.value.split(/\n/);if(box.checked){if(!rows.some(x=>norm(x)===norm(item.name)))mustDo.value=[mustDo.value.trim(),item.name].filter(Boolean).join('\n');}else mustDo.value=rows.filter(x=>norm(x)!==norm(item.name)).join('\n');mustDo.dispatchEvent(new Event('input',{bubbles:true}));};c.append(label);list.append(c);}};search.oninput=render;render();panel.append(make('p',L(copy.manual,lang),'sj-note'));
     if(lodgingText&&lodgingChoice){panel.append(make('h4',L(copy.stays,lang)));const areas=make('div',null,'sj-grid');for(const item of city.areas){const c=card(item,city,lang),b=make('button',L(copy.select,lang));b.type='button';b.onclick=()=>{if(lodgingText.value.trim()&&lodgingText.value.trim()!==item.name)return; if(['hotel','address'].includes(lodgingChoice.value))return;lodgingChoice.value='area';lodgingText.value=item.name;lodgingText.dispatchEvent(new Event('input',{bubbles:true}));};c.append(b);areas.append(c);}panel.append(areas);}freeGuide(panel,city,lang);return true;
   }
-  return Object.freeze({LANGS,cities,getCity,season,eligibleDays,visibleItems,stayAttractions,routeSelection,routeMustDo,routeDraft,routePreferenceSeed,mergeRoutePreferenceSeed,mountRouteDetails,attractionCapacity,mountRoutePreferences,mountExcursions,mountPreferences,verifiedPhoto,photoManifest,catalogPhotoQueue,registerCity,L});
+  return Object.freeze({LANGS,cities,getCity,season,eligibleDays,reservationDates,visibleItems,stayAttractions,routeSelection,routeMustDo,routeDraft,routePreferenceSeed,mergeRoutePreferenceSeed,mountRouteDetails,attractionCapacity,mountRoutePreferences,mountExcursions,mountPreferences,verifiedPhoto,photoManifest,catalogPhotoQueue,registerCity,L});
 });
