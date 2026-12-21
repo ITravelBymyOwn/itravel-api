@@ -83,3 +83,10 @@ test('photo queue source outage is retryable and invalid jobs never query extern
  const outage=await researchCatalogPhoto(job,{api:async()=>{throw Error('Source HTTP 429')}});assert.equal(outage.status,'failed');
  const invalid=await researchCatalogPhoto({...job,country_code:'invalid'},{api:async()=>assert.fail('invalid job called source')});assert.equal(invalid.status,'unavailable');
 });
+
+test('photo search falls back once to the country for excursions outside the base city',async()=>{
+ const {researchCatalogPhoto}=await import('../supabase/functions/smart-catalog-worker/research.mjs');
+ const queries=[];
+ const r=await researchCatalogPhoto({subject:'Costa Brava',city_name:'Barcelona',country_code:'ES'},{api:async(base,params)=>{queries.push(params.gsrsearch);return {query:{pages:{}}};}});
+ assert.equal(r.status,'unavailable');assert.equal(queries.length,2);assert.ok(queries[0].includes('Barcelona'));assert.ok(queries[1].includes('Spain'));
+});
