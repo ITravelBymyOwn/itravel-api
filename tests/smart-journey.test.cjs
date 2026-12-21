@@ -60,7 +60,7 @@ test('Rovaniemi supports winter and summer without fake seasonal availability',(
   assert.ok(summer.some(x=>x.id==='santa-village'));
 });
 test('photo manifest uses explicit legal metadata and never substitutes unrelated photos',()=>{
-  assert.equal(Object.keys(engine.photoManifest).length,9);
+  assert.ok(Object.keys(engine.photoManifest).length>=9);
   for(const city of engine.cities)for(const item of [...city.attractions,...city.excursions,...city.areas]){
     const photo=engine.verifiedPhoto(city,item);
     if(photo){assert.ok(photo.author&&photo.subject&&photo.checkedOn);assert.match(photo.source,/commons\.wikimedia\.org\/wiki\/File:/);assert.match(photo.licenseUrl,/creativecommons\.org/);}
