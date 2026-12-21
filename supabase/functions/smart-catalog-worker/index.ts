@@ -1,4 +1,4 @@
-import { researchWithFallback, researchCatalogPhoto, enrichResearchPayload, validateCatalogPhotoIdentity, rehydrateLegacyPayload, enrichOperationalPayload } from "./research.mjs";
+import { researchWithFallback, researchCatalogPhoto, enrichResearchPayload, validateCatalogPhotoIdentity, rehydrateLegacyPayload, enrichOperationalPayload, catalogLanguages, refreshCatalogLanguages } from "./research.mjs";
 const QA="https://gpfoqnnznncqisunmrlc.supabase.co";
 const respond=(status:number,data:unknown)=>new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
 Deno.serve(async (req:Request)=>{
@@ -16,7 +16,7 @@ Deno.serve(async (req:Request)=>{
   // Backfill current quality-review items without touching approval or source queue leases.
   const requestUrl=new URL(req.url);
   const mode=requestUrl.searchParams.get("mode");
-  if(mode==="validate_photo_identity"||mode==="enrich_review_batch"||mode==="rehydrate_review"||mode==="enrich_operational"){
+  if(mode==="validate_photo_identity"||mode==="enrich_review_batch"||mode==="rehydrate_review"||mode==="enrich_operational"||mode==="refresh_languages"){
     const city=requestUrl.searchParams.get("city"),item=requestUrl.searchParams.get("item");
     if(mode==="validate_photo_identity"&&(!city||!item||!(/^[A-Za-z0-9-]{1,120}$/).test(city)||!(/^[A-Za-z0-9-]{1,120}$/).test(item)))return respond(400,{ok:false});
     const headers={apikey:key,Authorization:"Bearer "+key};
@@ -25,9 +25,35 @@ Deno.serve(async (req:Request)=>{
       if(!r.ok)throw Error("rest_"+r.status);return r.status===204?null:r.json();
     };
     try{
-      const cfg=await rest("smart_catalog_worker_control",{select:"token_hash",id:"eq.true"});
+      const cfg=await rest("smart_catalog_worker_control",{select:"token_hash,catalog_languages",id:"eq.true"});
       const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(token))),x=>x.toString(16).padStart(2,"0")).join("");
       if(!Array.isArray(cfg)||cfg.length!==1||cfg[0].token_hash!==hash)return respond(401,{ok:false});
+      const languages=catalogLanguages(cfg[0].catalog_languages);
+      if(mode==="refresh_languages"){
+        if(!city||!(/^[A-Za-z0-9-]{1,120}$/).test(city))return respond(400,{ok:false});
+        const rows=await rest("smart_catalog_cities",{select:"id,status,payload,updated_at",id:"eq."+city,status:"eq.review"});
+        if(rows.length!==1)return respond(409,{ok:false,reason:"not_in_review"});
+        const row=rows[0],prev=row.payload;
+        if(prev?.status!=="review"||prev.approvedAt||prev.reviewedAt||!Array.isArray(prev.candidates)||prev.candidates.length>25)return respond(409,{ok:false,reason:"not_eligible"});
+        const signature=languages.join(","),old=prev.languageBackfill?.signature===signature?prev.languageBackfill:null;
+        const prior=catalogLanguages(prev.requestedLanguages);
+        if(languages.every(l=>prior.includes(l)))return respond(200,{ok:true,reason:"already_requested",languages});
+        if((old?.attempts||0)>=3||old?.state==="needs_review"||old?.state==="complete"||old?.nextAttemptAt&&Date.parse(old.nextAttemptAt)>Date.now())return respond(200,{ok:true,reason:"retry_wait"});
+        const now=new Date(),attempts=(old?.attempts||0)+1,nextAttemptAt=new Date(now.getTime()+86400000).toISOString();
+        const reserved={...prev,languageBackfill:{signature,attempts,state:"running",nextAttemptAt}};
+        const reservation=await rest("smart_catalog_cities",{id:"eq."+city,status:"eq.review",updated_at:"eq."+row.updated_at},{method:"PATCH",headers:{"Content-Type":"application/json",Prefer:"return=representation"},body:JSON.stringify({payload:reserved,updated_at:now.toISOString()})});
+        if(reservation?.length!==1)return respond(409,{ok:false,reason:"review_changed"});
+        let result=reserved,state="complete",reason="checked";
+        try{
+          const enriched=await refreshCatalogLanguages(reserved,languages);
+          if(!enriched){state="needs_review";reason="not_eligible";}
+          else {result=enriched;if(enriched.languageRefreshResult?.pending){state=attempts>=3?"needs_review":"retry";reason="identity_or_source_pending";}}
+        }catch(e){state=attempts>=3?"needs_review":"retry";reason=e instanceof Error&&/^Source HTTP [0-9]{3}$/.test(e.message)?e.message:"source_unavailable";}
+        const payload={...result,languageBackfill:{signature,attempts,state,reason,checkedAt:new Date().toISOString(),nextAttemptAt:state==="retry"?nextAttemptAt:null}};
+        const updated=await rest("smart_catalog_cities",{id:"eq."+city,status:"eq.review",updated_at:"eq."+reservation[0].updated_at},{method:"PATCH",headers:{"Content-Type":"application/json",Prefer:"return=representation"},body:JSON.stringify({payload,updated_at:new Date().toISOString()})});
+        if(updated?.length!==1)return respond(409,{ok:false,reason:"review_changed"});
+        return respond(200,{ok:true,city,state,reason,languages,result:payload.languageRefreshResult||null,publication:"not_published"});
+      }
       if(mode==="enrich_operational"){
         if(!city||!(/^[A-Za-z0-9-]{1,120}$/).test(city))return respond(400,{ok:false});
         const rows=await rest("smart_catalog_cities",{select:"id,status,payload,updated_at",id:"eq."+city,status:"eq.review"});
@@ -58,7 +84,7 @@ Deno.serve(async (req:Request)=>{
         const rows=await rest("smart_catalog_cities",{select:"id,status,payload,updated_at,country_code",id:"eq."+city,status:"eq.review"});
         if(rows.length!==1)return respond(409,{ok:false,reason:"not_in_review"});
         const row=rows[0];if(row.payload?.legacyUpgrade)return respond(200,{ok:true,reason:"already_hydrated"});
-        const payload=await rehydrateLegacyPayload(row.payload,row.country_code);
+        const payload=await rehydrateLegacyPayload(row.payload,row.country_code,{languages});
         if(!payload)return respond(200,{ok:true,reason:"no_verified_legacy_upgrade"});
         const updated=await rest("smart_catalog_cities",{id:"eq."+city,status:"eq.review",updated_at:"eq."+row.updated_at},{method:"PATCH",headers:{"Content-Type":"application/json",Prefer:"return=representation"},body:JSON.stringify({payload,updated_at:new Date().toISOString()})});
         if(updated?.length!==1)return respond(409,{ok:false,reason:"review_changed"});
@@ -72,7 +98,7 @@ Deno.serve(async (req:Request)=>{
         for(const row of rows){
           const prev=row.payload;
           if(prev?.status!=="review"||!Array.isArray(prev.candidates)||prev.candidates.length>25||prev.qualitySummary?.version===2||prev.reviewedAt||prev.approvedAt){results.push({city:row.id,reason:"skip"});continue;}
-          const payload=enrichResearchPayload(prev,{countryQid:prev.countryQid||null});
+          const payload=enrichResearchPayload(prev,{countryQid:prev.countryQid||null,languages});
           const updated=await rest("smart_catalog_cities",{id:"eq."+row.id,status:"eq.review",updated_at:"eq."+row.updated_at},{method:"PATCH",headers:{"Content-Type":"application/json",Prefer:"return=representation"},body:JSON.stringify({payload,updated_at:new Date().toISOString()})});
           results.push({city:row.id,reason:updated?.length===1?"enriched":"review_changed",quality:payload.qualitySummary});
         }
@@ -95,8 +121,13 @@ Deno.serve(async (req:Request)=>{
   async function cityWork(){
     const claim=await rpc("smart_catalog_claim_v2",{p_token:token});
     if(claim?.status!=="claimed")return {status:claim?.status||"idle"};
-    const researched=await researchWithFallback(claim.job);
-    const payload=enrichResearchPayload(researched,{countryQid:researched.countryQid||null,observedAt:new Date().toISOString()});
+    const configuration=await fetch(QA+"/rest/v1/smart_catalog_worker_control?select=catalog_languages&id=eq.true",{headers:{apikey:key!,Authorization:"Bearer "+key},signal:AbortSignal.timeout(10000)});
+    if(!configuration.ok)throw Error("language_configuration_unavailable");
+    const configurationRows=await configuration.json();
+    if(!Array.isArray(configurationRows)||configurationRows.length!==1||!Array.isArray(configurationRows[0].catalog_languages))throw Error("language_configuration_unavailable");
+    const languages=catalogLanguages(configurationRows[0].catalog_languages);
+    const researched=await researchWithFallback(claim.job,{languages});
+    const payload=enrichResearchPayload(researched,{countryQid:researched.countryQid||null,observedAt:new Date().toISOString(),languages});
     const result=await rpc("smart_catalog_finish_v2",{p_token:token,p_id:claim.job.id,p_lease:claim.job.lease_id,p_payload:payload});
     return {status:result,candidates:payload.candidates?.length||0};
   }
