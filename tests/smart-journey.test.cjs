@@ -197,3 +197,17 @@ test('physical stay contract inherits traveler mobility without importing base m
   assert.equal(same.place_preference.reservations,'Feb 11 14:00');
   assert.equal(same.base_mobility_context,null);
 });
+
+test('suggested excursions protect confirmed reservation dates in all six languages and ISO',()=>{
+  const s={place:'Barcelona',countryCode:'ES',startDate:'2027-03-10',days:3,firstDayReadyTime:'08:00',perDay:Array.from({length:3},()=>({start:'08:00',end:'21:00'})),dayTrips:[]};
+  const trip=bc.excursions.find(x=>x.id==='girona');
+  for(const date of ['11 de marzo de 2027','March 11, 2027','11. März 2027','11 mars 2027','11 de março de 2027','11 marzo 2027','2027-03-11','11/03/2027','11.03.2027','Mar 11']){
+    const input={...s,routePreferences:{identity:'ES:barcelona',reservations:'Sagrada Família '+date+' 14:00'}};
+    assert.deepEqual([...engine.reservationDates(input)],['2027-03-11'],date);
+    assert.deepEqual(engine.eligibleDays(input,trip).map(x=>x.day),[1,3],date);
+  }
+  const wrongYear={...s,routePreferences:{identity:'ES:barcelona',reservations:'11. März 2028 14:00'}};
+  assert.equal(engine.reservationDates(wrongYear).size,0);
+  assert.equal(engine.reservationDates({...s,routePreferences:{identity:'ES:other',reservations:'2027-03-11'}}).size,0);
+  assert.equal(engine.reservationDates({...s,routePreferences:{identity:'ES:barcelona',reservations:'14:00'}}).size,0);
+});
