@@ -41,6 +41,7 @@
     attractions:localized('Elige tus imprescindibles','Choose your must-sees','Wähle deine Highlights','Choisissez vos incontournables','Escolha os imperdíveis','Scegli le tappe imperdibili'),
     stays:localized('Zonas estratégicas de alojamiento','Strategic areas to stay','Strategische Übernachtungsviertel','Quartiers stratégiques','Áreas estratégicas para ficar','Zone strategiche dove alloggiare'),
     search:localized('Buscar en las sugerencias','Search suggestions','Vorschläge suchen','Rechercher des suggestions','Pesquisar sugestões','Cerca suggerimenti'),
+    unknownDuration:localized('Duración sin verificar','Duration not verified','Dauer nicht geprüft','Durée non vérifiée','Duração não verificada','Durata non verificata'),
     estimated:localized('Duración orientativa; verifica condiciones y horarios','Estimated duration; check conditions and schedules','Geschätzte Dauer; Bedingungen und Zeiten prüfen','Durée indicative ; vérifier conditions et horaires','Duração estimada; confirme condições e horários','Durata indicativa; verifica condizioni e orari'),
     unavailable:localized('Fuera de temporada','Out of season','Außerhalb der Saison','Hors saison','Fora de temporada','Fuori stagione'),
     conditional:localized('Sujeto a condiciones y operación','Subject to conditions and operation','Abhängig von Bedingungen und Betrieb','Sous réserve des conditions et du fonctionnement','Sujeito a condições e operação','Soggetto a condizioni e operatività'),
@@ -602,7 +603,7 @@
     if(!['attractions','excursions','areas'].every(k=>Array.isArray(c[k])&&c[k].length<=100)||!c.attractions.length)return null;
     const items=[...c.attractions,...c.excursions,...c.areas];
     if(items.some(i=>!i||typeof i!=='object'))return null;
-    if(new Set(items.map(i=>i.id)).size!==items.length||!items.every(i=>i&&/^[a-z0-9-]+$/.test(i.id)&&validText(i.name)&&LANGS.every(l=>validText(i.description?.[l]))&&(!i.source||validSource(i.source))&&validCategories(i)&&(!i.minutes||(Array.isArray(i.minutes)&&i.minutes.length===2&&i.minutes.every(m=>Number.isFinite(m)&&m>0&&m<=1440)&&i.minutes[0]<=i.minutes[1]))))return null;
+    if(new Set(items.map(i=>i.id)).size!==items.length||!items.every(i=>i&&/^[a-z0-9-]+$/.test(i.id)&&validText(i.name)&&(!i.labelByLanguage||(typeof i.labelByLanguage==='object'&&!Array.isArray(i.labelByLanguage)&&Object.entries(i.labelByLanguage).every(([k,v])=>LANGS.includes(k)&&validText(v))))&&LANGS.every(l=>validText(i.description?.[l]))&&(!i.source||validSource(i.source))&&validCategories(i)&&(!i.minutes||(Array.isArray(i.minutes)&&i.minutes.length===2&&i.minutes.every(m=>Number.isFinite(m)&&m>0&&m<=1440)&&i.minutes[0]<=i.minutes[1]))))return null;
     if(!['transport','season','lodging'].every(k=>LANGS.every(l=>validText(c.guidance?.[k]?.[l]))))return null;
     const existing=getCity(stay.place,stay.countryCode);if(existing)return existing;
     cities.push(c);return c;
@@ -674,11 +675,12 @@
       result.push({day:i+1,date:d,status:season(item,d),minutes:end-start,provisional});
     }return result;
   }
-  function visibleItems(items,date,lang,query=''){let q=norm(query);return items.filter(x=>season(x,date)!=='unavailable'&&(!q||norm(x.name+' '+L(x.description,lang)).includes(q)));}
+  function visibleItems(items,date,lang,query=''){let q=norm(query);return items.filter(x=>season(x,date)!=='unavailable'&&(!q||norm(x.name+' '+L(x.labelByLanguage,lang)+' '+L(x.description,lang)).includes(q)));}
   function make(tag,txt,cls){const e=document.createElement(tag);if(txt)e.textContent=txt;if(cls)e.className=cls;return e;}
   function section(host,title,lang){const outer=make('section',null,'sj-panel');outer.append(make('h4',title),make('p',L(copy.limited,lang),'sj-note'));host.prepend(outer);return outer;}
-  function card(item,city,lang){const el=make('div',null,'sj-card');const fig=photoFigure(city,item);if(fig)el.append(fig);el.append(make('strong',item.name),make('p',L(item.description,lang)));
+  function card(item,city,lang){const el=make('div',null,'sj-card');const fig=photoFigure(city,item);if(fig)el.append(fig);el.append(make('strong',L(item.labelByLanguage,lang)||item.name),make('p',L(item.description,lang)));
     if(item.minutes)el.append(make('small',item.minutes.map(x=>Number((x/60).toFixed(1))).join('–')+' '+L(copy.hours,lang)+' · '+L(copy.estimated,lang)));
+    else if(city.attractions.includes(item)||city.excursions.includes(item))el.append(make('small',L(copy.unknownDuration,lang),'sj-warning'));
     if(item.modes)el.append(make('small',item.modes.map(m=>L(copy.modes[m],lang)).join(' · ')));
     const src=make('a',L(copy.source,lang));src.href=item.source||city.source;src.target='_blank';src.rel='noopener noreferrer';el.append(src);return el;}
   function freeGuide(host,city,lang){const details=make('details',null,'sj-guide');details.append(make('summary',L(copy.guide,lang)));for(const k of ['transport','season','lodging']){const d=make('details');d.append(make('summary',L(copy[k],lang)),make('p',L(city.guidance[k],lang)));details.append(d);}host.append(details);}
@@ -690,7 +692,7 @@
     const filter=categoryFilter(city.excursions.filter(x=>dates.some(d=>season(x,d)!=='unavailable')),lang,'excursions');panel.append(filter);
     const list=make('div',null,'sj-grid');panel.append(list);const render=()=>{list.replaceChildren();for(const item of city.excursions){
       if(filter.value&&!itemCategories(item,'excursions').includes(filter.value))continue;
-      if(q.value&&!norm(item.name+' '+L(item.description,lang)).includes(norm(q.value)))continue;
+      if(q.value&&!norm(item.name+' '+L(item.labelByLanguage,lang)+' '+L(item.description,lang)).includes(norm(q.value)))continue;
       let seasons=Array.from({length:Math.min(30,Number(stay.days)||1)},(_,i)=>season(item,windowDate(stay.startDate,i)));if(seasons.every(s=>s==='unavailable'))continue;
       const c=card(item,city,lang);const conflict=[...otherStays,...(stay.dayTrips||[])].some(s=>norm(s.place)===norm(item.name));const days=eligibleDays(stay,item,{nextStay,allowProvisional:true});
       if(item.extension||conflict||!days.length){c.append(make('small',L(item.extension?copy.extension:conflict?copy.conflict:copy.noDay,lang),'sj-warning'));}
@@ -701,7 +703,7 @@
   function stayAttractions(stay,city,lang,query='',category=''){
     if(!city||stay?.transitOnly)return [];
     const dates=Array.from({length:Math.min(30,Math.max(1,Number(stay.days)||1))},(_,i)=>windowDate(stay.startDate,i));
-    return city.attractions.filter(x=>(!category||itemCategories(x,'attractions').includes(category))&&dates.some(d=>season(x,d)!=='unavailable')&&(!query||norm(x.name+' '+L(x.description,lang)).includes(norm(query))));
+    return city.attractions.filter(x=>(!category||itemCategories(x,'attractions').includes(category))&&dates.some(d=>season(x,d)!=='unavailable')&&(!query||norm(x.name+' '+L(x.labelByLanguage,lang)+' '+L(x.description,lang)).includes(norm(query))));
   }
   function routeSelection(stay){
     const city=getCity(stay?.place,stay?.countryCode);
@@ -800,7 +802,7 @@
     const search=make('input');search.type='search';search.placeholder=L(copy.search,lang);search.setAttribute('aria-label',search.placeholder);
     const filter=categoryFilter(stayAttractions(stay,city,lang),lang,'attractions');
     const count=make('p',null,'sj-note');count.setAttribute('aria-live','polite');const list=make('div',null,'sj-grid');panel.append(search,filter,count,list);
-    const render=()=>{const items=city.attractions.filter(x=>selected.has(x.id));count.textContent=L(copy.selected,lang)+': '+items.length+(attractionCapacity(stay,items).tight?' · '+L(copy.tight,lang):'');
+    const render=()=>{const items=city.attractions.filter(x=>selected.has(x.id));const capacity=attractionCapacity(stay,items);count.textContent=L(copy.selected,lang)+': '+items.length+(capacity.tight?' · '+L(copy.tight,lang):'')+(capacity.unknownDurations?' · '+L(copy.unknownDuration,lang)+' ('+capacity.unknownDurations+')':'');
       list.replaceChildren();for(const item of stayAttractions(stay,city,lang,search.value,filter.value)){const c=card(item,city,lang);if(item.conditional)c.append(make('small',L(copy.conditional,lang),'sj-warning'));const label=make('label'),box=make('input');box.type='checkbox';box.checked=selected.has(item.id);label.append(box,document.createTextNode(' '+L(copy.select,lang)+' '+item.name));box.onchange=()=>{if(box.checked)selected.add(item.id);else selected.delete(item.id);onChange?.({cityId:city.id,attractionIds:[...selected],attractionNames:city.attractions.filter(x=>selected.has(x.id)).map(x=>({id:x.id,name:x.name}))});render();};c.append(label);list.append(c);}
     };search.oninput=render;filter.onchange=render;render();freeGuide(panel,city,lang);return true;
   }
