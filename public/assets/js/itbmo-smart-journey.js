@@ -667,6 +667,14 @@
     if(seed.lodgingChoice==='recommend')delete seed.lodgingText;
     return Object.fromEntries(Object.entries(seed).filter(([,v])=>Boolean(v)));
   }
+  function mergeRoutePreferenceSeed(defaults,existing,seed){
+    const result={...defaults,...existing};
+    if(existing?.saved)return result;
+    for(const [key,value] of Object.entries(seed||{})){
+      if(existing?.[key]==null||existing[key]===''||existing[key]===defaults[key])result[key]=value;
+    }
+    return result;
+  }
   function mountRouteDetails(host,{stay,lang,onChange}){
     if(!host||!stay||stay.transitOnly)return false;
     const panel=make('details',null,'sj-panel');
@@ -715,5 +723,5 @@
     const render=()=>{list.replaceChildren();for(const item of stayAttractions(stay,city,lang,search.value)){const c=card(item,city,lang);if(item.conditional)c.append(make('small',L(copy.conditional,lang),'sj-warning'));const label=make('label'),box=make('input');box.type='checkbox';box.checked=mustDo.value.split(/\n/).some(x=>norm(x)===norm(item.name));label.append(box,document.createTextNode(' '+L(copy.select,lang)+' '+item.name));box.onchange=()=>{const rows=mustDo.value.split(/\n/);if(box.checked){if(!rows.some(x=>norm(x)===norm(item.name)))mustDo.value=[mustDo.value.trim(),item.name].filter(Boolean).join('\n');}else mustDo.value=rows.filter(x=>norm(x)!==norm(item.name)).join('\n');mustDo.dispatchEvent(new Event('input',{bubbles:true}));};c.append(label);list.append(c);}};search.oninput=render;render();panel.append(make('p',L(copy.manual,lang),'sj-note'));
     if(lodgingText&&lodgingChoice){panel.append(make('h4',L(copy.stays,lang)));const areas=make('div',null,'sj-grid');for(const item of city.areas){const c=card(item,city,lang),b=make('button',L(copy.select,lang));b.type='button';b.onclick=()=>{if(lodgingText.value.trim()&&lodgingText.value.trim()!==item.name)return; if(['hotel','address'].includes(lodgingChoice.value))return;lodgingChoice.value='area';lodgingText.value=item.name;lodgingText.dispatchEvent(new Event('input',{bubbles:true}));};c.append(b);areas.append(c);}panel.append(areas);}freeGuide(panel,city,lang);return true;
   }
-  return Object.freeze({LANGS,cities,getCity,season,eligibleDays,visibleItems,stayAttractions,routeSelection,routeMustDo,routeDraft,routePreferenceSeed,mountRouteDetails,attractionCapacity,mountRoutePreferences,mountExcursions,mountPreferences,verifiedPhoto,photoManifest,catalogPhotoQueue,registerCity,L});
+  return Object.freeze({LANGS,cities,getCity,season,eligibleDays,visibleItems,stayAttractions,routeSelection,routeMustDo,routeDraft,routePreferenceSeed,mergeRoutePreferenceSeed,mountRouteDetails,attractionCapacity,mountRoutePreferences,mountExcursions,mountPreferences,verifiedPhoto,photoManifest,catalogPhotoQueue,registerCity,L});
 });
