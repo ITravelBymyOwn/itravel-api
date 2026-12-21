@@ -1,3 +1,4 @@
+import {researchIdentityPhoto} from './photo-identity.mjs';
 // Shared QA researcher: no paid AI, only review candidates.
 export const CATEGORY_IDS=Object.freeze(["architecture", "culture", "museum", "wildlife", "nature", "history", "food", "imperdibles", "heritage", "art", "urban", "adventure", "family", "shopping", "unique", "seasonal", "hidden", "rural", "archaeology", "science", "sport", "industrial", "eco", "craft", "excursion", "lodging"]);
 export const PHOTO_POLICY=Object.freeze({researchWidth:480,minimumWidth:330,cardWidth:480,format:'webp',targetBytes:40000,maxBytes:60000});
@@ -215,11 +216,14 @@ export async function researchWithFallback(job,{primary=research,fallback=nearby
 
 /** Independent, bounded Commons research for published catalog items. Search
  * hits are candidates only: license evidence does not establish subject match. */
+export async function validateCatalogPhotoIdentity(job,{api=getApi}={}){return researchIdentityPhoto(job,{api,photoEvidence});}
 export async function researchCatalogPhoto(job,{api=getApi}={}){
  const clean=x=>String(x||'').normalize('NFKC').replace(/[^\p{L}\p{N} .'-]+/gu,' ').replace(/\s+/g,' ').trim().slice(0,120);
  const subject=clean(job?.subject),city=clean(job?.city_name);
  if(!subject||!city||!(/^[A-Z]{2}$/.test(job?.country_code||'')))return {status:'unavailable',reason:'invalid_subject',candidates:[]};
  try{
+  const exact=await researchIdentityPhoto(job,{api,photoEvidence});
+  if(exact?.candidates?.length)return {...exact,subject,city};
   const region=clean(new Intl.DisplayNames(['en'],{type:'region'}).of(job.country_code));
   const search=async scope=>api('https://commons.wikimedia.org/w/api.php?',{action:'query',generator:'search',gsrnamespace:'6',gsrlimit:'5',gsrsearch:'"'+subject+'" "'+scope+'" filetype:bitmap',prop:'imageinfo',iiprop:'url|extmetadata|mime',iiurlwidth:String(PHOTO_POLICY.researchWidth)});
   const candidates=[];
