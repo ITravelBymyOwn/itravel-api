@@ -144,3 +144,20 @@ test('remote catalog hydrates all three independently resumed panels and ignores
    assert.equal(detached.children.length,1);
  }finally{global.document=origDoc;global.fetch=origFetch;}
 });
+test('pre-payment details survive JSON resume and seed paid preferences without tokens',()=>{
+ const st={...stay,routePreferences:{identity:'IS:reykjavik',lodgingChoice:'hotel',lodgingText:'Hotel A',localTransport:'public',pace:'relaxed',mustDo:'Museum A',reservations:'Jan 12 10:00',avoid:'Steep hills',notes:'Children'},smartJourney:{cityId:ice.id,attractionIds:['hallgrimskirkja']}};
+ const copy=JSON.parse(JSON.stringify(st)),before=JSON.stringify(copy);
+ assert.deepEqual(engine.routePreferenceSeed([copy],'Reykjavík'),{mustDo:'Hallgrímskirkja\nMuseum A',reservations:'Jan 12 10:00',avoid:'Steep hills',notes:'Children',lodgingChoice:'hotel',lodgingText:'Hotel A',localTransport:'public',pace:'relaxed'});
+ assert.equal(JSON.stringify(copy),before);
+ assert.deepEqual(engine.routePreferenceSeed([{...copy,place:'Akureyri'}],'Akureyri'),{});
+ assert.deepEqual(engine.routePreferenceSeed([{...copy,transitOnly:true}],'Reykjavík'),{});
+ assert.deepEqual(engine.routePreferenceSeed([copy,{...copy,countryCode:'CA'}],'Reykjavík'),{});
+ assert.match(plannerSource,/routePreferenceSeed\(engine.state.tripStory\?\.stays/);
+ assert.match(plannerSource,/onChange:details=>\{st\.routePreferences=details;saveBuilderSession\(\);\}/);
+});
+test('repeated stays do not guess conflicting scalar details and manual destinations work',()=>{
+ const st={place:'Unknown',countryCode:'AT',routePreferences:{identity:'AT:unknown',pace:'relaxed',lodgingChoice:'hotel',lodgingText:'A',mustDo:'Museum'}};
+ const other={...st,routePreferences:{...st.routePreferences,pace:'intense',lodgingText:'B',mustDo:'Museum\nPark'}};
+ assert.deepEqual(engine.routePreferenceSeed([st,other],'Unknown'),{mustDo:'Museum\nPark',lodgingChoice:'hotel'});
+ assert.equal(engine.routeDraft({...st,place:'Other'}).pace,undefined);
+});
