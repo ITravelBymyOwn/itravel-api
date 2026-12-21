@@ -80,6 +80,54 @@ export function attractionsQuery(city){
  if(!qid(city))throw Error('invalid QID');
  return `SELECT DISTINCT ?item ?sitelinks WHERE { VALUES ?type { wd:Q570116 ${Object.keys(TYPE_RULES).map(x=>'wd:'+x).join(' ')} } ?item wdt:P131+ wd:${city}; wdt:P31/wdt:P279* ?type; wdt:P625 ?coord; wikibase:sitelinks ?sitelinks. } ORDER BY DESC(?sitelinks) ?item LIMIT 25`;
 }
+// Compact, claim-level evidence. Wikidata is a discovery source, not live venue
+// confirmation. None of these claims fill customer-facing operational fields.
+export function operationalEvidence(entity, observedAt=new Date().toISOString()){
+ if(!qid(entity?.id))return null;
+ const evidence={};
+ const fields={P6375:'address',P281:'postalCode',P856:'officialWebsite',P1435:'heritage',P2846:'accessibility',P576:'dissolutionOrDemolition'};
+ for(const [property,name] of Object.entries(fields)){
+  const raw=(Array.isArray(entity.claims?.[property])?entity.claims[property]:[]).filter(c=>c?.rank!=='deprecated'&&!c?.qualifiers?.P582?.length&&!c?.qualifiers?.P518?.length&&c?.mainsnak?.datavalue?.value!==undefined);
+  const rows=raw.some(c=>c.rank==='preferred')?raw.filter(c=>c.rank==='preferred'):raw;
+  const claims=[];
+  for(const c of rows.slice(0,5)){
+   const v=c.mainsnak.datavalue.value;let value=null;
+   if(property==='P1435'||property==='P2846'){if(qid(v?.id))value=v.id;}
+   else if(property==='P6375'){if(validText(v?.text,250)&&/^[a-zA-Z-]{2,15}$/.test(v?.language||''))value={text:v.text,language:v.language};}
+   else if(property==='P281'){if(validText(v,30))value=v;}
+   else if(property==='P856'){try{const u=new URL(v);if(u.protocol==='https:'&&!u.username&&!u.password&&validText(v,500))value=v;}catch(_){}}
+   else if(property==='P576'){if(typeof v?.time==='string'&&/^[+-]\d{4,16}-\d{2}-\d{2}T00:00:00Z$/.test(v.time)&&Number.isInteger(v.precision))value={time:v.time,precision:v.precision};}
+   if(value!==null)claims.push({value,references:Array.isArray(c.references)?c.references.length:0,qualified:!!Object.keys(c.qualifiers||{}).length});
+  }
+  if(claims.length)evidence[name]={property,claims};
+ }
+ return {version:1,source:'https://www.wikidata.org/wiki/'+entity.id,observedAt,revision:Number.isSafeInteger(entity.lastrevid)?entity.lastrevid:null,authority:'community_source_unverified',fields:evidence,availability:evidence.dissolutionOrDemolition?'closure_evidence_requires_review':'unknown',verified:false};
+}
+export function operationalSummary(candidates){
+ const fields={address:0,postalCode:0,officialWebsite:0,heritage:0,accessibility:0,dissolutionOrDemolition:0};
+ let checked=0,withEvidence=0;
+ for(const x of candidates){
+  const e=x?.cardDraft?.operationalEvidence;if(e?.version!==1)continue;
+  checked++;if(Object.keys(e.fields||{}).length)withEvidence++;
+  for(const k of Object.keys(fields))if(e.fields?.[k]?.claims?.length)fields[k]++;
+ }
+ return {version:1,checked,withEvidence,fields,confirmedOperationalFields:0};
+}
+export async function enrichOperationalPayload(payload,{api=getApi,observedAt=new Date().toISOString()}={}){
+ if(payload?.status!=='review'||!Array.isArray(payload.candidates)||payload.candidates.length>25||payload.approvedAt||payload.reviewedAt)return null;
+ const eligible=x=>x?.status==='review'&&x.cardDraft?.status==='review'&&!x.cardDraft.reviewedAt&&!x.cardDraft.approvedAt&&qid(x.qid)&&x.source==='https://www.wikidata.org/wiki/'+x.qid&&x.cardDraft.id===x.qid.toLowerCase()&&!x.cardDraft.operationalEvidence;
+ const ids=[...new Set(payload.candidates.filter(eligible).map(x=>x.qid))];
+ if(!ids.length)return {...payload,operationalSummary:operationalSummary(payload.candidates),operationalPending:0};
+ const data=await api(wdApi,{action:'wbgetentities',ids:ids.join('|'),props:'claims|info'});
+ const candidates=payload.candidates.map(x=>{
+  if(!eligible(x))return x;
+  const entity=data?.entities?.[x.qid];
+  if(entity?.id!==x.qid||entity.missing!==undefined||!entity.claims)return x;
+  const e=operationalEvidence(entity,observedAt);
+  return {...x,cardDraft:{...x.cardDraft,operationalEvidence:e}};
+ });
+ return {...payload,candidates,operationalSummary:operationalSummary(candidates),operationalPending:candidates.filter(eligible).length};
+}
 export function candidate(entity){
  if(!qid(entity?.id))return null;
  const labels={},descriptions={};for(const lang of LANGS){const l=entity.labels?.[lang]?.value,d=entity.descriptions?.[lang]?.value;if(validText(l,250))labels[lang]=l.trim();if(validText(d))descriptions[lang]=d.trim();}
@@ -93,7 +141,7 @@ export function candidate(entity){
  const website=websites.length===1?websites[0]:null;
  let officialWebsite=null;try{if(typeof website==='string'){const u=new URL(website);if(u.protocol==='https:'&&!u.username&&!u.password)officialWebsite=website;}}catch(_){}
  const missingLanguages=LANGS.filter(l=>!labels[l]||!descriptions[l]);
- const cardDraft={id:entity.id.toLowerCase(),labelByLanguage:labels,description:descriptions,categoryHint:categoryHints.length===1?categoryHints[0]:null,categories:categoryHints,taxonomyVersion:2,typeQids:types,coordinates,officialWebsite,minutes:null,season:null,booking:null,accessibility:null,section:null,photo:null,hours:null,transport:null,physicalDifficulty:null,familySuitability:null,excursionType:null,sourceEvidence:{identity:'https://www.wikidata.org/wiki/'+entity.id,categoryTypes:types,administrativeQids:uniqueIds(entity,'P131'),countryQids:uniqueIds(entity,'P17')},reviewRequired:['tourism_relevance','location','category','section','duration','season','booking','accessibility','hours','transport','physical_difficulty','family_suitability','photo_subject_and_license',...missingLanguages.map(l=>'translation_'+l)],status:'review'};
+ const cardDraft={operationalEvidence:operationalEvidence(entity),id:entity.id.toLowerCase(),labelByLanguage:labels,description:descriptions,categoryHint:categoryHints.length===1?categoryHints[0]:null,categories:categoryHints,taxonomyVersion:2,typeQids:types,coordinates,officialWebsite,minutes:null,season:null,booking:null,accessibility:null,section:null,photo:null,hours:null,transport:null,physicalDifficulty:null,familySuitability:null,excursionType:null,sourceEvidence:{identity:'https://www.wikidata.org/wiki/'+entity.id,categoryTypes:types,administrativeQids:uniqueIds(entity,'P131'),countryQids:uniqueIds(entity,'P17')},reviewRequired:['tourism_relevance','location','category','section','duration','season','booking','accessibility','hours','transport','physical_difficulty','family_suitability','photo_subject_and_license',...missingLanguages.map(l=>'translation_'+l)],status:'review'};
  return {qid:entity.id,source:`https://www.wikidata.org/wiki/${entity.id}`,license:'CC0',labels,descriptions,missingLanguages,photoCandidate:typeof photo==='string'?photo:null,photoStatus:typeof photo==='string'?'license_review':'pending',cardDraft,status:'review'};
 }
 // No tokens and no external requests: derive only what the existing evidence
@@ -141,7 +189,7 @@ export function enrichResearchPayload(payload,{countryQid=null,observedAt=null}=
  const context={cityQid:payload.cityQid,method:payload.method,countryQid,observedAt};
  const candidates=payload.candidates.map(x=>x?.status==='review'&&x?.cardDraft?.status==='review'&&!x.cardDraft.reviewedAt&&!x.cardDraft.approvedAt&&!['minutes','season','booking','accessibility','hours','photo'].some(k=>x.cardDraft[k]!=null)?enrichCandidate(x,context):x);
  const qualities=candidates.map(x=>x.cardDraft?.quality).filter(Boolean);
- return {...payload,candidates,qualitySummary:{version:2,assessed:qualities.length,classified:qualities.filter(x=>x.classification==='source_type_hint').length,locationSupported:qualities.filter(x=>x.location==='source_supported').length,sixLanguageDrafts:qualities.filter(x=>!x.missingLanguages.length).length,sourceOnlyLanguages:qualities.filter(x=>!x.fallbackLanguages.length).length,needsEnrichment:qualities.filter(x=>x.stage==='needs_enrichment').length,editorialReview:qualities.filter(x=>x.stage==='editorial_review').length,readyForPublication:0,planningDrafts:candidates.filter(x=>x.cardDraft?.planningDraft?.visitMinutesEstimate).length,excludedOrReview:candidates.filter(x=>x.cardDraft?.planningDraft?.exclusionReasons?.length).length,routeReviewCandidates:candidates.filter(x=>x.cardDraft?.planningDraft?.routeEligibility==='review_candidate').length}};
+ return {...payload,candidates,operationalSummary:operationalSummary(candidates),qualitySummary:{version:2,assessed:qualities.length,classified:qualities.filter(x=>x.classification==='source_type_hint').length,locationSupported:qualities.filter(x=>x.location==='source_supported').length,sixLanguageDrafts:qualities.filter(x=>!x.missingLanguages.length).length,sourceOnlyLanguages:qualities.filter(x=>!x.fallbackLanguages.length).length,needsEnrichment:qualities.filter(x=>x.stage==='needs_enrichment').length,editorialReview:qualities.filter(x=>x.stage==='editorial_review').length,readyForPublication:0,planningDrafts:candidates.filter(x=>x.cardDraft?.planningDraft?.visitMinutesEstimate).length,excludedOrReview:candidates.filter(x=>x.cardDraft?.planningDraft?.exclusionReasons?.length).length,routeReviewCandidates:candidates.filter(x=>x.cardDraft?.planningDraft?.routeEligibility==='review_candidate').length}};
 }
 async function json(url,opts={}){const r=await fetch(url,{...opts,signal:AbortSignal.timeout(12000)});if(!r.ok)throw Error(`Source HTTP ${r.status}`);return r.json();}
 export function photoEvidence(file,data){
