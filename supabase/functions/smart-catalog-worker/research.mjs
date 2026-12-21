@@ -1,4 +1,6 @@
 // Shared QA researcher: no paid AI, only review candidates.
+export const CATEGORY_IDS=Object.freeze(["architecture", "culture", "museum", "wildlife", "nature", "history", "food", "imperdibles", "heritage", "art", "urban", "adventure", "family", "shopping", "unique", "seasonal", "hidden", "rural", "archaeology", "science", "sport", "industrial", "eco", "craft", "excursion", "lodging"]);
+export const PHOTO_POLICY=Object.freeze({researchWidth:480,minimumWidth:330,cardWidth:480,format:'webp',targetBytes:40000,maxBytes:60000});
 const LANGS=['es','en','de','fr','pt','it'];
 const qid=x=>/^Q[1-9][0-9]*$/.test(x||'');
 const literal=x=>JSON.stringify(String(x));
@@ -10,21 +12,21 @@ export function cityQuery(city,country){
 }
 export function attractionsQuery(city){
  if(!qid(city))throw Error('invalid QID');
- return `SELECT DISTINCT ?item ?sitelinks WHERE { VALUES ?type { wd:Q33506 wd:Q570116 wd:Q4989906 wd:Q1081138 wd:Q22698 wd:Q179700 } ?item wdt:P131+ wd:${city}; wdt:P31/wdt:P279* ?type; wdt:P625 ?coord; wikibase:sitelinks ?sitelinks. } ORDER BY DESC(?sitelinks) ?item LIMIT 25`;
+ return `SELECT DISTINCT ?item ?sitelinks WHERE { VALUES ?type { wd:Q33506 wd:Q570116 wd:Q4989906 wd:Q1081138 wd:Q22698 wd:Q179700 wd:Q330284 wd:Q167346 wd:Q194195 } ?item wdt:P131+ wd:${city}; wdt:P31/wdt:P279* ?type; wdt:P625 ?coord; wikibase:sitelinks ?sitelinks. } ORDER BY DESC(?sitelinks) ?item LIMIT 25`;
 }
 export function candidate(entity){
  if(!qid(entity?.id))return null;
  const labels={},descriptions={};for(const lang of LANGS){const l=entity.labels?.[lang]?.value,d=entity.descriptions?.[lang]?.value;if(typeof l==='string'&&l.trim())labels[lang]=l;if(typeof d==='string'&&d.trim())descriptions[lang]=d;}
  const photo=entity.claims?.P18?.[0]?.mainsnak?.datavalue?.value;
  const types=[...new Set((entity.claims?.P31||[]).map(c=>c?.mainsnak?.datavalue?.value?.id).filter(qid))];
- const directCategories={Q33506:'museum',Q22698:'nature'}; // exact Wikidata instance-of only, no guessed subclasses
- const categoryHints=[...new Set(types.map(t=>directCategories[t]).filter(Boolean))];
+ const directCategories={Q33506:['museum'],Q22698:['nature'],Q330284:['shopping'],Q167346:['nature'],Q194195:['family']}; // exact Wikidata instance-of only, no guessed subclasses
+ const categoryHints=[...new Set(types.flatMap(t=>directCategories[t]||[]))];
  const coordinate=entity.claims?.P625?.[0]?.mainsnak?.datavalue?.value;
  const coordinates=Number.isFinite(coordinate?.latitude)&&Number.isFinite(coordinate?.longitude)&&Math.abs(coordinate.latitude)<=90&&Math.abs(coordinate.longitude)<=180&&(!coordinate.globe||coordinate.globe.endsWith('/Q2'))?{lat:coordinate.latitude,lon:coordinate.longitude}:null;
  const website=entity.claims?.P856?.[0]?.mainsnak?.datavalue?.value;
  let officialWebsite=null;try{if(typeof website==='string'&&new URL(website).protocol==='https:')officialWebsite=website;}catch(_){}
  const missingLanguages=LANGS.filter(l=>!labels[l]||!descriptions[l]);
- const cardDraft={id:entity.id.toLowerCase(),labelByLanguage:labels,description:descriptions,categoryHint:categoryHints.length===1?categoryHints[0]:null,typeQids:types,coordinates,officialWebsite,minutes:null,season:null,booking:null,accessibility:null,section:null,photo:null,reviewRequired:['tourism_relevance','location','category','section','duration','season','booking','accessibility','photo_subject_and_license',...missingLanguages.map(l=>'translation_'+l)],status:'review'};
+ const cardDraft={id:entity.id.toLowerCase(),labelByLanguage:labels,description:descriptions,categoryHint:categoryHints.length===1?categoryHints[0]:null,categories:categoryHints,taxonomyVersion:2,typeQids:types,coordinates,officialWebsite,minutes:null,season:null,booking:null,accessibility:null,section:null,photo:null,hours:null,transport:null,physicalDifficulty:null,familySuitability:null,excursionType:null,sourceEvidence:{identity:'https://www.wikidata.org/wiki/'+entity.id,categoryTypes:types},reviewRequired:['tourism_relevance','location','category','section','duration','season','booking','accessibility','hours','transport','physical_difficulty','family_suitability','photo_subject_and_license',...missingLanguages.map(l=>'translation_'+l)],status:'review'};
  return {qid:entity.id,source:`https://www.wikidata.org/wiki/${entity.id}`,license:'CC0',labels,descriptions,missingLanguages,photoCandidate:typeof photo==='string'?photo:null,photoStatus:typeof photo==='string'?'license_review':'pending',cardDraft,status:'review'};
 }
 async function json(url,opts={}){const r=await fetch(url,{...opts,signal:AbortSignal.timeout(12000)});if(!r.ok)throw Error(`Source HTTP ${r.status}`);return r.json();}
@@ -32,10 +34,14 @@ export function photoEvidence(file,data){
  const page=Object.values(data?.query?.pages||{})[0],info=page?.imageinfo?.[0],m=info?.extmetadata||{};
  const license=m.LicenseShortName?.value,licenseUrl=m.LicenseUrl?.value,author=m.Artist?.value;
  if(!file||!info||!author||!['CC0','CC0 1.0','CC BY 4.0','CC BY-SA 4.0','CC BY-SA 3.0'].includes(license))return null;
- try{if(new URL(licenseUrl).hostname!=='creativecommons.org'||!['upload.wikimedia.org','thumb.wikimedia.org'].includes(new URL(info.thumburl).hostname)||new URL(info.descriptionurl).hostname!=='commons.wikimedia.org')return null;}catch(_){return null;}
- return {file,license,licenseUrl,authorMetadata:author,thumbUrl:info.thumburl,source:info.descriptionurl,thumbWidth:info.thumbwidth,status:'review'};
+ try{
+ const l=new URL(licenseUrl),t=new URL(info.thumburl),d=new URL(info.descriptionurl);
+ const paths={'CC0':'/publicdomain/zero/1.0/','CC0 1.0':'/publicdomain/zero/1.0/','CC BY 4.0':'/licenses/by/4.0/','CC BY-SA 4.0':'/licenses/by-sa/4.0/','CC BY-SA 3.0':'/licenses/by-sa/3.0/'};
+ if([l,t,d].some(u=>u.protocol!=='https:'||u.username||u.password)||l.hostname!=='creativecommons.org'||l.pathname!==paths[license]||!['upload.wikimedia.org','thumb.wikimedia.org'].includes(t.hostname)||d.hostname!=='commons.wikimedia.org'||!d.pathname.startsWith('/wiki/File:')||!Number.isFinite(Number(info.thumbwidth))||Number(info.thumbwidth)<PHOTO_POLICY.minimumWidth||Number(info.thumbwidth)>PHOTO_POLICY.researchWidth)return null;
+ }catch(_){return null;}
+ return {file,license,licenseUrl,authorMetadata:author,thumbUrl:info.thumburl,source:info.descriptionurl,thumbWidth:info.thumbwidth,optimization:{format:PHOTO_POLICY.format,targetBytes:PHOTO_POLICY.targetBytes,maxBytes:PHOTO_POLICY.maxBytes,status:'pending'},status:'review'};
 }
-async function commons(file){return json('https://commons.wikimedia.org/w/api.php?action=query&format=json&prop=imageinfo&iiprop=url%7Cextmetadata&iiurlwidth=480&titles='+encodeURIComponent('File:'+file),{headers:{'User-Agent':USER_AGENT}});}
+async function commons(file){return json('https://commons.wikimedia.org/w/api.php?action=query&format=json&prop=imageinfo&iiprop=url%7Cextmetadata&iiurlwidth='+PHOTO_POLICY.researchWidth+'&titles='+encodeURIComponent('File:'+file),{headers:{'User-Agent':USER_AGENT}});}
 async function sparql(query){return json(wikidata+'?format=json&query='+encodeURIComponent(query),{headers:{'User-Agent':USER_AGENT,Accept:'application/sparql-results+json'}});}
 const ids=(r,k)=>[...new Set((r?.results?.bindings||[]).map(x=>x[k]?.value?.split('/').at(-1)).filter(qid))];
 const wdApi='https://www.wikidata.org/w/api.php?';
@@ -113,12 +119,12 @@ export async function researchCatalogPhoto(job,{api=getApi}={}){
  if(!subject||!city||!(/^[A-Z]{2}$/.test(job?.country_code||'')))return {status:'unavailable',reason:'invalid_subject',candidates:[]};
  try{
   const region=clean(new Intl.DisplayNames(['en'],{type:'region'}).of(job.country_code));
-  const search=async scope=>api('https://commons.wikimedia.org/w/api.php?',{action:'query',generator:'search',gsrnamespace:'6',gsrlimit:'5',gsrsearch:'"'+subject+'" "'+scope+'" filetype:bitmap',prop:'imageinfo',iiprop:'url|extmetadata|mime',iiurlwidth:'480'});
+  const search=async scope=>api('https://commons.wikimedia.org/w/api.php?',{action:'query',generator:'search',gsrnamespace:'6',gsrlimit:'5',gsrsearch:'"'+subject+'" "'+scope+'" filetype:bitmap',prop:'imageinfo',iiprop:'url|extmetadata|mime',iiurlwidth:String(PHOTO_POLICY.researchWidth)});
   const candidates=[];
   const collect=data=>{
    for(const page of Object.values(data?.query?.pages||{}).slice(0,5)){
     const info=page?.imageinfo?.[0],title=page?.title;
-    if(typeof title!=='string'||!title.startsWith('File:')||!['image/jpeg','image/png','image/webp'].includes(info?.mime)||!Number.isFinite(Number(info?.thumbwidth))||Number(info?.thumbwidth)<330)continue;
+    if(typeof title!=='string'||!title.startsWith('File:')||!['image/jpeg','image/png','image/webp'].includes(info?.mime)||!Number.isFinite(Number(info?.thumbwidth))||Number(info?.thumbwidth)<PHOTO_POLICY.minimumWidth||Number(info?.thumbwidth)>PHOTO_POLICY.researchWidth)continue;
     const evidence=photoEvidence(title.slice(5),{query:{pages:{single:page}}});
     if(evidence&&!candidates.some(x=>x.source===evidence.source))candidates.push(evidence);
    }
