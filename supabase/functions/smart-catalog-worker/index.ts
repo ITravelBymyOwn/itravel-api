@@ -1,4 +1,4 @@
-import { researchWithFallback } from "./research.mjs";
+import { researchWithFallback, researchCatalogPhoto } from "./research.mjs";
 const QA="https://gpfoqnnznncqisunmrlc.supabase.co";
 const respond=(status:number,data:unknown)=>new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
 Deno.serve(async (req:Request)=>{
@@ -13,12 +13,22 @@ Deno.serve(async (req:Request)=>{
     if(!res.ok)throw Error("rpc_"+res.status);
     return res.json();
   }
-  try{
+  async function cityWork(){
     const claim=await rpc("smart_catalog_claim_v2",{p_token:token});
-    if(claim?.status==="unauthorized")return respond(401,{ok:false});
-    if(claim?.status!=="claimed")return respond(200,{ok:true,status:claim?.status||"idle"});
+    if(claim?.status!=="claimed")return {status:claim?.status||"idle"};
     const payload=await researchWithFallback(claim.job);
     const result=await rpc("smart_catalog_finish_v2",{p_token:token,p_id:claim.job.id,p_lease:claim.job.lease_id,p_payload:payload});
-    return respond(200,{ok:true,status:result,candidates:payload.candidates?.length||0});
-  }catch(_){return respond(503,{ok:false,status:"retry_later"});}
+    return {status:result,candidates:payload.candidates?.length||0};
+  }
+  async function photoWork(){
+    const claim=await rpc("smart_catalog_photo_claim_v3",{p_token:token});
+    if(claim?.status!=="claimed")return {status:claim?.status||"idle"};
+    const payload=await researchCatalogPhoto(claim.job);
+    const result=await rpc("smart_catalog_photo_finish_v3",{p_token:token,p_city_id:claim.job.city_id,p_item_id:claim.job.item_id,p_lease:claim.job.lease_id,p_payload:payload});
+    return {status:result,candidates:payload.candidates?.length||0};
+  }
+  const [city,photo]=await Promise.allSettled([cityWork(),photoWork()]);
+  const result=(r:PromiseSettledResult<unknown>)=>r.status==="fulfilled"?r.value:{status:"retry_later"};
+  if(city.status==="fulfilled"&&(city.value as {status:string}).status==="unauthorized")return respond(401,{ok:false});
+  return respond(city.status==="rejected"&&photo.status==="rejected"?503:200,{ok:city.status==="fulfilled"||photo.status==="fulfilled",city:result(city),photo:result(photo)});
 });
