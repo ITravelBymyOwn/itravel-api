@@ -323,3 +323,32 @@ test('operational batch matches stored identity, preserves manual fields, leaves
  assert.equal(result.candidates[0].cardDraft.hours,'manual');
  assert.equal(result.candidates[2].cardDraft.operationalEvidence,undefined);
 });
+
+test('dynamic catalog locale list retains fixed template language identity and never invents new-language descriptions',async()=>{
+ const {catalogLanguages,BASE_LANGUAGES,enrichCandidate}=await import('../supabase/functions/smart-catalog-worker/research.mjs');
+ const languages=['it','es','en','de','fr','pt','ja'];
+ const c=candidate({id:'Q123',labels:{en:{value:'Museum'},ja:{value:'博物館'}},claims:{P31:[{mainsnak:{datavalue:{value:{id:'Q33506'}}}}]}},languages);
+ const draft=enrichCandidate(c,{languages}).cardDraft;
+ assert.equal(draft.description.it,'Museo.');assert.equal(draft.description.de,'Museum.');
+ assert.equal(draft.labelByLanguage.ja,'博物館');
+ assert.equal(draft.description.ja,undefined);assert.ok(draft.quality.missingLanguages.includes('ja'));
+ assert.equal(draft.sourceEvidence.languageEvidence.ja.description,'missing');
+ assert.throws(()=>catalogLanguages([...BASE_LANGUAGES,'bad|query']));
+ assert.throws(()=>catalogLanguages([...BASE_LANGUAGES,'en']));
+});
+test('future language re-enrichment fetches only new language by exact QID without changing photos, manual fields or old text',async()=>{
+ const {BASE_LANGUAGES,refreshCatalogLanguages}=await import('../supabase/functions/smart-catalog-worker/research.mjs');
+ const c=candidate({id:'Q123',labels:{en:{value:'Museum'}},descriptions:{en:{value:'Original'}}});
+ c.cardDraft.hours='manual';c.cardDraft.photo={id:'existing'};c.cardDraft.quality={missingLanguages:[],fallbackLanguages:[],planningGaps:[],hardBlockers:[],stage:'editorial_review'};
+ const languages=[...BASE_LANGUAGES,'ja','nl'];
+ let calls=0;
+ const result=await refreshCatalogLanguages({status:'review',candidates:[c],requestedLanguages:[...BASE_LANGUAGES]},languages,{api:async(_base,p)=>{
+  calls++;assert.equal(p.ids,'Q123');assert.equal(p.languages,'ja|nl');assert.equal(p.props,'labels|descriptions');
+  return {entities:{Q123:{id:'Q123',labels:{ja:{value:'博物館'}},descriptions:{ja:{value:'美術館'}}}}};
+ }});
+ assert.equal(result.candidates.length,1);assert.equal(result.candidates[0].cardDraft.description.en,'Original');assert.equal(result.candidates[0].cardDraft.description.ja,'美術館');
+ assert.equal(result.candidates[0].cardDraft.photo.id,'existing');assert.equal(result.candidates[0].cardDraft.hours,'manual');assert.ok(result.candidates[0].cardDraft.quality.missingLanguages.includes('nl'));
+ assert.deepEqual(result.requestedLanguages,languages);assert.equal(calls,1);
+ await refreshCatalogLanguages(result,languages,{api:async()=>{throw Error('no redundant source call');}});
+ assert.equal(await refreshCatalogLanguages({status:'published',candidates:[c]},languages),null);
+});
