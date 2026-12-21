@@ -121,3 +121,50 @@ test('photo evidence rejects oversized thumbs and mismatched or insecure license
  assert.equal(photoEvidence('Test.jpg',make(wrong)),null);
  assert.equal(photoEvidence('Test.jpg',make({...photo,thumburl:'http://upload.wikimedia.org/test.jpg'})),null);
 });
+
+test('deterministic multilingual enrichment distinguishes canonical names and type templates from original source translations',async()=>{
+ const {enrichResearchPayload}=await import('../supabase/functions/smart-catalog-worker/research.mjs');
+ const snak=value=>({mainsnak:{datavalue:{value}}});
+ const item=candidate({id:'Q123',labels:{en:{value:'Example Museum'}},descriptions:{en:{value:'Local museum'}},claims:{P31:[snak({id:'Q33506'})],P625:[snak({latitude:48.8,longitude:2.3})],P131:[snak({id:'Q90'})],P17:[snak({id:'Q142'})]}});
+ const result=enrichResearchPayload({status:'review',method:'wikipedia_nearby',cityQid:'Q90',candidates:[item]},{countryQid:'Q142',observedAt:'2026-12-21T00:00:00Z'});
+ const d=result.candidates[0].cardDraft;
+ assert.equal(d.description.es,'Museo.');assert.equal(d.description.en,'Local museum');
+ assert.equal(d.labelByLanguage.es,'Example Museum');assert.equal(d.sourceEvidence.languageEvidence.es.name,'canonical_name_fallback');
+ assert.equal(d.sourceEvidence.languageEvidence.es.description,'type_template');
+ assert.equal(d.quality.location,'source_supported');assert.equal(d.quality.readyForPublication,false);
+ assert.equal(d.quality.stage,'editorial_review');assert.equal(d.minutes,null);
+ assert.ok(d.reviewRequired.includes('translation_es'));assert.ok(d.reviewRequired.includes('tourism_relevance'));
+ assert.equal(result.qualitySummary.sixLanguageDrafts,1);assert.equal(result.qualitySummary.sourceOnlyLanguages,0);
+ assert.equal(result.qualitySummary.readyForPublication,0);assert.equal(item.cardDraft.description.es,undefined);
+});
+test('geographic fallback cannot claim belonging to city, and conflicting country overrides source path',async()=>{
+ const {enrichCandidate}=await import('../supabase/functions/smart-catalog-worker/research.mjs');
+ const snak=value=>({mainsnak:{datavalue:{value}}});
+ const item=candidate({id:'Q123',labels:{en:{value:'Castle'}},claims:{P31:[snak({id:'Q23413'})],P625:[snak({latitude:48.8,longitude:2.3})],P17:[snak({id:'Q30'})]}});
+ assert.deepEqual(item.cardDraft.categories,['architecture','history']);
+ assert.equal(enrichCandidate(item,{method:'wikipedia_nearby',cityQid:'Q90'}).cardDraft.quality.location,'unverified');
+ assert.equal(enrichCandidate(item,{method:'wikidata',cityQid:'Q90',countryQid:'Q142'}).cardDraft.quality.location,'country_conflict');
+ assert.equal(enrichCandidate(item,{method:'wikidata',cityQid:'Q90'}).cardDraft.quality.location,'source_supported');
+});
+test('deprecated claims never classify, preferred ranks override normal, multiple conflicting coordinates are unknown',()=>{
+ const snak=(value,rank)=>({rank,mainsnak:{datavalue:{value}}});
+ const item=candidate({id:'Q123',claims:{P31:[snak({id:'Q33506'},'deprecated'),snak({id:'Q43501'},'normal'),snak({id:'Q839954'},'preferred')],P625:[snak({latitude:10,longitude:20},'normal'),snak({latitude:30,longitude:40},'normal')]}});
+ assert.deepEqual(item.cardDraft.categories,['archaeology','history']);assert.equal(item.cardDraft.coordinates,null);
+});
+test('unclassified candidates do not get fabricated descriptions; mixed type candidates do not get generated language text',async()=>{
+ const {enrichCandidate}=await import('../supabase/functions/smart-catalog-worker/research.mjs');
+ const snak=value=>({mainsnak:{datavalue:{value}}});
+ for(const types of [['Q55488'],['Q33506','Q43501']]){
+  const item=candidate({id:'Q123',labels:{en:{value:'Place'}},claims:{P31:types.map(id=>snak({id}))}});
+  const d=enrichCandidate(item,{}).cardDraft;
+  assert.equal(d.description.es,undefined);assert.equal(d.quality.readyForPublication,false);
+  assert.ok(d.quality.missingLanguages.includes('es'));
+ }
+});
+test('Commons license URL without slash is accepted and canonicalized, without relaxing license correspondence',()=>{
+ const photo={thumbwidth:480,thumburl:'https://upload.wikimedia.org/test.jpg',descriptionurl:'https://commons.wikimedia.org/wiki/File:Test.jpg',extmetadata:{LicenseShortName:{value:'CC BY-SA 3.0'},LicenseUrl:{value:'https://creativecommons.org/licenses/by-sa/3.0'},Artist:{value:'Photographer'}}};
+ const make=x=>({query:{pages:{a:{imageinfo:[x]}}}});
+ assert.equal(photoEvidence('Test.jpg',make(photo)).licenseUrl,'https://creativecommons.org/licenses/by-sa/3.0/');
+ photo.extmetadata.LicenseUrl.value='https://creativecommons.org/licenses/by/3.0';
+ assert.equal(photoEvidence('Test.jpg',make(photo)),null);
+});
