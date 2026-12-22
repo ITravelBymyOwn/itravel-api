@@ -74,6 +74,15 @@ select jsonb_build_object(
   'unique_observed_media',(select count(distinct media_id) from public.smart_catalog_draft_photo_observations),
   'new_draft_photo_observations_24h',(select count(*) from public.smart_catalog_draft_photo_observations where checked_at>now()-interval '24 hours'),
   'draft_photo_approvals',(select count(*) from public.smart_catalog_draft_photo_work_v1 where photo_approved)),
+ 'canonical_staging',jsonb_build_object(
+ 'active_cards',(select count(*) from public.smart_catalog_canonical_staging_qa),
+ 'active_slots_max',3,
+ 'stored_private_unique_photos',(select count(*) from public.smart_catalog_staged_photo_asset_qa where state='stored_private'),
+ 'stored_private_photo_bytes',(select coalesce(sum(byte_size),0) from public.smart_catalog_staged_photo_asset_qa where state='stored_private'),
+ 'linked_cards',(select count(*) from public.smart_catalog_canonical_staging_audit_qa where photo_asset_state='stored_private'),
+ 'cards_with_hours_conflict',(select count(*) from public.smart_catalog_canonical_staging_qa where source_review->'fields'->'hours'->>'state'='conflict'),
+ 'publication_authorized',(select count(*) from public.smart_catalog_canonical_staging_qa where publication_authorized),
+ 'coverage',(select coalesce(jsonb_agg(jsonb_build_object('source_qid',source_qid,'language_coverage',language_coverage)),'[]'::jsonb) from public.smart_catalog_canonical_staging_audit_qa)),
  'database_bytes',pg_database_size(current_database()),
  'alerts',jsonb_build_object(
   'refill_queue',coalesce((select n from city_counts where status='queued'),0)<300,
