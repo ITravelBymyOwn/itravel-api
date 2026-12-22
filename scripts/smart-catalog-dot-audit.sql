@@ -7,7 +7,7 @@ review as (select payload from public.smart_catalog_cities where status='review'
 quality as (select payload->'qualitySummary' q from review),
 facts as (select payload->'operationalSummary' f from review),
 backfill as (select payload->'operationalBackfill' b from review),
-control as (select budget_day,attempts_today,last_city_claim_at,photo_budget_day,photo_attempts_today,last_photo_claim_at,catalog_languages from public.smart_catalog_worker_control where id),
+control as (select budget_day,attempts_today,last_city_claim_at,photo_budget_day,photo_attempts_today,last_photo_claim_at,catalog_languages,city_speed_pilot_until,case when city_speed_pilot_until>now() then 144 else 96 end as effective_city_daily_limit from public.smart_catalog_worker_control where id),
 language_rows as (select unnest(catalog_languages) lang from control),
 review_cards as (select x.item->'cardDraft' d from review cross join lateral jsonb_array_elements(case when jsonb_typeof(payload->'candidates')='array' then payload->'candidates' else '[]'::jsonb end) x(item) where x.item ? 'cardDraft'),
 language_coverage as (
@@ -59,6 +59,6 @@ select jsonb_build_object(
   'refill_queue',coalesce((select n from city_counts where status='queued'),0)<300,
   'missing_or_disabled_cron',(select count(*) from jobs where active)<4,
   'cron_dispatch_failures',(select coalesce(sum(failed_dispatches_24h),0) from jobs)>0,
-  'city_claim_stale',coalesce((select budget_day=current_date and attempts_today<96 and (last_city_claim_at is null or last_city_claim_at<now()-interval '60 minutes') from control),false),
+  'city_claim_stale',coalesce((select budget_day=current_date and attempts_today<effective_city_daily_limit and (last_city_claim_at is null or last_city_claim_at<now()-interval '60 minutes') from control),false),
   'photo_storage_over_internal_64MiB',(select bytes>=64*1024*1024 from storage_usage))
 ) audit;
