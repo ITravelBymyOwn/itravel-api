@@ -103,3 +103,56 @@ export function permitsBargelloPilot(robots,pathname){
  }
  return wildcard;
 }
+
+/** Conservative robots parser for reviewed hosts. Unknown groups or directives fail closed. */
+export function reviewedRobots(robots,path){
+ const denied={allowed:false,delayMs:0};
+ if(typeof robots!=="string"||robots.length>50000||!/^\/[a-z0-9_/-]+$/i.test(path))return denied;
+ let wildcard=false,delay=0; const matches=[];
+ for(const line of robots.split(/\r?\n/)){
+  const raw=line.replace(/#.*$/,"").trim();if(!raw)continue;
+  const m=raw.match(/^([A-Za-z-]+)\s*:\s*(.*)$/);if(!m)return denied;
+  const k=m[1].toLowerCase(),v=m[2].trim();
+  if(k==="sitemap")continue;
+  if(k==="user-agent"){if(v!=="*"||wildcard)return denied;wildcard=true;continue;}
+  if(!wildcard)return denied;
+  if(k==="crawl-delay"){if(!/^\d+$/.test(v)||Number(v)>10)return denied;delay=Math.max(delay,Number(v)*1000);continue;}
+  if(k!=="allow"&&k!=="disallow")return denied;
+  if(!v)continue;
+  if(!v.startsWith("/")||/[%\s]/.test(v)||v.length>500||v.slice(0,-1).includes("$"))return denied;
+  const end=v.endsWith("$"),s=end?v.slice(0,-1):v;
+  const esc=s.split("*").map(x=>x.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")).join(".*");
+  if(new RegExp("^"+esc+(end?"$":"")).test(path))matches.push({allowed:k==="allow",length:s.replaceAll("*","").length});
+ }
+ matches.sort((a,b)=>b.length-a.length||Number(b.allowed)-Number(a.allowed));
+ return wildcard?{allowed:matches[0]?.allowed??true,delayMs:delay}:denied;
+}
+const cityPath="https://www.museicapitolini.org/en/informazioni_pratiche/orari_e_indirizzi/musei_capitolini";
+const months={January:1,February:2,March:3,April:4,May:5,June:6,July:7,August:8,September:9,October:10,November:11,December:12};
+const military=(h,m)=>Number(h)<24&&Number(m)<60?String(h).padStart(2,"0")+":"+m:null;
+function interval(str){const m=str.match(/^(\d{1,2})[.:](\d{2})\s*[-–]\s*(\d{1,2})[.:](\d{2})$/);if(!m)return null;const opens=military(m[1],m[2]),closes=military(m[3],m[4]);return opens&&closes&&opens<closes?{opens,closes}:null;}
+const monthDay=(d,m)=>months[m]&&Number(d)>0&&Number(d)<=new Date(Date.UTC(2024,months[m],0)).getUTCDate()?String(months[m]).padStart(2,"0")+"-"+String(d).padStart(2,"0"):null;
+export function extractCapitoliniHours(html,{binding,observedAt}={}){
+ const base={state:"needs_review",fields:{},sourceUrl:binding?.sourceUrl,observedAt,method:"capitolini_hours_v1",publicationAuthorized:false};
+ if(typeof html!=="string"||html.length>1_000_000||binding?.qid!=="Q333906"||binding?.sourceUrl!==cityPath||binding?.operator!=="roma_capitale_musei")return {...base,reason:"missing_binding_or_oversize"};
+ const title=html.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i)?.[1]||"";
+ if(clean(textOnly(title))!=="musei capitolini | musei capitolini")return {...base,reason:"identity_not_confirmed"};
+ const blocks=[...html.matchAll(/<div\s+class=["']field field-name-field-orario[^"']*["']>\s*<div[^>]*>[\s\S]{0,200}?<\/div>\s*<div[^>]*>\s*<div[^>]*>\s*<p>([\s\S]{1,1800}?)<\/p>/gi)];
+ if(blocks.length!==1)return {...base,reason:"hours_block_missing_or_ambiguous"};
+ const lines=blocks[0][1].split(/<br\s*\/?>/gi).map(textOnly).filter(Boolean);
+ const regular=interval(lines.shift()?.replace(/^Everyday\s+/i,"")||"");
+ if(!regular)return {...base,reason:"unrecognized_regular_hours"};
+ const exceptions=[];let closed=false,lastEntry=null;
+ for(const line of lines){
+  if(line==="Closed"){closed=true;continue;}
+  if(line==="Last admission one hour before closing time"){lastEntry=60;continue;}
+  let m=line.match(/^(\d{1,2}) and (\d{1,2}) ([A-Za-z]+) (\d{1,2}[.:]\d{2}\s*[-–]\s*\d{1,2}[.:]\d{2})$/);
+  if(m&&!closed){const iv=interval(m[4]),ds=[monthDay(m[1],m[3]),monthDay(m[2],m[3])];if(!iv||ds.some(x=>!x))return {...base,reason:"bad_exception"};for(const monthDay of ds)exceptions.push({monthDay,year:null,state:"open",...iv});continue;}
+  m=line.match(/^(\d{1,2}) ([A-Za-z]+) (\d{4})\s*(\d{1,2}[.:]\d{2}\s*[-–]\s*\d{1,2}[.:]\d{2})$/);
+  if(m&&!closed){const iv=interval(m[4]),md=monthDay(m[1],m[2]),date=m[3]+"-"+md;if(!iv||!md||!validDate(date))return {...base,reason:"bad_exception"};exceptions.push({date,state:"open",...iv});continue;}
+  m=line.match(/^(\d{1,2}) ([A-Za-z]+) and (\d{1,2}) ([A-Za-z]+)$/);
+  if(m&&closed){const ds=[monthDay(m[1],m[2]),monthDay(m[3],m[4])];if(ds.some(x=>!x))return {...base,reason:"bad_exception"};for(const monthDay of ds)exceptions.push({monthDay,year:null,state:"closed"});continue;}
+  return {...base,reason:"unrecognized_exception"};
+ }
+ return {...base,state:"source_evidence",reason:"regular_and_explicit_exception_candidates",fields:{regularWeeklyHours:[...DAY].map(day=>({day,state:"open",...regular})),dateExceptions:exceptions,lastEntryMinutesBeforeClose:lastEntry},requiresFreshnessAndExceptionReview:true,exceptionYearRule:"dated_exceptions_only_apply_on_exact_date; undated_not_guaranteed_for_future_years"};
+}
