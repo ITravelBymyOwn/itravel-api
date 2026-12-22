@@ -27,7 +27,7 @@ jobs as (
  select j.jobname,j.active,j.schedule,
  (select max(d.start_time) from cron.job_run_details d where d.jobid=j.jobid and d.status='succeeded') last_dispatch_success,
  (select count(*) from cron.job_run_details d where d.jobid=j.jobid and d.start_time>now()-interval '24 hours' and d.status='failed') failed_dispatches_24h
- from cron.job j where j.jobname in ('itbmo-smart-catalog-qa-v2','itbmo-smart-catalog-photo-prepare-qa','itbmo-smart-catalog-operational-qa','itbmo-smart-catalog-language-qa')
+ from cron.job j where j.jobname in ('itbmo-smart-catalog-qa-v2','itbmo-smart-catalog-photo-prepare-qa','itbmo-smart-catalog-operational-qa','itbmo-smart-catalog-language-qa','itbmo-smart-catalog-official-source-qa')
 ),
 storage_usage as (select count(*) objects,coalesce(sum((metadata->>'size')::bigint),0) bytes from storage.objects where bucket_id='itbmo-smart-catalog-photo-qa')
 select jsonb_build_object(
@@ -54,10 +54,12 @@ select jsonb_build_object(
   'retry',(select count(*) from backfill where b->>'state'='retry'),
   'needs_review_or_exhausted',(select count(*) from backfill where b->>'state'='needs_review' or (b->>'state'='running' and (b->>'attempts')::int>=3 and (b->>'nextAttemptAt')::timestamptz<=now()))),
  'storage',(select to_jsonb(storage_usage) from storage_usage),
+ 'card_worklist',(select coalesce(jsonb_object_agg(next_action,n),'{}'::jsonb) from (select next_action,count(*) n from public.smart_catalog_card_work_v1 group by next_action) w),
+ 'official_source_observations',jsonb_build_object('total',(select count(*) from public.smart_catalog_official_source_observations),'current_source_evidence',(select count(*) from public.smart_catalog_official_source_observations where state='source_evidence' and valid_until>now()),'latest_checked',(select max(checked_at) from public.smart_catalog_official_source_observations)),
  'database_bytes',pg_database_size(current_database()),
  'alerts',jsonb_build_object(
   'refill_queue',coalesce((select n from city_counts where status='queued'),0)<300,
-  'missing_or_disabled_cron',(select count(*) from jobs where active)<4,
+  'missing_or_disabled_cron',(select count(*) from jobs where active)<5,
   'cron_dispatch_failures',(select coalesce(sum(failed_dispatches_24h),0) from jobs)>0,
   'city_claim_stale',coalesce((select budget_day=current_date and attempts_today<effective_city_daily_limit and (last_city_claim_at is null or last_city_claim_at<now()-interval '60 minutes') from control),false),
   'photo_storage_over_internal_64MiB',(select bytes>=64*1024*1024 from storage_usage))
