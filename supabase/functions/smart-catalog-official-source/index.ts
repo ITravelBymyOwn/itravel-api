@@ -1,12 +1,10 @@
-import {extractBargelloHours, permitsBargelloPilot} from "./official-facts.mjs";
+import {BINDINGS,bindingMatches,robotsUrl,isApprovedUrl,isEligibleObservation,reviewedSourceRobots} from "./authority-registry.mjs";
 const QA="https://gpfoqnnznncqisunmrlc.supabase.co";
-const binding={cityId:"IT-florence",cardId:"q860816",operator:"musei_del_bargello",qid:"Q860816",expectedName:"Orsanmichele",sourceUrl:"https://bargellomusei.it/en/museum/orsanmichele/"};
-const adapter="bargello_weekly_hours_v1";
 const output=(status:number,value:unknown)=>new Response(JSON.stringify(value),{status,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
 const fixedEqual=(a:string,b:string)=>{if(a.length!==64||b.length!==64)return false;let diff=0;for(let i=0;i<64;i++)diff|=a.charCodeAt(i)^b.charCodeAt(i);return diff===0;};
 async function getBounded(url:string,max:number,kind:"html"|"text"){
   // Exact reviewed host/paths only, no redirects, no credentials, explicit timeout.
-  if(!["https://bargellomusei.it/robots.txt",binding.sourceUrl].includes(url))throw Error("unapproved_source");
+  if(!isApprovedUrl(url))throw Error("unapproved_source");
   const res=await fetch(url,{redirect:"error",credentials:"omit",signal:AbortSignal.timeout(10000),headers:{"User-Agent":"ITBMO-catalog-pilot/1.0 (admin@itravelbymyown.com)","Accept":kind==="html"?"text/html":"text/plain"}});
   if(!res.ok)throw Error("source_http_"+res.status);
   const type=res.headers.get("content-type")||"";
@@ -32,26 +30,33 @@ Deno.serve(async(req:Request)=>{
     const cfg=await rest("smart_catalog_worker_control",{select:"token_hash",id:"eq.true"});
     const digest=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(token))),x=>x.toString(16).padStart(2,"0")).join("");
     if(cfg?.length!==1||!fixedEqual(cfg[0].token_hash||"",digest))return output(401,{ok:false});
-    const work=await rest("smart_catalog_card_work_v1",{select:"city_id,card_id,next_action",city_id:"eq."+binding.cityId,card_id:"eq."+binding.cardId});
-    if(work?.length!==1||work[0].next_action!=="verify_official_source")return output(200,{ok:true,state:"no_work"});
-    const city=await rest("smart_catalog_cities",{select:"payload,status",id:"eq."+binding.cityId,status:"eq.review"});
-    const cards=city?.[0]?.payload?.candidates?.map((x:any)=>x.cardDraft).filter((x:any)=>x?.id===binding.cardId)||[];
-    if(city?.length!==1||cards.length!==1||cards[0]?.planningDraft?.identity?.qid!==binding.qid||cards[0]?.officialWebsite!==binding.sourceUrl)return output(200,{ok:true,state:"binding_changed"});
-    const table="smart_catalog_official_source_observations", filters={city_id:"eq."+binding.cityId,card_id:"eq."+binding.cardId,adapter:"eq."+adapter};
-    const old=await rest(table,{...filters,select:"state,observed_day,valid_until",order:"observed_day.desc",limit:"3"});
-    const day=new Date().toISOString().slice(0,10);
-    if(old.some((x:any)=>x.observed_day===day))return output(200,{ok:true,state:"daily_limit"});
-    if(old[0]?.state==="source_evidence"&&Date.parse(old[0].valid_until)>Date.now())return output(200,{ok:true,state:"fresh"});
-    if(old.length===3&&old.every((x:any)=>x.state!=="source_evidence"))return output(200,{ok:true,state:"retry_limit"});
+    const table="smart_catalog_official_source_observations", day=new Date().toISOString().slice(0,10);
+    // One reserved binding per invocation. No requests to arbitrary candidate URLs.
+    let selected:null|{binding:(typeof BINDINGS)[number],filters:Record<string,string>}=null;
+    for(const binding of BINDINGS){
+      const work=await rest("smart_catalog_card_work_v1",{select:"city_id,card_id,next_action",city_id:"eq."+binding.cityId,card_id:"eq."+binding.cardId});
+      if(work?.length!==1||work[0].next_action!=="verify_official_source")continue;
+      const filters={city_id:"eq."+binding.cityId,card_id:"eq."+binding.cardId,adapter:"eq."+binding.adapter};
+      const old=await rest(table,{...filters,select:"state,observed_day,valid_until",order:"observed_day.desc",limit:"3"});
+      if(!isEligibleObservation(old,day,Date.now()))continue;
+      const city=await rest("smart_catalog_cities",{select:"payload,status",id:"eq."+binding.cityId,status:"eq.review"});
+      const cards=city?.[0]?.payload?.candidates?.map((x:any)=>x.cardDraft).filter((x:any)=>x?.id===binding.cardId)||[];
+      if(city?.length!==1||cards.length!==1||!bindingMatches(binding,cards[0]))continue;
+      selected={binding,filters};break;
+    }
+    if(!selected)return output(200,{ok:true,state:"no_work"});
+    const {binding,filters}=selected,adapter=binding.adapter;
     const reserved=await rest(table,{}, {method:"POST",headers:{"Content-Type":"application/json",Prefer:"resolution=ignore-duplicates,return=representation"},body:JSON.stringify({city_id:binding.cityId,card_id:binding.cardId,adapter,observed_day:day,source_qid:binding.qid,source_url:binding.sourceUrl,state:"running"})});
     if(reserved?.length!==1)return output(200,{ok:true,state:"already_reserved"});
     let evidence:any,state="needs_review";
     try{
-      const robots=await getBounded("https://bargellomusei.it/robots.txt",50000,"text");
-      if(!permitsBargelloPilot(robots,new URL(binding.sourceUrl).pathname)){evidence={reason:"robots_not_confirmed",publicationAuthorized:false};}
+      const robots=await getBounded(robotsUrl(binding),50000,"text");
+      const rule=reviewedSourceRobots(binding,robots);
+      if(!rule.allowed){evidence={reason:"robots_not_confirmed",publicationAuthorized:false};}
       else{
+        if(rule.delayMs)await new Promise(resolve=>setTimeout(resolve,rule.delayMs));
         const html=await getBounded(binding.sourceUrl,1_000_000,"html");
-        evidence=extractBargelloHours(html,{binding,observedAt:new Date().toISOString()});
+        evidence=binding.extract(html,{binding,observedAt:new Date().toISOString()});
         state=evidence.state==="source_evidence"?"source_evidence":"needs_review";
       }
     }catch(e){state="retry";evidence={reason:e instanceof Error&&/^source_http_[0-9]{3}$/.test(e.message)?e.message:"source_unavailable",publicationAuthorized:false};}
