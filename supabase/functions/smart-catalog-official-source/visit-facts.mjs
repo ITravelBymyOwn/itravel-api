@@ -56,3 +56,60 @@ export function reconcileHours(observations,now=new Date().toISOString()){
  if(new Set(validRecords.map(sig)).size>1)return {state:"conflict",sources:validRecords.map(o=>o.sourceUrl),publicationAuthorized:false};
  return {state:"source_candidate",sources:validRecords.map(o=>o.sourceUrl),requiresHolidayAndFreshnessReview:true,publicationAuthorized:false};
 }
+
+
+// Each adapter binds a reviewed source and the exact canonical place. No global prose parsing.
+const sept=origin+"/nuovi-regolamenti-per-la-visita-ai-nostri-musei/";
+const italian=origin+"/musei/orsanmichele/";
+const ministry="https://cultura.gov.it/luogo/musei-del-bargello-chiesa-e-museo-di-orsanmichele";
+const days=["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"];
+const nativeDays=["Lunedì","Martedì","Mercoledì","Giovedì","Venerdì","Sabato","Domenica"];
+const normTime=(h,m)=>+h<=23&&+m<=59?h.padStart(2,"0")+":"+m:null;
+const titleOf=html=>plain(html.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i)?.[1]||"");
+const exact=(html,binding,url,title)=>valid(html)&&binding?.qid==="Q860816"&&binding?.sourceUrl===url&&titleOf(html)===title;
+const out=(binding,observedAt,fields,reason)=>({...result(binding.sourceUrl,reason,fields,"source_evidence"),observedAt,method:binding.adapter,requiresFreshnessAndExceptionReview:true});
+const maybeInterval=s=>{const m=s.match(/^(\d{1,2})[.:](\d{2})\s*[-–]\s*(\d{1,2})[.:](\d{2})$/);if(!m)return null;const opens=normTime(m[1],m[2]),closes=normTime(m[3],m[4]);return opens&&closes&&opens<closes?{opens,closes}:null;};
+export function extractOrsanSeptemberNotice(html,{binding,observedAt}={}){
+ const base=result(binding?.sourceUrl,"identity_or_structure_unconfirmed");
+ if(!exact(html,binding,sept,"Nuovi regolamenti per la visita ai nostri Musei | Musei del Bargello"))return base;
+ const t=plain(html);
+ if(!/01\s+Settembre,?\s+2026/i.test(t))return base;
+ // Match the named venue exception in the same sentence, not generic group hours.
+ const matches=[...t.matchAll(/L[’']apertura dei musei sarà dal martedì alla domenica, ore (\d{1,2}):(\d{2})\s*[-–]\s*\d{1,2}:\d{2}\s*\(Orsanmichele chiude alle (\d{1,2}):(\d{2})\),?\s*con ultimo ingresso (\d{1,3}) minuti prima della chiusura e riposo settimanale il lunedì/gi)];
+ if(matches.length!==1)return base;
+ const m=matches[0],opens=normTime(m[1],m[2]),closes=normTime(m[3],m[4]),last=+m[5];if(!opens||!closes||opens>=closes||last<1||last>180)return base;
+ const sunday=t.match(/La domenica, tra le (\d{1,2}):(\d{2}) e le (\d{1,2}):(\d{2}), Orsanmichele resta visitabile anche durante la funzione religiosa/i);
+ const fields={noticeDate:"2026-09-01",regularWeeklyHours:days.map(day=>day==="Monday"?{day,state:"closed"}:{day,state:"open",opens,closes}),lastEntryMinutesBeforeClose:last};
+ if(sunday){const from=normTime(sunday[1],sunday[2]),through=normTime(sunday[3],sunday[4]);if(from&&through&&from<through)fields.sundayReligiousService={from,through,access:"respectful_access_permitted"};}
+ return out(binding,observedAt,fields,"dated_venue_specific_notice");
+}
+export function extractOrsanItalianVenue(html,{binding,observedAt}={}){
+ const base=result(binding?.sourceUrl,"identity_or_structure_unconfirmed");
+ if(!exact(html,binding,italian,"Orsanmichele | Musei del Bargello"))return base;
+ const start=html.search(/<h3\b[^>]*\bid=["']orari-title["'][^>]*>/i);
+ if(start<0)return base;const after=html.slice(start+1),end=after.search(/<h3\b/i);if(end<0||end>18000)return base;
+ const section=after.slice(0,end);
+ const rows=[...section.matchAll(/<div\s+class=["']box-orari my-1 row["']\s*>\s*<div\b[^>]*>\s*<span>([^<]+)<\/span>\s*<\/div>\s*<div\b[^>]*\borario\b[^>]*>\s*<span>([\s\S]*?)<\/span>\s*<\/div>\s*<\/div>/gi)];
+ if(rows.length!==7)return base;const schedule=[];
+ for(const row of rows){const day=days[nativeDays.indexOf(plain(row[1]))],v=plain(row[2]);if(!day||schedule.some(x=>x.day===day))return base;if(v==="Chiuso"){schedule.push({day,state:"closed"});continue;}const iv=maybeInterval(v);if(!iv)return base;schedule.push({day,state:"open",...iv});}
+ const t=plain(section),last=t.match(/Ultimo ingresso:\s*(\d{1,3}) minuti prima della chiusura del museo/i),reserve=t.match(/Prenotazione facoltativa,\s*(\d+(?:[.,]\d{1,2})?)\s*€/i),price=t.match(/BIGLIETTO:\s*Intero\s*(\d+(?:[.,]\d{1,2})?)\s*€/i);
+ const fields={regularWeeklyHours:schedule};
+ if(last&&+last[1]>0&&+last[1]<=180)fields.lastEntryMinutesBeforeClose=+last[1];
+ if(reserve){fields.individualReservationRequired=false;fields.reservationFeeEUR=Number(reserve[1].replace(",","."));}
+ if(price)fields.adultPriceEUR=Number(price[1].replace(",","."));
+ return out(binding,observedAt,fields,"venue_italian_regular_hours");
+}
+export function extractOrsanMinistry(html,{binding,observedAt}={}){
+ const base=result(binding?.sourceUrl,"identity_or_structure_unconfirmed");
+ if(!exact(html,binding,ministry,"Chiesa e Museo di Orsanmichele - Ministero della cultura"))return base;
+ // Scope to Apertura, not ticket office or historical prose.
+ const blocks=[...html.matchAll(/<h2\b[^>]*>\s*<span\b[^>]*>Apertura<\/span>\s*<\/h2>([\s\S]{1,30000}?)<h2\b[^>]*>\s*<span\b[^>]*>Biglietteria<\/span>\s*<\/h2>/gi)];
+ if(blocks.length!==1)return base;const section=blocks[0][1];
+ const rows=[...section.matchAll(/<dt\b[^>]*>([\s\S]*?)<\/dt>\s*<dd\b[^>]*>([\s\S]*?)<\/dd>/gi)];
+ const schedule=[];
+ for(const r of rows){const day=days[["Lun","Mar","Mer","Gio","Ven","Sab","Dom"].indexOf(plain(r[1]).slice(0,3))];if(!day)continue;if(schedule.some(x=>x.day===day))return base;const v=plain(r[2]);if(v==="Chiuso"){schedule.push({day,state:"closed"});continue;}const iv=maybeInterval(v);if(!iv)return base;schedule.push({day,state:"open",...iv});}
+ if(schedule.length!==7)return base;
+ const t=plain(section),fields={regularWeeklyHours:schedule};
+ if(/Prenotazione Facoltativa/i.test(t))fields.individualReservationRequired=false;
+ return out(binding,observedAt,fields,"ministry_structured_venue_hours");
+}
