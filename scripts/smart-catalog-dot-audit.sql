@@ -83,6 +83,7 @@ select jsonb_build_object(
  'cards_with_hours_conflict',(select count(*) from public.smart_catalog_canonical_staging_qa where source_review->'fields'->'hours'->>'state'='conflict'),
  'publication_authorized',(select count(*) from public.smart_catalog_canonical_staging_qa where publication_authorized),
  'coverage',(select coalesce(jsonb_agg(jsonb_build_object('source_qid',source_qid,'language_coverage',language_coverage)),'[]'::jsonb) from public.smart_catalog_canonical_staging_audit_qa)),
+ 'field_reconciliation',jsonb_build_object('cards_with_conflict',(select count(*) from public.smart_catalog_staged_field_reconciliation_qa where state='conflict'),'field_conflicts',(select coalesce(sum(field_conflicts),0) from public.smart_catalog_staged_field_reconciliation_qa),'stale_or_failed_sources',(select coalesce(sum(stale_or_failed_sources),0) from public.smart_catalog_staged_field_reconciliation_qa),'source_states',(select coalesce(jsonb_agg(jsonb_build_object('source_qid',source_qid,'state',state,'current_sources',current_sources,'field_conflicts',field_conflicts)),'[]'::jsonb) from public.smart_catalog_staged_field_reconciliation_qa)),
  'database_bytes',pg_database_size(current_database()),
  'alerts',jsonb_build_object(
   'refill_queue',coalesce((select n from city_counts where status='queued'),0)<300,
