@@ -30,7 +30,7 @@ jobs as (
  select j.jobname,j.active,j.schedule,
  (select max(d.start_time) from cron.job_run_details d where d.jobid=j.jobid and d.status='succeeded') last_dispatch_success,
  (select count(*) from cron.job_run_details d where d.jobid=j.jobid and d.start_time>now()-interval '24 hours' and d.status='failed') failed_dispatches_24h
- from cron.job j where j.jobname in ('itbmo-smart-catalog-qa-v2','itbmo-smart-catalog-photo-prepare-qa','itbmo-smart-catalog-operational-qa','itbmo-smart-catalog-language-qa','itbmo-smart-catalog-official-source-qa')
+ from cron.job j where j.jobname like 'itbmo-smart-catalog%'
 ),
 storage_usage as (select count(*) objects,coalesce(sum((metadata->>'size')::bigint),0) bytes from storage.objects where bucket_id='itbmo-smart-catalog-photo-qa')
 select jsonb_build_object(
@@ -84,10 +84,11 @@ select jsonb_build_object(
  'publication_authorized',(select count(*) from public.smart_catalog_canonical_staging_qa where publication_authorized),
  'coverage',(select coalesce(jsonb_agg(jsonb_build_object('source_qid',source_qid,'language_coverage',language_coverage)),'[]'::jsonb) from public.smart_catalog_canonical_staging_audit_qa)),
  'field_reconciliation',jsonb_build_object('cards_with_conflict',(select count(*) from public.smart_catalog_staged_field_reconciliation_qa where state='conflict'),'field_conflicts',(select coalesce(sum(field_conflicts),0) from public.smart_catalog_staged_field_reconciliation_qa),'stale_or_failed_sources',(select coalesce(sum(stale_or_failed_sources),0) from public.smart_catalog_staged_field_reconciliation_qa),'source_states',(select coalesce(jsonb_agg(jsonb_build_object('source_qid',source_qid,'state',state,'current_sources',current_sources,'field_conflicts',field_conflicts)),'[]'::jsonb) from public.smart_catalog_staged_field_reconciliation_qa)),
+ 'structured_profiles',jsonb_build_object('rows',(select count(*) from public.smart_catalog_structured_profile_qa),'states',(select coalesce(jsonb_agg(to_jsonb(t)),'[]'::jsonb) from (select state,count(*) n from public.smart_catalog_structured_profile_qa group by state) t),'language_candidates',(select coalesce(jsonb_agg(to_jsonb(v)),'[]'::jsonb) from public.smart_catalog_structured_profile_audit_qa v),'publication_authorized',(select count(*) from public.smart_catalog_structured_profile_qa where publication_authorized),'expired_leases',(select count(*) from public.smart_catalog_structured_profile_qa where state='running' and lease_until<now())),
  'database_bytes',pg_database_size(current_database()),
  'alerts',jsonb_build_object(
   'refill_queue',coalesce((select n from city_counts where status='queued'),0)<300,
-  'missing_or_disabled_cron',(select count(*) from jobs where active)<5,
+  'missing_or_disabled_cron',(select count(*) from jobs where active)<6 or exists(select 1 from jobs where not active),
   'cron_dispatch_failures',(select coalesce(sum(failed_dispatches_24h),0) from jobs)>0,
   'city_claim_stale',coalesce((select budget_day=current_date and attempts_today<effective_city_daily_limit and (last_city_claim_at is null or last_city_claim_at<now()-interval '60 minutes') from control),false),
   'photo_storage_over_internal_64MiB',(select bytes>=64*1024*1024 from storage_usage))
