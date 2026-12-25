@@ -18,3 +18,11 @@ const venue2='<title>Orsanmichele | Musei del Bargello</title><h3 id="orari-titl
 test("Italian venue independently records 40 minute admission and fee",()=>{const r=extractOrsanItalianVenue(venue2,{binding:itVenue});assert.equal(r.fields.regularWeeklyHours[1].opens,"08:30");assert.equal(r.fields.lastEntryMinutesBeforeClose,40);assert.equal(r.fields.reservationFeeEUR,4);assert.equal(extractOrsanItalianVenue(venue2,{binding:{...itVenue,qid:"Q1"}}).state,"needs_review")});
 const ministry2='<title>Chiesa e Museo di Orsanmichele - Ministero della cultura</title><h2><span>Apertura</span></h2><p>Prenotazione Facoltativa</p>'+["Lun","Mar","Mer","Gio","Ven","Sab","Dom"].map((n,i)=>'<dt><abbr>'+n+'</abbr></dt><dd>'+(i?"08:15 <span>-</span> 18:30":"Chiuso")+'</dd>').join("")+'<h2><span>Biglietteria</span></h2><p>17:50</p><p>Chiuso il martedì</p>';
 test("ministry schedule scoped to admission table; cashier is not last admission",()=>{const r=extractOrsanMinistry(ministry2,{binding:min});assert.equal(r.fields.regularWeeklyHours[0].state,"closed");assert.equal(r.fields.regularWeeklyHours[1].closes,"18:30");assert.equal(r.fields.lastEntryMinutesBeforeClose,undefined);assert.equal(r.fields.individualReservationRequired,false);assert.equal(extractOrsanMinistry(ministry2.replace("Mer","Mar"),{binding:min}).state,"needs_review")});
+test("source refresh includes narrative and access facts without extra requests",()=>{
+ const add='<p>Il mercato del grano fu trasformato in chiesa.</p><p>Le opere originali sono nel museo; galleria di scultura del Rinascimento.</p><p>Il Museo non è provvisto di servizi igienici.</p>';
+ const r=extractOrsanItalianVenue(venue2+add,{binding:itVenue});
+ assert.equal(r.fields.formerGrainMarket,true);assert.equal(r.fields.renaissanceSculptureMuseum,true);assert.equal(r.fields.restrooms,false);
+ assert.equal(r.fields.regularWeeklyHours.length,7);assert.equal(r.publicationAuthorized,false);
+ const rr=extractOrsanMinistry(ministry2+'<p>Le statue originali esposte nel Museo sono opera degli scultori del Rinascimento fiorentino.</p>',{binding:min});
+ assert.equal(rr.fields.renaissanceSculptureMuseum,true);assert.equal(rr.fields.formerGrainMarket,undefined);
+});
