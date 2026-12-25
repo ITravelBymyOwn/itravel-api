@@ -1,3 +1,4 @@
+import {extractHistoryFacts} from "./history-facts.mjs";
 // Deterministic extraction of factual opening-hours evidence from structured official-site data.
 // Never interprets prose, scripts, instructions, offers or reservations as verified facts.
 // The caller must separately establish exact authority/identity and revalidate freshness.
@@ -85,7 +86,7 @@ export function extractBargelloHours(html,{binding,observedAt}={}){
   schedule.push({day,state:"open",opens,closes});
  }
  const last=textOnly(section).match(/Last entry (\d{1,3}) minutes before closing time\./i);
- return {...fallback,state:"source_evidence",reason:"weekly_hours_candidates",fields:{regularWeeklyHours:schedule,...(last&&Number(last[1])>0&&Number(last[1])<=180?{lastEntryMinutesBeforeClose:Number(last[1])}:{})},requiresFreshnessAndExceptionReview:true};
+ return {...fallback,state:"source_evidence",reason:"weekly_hours_candidates",fields:{regularWeeklyHours:schedule,...extractHistoryFacts(html,binding),...(last&&Number(last[1])>0&&Number(last[1])<=180?{lastEntryMinutesBeforeClose:Number(last[1])}:{})},requiresFreshnessAndExceptionReview:true};
 }
 
 export function permitsBargelloPilot(robots,pathname){
@@ -156,3 +157,4 @@ export function extractCapitoliniHours(html,{binding,observedAt}={}){
  }
  return {...base,state:"source_evidence",reason:"regular_and_explicit_exception_candidates",fields:{regularWeeklyHours:[...DAY].map(day=>({day,state:"open",...regular})),dateExceptions:exceptions,lastEntryMinutesBeforeClose:lastEntry},requiresFreshnessAndExceptionReview:true,exceptionYearRule:"dated_exceptions_only_apply_on_exact_date; undated_not_guaranteed_for_future_years"};
 }
+
