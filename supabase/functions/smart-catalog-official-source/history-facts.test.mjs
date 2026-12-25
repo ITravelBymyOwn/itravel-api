@@ -1,0 +1,15 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {extractHistoryFacts} from './history-facts.mjs';
+const b={qid:'Q860816',sourceUrl:'https://bargellomusei.it/musei/orsanmichele/'};
+const en={...b,sourceUrl:'https://bargellomusei.it/en/museum/orsanmichele/'};
+const m={...b,sourceUrl:'https://cultura.gov.it/luogo/musei-del-bargello-chiesa-e-museo-di-orsanmichele'};
+const doc='<title>Orsanmichele | Musei del Bargello</title>';
+const it=doc+'<p>Il mercato del grano fu trasformato in chiesa.</p><p>Le opere originali sono nel museo; galleria di scultura del Rinascimento.</p><p>Il Museo non è dotato di dispositivi per l’accesso di persone con disabilità motorie. Il Museo non è provvisto di servizi igienici.</p>';
+test('Italian exact binding emits four typed facts only',()=>assert.deepEqual(extractHistoryFacts(it,b),{formerGrainMarket:true,renaissanceSculptureMuseum:true,mobilityAccessFacilities:false,restrooms:false}));
+test('English independently scoped source supports same typed fields',()=>assert.deepEqual(extractHistoryFacts(doc+'<p>The oratory was formed from the original loggia of the grain market.</p><p>The original works moved to the museum of Renaissance sculpture.</p><p>The museum does not have facilities for disabled access. The museum does not have restrooms.</p>',en),{formerGrainMarket:true,renaissanceSculptureMuseum:true,mobilityAccessFacilities:false,restrooms:false}));
+test('Ministry source corroborates sculptures but not historical market absent statement',()=>assert.deepEqual(extractHistoryFacts('<title>Chiesa e Museo di Orsanmichele - Ministero della cultura</title><p>Le statue originali esposte nel Museo sono opera degli scultori del Rinascimento fiorentino.</p>',m),{renaissanceSculptureMuseum:true}));
+test('wrong identity, source, title, oversize all fail closed',()=>{for(const x of [extractHistoryFacts(it,{...b,qid:'Q1'}),extractHistoryFacts(it,{...b,sourceUrl:b.sourceUrl+'?x=1'}),extractHistoryFacts(it.replace('Orsanmichele','Different'),b),extractHistoryFacts(it+'x'.repeat(1000000),b)])assert.deepEqual(x,{})});
+test('contradictory access or restrooms withheld',()=>assert.deepEqual(extractHistoryFacts(it+'<p>Il Museo è dotato di dispositivi per l’accesso di persone con disabilità motorie. Il Museo è provvisto di servizi igienici.</p>',b),{formerGrainMarket:true,renaissanceSculptureMuseum:true}));
+test('only matching paragraph, omit disconnected keywords or unrelated nav and JS',()=>assert.deepEqual(extractHistoryFacts(doc+'<nav><p>Il mercato del grano fu trasformato in chiesa.</p></nav><script>"<p>Le opere originali sono nel museo; galleria di scultura del Rinascimento.</p>"</script><p>Mercato del grano</p><p>trasformato in chiesa</p>',b),{}));
+test('does not emit false negative or publication assertion if source silent',()=>assert.deepEqual(extractHistoryFacts(doc+'<p>Visita il museo.</p>',b),{}));
