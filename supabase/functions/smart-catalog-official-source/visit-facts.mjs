@@ -1,3 +1,4 @@
+import {extractHistoryFacts} from "./history-facts.mjs";
 // Source-scoped candidate extraction. No claims from arbitrary origins; no publication.
 const origin="https://bargellomusei.it";
 const museum=origin+"/en/museum/orsanmichele/";
@@ -93,7 +94,7 @@ export function extractOrsanItalianVenue(html,{binding,observedAt}={}){
  if(rows.length!==7)return base;const schedule=[];
  for(const row of rows){const day=days[nativeDays.indexOf(plain(row[1]))],v=plain(row[2]);if(!day||schedule.some(x=>x.day===day))return base;if(v==="Chiuso"){schedule.push({day,state:"closed"});continue;}const iv=maybeInterval(v);if(!iv)return base;schedule.push({day,state:"open",...iv});}
  const t=plain(section),last=t.match(/Ultimo ingresso:\s*(\d{1,3}) minuti prima della chiusura del museo/i),reserve=t.match(/Prenotazione facoltativa,\s*(\d+(?:[.,]\d{1,2})?)\s*€/i),price=t.match(/BIGLIETTO:\s*Intero\s*(\d+(?:[.,]\d{1,2})?)\s*€/i);
- const fields={regularWeeklyHours:schedule};
+ const fields={regularWeeklyHours:schedule,...extractHistoryFacts(html,binding)};
  if(last&&+last[1]>0&&+last[1]<=180)fields.lastEntryMinutesBeforeClose=+last[1];
  if(reserve){fields.individualReservationRequired=false;fields.reservationFeeEUR=Number(reserve[1].replace(",","."));}
  if(price)fields.adultPriceEUR=Number(price[1].replace(",","."));
@@ -109,7 +110,7 @@ export function extractOrsanMinistry(html,{binding,observedAt}={}){
  const schedule=[];
  for(const r of rows){const day=days[["Lun","Mar","Mer","Gio","Ven","Sab","Dom"].indexOf(plain(r[1]).slice(0,3))];if(!day)continue;if(schedule.some(x=>x.day===day))return base;const v=plain(r[2]);if(v==="Chiuso"){schedule.push({day,state:"closed"});continue;}const iv=maybeInterval(v);if(!iv)return base;schedule.push({day,state:"open",...iv});}
  if(schedule.length!==7)return base;
- const t=plain(section),fields={regularWeeklyHours:schedule};
+ const t=plain(section),fields={regularWeeklyHours:schedule,...extractHistoryFacts(html,binding)};
  if(/Prenotazione Facoltativa/i.test(t))fields.individualReservationRequired=false;
  return out(binding,observedAt,fields,"ministry_structured_venue_hours");
 }
