@@ -420,3 +420,20 @@ test('bounded historical batch respects compare-and-swap result and never writes
  assert.equal(calls,3);assert.deepEqual(r,{status:'processed',selected:4,enriched:1,reviewChanged:1,skipped:1,errors:1});
  assert.deepEqual(await runMobilityBackfill({list:()=>{throw Error('must not run');},save:()=>true,limit:5}),{status:'invalid_configuration'});
 });
+
+test('draft photo identity must be unique, source-backed and still in review',async()=>{
+ const {draftPhotoIdentity}=await import('../supabase/functions/smart-catalog-worker/photo-identity.mjs');
+ const {candidate,enrichResearchPayload,researchDraftPhoto}=await import('../supabase/functions/smart-catalog-worker/research.mjs');
+ const payload=enrichResearchPayload({status:'review',method:'wikidata',cityQid:'Q90',countryQid:'Q142',candidates:[candidate(mobilityFixture('Q101','Q33506'))]},{countryQid:'Q142'});
+ const job={city_id:'FR-paris',item_id:'q101',country_code:'FR',city_name:'Paris',subject:payload.candidates[0].labels.en};
+ assert.equal(draftPhotoIdentity(job,payload)?.qid,'Q101');
+ for(const bad of [{...payload,status:'published'},{...payload,candidates:[...payload.candidates,...payload.candidates]},{...payload,approvedAt:'2026-12-26'}]){
+  assert.equal(draftPhotoIdentity(job,bad),null);
+  const out=await researchDraftPhoto(job,bad,{api:async()=>{throw Error('must not fetch')}});
+  assert.equal(out.reason,'invalid_draft_identity');
+ }
+ const calls=[];const out=await researchDraftPhoto(job,payload,{api:async(url,params)=>{calls.push(params);return params.action==='wbgetentities'?{entities:{Q101:{id:'Q101',claims:{P17:[{mainsnak:{datavalue:{value:{id:'Q142'}}}}]}}}}:{};}});
+ assert.equal(out.status,'unavailable');assert.equal(calls.length,2);assert.match(calls[1].gsrsearch,/haswbstatement:P180=Q101/);assert.equal(out.publicationAuthorized,false);
+ const wrong=await researchDraftPhoto(job,payload,{api:async(url,params)=>{assert.equal(params.action,'wbgetentities');return {entities:{Q101:{id:'Q101',claims:{P17:[{mainsnak:{datavalue:{value:{id:'Q30'}}}}]}}}};}});
+ assert.equal(wrong.reason,'country_unverified');
+});
