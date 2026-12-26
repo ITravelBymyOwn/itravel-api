@@ -452,3 +452,38 @@ test('optimizer can recommend omitting an optional closed stop only with complet
  const r=engine.corridorOptimize(manifest,input);assert.equal(r.state,'recommend_optional_removals');assert.ok(r.suggestedRemovals.includes('gardskagi'));
  input.accessByStop.gunnuhver.windows=[];assert.equal(engine.corridorOptimize(manifest,input).state,'no_feasible_protected_route');
 });
+
+test('excursion search redraw preserves selected stops and selected day, including explicit clear',()=>{
+ class El {constructor(tag){this.tag=tag;this.children=[];this.value='';this.checked=false;this.textContent='';}append(...x){this.children.push(...x);}prepend(...x){this.children.unshift(...x);}replaceChildren(...x){this.children=x;}setAttribute(){}}
+ const old=global.document;global.document={createElement:t=>new El(t),createTextNode:t=>t};
+ const walk=(el,tag)=>[...(el.tag===tag?[el]:[]),...el.children.flatMap(x=>x&&typeof x==='object'?walk(x,tag):[])];
+ try{
+  const host=new El('div');let selected;
+  assert.ok(engine.mountExcursions(host,{stay:{...stay,dayTrips:[]},lang:'en',onSelect:(item,day,selection)=>{selected={item,day,selection}}}));
+  const q=walk(host,'input').find(x=>x.type==='search');
+  const get=()=>walk(host,'div').find(x=>x.className==='sj-card'&&walk(x,'strong').some(y=>y.textContent.includes('Reykjanes')));
+  let card=get();assert.ok(card);
+  walk(card,'button')[0].onclick();assert.equal(walk(card,'input').filter(x=>x.checked).length,8);
+  const day=walk(card,'select')[0];day.value='4';day.onchange();
+  q.value='not-a-real-excursion';q.oninput();assert.equal(get(),undefined);
+  q.value='';q.oninput();card=get();assert.equal(walk(card,'input').filter(x=>x.checked).length,8);assert.equal(Number(walk(card,'select')[0].value),4);
+  walk(card,'button').at(-1).onclick();assert.equal(selected.day,4);assert.equal(selected.selection.stopIds.length,8);
+  walk(card,'button')[1].onclick();q.value='reykjanes';q.oninput();card=get();
+  assert.equal(walk(card,'input').filter(x=>x.checked).length,0);assert.equal(walk(card,'button').at(-1).disabled,true);
+ }finally{global.document=old;}
+});
+test('explicitly empty saved corridor remains editable without producing a valid manifest',()=>{
+ class El {constructor(tag){this.tag=tag;this.children=[];this.value='';this.checked=false;}append(...x){this.children.push(...x);}prepend(...x){this.children.unshift(...x);}replaceChildren(...x){this.children=x;}setAttribute(){}}
+ const old=global.document;global.document={createElement:t=>new El(t)};
+ const walk=(el,tag)=>[...(el.tag===tag?[el]:[]),...el.children.flatMap(x=>x&&typeof x==='object'?walk(x,tag):[])];
+ try{
+  const dt={place:'Reykjanes / Blue Lagoon',countryCode:'IS',corridorSelection:{...engine.corridorSelection(stay,'reykjanes',['gunnuhver']),stopIds:[]}};
+  const host=new El('div');let result='unset';assert.equal(engine.corridorManifest(stay,dt),null);
+  assert.ok(engine.mountSavedCorridor(host,{stay,dt,lang:'es',onChange:x=>result=x}));assert.equal(result,null);
+  walk(host,'button')[0].onclick();assert.equal(result.stopIds.length,8);
+ }finally{global.document=old;}
+});
+test('optimizer rejects invalid or duplicate traveler locks even when all stops fit',()=>{
+ const {manifest,input}=timelineFixture();
+ for(const lockedStopIds of [['nonexistent'],['gunnuhver','gunnuhver'],null])assert.equal(engine.corridorOptimize(manifest,input,{lockedStopIds}).reason,'invalid_locked_stops');
+});
