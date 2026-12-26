@@ -78,11 +78,14 @@
   };
   const corridorStop=(id,name,labels,minutes,priority,source,requiresReservation=false)=>({id,name,labelByLanguage:labels,minutes,priority,source,requiresReservation});
   const reykjanesCorridor={version:1,returnToBase:true,stops:[
+    corridorStop('gardskagi','Garðskagi Lighthouses',localized('Faros de Garðskagi','Garðskagi Lighthouses','Leuchttürme Garðskagi','Phares de Garðskagi','Faróis de Garðskagi','Fari di Garðskagi'),[20,30],'optional','https://www.visitreykjanes.is/en/place/the-lighthouse-on-gardskagi'),
     corridorStop('bridge-between-continents','Bridge Between Continents',localized('Puente entre Continentes','Bridge Between Continents','Brücke zwischen den Kontinenten','Pont entre les continents','Ponte entre Continentes','Ponte tra i continenti'),[20,30],'core','https://www.visitreykjanes.is/en/place/bridge-between-continents'),
     corridorStop('gunnuhver','Gunnuhver',localized('Gunnuhver','Gunnuhver','Gunnuhver','Gunnuhver','Gunnuhver','Gunnuhver'),[30,45],'core','https://www.visitreykjanes.is/en/place/gunnuhver'),
     corridorStop('reykjanesviti','Reykjanes Lighthouse',localized('Faro de Reykjanes','Reykjanes Lighthouse','Leuchtturm Reykjanes','Phare de Reykjanes','Farol de Reykjanes','Faro di Reykjanes'),[20,30],'core','https://www.visitreykjanes.is/en/moya/toy/index/place/reykjanes-lighthouse'),
     corridorStop('brimketill','Brimketill',localized('Brimketill','Brimketill','Brimketill','Brimketill','Brimketill','Brimketill'),[15,30],'optional','https://www.visitreykjanes.is/en/destinations/nature/scenic-nature/brimketill'),
-    corridorStop('blue-lagoon','Blue Lagoon',localized('Blue Lagoon','Blue Lagoon','Blaue Lagune','Blue Lagoon','Lagoa Azul','Laguna Blu'),[120,180],'optional','https://www.bluelagoon.com/en/opening-hours',true)
+    corridorStop('blue-lagoon','Blue Lagoon',localized('Blue Lagoon','Blue Lagoon','Blaue Lagune','Blue Lagoon','Lagoa Azul','Laguna Blu'),[120,180],'optional','https://www.bluelagoon.com/en/opening-hours',true),
+    corridorStop('seltun','Seltún',localized('Seltún','Seltún','Seltún','Seltún','Seltún','Seltún'),[30,45],'optional','https://www.visitreykjanes.is/en/place/seltun'),
+    corridorStop('kleifarvatn','Kleifarvatn',localized('Lago Kleifarvatn','Lake Kleifarvatn','See Kleifarvatn','Lac Kleifarvatn','Lago Kleifarvatn','Lago Kleifarvatn'),[15,30],'optional','https://www.visitreykjanes.is/en/destinations/nature/scenic-nature/kleifarvatn')
   ],safetySources:['https://safetravel.is/','https://umferdin.is/en'],serviceNeeds:['restrooms','fuel','parking','meal','safety']};
   const ice='https://www.visiticeland.com/';
   const spain='https://www.spain.info/en/discover-spain/excursions-from-barcelona/';
@@ -756,7 +759,7 @@
   }
   function mountCorridorStops(host,{stay,item,selection,lang,onChange}){
     if(!host||!validCorridor(item?.corridor))return false;
-    const initial=selection?.stopIds||item.corridor.stops.map(x=>x.id);
+    const initial=selection?.stopIds||item.corridor.stops.filter(x=>x.priority==='core').map(x=>x.id);
     const chosen=new Set(initial),panel=make('details',null,'sj-guide');panel.open=true;
     panel.append(make('summary',L(corridorCopy.title,lang)),make('p',L(corridorCopy.check,lang),'sj-note'));
     const controls=make('div'),all=make('button',L(corridorCopy.all,lang)),none=make('button',L(corridorCopy.none,lang)),count=make('p',null,'sj-note'),list=make('ol');
