@@ -1,0 +1,15 @@
+-- QA read-only mobility audit for the daily operator/dot review.
+select task_kind,status,count(*) as tasks,min(created_at) as oldest
+from public.mobility_research_queue where active group by task_kind,status order by task_kind,status;
+select provider,enabled,daily_requests_limit,daily_elements_limit,minute_requests_limit,requests_today,elements_today,last_reserved_at
+from public.mobility_provider_quota;
+select count(*) filter(where status='verified_public' and valid_until>now()) as fresh_public_anchors,
+ count(*) filter(where status='verified_public' and valid_until<=now()) as stale_public_anchors
+from public.mobility_public_anchor;
+select count(*) filter(where status='source_supported' and valid_until>now()) as fresh_date_access,
+ count(*) filter(where status='source_supported' and valid_until<=now()) as stale_date_access
+from public.mobility_date_access;
+select jobname,schedule,active from cron.job where jobname in ('itbmo-mobility-research-queue-qa','itbmo-smart-catalog-qa-v2');
+select status,start_time,end_time,return_message from cron.job_run_details
+where jobid=(select jobid from cron.job where jobname='itbmo-mobility-research-queue-qa')
+order by start_time desc limit 10;
