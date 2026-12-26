@@ -487,3 +487,35 @@ test('optimizer rejects invalid or duplicate traveler locks even when all stops 
  const {manifest,input}=timelineFixture();
  for(const lockedStopIds of [['nonexistent'],['gunnuhver','gunnuhver'],null])assert.equal(engine.corridorOptimize(manifest,input,{lockedStopIds}).reason,'invalid_locked_stops');
 });
+
+test('guided main-stop selection adds recommendations without removing chosen optional visits; warnings follow time evidence',()=>{
+ class El {constructor(tag){this.tag=tag;this.children=[];this.value='';this.checked=false;this.textContent='';}append(...x){this.children.push(...x);}prepend(...x){this.children.unshift(...x);}replaceChildren(...x){this.children=x;}setAttribute(k,v){this[k]=v;}}
+ const old=global.document;global.document={createElement:t=>new El(t)};
+ const walk=(el,tag)=>[...(el.tag===tag?[el]:[]),...el.children.flatMap(x=>x&&typeof x==='object'?walk(x,tag):[])];
+ try{
+  const s={...stay,perDay:stay.perDay.map(x=>({...x})),dayTrips:[]};
+  const dt={day:3,place:'Reykjanes / Blue Lagoon',countryCode:'IS',corridorSelection:engine.corridorSelection(s,'reykjanes',['brimketill','blue-lagoon'])};
+  const host=new El('div');let result,refresh;assert.ok(engine.mountSavedCorridor(host,{stay:s,dt,lang:'en',onChange:x=>result=x,onBudgetRefresh:f=>refresh=f}));
+  const [all,none,recommended]=walk(host,'button');
+  assert.match(recommended.textContent,/Add main stops/);
+  recommended.onclick();assert.ok(result.stopIds.includes('brimketill'));assert.ok(result.stopIds.includes('blue-lagoon'));assert.ok(result.stopIds.includes('gunnuhver'));assert.equal(recommended.disabled,true);
+  const paragraphs=walk(host,'p');const count=paragraphs.find(x=>x.textContent.startsWith('Stops selected')),budget=paragraphs.find(x=>x.textContent.startsWith('Day window'));
+  assert.ok(count);assert.match(count.textContent,/5\/8/);assert.ok(budget);assert.doesNotMatch(budget.textContent,/Review these optional stops/);
+  s.perDay[2]={start:'08:00',end:'10:00'};refresh();
+  assert.match(budget.textContent,/Review these optional stops/);assert.match(budget.textContent,/Brimketill/);assert.doesNotMatch(budget.textContent,/Blue Lagoon/);
+  assert.equal(result.stopIds.length,5);none.onclick();assert.match(count.textContent,/0\/8/);assert.match(budget.textContent,/Choose at least one/);assert.equal(result,null);
+  assert.equal(none.disabled,true);assert.equal(all.disabled,false);assert.equal(recommended.disabled,false);
+ }finally{global.document=old;}
+});
+test('excursion search finds individual stops and provides an empty-state hint',()=>{
+ class El {constructor(tag){this.tag=tag;this.children=[];this.value='';this.checked=false;this.textContent='';}append(...x){this.children.push(...x);}prepend(...x){this.children.unshift(...x);}replaceChildren(...x){this.children=x;}setAttribute(){}}
+ const old=global.document;global.document={createElement:t=>new El(t),createTextNode:t=>t};
+ const walk=(el,tag)=>[...(el.tag===tag?[el]:[]),...el.children.flatMap(x=>x&&typeof x==='object'?walk(x,tag):[])];
+ try{
+  const host=new El('div');engine.mountExcursions(host,{stay,lang:'en',onSelect(){}});
+  const q=walk(host,'input').find(x=>x.type==='search'),hint=walk(host,'p').find(x=>x.textContent.startsWith('No matching excursions'));
+  assert.equal(hint.hidden,true);q.value='Gunnuhver';q.oninput();
+  assert.ok(walk(host,'strong').some(x=>x.textContent.includes('Reykjanes')));assert.equal(hint.hidden,true);
+  q.value='zz-unmatched-zz';q.oninput();assert.equal(hint.hidden,false);
+ }finally{global.document=old;}
+});
