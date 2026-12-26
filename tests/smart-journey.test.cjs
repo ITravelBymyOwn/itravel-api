@@ -272,3 +272,91 @@ test('catalog localization accepts future locale keys and regional fallback with
  assert.equal(journey.L({en:'Museum','zh-hans':'博物馆'},'zh-Hans'),'博物馆');
  assert.equal(journey.L({en:'Museum'},'nl'),'Museum');
 });
+
+test('Reykjanes corridor exposes all five historical candidates in coherent order and all languages',()=>{
+ const item=ice.excursions.find(x=>x.id==='reykjanes');
+ assert.deepEqual(item.corridor.stops.map(x=>x.id),['bridge-between-continents','gunnuhver','reykjanesviti','brimketill','blue-lagoon']);
+ for(const stop of item.corridor.stops){for(const lang of engine.LANGS)assert.ok(stop.labelByLanguage[lang]);assert.match(stop.source,/^https:/);}
+ assert.equal(item.corridor.returnToBase,true);
+});
+test('all selections are persisted by stable ID and canonical order, with no silent dropping',()=>{
+ const all=['blue-lagoon','brimketill','gunnuhver','reykjanesviti','bridge-between-continents'];
+ const selection=engine.corridorSelection(stay,'reykjanes',all);
+ assert.deepEqual(selection.stopIds,['bridge-between-continents','gunnuhver','reykjanesviti','brimketill','blue-lagoon']);
+ const dt=JSON.parse(JSON.stringify({place:'Reykjanes / Blue Lagoon',countryCode:'IS',corridorSelection:selection}));
+ const manifest=engine.corridorManifest(stay,dt);
+ assert.equal(manifest.orderedStops.length,5);assert.equal(manifest.returnToBase,true);assert.equal(manifest.liveAccessConfirmed,false);assert.equal(manifest.automaticPlacementAllowed,false);assert.ok(manifest.serviceNeeds.includes('restrooms')&&manifest.serviceNeeds.includes('fuel'));
+});
+test('selection rejects missing, duplicate, foreign and out-of-scope stop IDs',()=>{
+ for(const bad of [[],['gunnuhver','gunnuhver'],['unrelated']])assert.equal(engine.corridorSelection(stay,'reykjanes',bad),null);
+ assert.equal(engine.corridorSelection({...stay,transitOnly:true},'reykjanes',['gunnuhver']),null);
+ assert.equal(engine.corridorSelection({...stay,countryCode:'ES'},'reykjanes',['gunnuhver']),null);
+ const selection=engine.corridorSelection(stay,'reykjanes',['gunnuhver']);
+ assert.equal(engine.corridorManifest(stay,{place:'Unrelated',corridorSelection:selection}),null);
+ assert.equal(engine.corridorManifest(stay,{place:'Reykjanes / Blue Lagoon',countryCode:'ES',corridorSelection:selection}),null);
+});
+test('selected subset stays in order and excluded stops are not reintroduced',()=>{
+ const selection=engine.corridorSelection(stay,'reykjanes',['blue-lagoon','gunnuhver']);
+ const m=engine.corridorManifest(stay,{place:'Reykjanes / Blue Lagoon',corridorSelection:selection});
+ assert.deepEqual(m.orderedStops.map(x=>x.id),['gunnuhver','blue-lagoon']);
+ assert.deepEqual(m.excludedStopIds,['bridge-between-continents','reykjanesviti','brimketill']);
+ assert.equal(m.orderedStops[1].requiresReservation,true);
+ assert.deepEqual(engine.corridorVisitEstimate(m.orderedStops),{min:150,max:225,travelIncluded:false,breaksIncluded:false});
+});
+function testManifest(){
+ const item=ice.excursions.find(x=>x.id==='reykjanes');
+ return engine.corridorManifest(stay,{place:item.name,corridorSelection:engine.corridorSelection(stay,item.id,item.corridor.stops.map(x=>x.id))});
+}
+function syntheticLegs(m,minutes=20){
+ const ids=['@base',...m.orderedStops.map(x=>x.id)],out={};
+ for(const a of ids)for(const b of ids)if(a!==b)out[a+'>'+b]=minutes;
+ return out;
+}
+test('budget adds every leg including base return, max dwell and breaks; no confirmed availability',()=>{
+ const m=testManifest(),legMinutes=syntheticLegs(m);
+ const result=engine.corridorBudget(m,{availableMinutes:540,legMinutes,breakMinutes:60});
+ assert.equal(result.estimatedMinutes,495);assert.equal(result.state,'estimated_budget_fits');assert.equal(result.automaticPlacementAllowed,false);assert.deepEqual(result.suggestedRemovals,[]);
+});
+test('budget suggests optional removals without changing selection and never assumes a reservation is unbooked',()=>{
+ const m=testManifest(),legMinutes=syntheticLegs(m),before=JSON.stringify(m);
+ const result=engine.corridorBudget(m,{availableMinutes:450,legMinutes,breakMinutes:60});
+ assert.equal(result.state,'recommend_optional_removals');assert.deepEqual(result.suggestedRemovals,['brimketill']);assert.equal(result.selectedStopIds.length,5);assert.equal(JSON.stringify(m),before);
+ const shorter=engine.corridorBudget(m,{availableMinutes:300,legMinutes,breakMinutes:60});
+ assert.equal(shorter.state,'insufficient_budget_needs_review');assert.ok(!shorter.suggestedRemovals.includes('blue-lagoon'));
+});
+test('explicitly unbooked optional visit can be suggested for removal, confirmed one cannot',()=>{
+ const m=testManifest(),legMinutes=syntheticLegs(m),availableMinutes=300;
+ assert.deepEqual(engine.corridorBudget(m,{availableMinutes,legMinutes,breakMinutes:60,unbookedStopIds:['blue-lagoon']}).suggestedRemovals,['blue-lagoon']);
+ const r=engine.corridorBudget(m,{availableMinutes,legMinutes,breakMinutes:60,unbookedStopIds:['blue-lagoon'],confirmedStopIds:['blue-lagoon','brimketill']});
+ assert.deepEqual(r.suggestedRemovals,[]);assert.equal(r.state,'insufficient_budget_needs_review');
+});
+test('no estimated route budget without all legs including return',()=>{
+ const m=testManifest(),legMinutes=syntheticLegs(m);delete legMinutes['blue-lagoon>@base'];
+ assert.equal(engine.corridorBudget(m,{availableMinutes:540,legMinutes,breakMinutes:60}).state,'route_time_pending');
+ assert.equal(engine.corridorBudget(m,{availableMinutes:540}).state,'route_time_pending');
+});
+test('optional removal cannot assume an unknown bypass leg',()=>{
+ const m=testManifest(),legMinutes=syntheticLegs(m);delete legMinutes['reykjanesviti>blue-lagoon'];
+ const r=engine.corridorBudget(m,{availableMinutes:450,legMinutes,breakMinutes:60});
+ assert.equal(r.state,'insufficient_budget_needs_review');assert.deepEqual(r.suggestedRemovals,[]);
+});
+test('select all, clear, individual checkbox and persisted editing behave in DOM',()=>{
+ class El {constructor(tag){this.tag=tag;this.children=[];this.value='';this.checked=false;}append(...x){this.children.push(...x);}prepend(...x){this.children.unshift(...x);}replaceChildren(...x){this.children=x;}setAttribute(){}}
+ const old=global.document;global.document={createElement:t=>new El(t)};
+ const walk=(el,tag)=>[...(el.tag===tag?[el]:[]),...el.children.flatMap(x=>typeof x==='object'?walk(x,tag):[])];
+ try{
+  const host=new El('div'),selection=engine.corridorSelection(stay,'reykjanes',['gunnuhver']),dt={place:'Reykjanes / Blue Lagoon',corridorSelection:selection};let result;
+  assert.ok(engine.mountSavedCorridor(host,{stay,dt,lang:'es',onChange:x=>result=x}));assert.deepEqual(result.stopIds,['gunnuhver']);
+  const buttons=walk(host,'button'),boxes=walk(host,'input');assert.equal(boxes.length,5);
+  buttons[0].onclick();assert.equal(result.stopIds.length,5);
+  boxes[1].checked=false;boxes[1].onchange();assert.ok(!result.stopIds.includes('gunnuhver'));
+  buttons[1].onclick();assert.equal(result,null);
+ }finally{global.document=old;}
+});
+test('planner saves corridor IDs and forwards canonical manifest into generation contract',()=>{
+ assert.match(plannerSource,/onSelect:\(item,day,selection\)=>/);
+ assert.match(plannerSource,/if\(selection\)dt\.corridorSelection=selection/);
+ assert.match(plannerSource,/corridor:globalThis\.ITBMOSmartJourney\?\.corridorManifest\?\.\(st,dt\)\|\|null/);
+ assert.match(plannerSource,/SELECTED DAY-TRIP CORRIDOR/);
+ assert.match(plannerSource,/Do not silently add excluded stops/);
+});
