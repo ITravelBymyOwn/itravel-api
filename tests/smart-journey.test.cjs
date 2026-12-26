@@ -557,3 +557,64 @@ test('accepted excursion dates remain immutable on transition day while legacy e
  const legacy=base();assert.equal(reassign(legacy).length,1);assert.notEqual(legacy.stays[0].dayTrips[0].day,3);
  assert.match(plannerSource,/dt\.day=day;dt\._itbmo_user_day_authority=true/);
 });
+
+function reviewDom(){
+ class El {constructor(tag){this.tag=tag;this.children=[];this.value='';this.checked=false;this.textContent='';}append(...x){this.children.push(...x);}prepend(...x){this.children.unshift(...x);}replaceChildren(...x){this.children=x;}setAttribute(){}}
+ const old=global.document;global.document={createElement:t=>new El(t)};
+ const walk=(el,tag)=>[...(el.tag===tag?[el]:[]),...el.children.flatMap(x=>x&&typeof x==='object'?walk(x,tag):[])];
+ return {host:new El('div'),walk,restore:()=>global.document=old};
+}
+function reviewAlternativeFixture(){
+ const {manifest,input}=optimizeFixture();input.accessByStop.gardskagi.windows=[];
+ const options={window:input.window,mode:'car',baseAnchorId:'hotel:qa-1'},req=engine.corridorEvidenceRequest(manifest,options),now=Date.parse('2026-12-26T17:00:00Z');
+ const evidence={version:1,requestKey:req.requestKey,observedAt:new Date(now-1000).toISOString(),validUntil:new Date(now+60000).toISOString(),legs:Object.fromEntries(Object.entries(input.legMinutes).map(([k,minutes])=>[k,{state:'source_supported',mode:'car',minutes,source:'https://example.test/qa-route'}])),access:Object.fromEntries(Object.entries(input.accessByStop).map(([k,a])=>[k,{...a,state:'source_supported',source:'https://example.test/qa-access'}])),breakBefore:input.breakBefore,confirmedBookings:input.confirmedBookings};
+ return {manifest,options,evidence,now};
+}
+test('route review shows scoped itinerary in all languages and never auto-applies',async()=>{
+ const {manifest,options,evidence,now}=evidenceFixture();
+ for(const lang of engine.LANGS){
+  const {host,walk,restore}=reviewDom();try{
+   let calls=0,applied=0;
+   engine.mountCorridorReview(host,{lang,getContext:()=>({manifest,options}),requestEvidence:async req=>{calls++;assert.equal(req.requestKey,evidence.requestKey);return evidence;},onApply:()=>applied++,now:()=>now});
+   assert.equal(calls,0);await walk(host,'button')[0].onclick();assert.equal(calls,1);assert.equal(applied,0);
+   assert.equal(walk(host,'button').length,1);assert.equal(walk(host,'li').length,2);assert.match(walk(host,'li')[0].textContent,/09:00–09:45/);assert.ok(walk(host,'p').some(x=>x.textContent.includes('14:10')));
+  }finally{restore();}
+ }
+});
+test('route review applies optional removals only by explicit click with fresh scope and locks',async()=>{
+ const {manifest,options,evidence,now}=reviewAlternativeFixture();const {host,walk,restore}=reviewDom();
+ try{
+  let ctx={manifest,options},clock=now,applied=[];
+  engine.mountCorridorReview(host,{lang:'en',getContext:()=>ctx,requestEvidence:async()=>evidence,onApply:ids=>applied.push(ids),now:()=>clock});
+  const review=walk(host,'button')[0];await review.onclick();
+  assert.equal(walk(host,'button').length,2);assert.equal(applied.length,0);assert.match(walk(host,'p')[0].textContent,/suggest skipping/);
+  const old=walk(host,'button')[1];ctx={...ctx,lockedStopIds:['gardskagi']};old.onclick();assert.equal(applied.length,0);
+  ctx={manifest,options};await review.onclick();clock=now+60000;walk(host,'button')[1].onclick();assert.equal(applied.length,0);
+  clock=now;await review.onclick();walk(host,'button')[1].onclick();assert.equal(applied.length,1);assert.ok(applied[0].includes('gunnuhver'));assert.ok(!applied[0].includes('gardskagi'));old.onclick();assert.equal(applied.length,1);
+ }finally{restore();}
+});
+test('route review ignores superseded async data, handles incomplete evidence and never calls provider without anchor',async()=>{
+ const {manifest,options,evidence,now}=evidenceFixture(),{host,walk,restore}=reviewDom();
+ try{
+  let ctx={manifest,options:{...options,baseAnchorId:null}},calls=0,resolve;
+  const clear=engine.mountCorridorReview(host,{lang:'en',getContext:()=>ctx,requestEvidence:()=>{calls++;return new Promise(r=>resolve=r)},onApply:()=>assert.fail(),now:()=>now});
+  const review=walk(host,'button')[0];await review.onclick();assert.equal(calls,0);assert.match(walk(host,'p')[0].textContent,/missing/);
+  ctx={manifest,options};const pending=review.onclick();assert.equal(calls,1);clear();resolve(evidence);await pending;assert.equal(walk(host,'li').length,0);
+  const next=review.onclick();resolve(null);await next;assert.match(walk(host,'p')[0].textContent,/missing/);assert.equal(walk(host,'li').length,0);
+ }finally{restore();}
+});
+
+test('saved corridor review changes checked stops only on explicit approval and keeps chosen day',async()=>{
+ const {manifest,options,evidence,now}=reviewAlternativeFixture(),{host,walk,restore}=reviewDom();
+ try{
+  const s={...stay,perDay:stay.perDay.map((p,i)=>i===1?{start:'08:00',end:'13:20'}:p)};
+  const dt={day:2,place:'Reykjanes / Blue Lagoon',countryCode:'IS',corridorSelection:engine.corridorSelection(s,'reykjanes',manifest.orderedStops.map(x=>x.id))};let result,refresh;
+  assert.ok(engine.mountSavedCorridor(host,{stay:s,dt,lang:'en',onChange:x=>result=x,onBudgetRefresh:f=>refresh=f,routeReview:{getOptions:()=>({mode:options.mode,baseAnchorId:options.baseAnchorId}),requestEvidence:async req=>{assert.equal(req.requestKey,evidence.requestKey);return evidence;},now:()=>now}}));
+  const review=walk(host,'button').find(x=>x.textContent==='Review route');assert.ok(review);
+  const initial=[...result.stopIds];await review.onclick();assert.deepEqual(result.stopIds,initial);
+  const old=walk(host,'button').find(x=>x.textContent==='Apply suggestion');assert.ok(old);refresh();old.onclick();assert.deepEqual(result.stopIds,initial);
+  await review.onclick();walk(host,'button').find(x=>x.textContent==='Apply suggestion').onclick();
+  assert.ok(result.stopIds.includes('gunnuhver'));assert.ok(!result.stopIds.includes('gardskagi'));assert.equal(dt.day,2);
+  assert.equal(walk(host,'input').filter(x=>x.checked).length,result.stopIds.length);
+ }finally{restore();}
+});
