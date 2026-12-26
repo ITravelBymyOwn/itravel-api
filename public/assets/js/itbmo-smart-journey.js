@@ -801,6 +801,53 @@
     const shorter=run(0);if(shorter.ok)return {...base,state:'conditional_all_stops_fit_shorter_visits',...shorter};
     return {...base,state:'time_or_access_conflict',...shorter};
   }
+  // Exact ordered-subsequence optimizer. First attempt all selected stops,
+  // including short dwell when needed. If impossible, maximize the number of
+  // retained optional stops, preserving every core, booking and user lock.
+  // Never claim an optimal alternative without every possible forward/bypass
+  // edge. DP dominance: for the same last stop and kept count, earlier
+  // arrival weakly dominates a later arrival (waiting is allowed).
+  function corridorOptimize(manifest,input={}, {lockedStopIds=[]}={}){
+    const base={automaticPlacementAllowed:false,selectedStopIds:manifest?.orderedStops?.map(x=>x.id)||[],suggestedRemovals:[]};
+    const all=corridorTimeline(manifest,input);
+    if(all.state==='conditional_all_stops_fit'||all.state==='conditional_all_stops_fit_shorter_visits')return {...base,state:all.state,timeline:all};
+    const stops=manifest?.orderedStops;
+    if(all.state==='route_validation_pending'||!Array.isArray(stops)||!stops.length||stops.length>30||!Array.isArray(lockedStopIds)||lockedStopIds.some(id=>!base.selectedStopIds.includes(id)))return {...base,state:'optimization_pending',reason:all.reason||'invalid_input'};
+    const {window,legMinutes,accessByStop,breakBefore,confirmedBookings}=input;
+    const validMinute=n=>Number.isInteger(n)&&n>=0&&n<=1440;
+    for(const x of stops){
+      const a=accessByStop?.[x.id],b=confirmedBookings?.[x.id];
+      if(!a||a.date!==window.date||!Array.isArray(a.windows)||!a.windows.every(w=>validMinute(w.start)&&validMinute(w.end)&&w.end>w.start)||!Object.hasOwn(breakBefore,x.id)||!validMinute(breakBefore[x.id])||(x.requiresReservation&&!b)||b&&(b.date!==window.date||!validMinute(b.start)||!validMinute(b.end)||b.end<=b.start))return {...base,state:'optimization_pending',reason:'incomplete_stop_constraints'};
+    }
+    const ids=['@base',...base.selectedStopIds,'@base'];
+    for(let i=0;i<ids.length-1;i++)for(let j=i+1;j<ids.length;j++){
+      if(ids[i]===ids[j])continue;
+      const key=ids[i]+'>'+ids[j];if(!Object.hasOwn(legMinutes,key)||!validMinute(legMinutes[key]))return {...base,state:'optimization_pending',reason:'incomplete_bypass_matrix'};
+    }
+    const protectedIds=new Set([...lockedStopIds,...stops.filter(x=>x.priority==='core'||confirmedBookings[x.id]||x.requiresReservation).map(x=>x.id)]);
+    let states=[{last:'@base',clock:window.start,kept:[]}];
+    for(const x of stops){
+      const next=new Map(),add=state=>{const key=state.last+'|'+state.kept.length,prev=next.get(key);if(!prev||state.clock<prev.clock)next.set(key,state);};
+      for(const state of states){
+        if(!protectedIds.has(x.id))add(state);
+        const arrival=state.clock+legMinutes[state.last+'>'+x.id]+breakBefore[x.id],booking=confirmedBookings[x.id],duration=booking?booking.end-booking.start:x.minutes[0];
+        let earliest=Infinity;
+        for(const slot of accessByStop[x.id].windows){
+          const start=booking?booking.start:Math.max(arrival,slot.start);
+          if(start>=arrival&&start>=slot.start&&start+duration<=slot.end&&start+duration<=window.end)earliest=Math.min(earliest,start+duration);
+        }
+        if(Number.isFinite(earliest))add({last:x.id,clock:earliest,kept:[...state.kept,x.id]});
+      }
+      states=[...next.values()];
+    }
+    const feasible=states.filter(x=>x.kept.length&&x.clock+legMinutes[x.last+'>@base']+breakBefore['@return']<=window.end)
+      .sort((a,b)=>b.kept.length-a.kept.length||(a.clock+legMinutes[a.last+'>@base'])-(b.clock+legMinutes[b.last+'>@base']));
+    if(!feasible.length)return {...base,state:'no_feasible_protected_route',protectedStopIds:[...protectedIds],reason:all.reason||all.state};
+    const selected=new Set(feasible[0].kept),remaining=stops.filter(x=>selected.has(x.id));
+    const timeline=corridorTimeline({...manifest,orderedStops:remaining},input);
+    if(!['conditional_all_stops_fit','conditional_all_stops_fit_shorter_visits'].includes(timeline.state))return {...base,state:'optimization_pending',reason:'alternative_validation_failed'};
+    return {...base,state:'recommend_optional_removals',protectedStopIds:[...protectedIds],retainedStopIds:remaining.map(x=>x.id),suggestedRemovals:stops.filter(x=>!selected.has(x.id)).map(x=>x.id),timeline,requiresTravelerApproval:true};
+  }
   // Only uses caller-supplied leg estimates; missing legs fail closed. No coordinates,
   // straight-line ETA guessing or automatic removal of a selected stop.
   function corridorBudget(manifest,{availableMinutes,legMinutes,breakMinutes,confirmedStopIds=[],unbookedStopIds=[]}={}){
@@ -971,5 +1018,5 @@
     const render=()=>{list.replaceChildren();for(const item of stayAttractions(stay,city,lang,search.value,filter.value)){const c=card(item,city,lang);if(item.conditional)c.append(make('small',L(copy.conditional,lang),'sj-warning'));const label=make('label'),box=make('input');box.type='checkbox';box.checked=mustDo.value.split(/\n/).some(x=>norm(x)===norm(item.name));label.append(box,document.createTextNode(' '+L(copy.select,lang)+' '+item.name));box.onchange=()=>{const rows=mustDo.value.split(/\n/);if(box.checked){if(!rows.some(x=>norm(x)===norm(item.name)))mustDo.value=[mustDo.value.trim(),item.name].filter(Boolean).join('\n');}else mustDo.value=rows.filter(x=>norm(x)!==norm(item.name)).join('\n');mustDo.dispatchEvent(new Event('input',{bubbles:true}));};c.append(label);list.append(c);}};search.oninput=render;filter.onchange=render;render();panel.append(make('p',L(copy.manual,lang),'sj-note'));
     if(lodgingText&&lodgingChoice){panel.append(make('h4',L(copy.stays,lang)));const areas=make('div',null,'sj-grid');for(const item of city.areas){const c=card(item,city,lang),b=make('button',L(copy.select,lang));b.type='button';b.onclick=()=>{if(lodgingText.value.trim()&&lodgingText.value.trim()!==item.name)return; if(['hotel','address'].includes(lodgingChoice.value))return;lodgingChoice.value='area';lodgingText.value=item.name;lodgingText.dispatchEvent(new Event('input',{bubbles:true}));};c.append(b);areas.append(c);}panel.append(areas);}freeGuide(panel,city,lang);return true;
   }
-  return Object.freeze({LANGS,categoryIds,itemCategories,categoryOptions,cities,getCity,season,eligibleDays,reservationDates,visibleItems,stayAttractions,routeSelection,routeMustDo,routeDraft,routePreferenceSeed,mergeRoutePreferenceSeed,mountRouteDetails,attractionCapacity,mountRoutePreferences,mountExcursions,mountSavedCorridor,corridorSelection,corridorManifest,corridorVisitEstimate,corridorBudget,corridorDayWindow,corridorPreflight,corridorTimeline,mountPreferences,verifiedPhoto,photoManifest,catalogPhotoQueue,registerCity,L});
+  return Object.freeze({LANGS,categoryIds,itemCategories,categoryOptions,cities,getCity,season,eligibleDays,reservationDates,visibleItems,stayAttractions,routeSelection,routeMustDo,routeDraft,routePreferenceSeed,mergeRoutePreferenceSeed,mountRouteDetails,attractionCapacity,mountRoutePreferences,mountExcursions,mountSavedCorridor,corridorSelection,corridorManifest,corridorVisitEstimate,corridorBudget,corridorDayWindow,corridorPreflight,corridorTimeline,corridorOptimize,mountPreferences,verifiedPhoto,photoManifest,catalogPhotoQueue,registerCity,L});
 });
