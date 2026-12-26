@@ -853,6 +853,53 @@
     if(!['conditional_all_stops_fit','conditional_all_stops_fit_shorter_visits'].includes(timeline.state))return {...base,state:'optimization_pending',reason:'alternative_validation_failed'};
     return {...base,state:'recommend_optional_removals',protectedStopIds:[...protectedIds],retainedStopIds:remaining.map(x=>x.id),suggestedRemovals:stops.filter(x=>!selected.has(x.id)).map(x=>x.id),timeline,requiresTravelerApproval:true};
   }
+  // Provider-neutral contract. The server adapter must resolve exact map anchors
+  // and authenticate its sources before submitting evidence. Client metadata alone
+  // is never a proof of availability and the evaluation remains conditional.
+  function corridorEvidenceRequest(manifest,{window,mode,baseAnchorId}={}){
+    const stops=manifest?.orderedStops;
+    const validMinute=n=>Number.isInteger(n)&&n>=0&&n<=1440;
+    const validId=x=>typeof x==='string'&&/^[a-z0-9-]{1,80}$/.test(x);
+    if(manifest?.state!=='candidate_requires_date_and_route_validation'||!Array.isArray(stops)||!stops.length||stops.length>30||!stops.every(x=>validId(x?.id)&&validText(x.name)&&Array.isArray(x.minutes)&&x.minutes.length===2&&x.minutes.every(n=>validMinute(n)&&n>0)&&x.minutes[0]<=x.minutes[1]&&['core','optional'].includes(x.priority)&&typeof x.requiresReservation==='boolean'&&validSource(x.source))||new Set(stops.map(x=>x.id)).size!==stops.length||!/^([A-Z]{2})-[a-z0-9-]+$/.test(manifest.cityId||'')||!validId(manifest.excursionId)||!window||!windowDate(window.date,0)||!validMinute(window.start)||!validMinute(window.end)||window.end<=window.start)return {state:'invalid_route_request'};
+    if(typeof baseAnchorId!=='string'||!/^[A-Za-z0-9:_-]{1,120}$/.test(baseAnchorId))return {state:'base_anchor_pending'};
+    const modes=['car','walk','public','train','bus','taxi','rideshare','bike','ferry','tour','plane','mixed'];
+    if(!modes.includes(mode))return {state:'transport_mode_pending'};
+    // Fixed ordered chain and all forward bypass edges. No reverse travel guesses.
+    const ids=stops.map(x=>x.id),chain=['@base',...ids,'@base'],requiredLegs=[],alternativeLegs=[];
+    for(let i=1;i<chain.length;i++)requiredLegs.push(chain[i-1]+'>'+chain[i]);
+    for(let i=0;i<chain.length-1;i++)for(let j=i+1;j<chain.length;j++)if(chain[i]!==chain[j]&&!requiredLegs.includes(chain[i]+'>'+chain[j]))alternativeLegs.push(chain[i]+'>'+chain[j]);
+    const scope={version:1,cityId:manifest.cityId,excursionId:manifest.excursionId,date:window.date,start:window.start,end:window.end,mode,baseAnchorId,stops:stops.map(x=>({id:x.id,minutes:[...x.minutes],priority:x.priority,requiresReservation:x.requiresReservation,source:x.source}))};
+    // Deterministic scope, not a credential. Never reuse results after date,
+    // day window, mode, base, stop choice or visit constraints have changed.
+    return {state:'evidence_required',scope,requestKey:JSON.stringify(scope),requiredLegs,alternativeLegs,accessStopIds:ids,bookingStopIds:stops.filter(x=>x.requiresReservation).map(x=>x.id),breakKeys:[...ids,'@return'],automaticPlacementAllowed:false};
+  }
+  function corridorEvaluateEvidence(manifest,options={},evidence,{now=Date.now(),lockedStopIds=[]}={}){
+    const request=corridorEvidenceRequest(manifest,options);
+    const pending=(reason,missing=[])=>({state:'route_validation_pending',reason,missing,automaticPlacementAllowed:false,liveAccessConfirmed:false,selectedStopIds:manifest?.orderedStops?.map(x=>x.id)||[]});
+    if(request.state!=='evidence_required')return pending(request.state);
+    if(!evidence||evidence.version!==1||evidence.requestKey!==request.requestKey)return pending('evidence_scope_mismatch');
+    const observed=Date.parse(evidence.observedAt),expiry=Date.parse(evidence.validUntil);
+    if(!Number.isFinite(now)||!Number.isFinite(observed)||!Number.isFinite(expiry)||observed>now||expiry<=now||expiry<=observed)return pending('evidence_stale');
+    const safeSource=url=>{try{const u=new URL(url);return u.protocol==='https:'&&!u.username&&!u.password&&!u.port;}catch(_){return false;}};
+    const validMinute=n=>Number.isInteger(n)&&n>=0&&n<=1440;
+    const legMinutes={},accessByStop={},missing=[];
+    for(const key of [...request.requiredLegs,...request.alternativeLegs]){
+      const leg=evidence.legs?.[key];
+      if(leg?.state==='source_supported'&&leg.mode===options.mode&&validMinute(leg.minutes)&&safeSource(leg.source))legMinutes[key]=leg.minutes;
+      else if(request.requiredLegs.includes(key))missing.push('leg:'+key);
+    }
+    for(const id of request.accessStopIds){
+      const a=evidence.access?.[id];
+      if(a?.state==='source_supported'&&a.date===request.scope.date&&safeSource(a.source)&&Array.isArray(a.windows)&&a.windows.every(w=>validMinute(w.start)&&validMinute(w.end)&&w.end>w.start))accessByStop[id]={date:a.date,windows:a.windows.map(w=>({start:w.start,end:w.end}))};
+      else missing.push('access:'+id);
+    }
+    for(const key of request.breakKeys)if(!Object.hasOwn(evidence.breakBefore||{},key)||!validMinute(evidence.breakBefore[key]))missing.push('break:'+key);
+    for(const id of request.bookingStopIds)if(!evidence.confirmedBookings?.[id])missing.push('booking:'+id);
+    if(missing.length)return pending('incomplete_evidence',missing);
+    const input={window:options.window,legMinutes,accessByStop,breakBefore:evidence.breakBefore,confirmedBookings:evidence.confirmedBookings||{}};
+    const result=corridorOptimize(manifest,input,{lockedStopIds});
+    return {...result,automaticPlacementAllowed:false,liveAccessConfirmed:false,requiresDateRecheck:true,evidenceObservedAt:evidence.observedAt};
+  }
   // Only uses caller-supplied leg estimates; missing legs fail closed. No coordinates,
   // straight-line ETA guessing or automatic removal of a selected stop.
   function corridorBudget(manifest,{availableMinutes,legMinutes,breakMinutes,confirmedStopIds=[],unbookedStopIds=[]}={}){
@@ -1043,5 +1090,5 @@
     const render=()=>{list.replaceChildren();for(const item of stayAttractions(stay,city,lang,search.value,filter.value)){const c=card(item,city,lang);if(item.conditional)c.append(make('small',L(copy.conditional,lang),'sj-warning'));const label=make('label'),box=make('input');box.type='checkbox';box.checked=mustDo.value.split(/\n/).some(x=>norm(x)===norm(item.name));label.append(box,document.createTextNode(' '+L(copy.select,lang)+' '+item.name));box.onchange=()=>{const rows=mustDo.value.split(/\n/);if(box.checked){if(!rows.some(x=>norm(x)===norm(item.name)))mustDo.value=[mustDo.value.trim(),item.name].filter(Boolean).join('\n');}else mustDo.value=rows.filter(x=>norm(x)!==norm(item.name)).join('\n');mustDo.dispatchEvent(new Event('input',{bubbles:true}));};c.append(label);list.append(c);}};search.oninput=render;filter.onchange=render;render();panel.append(make('p',L(copy.manual,lang),'sj-note'));
     if(lodgingText&&lodgingChoice){panel.append(make('h4',L(copy.stays,lang)));const areas=make('div',null,'sj-grid');for(const item of city.areas){const c=card(item,city,lang),b=make('button',L(copy.select,lang));b.type='button';b.onclick=()=>{if(lodgingText.value.trim()&&lodgingText.value.trim()!==item.name)return; if(['hotel','address'].includes(lodgingChoice.value))return;lodgingChoice.value='area';lodgingText.value=item.name;lodgingText.dispatchEvent(new Event('input',{bubbles:true}));};c.append(b);areas.append(c);}panel.append(areas);}freeGuide(panel,city,lang);return true;
   }
-  return Object.freeze({LANGS,categoryIds,itemCategories,categoryOptions,cities,getCity,season,eligibleDays,reservationDates,visibleItems,stayAttractions,routeSelection,routeMustDo,routeDraft,routePreferenceSeed,mergeRoutePreferenceSeed,mountRouteDetails,attractionCapacity,mountRoutePreferences,mountExcursions,mountSavedCorridor,corridorSelection,corridorManifest,corridorVisitEstimate,corridorBudget,corridorDayWindow,corridorPreflight,corridorTimeline,corridorOptimize,mountPreferences,verifiedPhoto,photoManifest,catalogPhotoQueue,registerCity,L});
+  return Object.freeze({LANGS,categoryIds,itemCategories,categoryOptions,cities,getCity,season,eligibleDays,reservationDates,visibleItems,stayAttractions,routeSelection,routeMustDo,routeDraft,routePreferenceSeed,mergeRoutePreferenceSeed,mountRouteDetails,attractionCapacity,mountRoutePreferences,mountExcursions,mountSavedCorridor,corridorSelection,corridorManifest,corridorVisitEstimate,corridorBudget,corridorDayWindow,corridorPreflight,corridorTimeline,corridorOptimize,corridorEvidenceRequest,corridorEvaluateEvidence,mountPreferences,verifiedPhoto,photoManifest,catalogPhotoQueue,registerCity,L});
 });
