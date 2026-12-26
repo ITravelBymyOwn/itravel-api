@@ -1,7 +1,7 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
 const adapter=require('../lib/smart-catalog-route-matrix.cjs');
-const points=[{id:'@base',lon:-21.9,lat:64.1},{id:'a',lon:-22.4,lat:63.9},{id:'b',lon:-22.5,lat:63.8}].map(p=>({...p,publicCatalogPoint:true,coordinateReview:'verified',source:'https://example.test/fixture'}));
+const points=[{id:'@base',lon:-21.9,lat:64.1},{id:'a',lon:-22.4,lat:63.9},{id:'b',lon:-22.5,lat:63.8}].map(p=>({...p,publicCatalogPoint:true,coordinateReview:'verified',routingAnchorReview:'verified',routingAnchorSource:'https://example.test/anchor',routingProfiles:['driving-car'],source:'https://example.test/fixture'}));
 const payload=()=>({durations:[[0,61,180],[71,0,180],[190,240,0]],distances:[[0,600,1900],[650,0,2000],[1950,2100,0]],sources:points.map(()=>({snapped_distance:5})),destinations:points.map(()=>({snapped_distance:5}))});
 test('matrix keeps asymmetric legs and rounds seconds upward, without claiming current traffic or date access',()=>{
  const r=adapter.normalizeMatrix(points,payload());assert.equal(r.state,'network_estimate');assert.equal(r.legMinutes['@base>a'],2);assert.equal(r.legMinutes['b>a'],4);assert.equal(r.legMeters['a>@base'],650);assert.equal(r.automaticPlacementAllowed,false);assert.equal(r.liveTrafficConfirmed,false);assert.equal(r.dateAccessConfirmed,false);assert.match(r.attribution,/OpenStreetMap/);
