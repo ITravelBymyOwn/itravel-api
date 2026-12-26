@@ -4,8 +4,12 @@
 - Worker v18 in QA, existing cron unchanged. Refill only after authenticated photo claim returns idle; at most 4 per refill, up to 8 pending. Existing global cap 96 attempts/day and 14-minute pacing are unchanged.
 - Select unique, unapproved review candidates with exact QID, country and city identity, source-supported location, route review eligibility, English source label and no known closure. Prefer geographic diversity; prevent repeated QIDs across the queue. No automatic publication or preparation authorization.
 - Recheck current city payload and Wikidata country at claim, exact P18/P180 only; no free-text fallback. Exact candidates stay quality_review; unavailable and retry are distinct. Photo licensing and independent visual review remain mandatory.
-- The scheduler's existing dispatch gate requires eligible city research OR an eligible pending photo job; the next dispatched city tick can refill an empty queue, but if BOTH research lanes are idle/limited, the gate will not dispatch solely for refill or historical mobility. Do not equate cron success with actual worker execution. Audit this separately before adjusting the gate.
+- On 2026-12-26 the scheduler was updated with an independent, private maintenance gate (migration 20261226153710_smart_catalog_independent_maintenance_gate_qa.sql). It preserves the original two research predicates and dispatch authentication. No extra cron or schedule change: it enables previously skipped existing five-minute slots when historical mobility is pending or the photo lane is empty and an exact eligible candidate exists within the existing photo pacing and budget. Active leases prevent a maintenance-only dispatch. When all lanes have no eligible work, dispatch remains suppressed. This may increase actual Edge Function invocations and QA database activity relative to previously skipped slots; no LLM calls or higher research caps were added.
 - No production/main release. No additional cron schedule or AI provider.
+
+## First observed v18 cycle
+
+At 15:35 UTC on 2026-12-26 the scheduled worker returned HTTP 200 and photo refill `refilled`, `enqueued: 4`, `pending_before: 0`, `max_pending: 8`. This confirms actual queue replenishment, not approval of any photos. The four jobs belong to four different cities.
 
 ## Dot operational checks
 
