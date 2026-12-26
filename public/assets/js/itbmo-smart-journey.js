@@ -958,6 +958,9 @@
       status.textContent=L(routeReviewCopy[keys[r.state]||'pending'],lang)+(r.state==='recommend_optional_removals'?' '+r.suggestedRemovals.map(label).join(', '):'');
       if(!r.timeline)return;
       details.append(make('p',L(routeReviewCopy.conditional,lang),'sj-note'));
+      if(evidence?.provider==='openrouteservice'&&evidence.attribution==='© openrouteservice by HeiGIT | Data from OpenStreetMap'&&evidence.license==='https://creativecommons.org/licenses/by-sa/4.0/'){
+        const credit=make('p',evidence.attribution+' · ','sj-note'),license=make('a','CC BY-SA 4.0');license.href=evidence.license;license.target='_blank';license.rel='noopener noreferrer';credit.append(license);details.append(credit);
+      }
       const list=make('ol');for(const v of r.timeline.visits)list.append(make('li',clock(v.startMinute)+'–'+clock(v.endMinute)+' · '+label(v.stopId)+' · '+L(routeReviewCopy.travel,lang)+' '+v.travelMinutes+' min'+(v.breakMinutes?' · '+L(routeReviewCopy.pause,lang)+' '+v.breakMinutes+' min':'')+(v.waitingMinutes?' · '+L(routeReviewCopy.wait,lang)+' '+v.waitingMinutes+' min':'')));
       details.append(list,make('p',L(routeReviewCopy.back,lang)+': '+clock(r.timeline.returnMinute),'sj-note'));
       if(r.state==='recommend_optional_removals'){
