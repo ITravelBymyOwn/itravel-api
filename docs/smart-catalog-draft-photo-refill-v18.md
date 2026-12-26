@@ -11,6 +11,8 @@
 
 At 15:35 UTC on 2026-12-26 the scheduled worker returned HTTP 200 and photo refill `refilled`, `enqueued: 4`, `pending_before: 0`, `max_pending: 8`. This confirms actual queue replenishment, not approval of any photos. The four jobs belong to four different cities.
 
+At 15:40 UTC the next scheduled cycle returned HTTP 200: city `pace_wait`, mobility `processed` (4 selected, 4 enriched, 0 skipped/errors), photo `unavailable` (0 licensed exact candidates). Four historical rows were confirmed in the database; three other photo jobs remained pending. The failed exact-match photo was rejected rather than substituted. A photo-due predicate also existed at this tick, so this validates parallel execution, not yet a maintenance-only dispatch with both original predicates false.
+
 ## Dot operational checks
 
 ```sql
