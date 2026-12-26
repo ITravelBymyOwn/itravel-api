@@ -27,19 +27,29 @@ Deno.serve(async(req)=>{
  if(cfg?.length!==1||!same(cfg[0].token_hash||"",await digest(new TextEncoder().encode(token))))return reply(401,{ok:false});
  stage="body";
  const body=JSON.parse(new TextDecoder().decode(await boundedBody(req,85000)));
- if(!body||typeof body.base64!=="string"||body.base64.length>80000||!/^([A-Za-z0-9+/]{4})*([A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(body.base64))throw Error("invalid_body");
- const bytes=Uint8Array.from(atob(body.base64),c=>c.charCodeAt(0)),file=webpMetadata(bytes),hash=await digest(bytes);
+ if(!body||typeof body!=="object"||Array.isArray(body))throw Error("invalid_body");
+ const reuse=body.mode==="reuse";
+ let bytes:Uint8Array|null=null,hash:string;
+ if(reuse){
+  if(Object.keys(body).sort().join(",")!=="mode,sha256,source_qid"||typeof body.sha256!=="string"||!/^[a-f0-9]{64}$/.test(body.sha256)||typeof body.source_qid!=="string"||!/^Q[1-9][0-9]{0,19}$/.test(body.source_qid))throw Error("invalid_body");
+  hash=body.sha256;
+ }else{
+  if(Object.keys(body).join(",")!=="base64"||typeof body.base64!=="string"||!body.base64.length||body.base64.length>80000||!/^([A-Za-z0-9+/]{4})*([A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(body.base64))throw Error("invalid_body");
+  bytes=Uint8Array.from(atob(body.base64),c=>c.charCodeAt(0));webpMetadata(bytes);hash=await digest(bytes);
+ }
  const assets=await rest("smart_catalog_staged_photo_asset_qa",{select:"*",sha256:"eq."+hash});
  if(assets?.length!==1)throw Error("not_visually_reviewed");
  const a=assets[0];
- if(a.byte_size!==bytes.length||a.width!==file.width||a.height!==file.height||!["visual_reviewed","stored_private"].includes(a.state)||a.object_key!=="sha256/"+hash+".webp")throw Error("asset_mismatch");
+ if(!["visual_reviewed","stored_private"].includes(a.state)||a.object_key!=="sha256/"+hash+".webp"||(reuse&&(a.state!=="stored_private"||a.source_qid!==body.source_qid)))throw Error("asset_mismatch");
  const rows=await rest("smart_catalog_canonical_staging_qa",{select:"source_qid,card_id,city_id,photo_sha256,publication_authorized,shared_fields",source_qid:"eq."+a.source_qid});
  if(rows?.length!==1||rows[0].publication_authorized!==false||(rows[0].photo_sha256&&rows[0].photo_sha256!==hash))throw Error("staging_mismatch");
  const obs=await rest("smart_catalog_draft_photo_observations",{select:"source_qid,media_id,observed_day,city_id,card_id,checked_at,evidence",source_qid:"eq."+a.source_qid,media_id:"eq."+a.media_id,observed_day:"eq."+a.observed_day});
  if(obs?.length!==1)throw Error("observation_mismatch");
  const e=obs[0].evidence;
+ // For reuse, verify the existing provenance/expected metadata before reading storage.
  stage="preflight";
- const assessment=assessStagedPhoto({asset:a,card:rows[0],observation:obs[0],file,hash});
+ const expected=bytes?webpMetadata(bytes):{format:"webp",bytes:a.byte_size,width:a.width,height:a.height};
+ const assessment=assessStagedPhoto({asset:a,card:rows[0],observation:obs[0],file:expected,hash});
  if(assessment.state!=="eligible_private_stage")throw Error(assessment.reason);
  stage="bucket";
  const bucket=await call("/storage/v1/bucket/"+BUCKET);if(!bucket.ok)throw Error("bucket_missing");
@@ -51,21 +61,31 @@ Deno.serve(async(req)=>{
  if(r.status===404)return false;
  if(r.status===400){const m=await r.json().catch(()=>null);if(String(m?.statusCode)==="404"||m?.error==="not_found"||m?.message==="Object not found")return false;throw Error("object_read_failed");}
  if(!r.ok||r.headers.get("content-type")?.split(";")[0]!=="image/webp")throw Error("object_read_failed");
- const data=await boundedBody(r,LIMITS.maxBytes);webpMetadata(data);if(!same(await digest(data),hash))throw Error("object_hash_mismatch");return true;
+ const data=await boundedBody(r,LIMITS.maxBytes);const meta=webpMetadata(data);if(!same(await digest(data),hash))throw Error("object_hash_mismatch");
+ const checked=assessStagedPhoto({asset:a,card:rows[0],observation:obs[0],file:meta,hash});
+ if(checked.state!=="eligible_private_stage")throw Error(checked.reason);
+ return meta;
  };
- const existed=await read();
- if(!existed){
+ const existing=await read();
+ let file=existing||expected;
+ if(!existing){
+ if(reuse||!bytes)throw Error("private_object_missing");
  const metadata={source:e.source,author:e.author,license:e.license,licenseUrl:e.licenseUrl,sourceQid:a.source_qid,mediaId:a.media_id,sha256:hash,width:file.width,height:file.height,modifications:"resized to 480px long side, re-encoded WebP, metadata removed; same license",publication:"not_published"};
  const xmeta=btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(metadata))));
  const up=await call("/storage/v1/object/"+path,{method:"POST",headers:{"Content-Type":"image/webp","Cache-Control":"max-age=31536000","x-upsert":"false","x-metadata":xmeta},body:bytes});
  if(!up.ok&&![400,409].includes(up.status))throw Error("object_upload_failed");
+ const verified=await read();if(!verified)throw Error("object_not_verified");file=verified;
  }
- if(!await read())throw Error("object_not_verified");
  stage="link";
- const updated=await rest("smart_catalog_staged_photo_asset_qa",{sha256:"eq."+hash},{method:"PATCH",headers:{"Content-Type":"application/json",Prefer:"return=representation"},body:JSON.stringify({state:"stored_private"})});
+ // An existing private, linked asset needs no database write or second storage read.
+ if(a.state!=="stored_private"){
+ const updated=await rest("smart_catalog_staged_photo_asset_qa",{sha256:"eq."+hash,state:"eq.visual_reviewed"},{method:"PATCH",headers:{"Content-Type":"application/json",Prefer:"return=representation"},body:JSON.stringify({state:"stored_private"})});
  if(updated?.length!==1)throw Error("asset_state_failed");
+ }
+ if(rows[0].photo_sha256!==hash){
  const linked=await rest("smart_catalog_canonical_staging_qa",{source_qid:"eq."+a.source_qid,publication_authorized:"eq.false",or:"(photo_sha256.is.null,photo_sha256.eq."+hash+")"},{method:"PATCH",headers:{"Content-Type":"application/json",Prefer:"return=representation"},body:JSON.stringify({photo_sha256:hash})});
  if(linked?.length!==1)throw Error("card_link_failed");
- return reply(200,{ok:true,source_qid:a.source_qid,media_id:a.media_id,sha256:hash,bytes:file.bytes,width:file.width,height:file.height,reused:existed,visibility:"private",publication:"not_published"});
+ }
+ return reply(200,{ok:true,source_qid:a.source_qid,media_id:a.media_id,sha256:hash,bytes:file.bytes,width:file.width,height:file.height,reused:!!existing,visibility:"private",publication:"not_published"});
  }catch(e){return reply(422,{ok:false,stage,reason:e instanceof Error&&/^[a-z_]{3,45}$/.test(e.message)?e.message:"stage_photo_failed"});}
 });
