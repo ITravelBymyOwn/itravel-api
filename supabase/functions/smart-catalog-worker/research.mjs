@@ -107,10 +107,10 @@ export function globalDiscoveryQuery(city){
 }
 export function serviceDiscovery(item,{cityQid,countryQid,observedAt=null}={}){
  const d=item?.cardDraft;if(!qid(item?.qid)||!d||d.id!==item.qid.toLowerCase()||item.source!=='https://www.wikidata.org/wiki/'+item.qid)return null;
- const types=[...new Set((d.typeQids||[]).filter(t=>Object.hasOwn(SERVICE_TYPES,t)))];
+ const types=[...new Set((Array.isArray(d.typeQids)?d.typeQids:[]).filter(t=>Object.hasOwn(SERVICE_TYPES,t)))];
  if(!types.length||!validCoordinates(d.coordinates)||(d.coordinates.lat===0&&d.coordinates.lon===0))return null;
- const admin=d.sourceEvidence?.administrativeQids||[],countries=d.sourceEvidence?.countryQids||[];
- const inCity=qid(cityQid)&&(admin.includes(cityQid)||(d.sourceEvidence?.administrativePaths||[]).some(x=>admin.includes(x.via)&&x.city===cityQid));
+ const admin=Array.isArray(d.sourceEvidence?.administrativeQids)?d.sourceEvidence.administrativeQids:[],countries=Array.isArray(d.sourceEvidence?.countryQids)?d.sourceEvidence.countryQids:[];
+ const inCity=qid(cityQid)&&(admin.includes(cityQid)||(Array.isArray(d.sourceEvidence?.administrativePaths)?d.sourceEvidence.administrativePaths:[]).some(x=>admin.includes(x?.via)&&x?.city===cityQid));
  const countryConflict=qid(countryQid)&&countries.length>0&&(!countries.includes(countryQid)||countries.some(q=>q!==countryQid));
  if(!inCity||countryConflict)return null;
  const closed=Boolean(d.operationalEvidence?.fields?.dissolutionOrDemolition?.claims?.length);
@@ -243,7 +243,46 @@ export function enrichResearchPayload(payload,{countryQid=null,observedAt=null,l
  const derived=extractServices(candidates,{cityQid:payload.cityQid,countryQid:countryQid||payload.countryQid,observedAt});
  const carried=Array.isArray(payload.serviceCandidates)?payload.serviceCandidates:[];
  const serviceCandidates=[...new Map([...derived,...carried].filter(x=>x?.version===1&&qid(x.qid)&&x.publicationAuthorized===false&&x.automaticPlacementAllowed===false).map(x=>[x.qid,x])).values()].slice(0,SERVICE_LIMIT);
- return {...payload,requestedLanguages:languages,candidates,serviceCandidates,mobilitySummary:{version:1,coordinateCandidates:candidates.filter(x=>x.cardDraft?.mobilityEvidence?.coordinateReference).length,serviceCandidates:serviceCandidates.length,routeAnchorsVerified:0,publicationAuthorized:false},operationalSummary:operationalSummary(candidates),qualitySummary:{version:2,assessed:qualities.length,classified:qualities.filter(x=>x.classification==='source_type_hint').length,locationSupported:qualities.filter(x=>x.location==='source_supported').length,sixLanguageDrafts:qualities.filter(x=>!x.missingLanguages.some(l=>BASE_LANGUAGES.includes(l))).length,configuredLanguageDrafts:qualities.filter(x=>!x.missingLanguages.length).length,requestedLanguages:languages,sourceOnlyLanguages:qualities.filter(x=>!x.fallbackLanguages.length).length,needsEnrichment:qualities.filter(x=>x.stage==='needs_enrichment').length,editorialReview:qualities.filter(x=>x.stage==='editorial_review').length,readyForPublication:0,planningDrafts:candidates.filter(x=>x.cardDraft?.planningDraft?.visitMinutesEstimate).length,excludedOrReview:candidates.filter(x=>x.cardDraft?.planningDraft?.exclusionReasons?.length).length,routeReviewCandidates:candidates.filter(x=>x.cardDraft?.planningDraft?.routeEligibility==='review_candidate').length}};
+ return {...payload,requestedLanguages:languages,candidates,serviceCandidates,mobilitySummary:{version:1,mode:'natural_research',serviceDiscoveryState:payload.method==='wikidata'?'bounded_city_query':'nearby_pool_only',coordinateCandidates:candidates.filter(x=>x.cardDraft?.mobilityEvidence?.coordinateReference).length,serviceCandidates:serviceCandidates.length,routeAnchorsVerified:0,publicationAuthorized:false},operationalSummary:operationalSummary(candidates),qualitySummary:{version:2,assessed:qualities.length,classified:qualities.filter(x=>x.classification==='source_type_hint').length,locationSupported:qualities.filter(x=>x.location==='source_supported').length,sixLanguageDrafts:qualities.filter(x=>!x.missingLanguages.some(l=>BASE_LANGUAGES.includes(l))).length,configuredLanguageDrafts:qualities.filter(x=>!x.missingLanguages.length).length,requestedLanguages:languages,sourceOnlyLanguages:qualities.filter(x=>!x.fallbackLanguages.length).length,needsEnrichment:qualities.filter(x=>x.stage==='needs_enrichment').length,editorialReview:qualities.filter(x=>x.stage==='editorial_review').length,readyForPublication:0,planningDrafts:candidates.filter(x=>x.cardDraft?.planningDraft?.visitMinutesEstimate).length,excludedOrReview:candidates.filter(x=>x.cardDraft?.planningDraft?.exclusionReasons?.length).length,routeReviewCandidates:candidates.filter(x=>x.cardDraft?.planningDraft?.routeEligibility==='review_candidate').length}};
+}
+// Historical mobility-only backfill: never re-run research or reclassify,
+// translate, replace, or approve any existing card. Existing source evidence
+// is reused; missing new service discovery remains explicitly pending.
+export function backfillMobilityPayload(payload,{observedAt=new Date().toISOString()}={}){
+ if(payload?.status!=='review'||payload.approvedAt||payload.reviewedAt||payload.mobilitySummary?.version===1||!Array.isArray(payload.candidates)||payload.candidates.length>25)return null;
+ let examined=0,unassessed=0;
+ const candidates=payload.candidates.map(item=>{
+  const d=item?.cardDraft,source='https://www.wikidata.org/wiki/'+item?.qid;
+  if(item?.status!=='review'||!d||d.status!=='review'||d.approvedAt||d.reviewedAt||!qid(item.qid)||item.source!==source||d.id!==item.qid.toLowerCase()||d.mobilityEvidence){unassessed++;return item;}
+  const prior=d.quality?.location||d.planningDraft?.identity?.locationStatus||'unverified';
+  const identityMatches=qid(payload.cityQid)&&(d.sourceEvidence?.cityQid===payload.cityQid||d.planningDraft?.identity?.cityQid===payload.cityQid);
+  const countries=Array.isArray(d.sourceEvidence?.countryQids)?d.sourceEvidence.countryQids:[];
+  const conflict=prior==='country_conflict'||(qid(payload.countryQid)&&countries.length>0&&countries.some(q=>q!==payload.countryQid));
+  const location=conflict?'country_conflict':prior==='source_supported'&&identityMatches?'source_supported':'unverified';
+  const geo=location==='source_supported'&&validCoordinates(d.coordinates)&&!(d.coordinates.lat===0&&d.coordinates.lon===0);
+  examined++;
+  return {...item,cardDraft:{...d,mobilityEvidence:{version:1,identity:item.qid,source,locationState:location,coordinateReference:geo?{lat:d.coordinates.lat,lon:d.coordinates.lon}:null,coordinateReview:geo?'source_candidate':'pending',routingAnchorReview:'pending',availabilityState:'date_check_required',automaticPlacementAllowed:false,publicationAuthorized:false}}};
+ });
+ const discovered=extractServices(candidates.filter(x=>x?.status==='review'&&x.cardDraft?.status==='review'&&!x.cardDraft?.approvedAt&&!x.cardDraft?.reviewedAt),{cityQid:payload.cityQid,countryQid:payload.countryQid,observedAt});
+ const carried=Array.isArray(payload.serviceCandidates)?payload.serviceCandidates:[];
+ const serviceCandidates=[...new Map([...discovered,...carried].filter(x=>x?.version===1&&qid(x.qid)&&x.publicationAuthorized===false&&x.automaticPlacementAllowed===false).map(x=>[x.qid,x])).values()].slice(0,SERVICE_LIMIT);
+ return {...payload,candidates,serviceCandidates,mobilitySummary:{version:1,mode:'historical_stored_evidence',serviceDiscoveryState:'targeted_discovery_pending',examined,unassessed,coordinateCandidates:candidates.filter(x=>x.cardDraft?.mobilityEvidence?.coordinateReference).length,serviceCandidates:serviceCandidates.length,routeAnchorsVerified:0,publicationAuthorized:false,backfilledAt:observedAt}};
+}
+export const MOBILITY_BACKFILL_LIMIT=4;
+// Dependency-injected bounded batch; caller authenticates before invoking and
+// implements compare-and-swap on the original reviewed row.
+export async function runMobilityBackfill({list,save,limit=MOBILITY_BACKFILL_LIMIT}={}){
+ if(typeof list!=='function'||typeof save!=='function'||!Number.isInteger(limit)||limit<1||limit>MOBILITY_BACKFILL_LIMIT)return {status:'invalid_configuration'};
+ const rows=await list(limit);
+ if(!Array.isArray(rows)||rows.length>limit)return {status:'invalid_batch'};
+ const results=await Promise.allSettled(rows.map(async row=>{
+  if(row?.status!=='review'||typeof row.id!=='string'||!/^[A-Za-z0-9-]{1,120}$/.test(row.id)||typeof row.updated_at!=='string'||!Number.isFinite(Date.parse(row.updated_at)))return 'skip';
+  const payload=backfillMobilityPayload(row.payload);
+  if(!payload||JSON.stringify(payload).length>950000)return 'skip';
+  return await save(row,payload)===true?'enriched':'review_changed';
+ }));
+ const count=x=>results.filter(r=>r.status==='fulfilled'&&r.value===x).length;
+ return {status:rows.length?'processed':'idle',selected:rows.length,enriched:count('enriched'),reviewChanged:count('review_changed'),skipped:count('skip'),errors:results.filter(r=>r.status==='rejected').length};
 }
 async function json(url,opts={}){const r=await fetch(url,{...opts,signal:AbortSignal.timeout(12000)});if(!r.ok)throw Error(`Source HTTP ${r.status}`);return r.json();}
 export function photoEvidence(file,data){
