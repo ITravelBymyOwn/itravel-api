@@ -738,7 +738,7 @@
     const selection=corridorSelection(stay,raw.excursionId,raw.stopIds);if(!selection)return null;
     const selected=new Set(selection.stopIds),c=match.item.corridor;
     const stops=c.stops.filter(x=>selected.has(x.id)).map(x=>({id:x.id,name:x.name,minutes:[...x.minutes],priority:x.priority,requiresReservation:x.requiresReservation,source:x.source}));
-    return {version:1,state:'candidate_requires_date_and_route_validation',base:stay.place,returnToBase:true,excursionId:match.item.id,orderedStops:stops,excludedStopIds:c.stops.filter(x=>!selected.has(x.id)).map(x=>x.id),excludedStops:c.stops.filter(x=>!selected.has(x.id)).map(x=>({id:x.id,name:x.name})),optionalReviewOrder:stops.filter(x=>x.priority==='optional'&&!x.requiresReservation).map(x=>x.id),serviceNeeds:[...c.serviceNeeds],safetySources:[...c.safetySources],automaticPlacementAllowed:false,liveAccessConfirmed:false,reservationsConfirmed:false};
+    return {version:1,state:'candidate_requires_date_and_route_validation',base:stay.place,cityId:match.city.id,countryCode:match.city.countryCode,returnToBase:true,excursionId:match.item.id,orderedStops:stops,excludedStopIds:c.stops.filter(x=>!selected.has(x.id)).map(x=>x.id),excludedStops:c.stops.filter(x=>!selected.has(x.id)).map(x=>({id:x.id,name:x.name})),optionalReviewOrder:stops.filter(x=>x.priority==='optional'&&!x.requiresReservation).map(x=>x.id),serviceNeeds:[...c.serviceNeeds],safetySources:[...c.safetySources],automaticPlacementAllowed:false,liveAccessConfirmed:false,reservationsConfirmed:false};
   }
   function corridorVisitEstimate(stops){
     return {min:stops.reduce((n,x)=>n+x.minutes[0],0),max:stops.reduce((n,x)=>n+x.minutes[1],0),travelIncluded:false,breaksIncluded:false};
