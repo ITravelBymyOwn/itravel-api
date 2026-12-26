@@ -63,6 +63,27 @@
     hours:localized('h','h','Std.','h','h','h'),
     conflict:localized('Ya figura como otra parada del recorrido; revisa antes de agregar.','Already appears as another route stop; review before adding.','Bereits als anderer Stopp enthalten; vor dem Hinzufügen prüfen.','Déjà présent comme autre étape ; vérifier avant d’ajouter.','Já consta como outra parada; reveja antes de adicionar.','È già un’altra tappa; verifica prima di aggiungere.')
   };
+  // Corridor data is a candidate inventory, not live routing or a booking.
+  const corridorCopy={
+    title:localized('Paradas sugeridas del circuito','Suggested circuit stops','Vorgeschlagene Rundfahrtstopps','Étapes suggérées du circuit','Paradas sugeridas do circuito','Tappe suggerite del circuito'),
+    all:localized('Seleccionar todas','Select all','Alle auswählen','Tout sélectionner','Selecionar todas','Seleziona tutte'),
+    none:localized('Quitar selección','Clear selection','Auswahl löschen','Effacer la sélection','Limpar seleção','Cancella selezione'),
+    check:localized('Acceso y desplazamientos por verificar para tu fecha. El orden es preliminar.','Access and travel must be checked for your date. Order is preliminary.','Zugang und Fahrten für dein Datum prüfen. Reihenfolge vorläufig.','Accès et trajets à vérifier pour votre date. Ordre provisoire.','Acesso e deslocações a verificar para a sua data. Ordem preliminar.','Accesso e spostamenti da verificare per la data. Ordine preliminare.'),
+    core:localized('Principal','Main stop','Hauptstopp','Étape principale','Principal','Principale'),
+    optional:localized('Opcional','Optional','Optional','Facultative','Opcional','Facoltativa'),
+    reserve:localized('Verificar reserva','Check booking','Reservierung prüfen','Vérifier la réservation','Verificar reserva','Verifica prenotazione'),
+    dwell:localized('Tiempo de visita estimado (sin desplazamientos ni pausas)','Estimated visit time (excluding travel and breaks)','Geschätzte Besuchszeit (ohne Fahrten und Pausen)','Temps de visite estimé (hors trajets et pauses)','Tempo estimado de visita (sem deslocações e pausas)','Tempo di visita stimato (esclusi tragitti e pause)'),
+    tight:localized('Revisa primero estas paradas opcionales si el tiempo no alcanza','Review these optional stops first if time is insufficient','Bei Zeitmangel zuerst diese optionalen Stopps prüfen','Si le temps manque, revoir d’abord ces étapes facultatives','Se faltar tempo, reveja primeiro estas paradas opcionais','Se manca tempo, rivedi prima queste tappe facoltative'),
+    services:localized('Por investigar: baños, combustible, estacionamiento, comida y alertas.','To check: restrooms, fuel, parking, food and alerts.','Zu prüfen: Toiletten, Kraftstoff, Parken, Essen und Warnungen.','À vérifier : toilettes, carburant, stationnement, repas et alertes.','A verificar: casas de banho, combustível, estacionamento, refeições e alertas.','Da verificare: servizi igienici, carburante, parcheggio, pasti e avvisi.')
+  };
+  const corridorStop=(id,name,labels,minutes,priority,source,requiresReservation=false)=>({id,name,labelByLanguage:labels,minutes,priority,source,requiresReservation});
+  const reykjanesCorridor={version:1,returnToBase:true,stops:[
+    corridorStop('bridge-between-continents','Bridge Between Continents',localized('Puente entre Continentes','Bridge Between Continents','Brücke zwischen den Kontinenten','Pont entre les continents','Ponte entre Continentes','Ponte tra i continenti'),[20,30],'core','https://www.visitreykjanes.is/en/place/bridge-between-continents'),
+    corridorStop('gunnuhver','Gunnuhver',localized('Gunnuhver','Gunnuhver','Gunnuhver','Gunnuhver','Gunnuhver','Gunnuhver'),[30,45],'core','https://www.visitreykjanes.is/en/place/gunnuhver'),
+    corridorStop('reykjanesviti','Reykjanes Lighthouse',localized('Faro de Reykjanes','Reykjanes Lighthouse','Leuchtturm Reykjanes','Phare de Reykjanes','Farol de Reykjanes','Faro di Reykjanes'),[20,30],'core','https://www.visitreykjanes.is/en/moya/toy/index/place/reykjanes-lighthouse'),
+    corridorStop('brimketill','Brimketill',localized('Brimketill','Brimketill','Brimketill','Brimketill','Brimketill','Brimketill'),[15,30],'optional','https://www.visitreykjanes.is/en/destinations/nature/scenic-nature/brimketill'),
+    corridorStop('blue-lagoon','Blue Lagoon',localized('Blue Lagoon','Blue Lagoon','Blaue Lagune','Blue Lagoon','Lagoa Azul','Laguna Blu'),[120,180],'optional','https://www.bluelagoon.com/en/opening-hours',true)
+  ],safetySources:['https://safetravel.is/','https://umferdin.is/en'],serviceNeeds:['restrooms','fuel','parking','meal','safety']};
   const ice='https://www.visiticeland.com/';
   const spain='https://www.spain.info/en/discover-spain/excursions-from-barcelona/';
   const entry=(id,name,description,minutes,options={})=>({id,name,description,minutes,...options});
@@ -77,7 +98,7 @@
     ],excursions:[
       entry('golden-circle','Golden Circle',localized('Circuito de Þingvellir, Geysir y Gullfoss.','Circuit of Þingvellir, Geysir and Gullfoss.','Rundfahrt zu Þingvellir, Geysir und Gullfoss.','Circuit de Þingvellir, Geysir et Gullfoss.','Circuito de Þingvellir, Geysir e Gullfoss.','Circuito di Þingvellir, Geysir e Gullfoss.'),[390,480],{modes:['car','tour'],conditional:true,source:'https://www.re.is/tour/golden-circle-direct/'}),
       entry('south-coast','South Coast / Vík',localized('Cascadas, costa volcánica y paisajes del sur.','Waterfalls, volcanic coastline and southern landscapes.','Wasserfälle, Vulkanküste und südliche Landschaften.','Cascades, côte volcanique et paysages du sud.','Cachoeiras, costa vulcânica e paisagens do sul.','Cascate, costa vulcanica e paesaggi meridionali.'),[600,660],{modes:['car','tour'],conditional:true,source:ice}),
-      entry('reykjanes','Reykjanes / Blue Lagoon',localized('Península volcánica y baños geotérmicos; verifica acceso.','Volcanic peninsula and geothermal baths; verify access.','Vulkanhalbinsel und Thermalbäder; Zugang prüfen.','Péninsule volcanique et bains géothermiques ; vérifier l’accès.','Península vulcânica e banhos geotérmicos; confirme acesso.','Penisola vulcanica e terme geotermiche; verifica l’accesso.'),[240,540],{modes:['car','tour'],conditional:true,source:ice}),
+      entry('reykjanes','Reykjanes / Blue Lagoon',localized('Península volcánica y baños geotérmicos; verifica acceso.','Volcanic peninsula and geothermal baths; verify access.','Vulkanhalbinsel und Thermalbäder; Zugang prüfen.','Péninsule volcanique et bains géothermiques ; vérifier l’accès.','Península vulcânica e banhos geotérmicos; confirme acesso.','Penisola vulcanica e terme geotermiche; verifica l’accesso.'),[240,540],{modes:['car','tour'],conditional:true,source:ice,corridor:reykjanesCorridor}),
       entry('snaefellsnes','Snæfellsnes',localized('Kirkjufell, pueblos costeros y paisajes del oeste.','Kirkjufell, coastal villages and western landscapes.','Kirkjufell, Küstenorte und Landschaften im Westen.','Kirkjufell, villages côtiers et paysages de l’ouest.','Kirkjufell, vilas costeiras e paisagens do oeste.','Kirkjufell, borghi costieri e paesaggi occidentali.'),[660,720],{modes:['car','tour'],conditional:true,source:'https://adventures.is/iceland/day-tours/sightseeing-tours/snaefellsnes-peninsula-small-group-tour/'}),
       entry('akureyri','Akureyri',localized('Norte de Islandia; cinco horas por carretera por trayecto. Valora pernoctar o consultar vuelos.','Northern Iceland; five hours each way by road. Consider an overnight stay or check flights.','Nordisland; fünf Stunden je Richtung mit dem Auto. Übernachtung oder Flug prüfen.','Nord de l’Islande ; cinq heures de route par trajet. Envisager une nuit ou un vol.','Norte da Islândia; cinco horas de carro por trecho. Considere pernoite ou voo.','Islanda settentrionale; cinque ore di auto per tratta. Valuta pernottamento o volo.'),[600,840],{modes:['plane','car'],extension:true,source:ice+'the-regions/the-north/'}),
       entry('landmannalaugar','Landmannalaugar',localized('Montañas de colores y senderismo; accesos de las Tierras Altas sujetos a apertura.','Colorful mountains and hiking; Highland access subject to opening.','Bunte Berge und Wandern; Hochlandzugang nach Öffnung.','Montagnes colorées et randonnée ; accès aux Hautes Terres selon ouverture.','Montanhas coloridas e trilhas; acesso às Terras Altas sujeito à abertura.','Montagne colorate ed escursioni; accesso agli altopiani soggetto ad apertura.'),[720,840],{modes:['tour','car'],months:[6,7,8,9],conditional:true,source:'https://safetravel.is/driving/summer/highland-driving/'})
@@ -604,7 +625,7 @@
     if(!['attractions','excursions','areas'].every(k=>Array.isArray(c[k])&&c[k].length<=100)||!c.attractions.length)return null;
     const items=[...c.attractions,...c.excursions,...c.areas];
     if(items.some(i=>!i||typeof i!=='object'))return null;
-    if(new Set(items.map(i=>i.id)).size!==items.length||!items.every(i=>i&&/^[a-z0-9-]+$/.test(i.id)&&validText(i.name)&&(!i.labelByLanguage||(typeof i.labelByLanguage==='object'&&!Array.isArray(i.labelByLanguage)&&Object.entries(i.labelByLanguage).every(([k,v])=>validLocale(k)&&validText(v))))&&LANGS.every(l=>validText(i.description?.[l]))&&(!i.source||validSource(i.source))&&validCategories(i)&&(!i.minutes||(Array.isArray(i.minutes)&&i.minutes.length===2&&i.minutes.every(m=>Number.isFinite(m)&&m>0&&m<=1440)&&i.minutes[0]<=i.minutes[1]))))return null;
+    if(new Set(items.map(i=>i.id)).size!==items.length||!items.every(i=>i&&/^[a-z0-9-]+$/.test(i.id)&&validText(i.name)&&(!i.labelByLanguage||(typeof i.labelByLanguage==='object'&&!Array.isArray(i.labelByLanguage)&&Object.entries(i.labelByLanguage).every(([k,v])=>validLocale(k)&&validText(v))))&&LANGS.every(l=>validText(i.description?.[l]))&&(!i.source||validSource(i.source))&&validCategories(i)&&(!i.corridor||validCorridor(i.corridor))&&(!i.minutes||(Array.isArray(i.minutes)&&i.minutes.length===2&&i.minutes.every(m=>Number.isFinite(m)&&m>0&&m<=1440)&&i.minutes[0]<=i.minutes[1]))))return null;
     if(!['transport','season','lodging'].every(k=>LANGS.every(l=>validText(c.guidance?.[k]?.[l]))))return null;
     const existing=getCity(stay.place,stay.countryCode);if(existing)return existing;
     cities.push(c);return c;
@@ -685,6 +706,71 @@
     if(item.modes)el.append(make('small',item.modes.map(m=>L(copy.modes[m],lang)).join(' · ')));
     const src=make('a',L(copy.source,lang));src.href=item.source||city.source;src.target='_blank';src.rel='noopener noreferrer';el.append(src);return el;}
   function freeGuide(host,city,lang){const details=make('details',null,'sj-guide');details.append(make('summary',L(copy.guide,lang)));for(const k of ['transport','season','lodging']){const d=make('details');d.append(make('summary',L(copy[k],lang)),make('p',L(city.guidance[k],lang)));details.append(d);}host.append(details);}
+  function validCorridor(c){
+    const safeSource=url=>{try{const u=new URL(url);return u.protocol==='https:'&&!u.username&&!u.password&&!u.port;}catch(_){return false;}};
+    return c?.version===1&&c.returnToBase===true&&Array.isArray(c.stops)&&c.stops.length>0&&c.stops.length<=30&&
+      c.stops.every(x=>x&&/^[a-z0-9-]{1,80}$/.test(x.id)&&validText(x.name)&&LANGS.every(l=>validText(x.labelByLanguage?.[l]))&&['core','optional'].includes(x.priority)&&typeof x.requiresReservation==='boolean'&&safeSource(x.source)&&Array.isArray(x.minutes)&&x.minutes.length===2&&x.minutes.every(n=>Number.isInteger(n)&&n>0&&n<=720)&&x.minutes[0]<=x.minutes[1])&&
+      new Set(c.stops.map(x=>x.id)).size===c.stops.length&&Array.isArray(c.safetySources)&&c.safetySources.length<=5&&c.safetySources.every(safeSource)&&Array.isArray(c.serviceNeeds)&&c.serviceNeeds.every(x=>['restrooms','fuel','parking','meal','safety','ev_charging'].includes(x));
+  }
+  function corridorItem(stay,excursionId){
+    if(stay?.transitOnly)return null;
+    const city=getCity(stay?.place,stay?.countryCode),item=city?.excursions.find(x=>x.id===excursionId);
+    return item&&validCorridor(item.corridor)?{city,item}:null;
+  }
+  function corridorSelection(stay,excursionId,stopIds){
+    const match=corridorItem(stay,excursionId);
+    if(!match||!Array.isArray(stopIds)||!stopIds.length||stopIds.length>match.item.corridor.stops.length||new Set(stopIds).size!==stopIds.length)return null;
+    const selected=new Set(stopIds);
+    if(stopIds.some(id=>!match.item.corridor.stops.some(x=>x.id===id)))return null;
+    return {version:1,cityId:match.city.id,excursionId,stopIds:match.item.corridor.stops.filter(x=>selected.has(x.id)).map(x=>x.id)};
+  }
+  function corridorManifest(stay,dt){
+    const raw=dt?.corridorSelection,match=corridorItem(stay,raw?.excursionId);
+    if(!match||raw.version!==1||raw.cityId!==match.city.id||norm(dt.place)!==norm(match.item.name)||String(dt.countryCode||stay.countryCode).toUpperCase()!==match.city.countryCode)return null;
+    const selection=corridorSelection(stay,raw.excursionId,raw.stopIds);if(!selection)return null;
+    const selected=new Set(selection.stopIds),c=match.item.corridor;
+    const stops=c.stops.filter(x=>selected.has(x.id)).map(x=>({id:x.id,name:x.name,minutes:[...x.minutes],priority:x.priority,requiresReservation:x.requiresReservation,source:x.source}));
+    return {version:1,state:'candidate_requires_date_and_route_validation',base:stay.place,returnToBase:true,excursionId:match.item.id,orderedStops:stops,excludedStopIds:c.stops.filter(x=>!selected.has(x.id)).map(x=>x.id),excludedStops:c.stops.filter(x=>!selected.has(x.id)).map(x=>({id:x.id,name:x.name})),optionalReviewOrder:stops.filter(x=>x.priority==='optional'&&!x.requiresReservation).map(x=>x.id),serviceNeeds:[...c.serviceNeeds],safetySources:[...c.safetySources],automaticPlacementAllowed:false,liveAccessConfirmed:false,reservationsConfirmed:false};
+  }
+  function corridorVisitEstimate(stops){
+    return {min:stops.reduce((n,x)=>n+x.minutes[0],0),max:stops.reduce((n,x)=>n+x.minutes[1],0),travelIncluded:false,breaksIncluded:false};
+  }
+  // Only uses caller-supplied leg estimates; missing legs fail closed. No coordinates,
+  // straight-line ETA guessing or automatic removal of a selected stop.
+  function corridorBudget(manifest,{availableMinutes,legMinutes,breakMinutes,confirmedStopIds=[],unbookedStopIds=[]}={}){
+    const base={automaticPlacementAllowed:false,selectedStopIds:manifest?.orderedStops?.map(x=>x.id)||[]};
+    if(manifest?.state!=='candidate_requires_date_and_route_validation'||!Array.isArray(manifest.orderedStops)||!manifest.orderedStops.length||!Number.isInteger(availableMinutes)||availableMinutes<=0||availableMinutes>1440||!Number.isInteger(breakMinutes)||breakMinutes<0||breakMinutes>availableMinutes||!legMinutes||typeof legMinutes!=='object')return {...base,state:'route_time_pending',suggestedRemovals:[]};
+    const confirmed=new Set(confirmedStopIds),unbooked=new Set(unbookedStopIds),stops=manifest.orderedStops;
+    const evaluate=items=>{let total=breakMinutes,prev='@base';for(const x of items){const key=prev+'>'+x.id,m=legMinutes[key];if(!Object.hasOwn(legMinutes,key)||!Number.isInteger(m)||m<0||m>1440)return null;total+=m+x.minutes[1];prev=x.id;}const key=prev+'>@base',back=legMinutes[key];if(!Object.hasOwn(legMinutes,key)||!Number.isInteger(back)||back<0||back>1440)return null;return total+back;};
+    const total=evaluate(stops);if(total===null)return {...base,state:'route_time_pending',suggestedRemovals:[]};
+    if(total<=availableMinutes)return {...base,state:'estimated_budget_fits',estimatedMinutes:total,availableMinutes,suggestedRemovals:[],requiresDateAccessAndReservationValidation:true};
+    const optional=stops.filter(x=>x.priority==='optional'&&!confirmed.has(x.id)&&(!x.requiresReservation||unbooked.has(x.id)));
+    // Rank optional removals by verified time saving, re-evaluating the whole remaining chain after each removal.
+    // Keep at least one selected stop; never remove a confirmed or unknown-booking reservation.
+    let remaining=[...stops],current=total;const suggestedRemovals=[];
+    while(current>availableMinutes&&remaining.length>1){
+      let best=null;for(const x of optional){if(!remaining.includes(x))continue;const candidate=remaining.filter(y=>y!==x),estimate=evaluate(candidate);if(estimate===null||estimate>=current)continue;if(!best||estimate<best.estimate)best={x,candidate,estimate};}
+      if(!best)break;suggestedRemovals.push(best.x.id);remaining=best.candidate;current=best.estimate;
+    }
+    return {...base,state:current<=availableMinutes?'recommend_optional_removals':'insufficient_budget_needs_review',estimatedMinutes:total,availableMinutes,estimatedMinutesAfterSuggestions:current,suggestedRemovals,requiresDateAccessAndReservationValidation:true};
+  }
+  function mountCorridorStops(host,{stay,item,selection,lang,onChange}){
+    if(!host||!validCorridor(item?.corridor))return false;
+    const initial=selection?.stopIds||item.corridor.stops.map(x=>x.id);
+    const chosen=new Set(initial),panel=make('details',null,'sj-guide');panel.open=true;
+    panel.append(make('summary',L(corridorCopy.title,lang)),make('p',L(corridorCopy.check,lang),'sj-note'));
+    const controls=make('div'),all=make('button',L(corridorCopy.all,lang)),none=make('button',L(corridorCopy.none,lang)),count=make('p',null,'sj-note'),list=make('ol');
+    all.type=none.type='button';controls.append(all,none);panel.append(controls,count,list);
+    const boxes=[];const refresh=()=>{const stops=item.corridor.stops.filter(x=>chosen.has(x.id)),est=corridorVisitEstimate(stops);count.textContent=L(corridorCopy.dwell,lang)+': '+est.min+'–'+est.max+' min';if(stops.some(x=>x.priority==='optional'&&!x.requiresReservation))count.textContent+=' · '+L(corridorCopy.tight,lang)+': '+stops.filter(x=>x.priority==='optional'&&!x.requiresReservation).map(x=>L(x.labelByLanguage,lang)).join(', ');onChange?.(corridorSelection(stay,item.id,stops.map(x=>x.id)));};
+    for(const x of item.corridor.stops){const li=make('li'),label=make('label'),box=make('input');box.type='checkbox';box.checked=chosen.has(x.id);box.setAttribute('aria-label',L(x.labelByLanguage,lang));label.append(box,make('span',L(x.labelByLanguage,lang)+' · '+L(corridorCopy[x.priority],lang)+' · '+x.minutes.join('–')+' min'+(x.requiresReservation?' · '+L(corridorCopy.reserve,lang):'')));li.append(label);const link=make('a',L(copy.source,lang));link.href=x.source;link.target='_blank';link.rel='noopener noreferrer';li.append(link);list.append(li);boxes.push({x,box});box.onchange=()=>{box.checked?chosen.add(x.id):chosen.delete(x.id);refresh();};}
+    const setAll=value=>{chosen.clear();for(const {x,box} of boxes){box.checked=value;if(value)chosen.add(x.id);}refresh();};
+    all.onclick=()=>setAll(true);none.onclick=()=>setAll(false);
+    panel.append(make('p',L(corridorCopy.services,lang),'sj-note'));host.append(panel);refresh();return true;
+  }
+  function mountSavedCorridor(host,{stay,dt,lang,onChange}){
+    const manifest=corridorManifest(stay,dt);if(!manifest)return false;
+    return mountCorridorStops(host,{stay,item:corridorItem(stay,manifest.excursionId).item,selection:dt.corridorSelection,lang,onChange});
+  }
   function mountExcursions(host,{stay,nextStay,otherStays=[],lang,onSelect}){
     const city=getCity(stay?.place,stay?.countryCode);if(!stay||stay.transitOnly||!host||typeof onSelect!=='function')return false;
     if(!city)return loadCityForPanel(host,stay,lang,()=>mountExcursions(host,{stay,nextStay,otherStays,lang,onSelect}));
@@ -696,8 +782,9 @@
       if(q.value&&!norm(item.name+' '+L(item.labelByLanguage,lang)+' '+L(item.description,lang)).includes(norm(q.value)))continue;
       let seasons=Array.from({length:Math.min(30,Number(stay.days)||1)},(_,i)=>season(item,windowDate(stay.startDate,i)));if(seasons.every(s=>s==='unavailable'))continue;
       const c=card(item,city,lang);const conflict=[...otherStays,...(stay.dayTrips||[])].some(s=>norm(s.place)===norm(item.name));const days=eligibleDays(stay,item,{nextStay,allowProvisional:true});
+      let picked=null,addButton=null;if(validCorridor(item.corridor))mountCorridorStops(c,{stay,item,lang,onChange:value=>{picked=value;if(addButton)addButton.disabled=!value;}});
       if(item.extension||conflict||!days.length){c.append(make('small',L(item.extension?copy.extension:conflict?copy.conflict:copy.noDay,lang),'sj-warning'));}
-      else {const select=make('select');select.setAttribute('aria-label',L(copy.selectDay,lang));for(const d of days){const o=make('option',d.date+(d.provisional?' · '+L(copy.provisional,lang):'')+(d.status==='conditional'?' · '+L(copy.conditional,lang):''));o.value=d.day;select.append(o);}const b=make('button',L(copy.add,lang));b.type='button';b.onclick=()=>onSelect(item,Number(select.value));c.append(select,b);}
+      else {const select=make('select');select.setAttribute('aria-label',L(copy.selectDay,lang));for(const d of days){const o=make('option',d.date+(d.provisional?' · '+L(copy.provisional,lang):'')+(d.status==='conditional'?' · '+L(copy.conditional,lang):''));o.value=d.day;select.append(o);}const b=make('button',L(copy.add,lang));b.type='button';addButton=b;if(validCorridor(item.corridor))b.disabled=!picked;b.onclick=()=>{if(!validCorridor(item.corridor)||picked)onSelect(item,Number(select.value),picked);};c.append(select,b);}
       list.append(c);
     }};q.oninput=render;filter.onchange=render;render();panel.append(make('p',L(copy.manual,lang),'sj-note'));freeGuide(panel,city,lang);return true;
   }
@@ -814,5 +901,5 @@
     const render=()=>{list.replaceChildren();for(const item of stayAttractions(stay,city,lang,search.value,filter.value)){const c=card(item,city,lang);if(item.conditional)c.append(make('small',L(copy.conditional,lang),'sj-warning'));const label=make('label'),box=make('input');box.type='checkbox';box.checked=mustDo.value.split(/\n/).some(x=>norm(x)===norm(item.name));label.append(box,document.createTextNode(' '+L(copy.select,lang)+' '+item.name));box.onchange=()=>{const rows=mustDo.value.split(/\n/);if(box.checked){if(!rows.some(x=>norm(x)===norm(item.name)))mustDo.value=[mustDo.value.trim(),item.name].filter(Boolean).join('\n');}else mustDo.value=rows.filter(x=>norm(x)!==norm(item.name)).join('\n');mustDo.dispatchEvent(new Event('input',{bubbles:true}));};c.append(label);list.append(c);}};search.oninput=render;filter.onchange=render;render();panel.append(make('p',L(copy.manual,lang),'sj-note'));
     if(lodgingText&&lodgingChoice){panel.append(make('h4',L(copy.stays,lang)));const areas=make('div',null,'sj-grid');for(const item of city.areas){const c=card(item,city,lang),b=make('button',L(copy.select,lang));b.type='button';b.onclick=()=>{if(lodgingText.value.trim()&&lodgingText.value.trim()!==item.name)return; if(['hotel','address'].includes(lodgingChoice.value))return;lodgingChoice.value='area';lodgingText.value=item.name;lodgingText.dispatchEvent(new Event('input',{bubbles:true}));};c.append(b);areas.append(c);}panel.append(areas);}freeGuide(panel,city,lang);return true;
   }
-  return Object.freeze({LANGS,categoryIds,itemCategories,categoryOptions,cities,getCity,season,eligibleDays,reservationDates,visibleItems,stayAttractions,routeSelection,routeMustDo,routeDraft,routePreferenceSeed,mergeRoutePreferenceSeed,mountRouteDetails,attractionCapacity,mountRoutePreferences,mountExcursions,mountPreferences,verifiedPhoto,photoManifest,catalogPhotoQueue,registerCity,L});
+  return Object.freeze({LANGS,categoryIds,itemCategories,categoryOptions,cities,getCity,season,eligibleDays,reservationDates,visibleItems,stayAttractions,routeSelection,routeMustDo,routeDraft,routePreferenceSeed,mergeRoutePreferenceSeed,mountRouteDetails,attractionCapacity,mountRoutePreferences,mountExcursions,mountSavedCorridor,corridorSelection,corridorManifest,corridorVisitEstimate,corridorBudget,mountPreferences,verifiedPhoto,photoManifest,catalogPhotoQueue,registerCity,L});
 });
