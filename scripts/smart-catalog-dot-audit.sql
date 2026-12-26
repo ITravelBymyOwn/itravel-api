@@ -164,6 +164,21 @@ select jsonb_build_object(
  'publication_authorized',(select count(*) from public.smart_catalog_route_card_preview_qa where publication_authorized),
  'states',(select coalesce(jsonb_agg(jsonb_build_object('source_qid',source_qid,'day',day,'window_state',planning_window->>'state','slot_state',draft_slot->>'state','card_gate',card_gate) order by source_qid,ord),'[]'::jsonb) from public.smart_catalog_route_card_preview_qa)),
  'staged_readiness',(select coalesce(jsonb_agg(to_jsonb(v)),'[]'::jsonb) from public.smart_catalog_staged_readiness_qa v),
+ 'global_mobility',jsonb_build_object(
+   'cities_assessed',(select count(*) from public.smart_catalog_cities where status='review' and payload->'mobilitySummary'->>'version'='1'),
+   'coordinate_candidates',(select coalesce(sum((payload->'mobilitySummary'->>'coordinateCandidates')::integer),0) from public.smart_catalog_cities where status='review' and payload->'mobilitySummary'->>'version'='1' and payload->'mobilitySummary'->>'coordinateCandidates' ~ '^[0-9]+
+ 'alerts',jsonb_build_object(
+  'refill_queue',coalesce((select n from city_counts where status='queued'),0)<300,
+  'missing_or_disabled_cron',(select count(*) from jobs where active)<6 or exists(select 1 from jobs where not active),
+  'cron_dispatch_failures',(select coalesce(sum(failed_dispatches_24h),0) from jobs)>0,
+  'city_claim_stale',coalesce((select budget_day=current_date and attempts_today<effective_city_daily_limit and (last_city_claim_at is null or last_city_claim_at<now()-interval '60 minutes') from control),false),
+  'photo_storage_over_internal_64MiB',(select bytes>=64*1024*1024 from storage_usage))
+) audit;
+),
+   'service_candidates',(select count(*) from public.smart_catalog_cities c cross join lateral jsonb_array_elements(case when jsonb_typeof(c.payload->'serviceCandidates')='array' then c.payload->'serviceCandidates' else '[]'::jsonb end) s where c.status='review'),
+   'service_capabilities',(select coalesce(jsonb_object_agg(cap,n),'{}'::jsonb) from (select cap,count(*) n from public.smart_catalog_cities c cross join lateral jsonb_array_elements(case when jsonb_typeof(c.payload->'serviceCandidates')='array' then c.payload->'serviceCandidates' else '[]'::jsonb end) s cross join lateral jsonb_array_elements_text(case when jsonb_typeof(s->'capabilities')='array' then s->'capabilities' else '[]'::jsonb end) cap where c.status='review' group by cap) x),
+   'service_publication_authorized',(select count(*) from public.smart_catalog_cities c cross join lateral jsonb_array_elements(case when jsonb_typeof(c.payload->'serviceCandidates')='array' then c.payload->'serviceCandidates' else '[]'::jsonb end) s where c.status='review' and s->'publicationAuthorized'='true'::jsonb),
+   'backfill_pending',(select count(*) from public.smart_catalog_cities where status='review' and coalesce(payload->'mobilitySummary'->>'version','')<>'1')),
  'database_bytes',pg_database_size(current_database()),
  'alerts',jsonb_build_object(
   'refill_queue',coalesce((select n from city_counts where status='queued'),0)<300,
