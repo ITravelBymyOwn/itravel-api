@@ -40,7 +40,7 @@ Deno.serve(async(req)=>{
  const assets=await rest("smart_catalog_staged_photo_asset_qa",{select:"*",sha256:"eq."+hash});
  if(assets?.length!==1)throw Error("not_visually_reviewed");
  const a=assets[0];
- if(!["visual_reviewed","stored_private"].includes(a.state)||a.object_key!=="sha256/"+hash+".webp"||(reuse&&(a.state!=="stored_private"||a.source_qid!==body.source_qid)))throw Error("asset_mismatch");
+ if(!["visual_reviewed","stored_private"].includes(a.state)||a.object_key!=="sha256/"+hash+".webp"||(reuse&&a.source_qid!==body.source_qid))throw Error("asset_mismatch");
  const rows=await rest("smart_catalog_canonical_staging_qa",{select:"source_qid,card_id,city_id,photo_sha256,publication_authorized,shared_fields",source_qid:"eq."+a.source_qid});
  if(rows?.length!==1||rows[0].publication_authorized!==false||(rows[0].photo_sha256&&rows[0].photo_sha256!==hash))throw Error("staging_mismatch");
  const obs=await rest("smart_catalog_draft_photo_observations",{select:"source_qid,media_id,observed_day,city_id,card_id,checked_at,evidence",source_qid:"eq."+a.source_qid,media_id:"eq."+a.media_id,observed_day:"eq."+a.observed_day});
