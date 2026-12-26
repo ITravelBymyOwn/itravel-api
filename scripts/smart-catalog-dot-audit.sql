@@ -1,6 +1,66 @@
 -- Read-only audit for dot. Execute ONLY in Supabase QA (gpfoqnnznncqisunmrlc).
 -- No secrets, user data, or manual mutation. Cron success means dispatch only.
 with
+-- Atomic regular schedule assessment: never stitch an opening from one source to a closing from another.
+-- Candidate evidence only; holidays, split intervals, overnight or date-specific rules remain outside this gate.
+schedule_cards as (select source_qid,city_id,card_id from public.smart_catalog_canonical_staging_qa),
+schedule_latest as (
+ select distinct on (s.source_qid,o.adapter) s.source_qid,o.adapter,o.source_url,o.state,o.checked_at,o.valid_until,o.evidence->'fields'->'regularWeeklyHours' days
+ from schedule_cards s join public.smart_catalog_official_source_observations o on s.source_qid=o.source_qid and s.city_id=o.city_id and s.card_id=o.card_id
+ order by s.source_qid,o.adapter,o.checked_at desc,o.observed_day desc
+),
+schedule_current as (
+ select source_qid,adapter,source_url,days from schedule_latest
+ where state='source_evidence' and checked_at<=now() and valid_until>now()
+),
+schedule_weekdays(day,ord) as (values ('Monday',1),('Tuesday',2),('Wednesday',3),('Thursday',4),('Friday',5),('Saturday',6),('Sunday',7)),
+schedule_observed as (
+ select c.source_qid,c.adapter,c.source_url,d.item->>'day' as day,
+ case
+  when d.item->>'state'='closed' and not(d.item ? 'opens' or d.item ? 'closes') then jsonb_build_object('state','closed')
+  when d.item->>'state'='open' and d.item->>'opens' ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'
+   and d.item->>'closes' ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'
+   and d.item->>'opens' < d.item->>'closes' then jsonb_build_object('state','open','opens',d.item->>'opens','closes',d.item->>'closes')
+  else null end tuple
+ from schedule_current c cross join lateral jsonb_array_elements(case when jsonb_typeof(c.days)='array' then c.days else '[]'::jsonb end) d(item)
+ where d.item->>'day' in (select day from schedule_weekdays)
+),
+schedule_per_adapter as (
+ select source_qid,adapter,source_url,day,
+ case when count(*)=1 and count(tuple)=1 then (jsonb_agg(tuple)->0) else null end tuple
+ from schedule_observed group by source_qid,adapter,source_url,day
+),
+schedule_daily as (
+ select s.source_qid,w.day,w.ord,count(a.adapter) observations,count(a.adapter) filter(where a.tuple is null) invalid_observations,
+ count(distinct a.tuple) distinct_schedules,count(distinct a.source_url) filter(where a.tuple is not null) supporting_urls,
+ coalesce(jsonb_agg(distinct a.tuple) filter(where a.tuple is not null),'[]'::jsonb) alternatives
+ from schedule_cards s cross join schedule_weekdays w left join schedule_per_adapter a on a.source_qid=s.source_qid and a.day=w.day
+ group by s.source_qid,w.day,w.ord
+),
+schedule_classified as (
+ select *,case when distinct_schedules>1 then 'conflict'
+  when invalid_observations>0 then 'unsupported_or_incomplete'
+  when observations=0 then 'missing_current_day'
+  when distinct_schedules=1 and supporting_urls>=2 then 'corroborated_day_candidate'
+  when distinct_schedules=1 and supporting_urls=1 then 'single_source_day_candidate'
+  else 'missing_current_day' end state
+ from schedule_daily
+),
+schedule_completion as (
+ select source_qid,
+ count(*) filter(where state='conflict') conflict_days,
+ count(*) filter(where state='unsupported_or_incomplete') incomplete_days,
+ count(*) filter(where state='missing_current_day') missing_days,
+ count(*) filter(where state='single_source_day_candidate') single_source_days,
+ count(*) filter(where state='corroborated_day_candidate') corroborated_days,
+ jsonb_agg(jsonb_build_object('day',day,'state',state,'supporting_urls',supporting_urls,'invalid_observations',invalid_observations,'alternatives',alternatives) order by ord) days,
+ case when count(*) filter(where state='conflict')>0 then 'blocked_conflict'
+  when count(*) filter(where state in ('unsupported_or_incomplete','missing_current_day'))>0 then 'blocked_incomplete'
+  when count(*) filter(where state='single_source_day_candidate')>0 then 'needs_corroboration'
+  else 'weekly_candidate_only' end weekly_state,
+ false publication_authorized
+ from schedule_classified group by source_qid
+),
 city_counts as (select status,count(*) n from public.smart_catalog_cities group by status),
 photo_counts as (select status,count(*) n from public.smart_catalog_photo_queue group by status),
 review as (select payload from public.smart_catalog_cities where status='review'),
@@ -86,6 +146,7 @@ select jsonb_build_object(
  'field_reconciliation',jsonb_build_object('cards_with_conflict',(select count(*) from public.smart_catalog_staged_field_reconciliation_qa where state='conflict'),'field_conflicts',(select coalesce(sum(field_conflicts),0) from public.smart_catalog_staged_field_reconciliation_qa),'stale_or_failed_sources',(select coalesce(sum(stale_or_failed_sources),0) from public.smart_catalog_staged_field_reconciliation_qa),'source_states',(select coalesce(jsonb_agg(jsonb_build_object('source_qid',source_qid,'state',state,'current_sources',current_sources,'field_conflicts',field_conflicts)),'[]'::jsonb) from public.smart_catalog_staged_field_reconciliation_qa)),
  'structured_profiles',jsonb_build_object('rows',(select count(*) from public.smart_catalog_structured_profile_qa),'states',(select coalesce(jsonb_agg(to_jsonb(t)),'[]'::jsonb) from (select state,count(*) n from public.smart_catalog_structured_profile_qa group by state) t),'language_candidates',(select coalesce(jsonb_agg(to_jsonb(v)),'[]'::jsonb) from public.smart_catalog_structured_profile_audit_qa v),'publication_authorized',(select count(*) from public.smart_catalog_structured_profile_qa where publication_authorized),'expired_leases',(select count(*) from public.smart_catalog_structured_profile_qa where state='running' and lease_until<now())),
  'narrative_candidates', (select coalesce(jsonb_agg(jsonb_build_object('source_qid',source_qid,'lang',lang,'state',candidate->>'state','validated',candidate->'validated','publication_authorized',publication_authorized)),'[]'::jsonb) from public.smart_catalog_narrative_candidates_qa),
+ 'atomic_weekly_schedule',(select coalesce(jsonb_agg(to_jsonb(v)),'[]'::jsonb) from schedule_completion v),
  'staged_readiness',(select coalesce(jsonb_agg(to_jsonb(v)),'[]'::jsonb) from public.smart_catalog_staged_readiness_qa v),
  'database_bytes',pg_database_size(current_database()),
  'alerts',jsonb_build_object(
