@@ -83,13 +83,13 @@ export async function fetchRoadMatrix(request,{enabled=false,apiKey,termsApprove
 // Access, pauses and bookings come from independent server-authorized readers.
 // Road-network evidence does not establish a date's opening hours, road closures,
 // weather or availability. Never fabricate these to produce a complete result.
-export function assembleCorridorEvidence(request,matrix,{accessRecords=[],breakBefore,bookings=[],now=Date.now()}={}){
+export function validateCorridorConstraints(request,{accessRecords=[],breakBefore,bookings=[],now=Date.now()}={}){
  const fail=(code,missing=[])=>({state:'route_validation_pending',code,missing,automaticPlacementAllowed:false,liveAccessConfirmed:false});
  const scope=request?.scope,ids=Array.isArray(scope?.stops)?scope.stops.map(x=>x?.id):null;
- if(request?.state!=='evidence_required'||!Array.isArray(ids)||!ids.length||request.requestKey!==JSON.stringify(scope)||matrix?.state!=='route_matrix_available'||matrix.requestKey!==request.requestKey||!fresh(matrix,now))return fail('MATRIX_PENDING');
+ if(request?.state!=='evidence_required'||!Array.isArray(ids)||!ids.length||request.requestKey!==JSON.stringify(scope))return fail('INVALID_SCOPE');
  const reqIds=ids.filter(id=>scope.stops.find(s=>s.id===id).requiresReservation===true);
  if(!Array.isArray(accessRecords)||!Array.isArray(bookings))return fail('ACCESS_OR_BOOKING_PENDING');
- const access={},confirmedBookings={},missing=[],expiries=[Date.parse(matrix.validUntil)];
+ const access={},confirmedBookings={},missing=[],expiries=[];
  const unique=(rows,id)=>{const a=rows.filter(x=>x?.stopId===id);return a.length===1?a[0]:null;};
  for(const id of ids){
   const row=unique(accessRecords,id);
@@ -104,7 +104,16 @@ export function assembleCorridorEvidence(request,matrix,{accessRecords=[],breakB
   if(!breakBefore||!Object.hasOwn(breakBefore,id)||!validMinute(breakBefore[id]))missing.push('break:'+id);
   else pauses[id]=breakBefore[id];
  }
- for(const key of request.requiredLegs||[])if(matrix.legs?.[key]?.state!=='source_supported')missing.push('leg:'+key);
  if(missing.length)return fail('INCOMPLETE_EVIDENCE',missing);
- return {version:1,requestKey:request.requestKey,observedAt:matrix.observedAt,validUntil:new Date(Math.min(...expiries)).toISOString(),legs:matrix.legs,access,breakBefore:pauses,confirmedBookings,provider:matrix.provider,attribution:matrix.attribution,license:matrix.license,liveAccessConfirmed:false,automaticPlacementAllowed:false};
+ return {state:'constraints_ready',access,breakBefore:pauses,confirmedBookings,validUntil:new Date(Math.min(...expiries)).toISOString()};
+}
+export function assembleCorridorEvidence(request,matrix,options={}){
+ const fail=(code,missing=[])=>({state:'route_validation_pending',code,missing,automaticPlacementAllowed:false,liveAccessConfirmed:false});
+ const now=options.now??Date.now();
+ if(matrix?.state!=='route_matrix_available'||matrix.requestKey!==request?.requestKey||!fresh(matrix,now))return fail('MATRIX_PENDING');
+ const constraints=validateCorridorConstraints(request,options);
+ if(constraints.state!=='constraints_ready')return constraints;
+ const missing=(request.requiredLegs||[]).filter(key=>matrix.legs?.[key]?.state!=='source_supported').map(key=>'leg:'+key);
+ if(missing.length)return fail('INCOMPLETE_EVIDENCE',missing);
+ return {version:1,requestKey:request.requestKey,observedAt:matrix.observedAt,validUntil:new Date(Math.min(Date.parse(matrix.validUntil),Date.parse(constraints.validUntil))).toISOString(),legs:matrix.legs,access:constraints.access,breakBefore:constraints.breakBefore,confirmedBookings:constraints.confirmedBookings,provider:matrix.provider,attribution:matrix.attribution,license:matrix.license,liveAccessConfirmed:false,automaticPlacementAllowed:false};
 }
