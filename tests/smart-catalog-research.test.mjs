@@ -386,3 +386,37 @@ test('service candidates inherit future locale refresh from existing exact-QID b
  let calls=0;const r=await refreshCatalogLanguages(payload,[...BASE_LANGUAGES,'ja'],{api:async(_,params)=>{calls++;assert.equal(params.ids,'Q102');assert.equal(params.languages,'ja');return {entities:{Q102:{id:'Q102',labels:{ja:{value:'公衆トイレ'}}}}};}});
  assert.equal(calls,1);assert.equal(r.serviceCandidates[0].labelByLanguage.ja,'公衆トイレ');assert.equal(r.serviceCandidates[0].labelByLanguage.en,'Q102');assert.equal(r.serviceCandidates[0].publicationAuthorized,false);
 });
+
+test('historical mobility backfill reuses existing data without reclassifying or touching review authority',async()=>{
+ const {candidate,enrichResearchPayload,backfillMobilityPayload}=await import('../supabase/functions/smart-catalog-worker/research.mjs');
+ const current=enrichResearchPayload({status:'review',method:'wikidata',cityQid:'Q90',countryQid:'Q142',candidates:[candidate(mobilityFixture('Q101','Q33506')),candidate(mobilityFixture('Q102','Q813966'))]},{countryQid:'Q142'});
+ const old=structuredClone(current);delete old.mobilitySummary;delete old.serviceCandidates;for(const x of old.candidates)delete x.cardDraft.mobilityEvidence;
+ old.candidates[0].cardDraft.minutes=[42,57];old.candidates[0].cardDraft.photo={source:'existing'};
+ const original=JSON.stringify(old);
+ const r=backfillMobilityPayload(old,{observedAt:'2026-12-26T11:00:00Z'});
+ assert.equal(JSON.stringify(old),original);assert.equal(r.mobilitySummary.mode,'historical_stored_evidence');assert.equal(r.mobilitySummary.serviceDiscoveryState,'targeted_discovery_pending');
+ assert.equal(r.mobilitySummary.coordinateCandidates,2);assert.equal(r.mobilitySummary.serviceCandidates,1);
+ assert.deepEqual(r.candidates[0].cardDraft.minutes,[42,57]);assert.deepEqual(r.candidates[0].cardDraft.photo,{source:'existing'});
+ for(const [i,x] of r.candidates.entries()){const copy=structuredClone(x);delete copy.cardDraft.mobilityEvidence;assert.deepEqual(copy,old.candidates[i]);}
+ assert.equal(backfillMobilityPayload(r),null);assert.equal(backfillMobilityPayload({...old,status:'published'}),null);assert.equal(backfillMobilityPayload({...old,approvedAt:'2026-12-26'}),null);
+});
+test('historical backfill refuses conflicting country, missing city identity and reviewed card mutations',async()=>{
+ const {candidate,enrichResearchPayload,backfillMobilityPayload}=await import('../supabase/functions/smart-catalog-worker/research.mjs');
+ const curr=enrichResearchPayload({status:'review',method:'wikidata',cityQid:'Q90',countryQid:'Q142',candidates:[candidate(mobilityFixture('Q101','Q33506')),candidate(mobilityFixture('Q102','Q813966')),candidate(mobilityFixture('Q103','Q33506'))]},{countryQid:'Q142'});
+ delete curr.mobilitySummary;delete curr.serviceCandidates;for(const x of curr.candidates)delete x.cardDraft.mobilityEvidence;
+ curr.candidates[0].cardDraft.sourceEvidence.countryQids=['Q30'];
+ delete curr.candidates[1].cardDraft.sourceEvidence.cityQid;delete curr.candidates[1].cardDraft.planningDraft.identity.cityQid;
+ curr.candidates[2].cardDraft.reviewedAt='2026-12-26';
+ const r=backfillMobilityPayload(curr);
+ assert.equal(r.candidates[0].cardDraft.mobilityEvidence.locationState,'country_conflict');assert.equal(r.candidates[0].cardDraft.mobilityEvidence.coordinateReference,null);
+ assert.equal(r.candidates[1].cardDraft.mobilityEvidence.locationState,'unverified');assert.equal(r.candidates[1].cardDraft.mobilityEvidence.coordinateReference,null);
+ assert.deepEqual(r.candidates[2],curr.candidates[2]);assert.equal(r.mobilitySummary.unassessed,1);
+});
+test('bounded historical batch respects compare-and-swap result and never writes published rows',async()=>{
+ const {runMobilityBackfill}=await import('../supabase/functions/smart-catalog-worker/research.mjs');
+ const row=(id,status='review')=>({id,status,updated_at:'2026-12-26T11:00:00Z',payload:{status,candidates:[]}});
+ let calls=0;
+ const r=await runMobilityBackfill({list:async limit=>{assert.equal(limit,4);return [row('FR-paris'),row('ES-madrid'),row('IS-reykjavik','published'),row('US-new-york')];},save:async(row,p)=>{calls++;assert.equal(p.mobilitySummary.publicationAuthorized,false);if(row.id==='US-new-york')throw Error('db failure');return row.id==='FR-paris';}});
+ assert.equal(calls,3);assert.deepEqual(r,{status:'processed',selected:4,enriched:1,reviewChanged:1,skipped:1,errors:1});
+ assert.deepEqual(await runMobilityBackfill({list:()=>{throw Error('must not run');},save:()=>true,limit:5}),{status:'invalid_configuration'});
+});
