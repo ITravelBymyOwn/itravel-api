@@ -352,3 +352,37 @@ test('future language re-enrichment fetches only new language by exact QID witho
  await refreshCatalogLanguages(result,languages,{api:async()=>{throw Error('no redundant source call');}});
  assert.equal(await refreshCatalogLanguages({status:'published',candidates:[c]},languages),null);
 });
+
+test('global discovery reserves separate bounded capacity per capability in one query',async()=>{
+ const {globalDiscoveryQuery,SERVICE_LIMIT,SERVICE_TYPES}=await import('../supabase/functions/smart-catalog-worker/research.mjs');
+ assert.throws(()=>globalDiscoveryQuery('Q1 }'));
+ const q=globalDiscoveryQuery('Q90');
+ assert.match(q,/LIMIT 25/);assert.equal((q.match(/LIMIT 2 \}/g)||[]).length,8);
+ assert.equal(SERVICE_LIMIT,16);assert.ok(Object.keys(SERVICE_TYPES).every(id=>q.includes('wd:'+id)));
+ assert.match(q,/BIND\("service" AS \?kind\)/);
+});
+const mobilityFixture=(id,type,city='Q90',country='Q142')=>({id,labels:{en:{value:id}},claims:{P31:[{mainsnak:{datavalue:{value:{id:type}}}}],P131:[{mainsnak:{datavalue:{value:{id:city}}}}],P17:[{mainsnak:{datavalue:{value:{id:country}}}}],P625:[{mainsnak:{datavalue:{value:{latitude:48.85,longitude:2.35,globe:'http://www.wikidata.org/entity/Q2'}}}}]}});
+test('global services use exact class and locality only, reject wrong country and never claim availability',async()=>{
+ const {candidate,serviceDiscovery,extractServices}=await import('../supabase/functions/smart-catalog-worker/research.mjs');
+ const scope={cityQid:'Q90',countryQid:'Q142'};
+ const toilet=candidate(mobilityFixture('Q101','Q813966')),fuel=candidate(mobilityFixture('Q102','Q205495'));
+ const services=extractServices([toilet,fuel,toilet,candidate(mobilityFixture('Q103','Q205495','Q90','Q30')),candidate(mobilityFixture('Q104','Q205495','Q91')),candidate(mobilityFixture('Q105','Q33506'))],scope);
+ assert.deepEqual(services.map(s=>s.capabilities),[['restrooms'],['fuel']]);
+ for(const x of services){assert.equal(x.verifiedOpen,false);assert.equal(x.routingAnchorReview,'pending');assert.equal(x.publicationAuthorized,false);assert.equal(x.countryEvidence,'source_supported');}
+ assert.equal(serviceDiscovery(toilet,{cityQid:'Q91',countryQid:'Q142'}),null);
+});
+test('actual researcher separates discovery services from attraction cards, retains one city query and one discovery query',async()=>{
+ const {research,enrichResearchPayload}=await import('../supabase/functions/smart-catalog-worker/research.mjs');
+ let calls=0,batches=0;
+ const bind=(id,kind)=>({item:{value:'http://www.wikidata.org/entity/'+id},kind:{value:kind}});
+ const result=await research({city_name:'Paris',country_code:'FR'},{query:async()=>++calls===1?{results:{bindings:[{city:{value:'http://www.wikidata.org/entity/Q90'},country:{value:'http://www.wikidata.org/entity/Q142'}}]}}:{results:{bindings:[bind('Q101','attraction'),bind('Q102','service')]}},fetchEntities:async ids=>{batches++;assert.deepEqual(ids,['Q101','Q102']);return {entities:{Q101:mobilityFixture('Q101','Q33506'),Q102:mobilityFixture('Q102','Q813966')}};},fetchPhoto:async()=>{throw Error('not expected');}});
+ assert.equal(calls,2);assert.equal(batches,1);assert.deepEqual(result.candidates.map(x=>x.qid),['Q101']);assert.deepEqual(result.serviceCandidates.map(x=>x.qid),['Q102']);
+ const reviewed=enrichResearchPayload({...result,method:'wikidata'},{countryQid:'Q142'});assert.equal(reviewed.mobilitySummary.coordinateCandidates,1);assert.equal(reviewed.mobilitySummary.serviceCandidates,1);assert.equal(reviewed.mobilitySummary.routeAnchorsVerified,0);assert.equal(reviewed.candidates[0].cardDraft.mobilityEvidence.coordinateReview,'source_candidate');
+});
+test('service candidates inherit future locale refresh from existing exact-QID batch',async()=>{
+ const {candidate,serviceDiscovery,refreshCatalogLanguages,BASE_LANGUAGES}=await import('../supabase/functions/smart-catalog-worker/research.mjs');
+ const service=serviceDiscovery(candidate(mobilityFixture('Q102','Q813966')),{cityQid:'Q90',countryQid:'Q142'});
+ const payload={status:'review',candidates:[],serviceCandidates:[service],requestedLanguages:[...BASE_LANGUAGES]};
+ let calls=0;const r=await refreshCatalogLanguages(payload,[...BASE_LANGUAGES,'ja'],{api:async(_,params)=>{calls++;assert.equal(params.ids,'Q102');assert.equal(params.languages,'ja');return {entities:{Q102:{id:'Q102',labels:{ja:{value:'公衆トイレ'}}}}};}});
+ assert.equal(calls,1);assert.equal(r.serviceCandidates[0].labelByLanguage.ja,'公衆トイレ');assert.equal(r.serviceCandidates[0].labelByLanguage.en,'Q102');assert.equal(r.serviceCandidates[0].publicationAuthorized,false);
+});
