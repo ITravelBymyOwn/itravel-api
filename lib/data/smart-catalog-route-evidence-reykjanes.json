@@ -1,0 +1,334 @@
+{
+  "version": 1,
+  "countryCode": "IS",
+  "cityId": "IS-reykjavik",
+  "excursionId": "reykjanes",
+  "points": [
+    {
+      "id": "@base",
+      "name": "City Hall bus stop (public Reykjavík reference)",
+      "coordinate": {
+        "format": "decimal",
+        "latitude": 64.146316,
+        "longitude": -21.941491
+      },
+      "source": "https://visitreykjavik.is/bus-stops/1-city-hall",
+      "sourceKind": "tourism_authority",
+      "observedOn": "2026-12-26",
+      "role": "public_transit_reference",
+      "coordinateReview": "verified",
+      "routingAnchorReview": "pending"
+    },
+    {
+      "id": "gardskagi",
+      "name": "Garðskagi Lighthouses",
+      "coordinate": {
+        "format": "dms",
+        "latitude": "N64 4 54.974",
+        "longitude": "W22 41 25.952"
+      },
+      "source": "https://www.visitreykjanes.is/en/place/the-lighthouse-on-gardskagi",
+      "sourceKind": "tourism_authority",
+      "observedOn": "2026-12-26",
+      "role": "attraction_reference",
+      "coordinateReview": "verified",
+      "routingAnchorReview": "pending"
+    },
+    {
+      "id": "bridge-between-continents",
+      "name": "Bridge Between Continents",
+      "coordinate": {
+        "format": "dms",
+        "latitude": "N63 52 5.558",
+        "longitude": "W22 40 31.588"
+      },
+      "source": "https://www.visitreykjanes.is/en/place/bridge-between-continents",
+      "sourceKind": "tourism_authority",
+      "observedOn": "2026-12-26",
+      "role": "attraction_reference",
+      "coordinateReview": "verified",
+      "routingAnchorReview": "pending"
+    },
+    {
+      "id": "gunnuhver",
+      "name": "Gunnuhver",
+      "coordinate": {
+        "format": "dms",
+        "latitude": "N63 49 11.500",
+        "longitude": "W22 41 14.623"
+      },
+      "source": "https://www.visitreykjanes.is/is/afangastadir/nattura/reykjanes/gunnuhver",
+      "sourceKind": "tourism_authority",
+      "observedOn": "2026-12-26",
+      "role": "attraction_reference",
+      "coordinateReview": "verified",
+      "routingAnchorReview": "pending"
+    },
+    {
+      "id": "reykjanesviti",
+      "name": "Reykjanes Lighthouse",
+      "coordinate": {
+        "format": "dms",
+        "latitude": "N63 48 54.266",
+        "longitude": "W22 42 11.934"
+      },
+      "source": "https://www.visitreykjanes.is/en/place/reykjanes-lighthouse",
+      "sourceKind": "tourism_authority",
+      "observedOn": "2026-12-26",
+      "role": "attraction_reference",
+      "coordinateReview": "verified",
+      "routingAnchorReview": "pending"
+    },
+    {
+      "id": "brimketill",
+      "name": "Brimketill",
+      "coordinate": {
+        "format": "dms",
+        "latitude": "N63 49 4.741",
+        "longitude": "W22 35 56.075"
+      },
+      "source": "https://www.visitreykjanes.is/en/place/brimketill",
+      "sourceKind": "tourism_authority",
+      "observedOn": "2026-12-26",
+      "role": "attraction_reference",
+      "coordinateReview": "verified",
+      "routingAnchorReview": "pending"
+    },
+    {
+      "id": "blue-lagoon",
+      "name": "Blue Lagoon",
+      "coordinate": {
+        "format": "dms",
+        "latitude": "N63 52 48.803",
+        "longitude": "W22 27 1.451"
+      },
+      "source": "https://www.visitreykjanes.is/en/service/the-blue-lagoon",
+      "sourceKind": "tourism_authority",
+      "observedOn": "2026-12-26",
+      "role": "venue_reference",
+      "coordinateReview": "verified",
+      "routingAnchorReview": "pending"
+    },
+    {
+      "id": "seltun",
+      "name": "Seltún",
+      "coordinate": {
+        "format": "dms",
+        "latitude": "N63 53 49.064",
+        "longitude": "W22 3 17.117"
+      },
+      "source": "https://www.visitreykjanes.is/is/stadur/seltun",
+      "sourceKind": "tourism_authority",
+      "observedOn": "2026-12-26",
+      "role": "attraction_reference",
+      "coordinateReview": "verified",
+      "routingAnchorReview": "pending"
+    },
+    {
+      "id": "kleifarvatn",
+      "name": "Kleifarvatn",
+      "coordinate": {
+        "format": "dms",
+        "latitude": "N63 55 53.204",
+        "longitude": "W21 59 2.082"
+      },
+      "source": "https://www.visitreykjanes.is/en/destinations/nature/scenic-nature/kleifarvatn",
+      "sourceKind": "tourism_authority",
+      "observedOn": "2026-12-26",
+      "role": "attraction_reference",
+      "coordinateReview": "verified",
+      "routingAnchorReview": "pending"
+    }
+  ],
+  "services": [
+    {
+      "id": "gardskagi-restrooms",
+      "name": "Garðskagi public toilets",
+      "capabilities": [
+        "restrooms"
+      ],
+      "source": "https://www.visitreykjanes.is/en/place/birding-trails-gardur-kalmanstjorn",
+      "observedOn": "2026-12-26",
+      "availabilityState": "date_check_required",
+      "locationRef": "gardskagi",
+      "locationPrecision": "area_reference",
+      "access": "public_reported"
+    },
+    {
+      "id": "seltun-facilities",
+      "name": "Seltún parking and toilets",
+      "capabilities": [
+        "restrooms",
+        "parking"
+      ],
+      "source": "https://www.visitreykjanes.is/is/stadur/seltun",
+      "observedOn": "2026-12-26",
+      "availabilityState": "date_check_required",
+      "locationRef": "seltun",
+      "locationPrecision": "area_reference",
+      "access": "public_reported"
+    },
+    {
+      "id": "brimketill-parking",
+      "name": "Brimketill parking",
+      "capabilities": [
+        "parking"
+      ],
+      "source": "https://www.visitreykjanes.is/en/place/brimketill",
+      "observedOn": "2026-12-26",
+      "availabilityState": "date_check_required",
+      "locationRef": "brimketill",
+      "locationPrecision": "area_reference",
+      "access": "public_reported"
+    },
+    {
+      "id": "n1-flugvellir",
+      "name": "N1 Flugvellir",
+      "capabilities": [
+        "fuel",
+        "restrooms",
+        "ev_charging",
+        "meal"
+      ],
+      "source": "https://n1.is/en/stations/flugvellir",
+      "observedOn": "2026-12-26",
+      "availabilityState": "date_check_required",
+      "address": "Flugvellir 27, 230 Reykjanesbær, Iceland",
+      "locationPrecision": "address_only",
+      "access": "operator_reported"
+    },
+    {
+      "id": "n1-hafnargata",
+      "name": "N1 Hafnargata",
+      "capabilities": [
+        "fuel"
+      ],
+      "source": "https://n1.is/en/stations/reykjanesbaer",
+      "observedOn": "2026-12-26",
+      "availabilityState": "date_check_required",
+      "address": "Hafnargata 86, 230 Reykjanesbær, Iceland",
+      "locationPrecision": "address_only",
+      "access": "operator_reported"
+    },
+    {
+      "id": "reykjanesviti-visitor-center",
+      "name": "Reykjanesviti visitor center",
+      "capabilities": [
+        "meal"
+      ],
+      "source": "https://www.visitreykjanes.is/en/service/reykjanesviti-visitor-center",
+      "observedOn": "2026-12-26",
+      "availabilityState": "date_check_required",
+      "coordinate": {
+        "format": "dms",
+        "latitude": "N63 48 56.205",
+        "longitude": "W22 42 15.721"
+      },
+      "locationPrecision": "venue_reference",
+      "access": "operator_reported",
+      "seasonNote": "summer_hours_reported"
+    },
+    {
+      "id": "sudurnes-science-center",
+      "name": "Sudurnes Science and Learning Center",
+      "capabilities": [
+        "restrooms",
+        "meal"
+      ],
+      "source": "https://www.visitreykjanes.is/en/place/birding-trails-gardur-kalmanstjorn",
+      "observedOn": "2026-12-26",
+      "availabilityState": "date_check_required",
+      "coordinate": {
+        "format": "dms",
+        "latitude": "N64 2 28.475",
+        "longitude": "W22 42 46.566"
+      },
+      "coordinateSource": "https://www.visitreykjanes.is/en/experiences/culture-heritage/museums/sudurnes-science-and-learning-center",
+      "locationPrecision": "venue_reference",
+      "access": "visitor_facilities_reported",
+      "mealKind": "bring_own_food",
+      "seasonNote": "seasonal_period_reported"
+    },
+    {
+      "id": "folk-museum-gardur",
+      "name": "Folk Museum in Garður",
+      "capabilities": [
+        "meal"
+      ],
+      "source": "https://www.visitreykjanes.is/en/service/folk-museum-in-gardur-lighthouses",
+      "observedOn": "2026-12-26",
+      "availabilityState": "date_check_required",
+      "coordinate": {
+        "format": "dms",
+        "latitude": "N64 4 54.425",
+        "longitude": "W22 41 18.709"
+      },
+      "locationPrecision": "venue_reference",
+      "access": "visitor_facilities_reported",
+      "seasonNote": "summer_hours_reported"
+    },
+    {
+      "id": "bryggjan-grindavik",
+      "name": "Bryggjan Grindavík",
+      "capabilities": [
+        "meal"
+      ],
+      "source": "https://www.visitreykjanes.is/en/food-accommodation/culinary-experience/cafes/bryggjan-grindavik",
+      "observedOn": "2026-12-26",
+      "availabilityState": "conflicting_hours",
+      "coordinate": {
+        "format": "dms",
+        "latitude": "N63 50 23.426",
+        "longitude": "W22 25 29.617"
+      },
+      "locationPrecision": "venue_reference",
+      "access": "operator_reported",
+      "conflict": {
+        "field": "opening_hours",
+        "sources": [
+          "https://www.visitreykjanes.is/en/food-accommodation/culinary-experience/cafes/bryggjan-grindavik",
+          "https://www.visitreykjanes.is/en/service/bryggjan-grindavik"
+        ]
+      }
+    },
+    {
+      "id": "hja-hollu-grindavik",
+      "name": "Hjá Höllu Grindavík",
+      "capabilities": [
+        "meal"
+      ],
+      "source": "https://www.visitreykjanes.is/en/food-accommodation/culinary-experience/cafes/hja-hollu",
+      "observedOn": "2026-12-26",
+      "availabilityState": "closed_reported",
+      "coordinate": {
+        "format": "dms",
+        "latitude": "N63 50 41.644",
+        "longitude": "W22 26 3.804"
+      },
+      "locationPrecision": "venue_reference",
+      "access": "closed_reported"
+    }
+  ],
+  "discoveryCandidates": [
+    {
+      "id": "stora-sandvik",
+      "name": "Stóra-Sandvík",
+      "coordinate": {
+        "format": "dms",
+        "latitude": "N63 51 24.928",
+        "longitude": "W22 41 59.630"
+      },
+      "source": "https://www.visitreykjanes.is/en/place/stora-sandvik",
+      "sourceKind": "tourism_authority",
+      "observedOn": "2026-12-26",
+      "role": "attraction_reference",
+      "coordinateReview": "verified",
+      "routingAnchorReview": "pending"
+    }
+  ],
+  "safetySources": [
+    "https://safetravel.is/",
+    "https://umferdin.is/en/"
+  ],
+  "publicationAuthorized": false
+}
