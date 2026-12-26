@@ -809,6 +809,7 @@
   // arrival weakly dominates a later arrival (waiting is allowed).
   function corridorOptimize(manifest,input={}, {lockedStopIds=[]}={}){
     const base={automaticPlacementAllowed:false,selectedStopIds:manifest?.orderedStops?.map(x=>x.id)||[],suggestedRemovals:[]};
+    if(!Array.isArray(lockedStopIds)||new Set(lockedStopIds).size!==lockedStopIds.length||lockedStopIds.some(id=>!base.selectedStopIds.includes(id)))return {...base,state:'optimization_pending',reason:'invalid_locked_stops'};
     const all=corridorTimeline(manifest,input);
     if(all.state==='conditional_all_stops_fit'||all.state==='conditional_all_stops_fit_shorter_visits')return {...base,state:all.state,timeline:all};
     const stops=manifest?.orderedStops;
@@ -885,8 +886,12 @@
     panel.append(make('p',L(corridorCopy.services,lang),'sj-note'));host.append(panel);refresh();return true;
   }
   function mountSavedCorridor(host,{stay,dt,lang,onChange,nextStay,onBudgetRefresh}){
-    const manifest=corridorManifest(stay,dt);if(!manifest)return false;
-    return mountCorridorStops(host,{stay,item:corridorItem(stay,manifest.excursionId).item,selection:dt.corridorSelection,lang,onChange,getWindow:()=>corridorDayWindow(stay,dt.day,{nextStay,dt}),onBudgetRefresh});
+    const raw=dt?.corridorSelection,match=corridorItem(stay,raw?.excursionId);
+    if(!match||raw.version!==1||raw.cityId!==match.city.id||norm(dt.place)!==norm(match.item.name)||String(dt.countryCode||stay.countryCode).toUpperCase()!==match.city.countryCode||!Array.isArray(raw.stopIds))return false;
+    // An explicitly cleared selection is an editable draft, never a valid manifest.
+    // Keeping its controls mounted lets travelers select stops again after a redraw.
+    if(raw.stopIds.length&&!corridorManifest(stay,dt))return false;
+    return mountCorridorStops(host,{stay,item:match.item,selection:raw,lang,onChange,getWindow:()=>corridorDayWindow(stay,dt.day,{nextStay,dt}),onBudgetRefresh});
   }
   function mountExcursions(host,{stay,nextStay,otherStays=[],lang,onSelect}){
     const city=getCity(stay?.place,stay?.countryCode);if(!stay||stay.transitOnly||!host||typeof onSelect!=='function')return false;
@@ -894,14 +899,18 @@
     const panel=section(host,L(copy.excursions,lang),lang),q=make('input');q.type='search';q.placeholder=L(copy.search,lang);q.setAttribute('aria-label',q.placeholder);panel.append(q);
     const dates=Array.from({length:Math.min(30,Number(stay.days)||1)},(_,i)=>windowDate(stay.startDate,i));
     const filter=categoryFilter(city.excursions.filter(x=>dates.some(d=>season(x,d)!=='unavailable')),lang,'excursions');panel.append(filter);
+    // Search/category redraws must not reset a traveler's in-progress choices.
+    // Store an explicit empty selection separately from a never-opened card.
+    const drafts=new Map();
     const list=make('div',null,'sj-grid');panel.append(list);const render=()=>{list.replaceChildren();for(const item of city.excursions){
       if(filter.value&&!itemCategories(item,'excursions').includes(filter.value))continue;
       if(q.value&&!norm(item.name+' '+L(item.labelByLanguage,lang)+' '+L(item.description,lang)).includes(norm(q.value)))continue;
       let seasons=Array.from({length:Math.min(30,Number(stay.days)||1)},(_,i)=>season(item,windowDate(stay.startDate,i)));if(seasons.every(s=>s==='unavailable'))continue;
       const c=card(item,city,lang);const conflict=[...otherStays,...(stay.dayTrips||[])].some(s=>norm(s.place)===norm(item.name));const days=eligibleDays(stay,item,{nextStay,allowProvisional:true});
-      let picked=null,addButton=null,daySelect=null,refreshBudget=null;if(validCorridor(item.corridor))mountCorridorStops(c,{stay,item,lang,getWindow:()=>corridorDayWindow(stay,Number(daySelect?.value||days[0]?.day),{nextStay}),onBudgetRefresh:fn=>refreshBudget=fn,onChange:value=>{picked=value;if(addButton)addButton.disabled=!value;}});
+      const draft=drafts.get(item.id)||{};drafts.set(item.id,draft);
+      let picked=null,addButton=null,daySelect=null,refreshBudget=null;if(validCorridor(item.corridor))mountCorridorStops(c,{stay,item,selection:Object.hasOwn(draft,'stopIds')?{stopIds:draft.stopIds}:null,lang,getWindow:()=>corridorDayWindow(stay,Number(daySelect?.value||days.find(d=>d.day===draft.day)?.day||days[0]?.day),{nextStay}),onBudgetRefresh:fn=>refreshBudget=fn,onChange:value=>{picked=value;draft.stopIds=value?[...value.stopIds]:[];if(addButton)addButton.disabled=!value;}});
       if(item.extension||conflict||!days.length){c.append(make('small',L(item.extension?copy.extension:conflict?copy.conflict:copy.noDay,lang),'sj-warning'));}
-      else {const select=make('select');daySelect=select;select.onchange=()=>refreshBudget?.();select.setAttribute('aria-label',L(copy.selectDay,lang));for(const d of days){const o=make('option',d.date+(d.provisional?' · '+L(copy.provisional,lang):'')+(d.status==='conditional'?' · '+L(copy.conditional,lang):''));o.value=d.day;select.append(o);}const b=make('button',L(copy.add,lang));b.type='button';addButton=b;if(validCorridor(item.corridor))b.disabled=!picked;b.onclick=()=>{if(!validCorridor(item.corridor)||picked)onSelect(item,Number(select.value),picked);};c.append(select,b);refreshBudget?.();}
+      else {const select=make('select');daySelect=select;select.onchange=()=>{draft.day=Number(select.value);refreshBudget?.();};select.setAttribute('aria-label',L(copy.selectDay,lang));for(const d of days){const o=make('option',d.date+(d.provisional?' · '+L(copy.provisional,lang):'')+(d.status==='conditional'?' · '+L(copy.conditional,lang):''));o.value=d.day;select.append(o);}select.value=String(days.find(d=>d.day===draft.day)?.day||days[0].day);draft.day=Number(select.value);const b=make('button',L(copy.add,lang));b.type='button';addButton=b;if(validCorridor(item.corridor))b.disabled=!picked;b.onclick=()=>{if(!validCorridor(item.corridor)||picked)onSelect(item,Number(select.value),picked);};c.append(select,b);refreshBudget?.();}
       list.append(c);
     }};q.oninput=render;filter.onchange=render;render();panel.append(make('p',L(copy.manual,lang),'sj-note'));freeGuide(panel,city,lang);return true;
   }
