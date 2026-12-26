@@ -77,15 +77,15 @@ Deno.serve(async(req)=>{
  const verified=await read();if(!verified)throw Error("object_not_verified");file=verified;
  }
  stage="link";
- // An existing private, linked asset needs no database write or second storage read.
- if(a.state!=="stored_private"){
- const updated=await rest("smart_catalog_staged_photo_asset_qa",{sha256:"eq."+hash,state:"eq.visual_reviewed"},{method:"PATCH",headers:{"Content-Type":"application/json",Prefer:"return=representation"},body:JSON.stringify({state:"stored_private"})});
- if(updated?.length!==1)throw Error("asset_state_failed");
+ // A single SQL transaction rechecks the exact observation, asset and canonical identity under locks.
+ // It is a no-op on a completed retry; no second storage read, no separate PATCH operations.
+ const final=await call("/rest/v1/rpc/smart_catalog_finalize_staged_photo_qa",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({p_asset:a,p_card:rows[0],p_observation:obs[0]})});
+ const result=await final.json().catch(()=>null);
+ if(!final.ok){
+  const known=["invalid_snapshot","observation_changed","asset_changed","card_changed","invalid_evidence","bucket_policy_changed","storage_metadata_mismatch"];
+  throw Error(known.includes(result?.message)?result.message:"atomic_link_failed");
  }
- if(rows[0].photo_sha256!==hash){
- const linked=await rest("smart_catalog_canonical_staging_qa",{source_qid:"eq."+a.source_qid,publication_authorized:"eq.false",or:"(photo_sha256.is.null,photo_sha256.eq."+hash+")"},{method:"PATCH",headers:{"Content-Type":"application/json",Prefer:"return=representation"},body:JSON.stringify({photo_sha256:hash})});
- if(linked?.length!==1)throw Error("card_link_failed");
- }
+ if(result?.ok!==true||result.source_qid!==a.source_qid||result.sha256!==hash||result.publication!=="not_published"||typeof result.asset_changed!=="boolean"||typeof result.card_changed!=="boolean")throw Error("atomic_link_failed");
  return reply(200,{ok:true,source_qid:a.source_qid,media_id:a.media_id,sha256:hash,bytes:file.bytes,width:file.width,height:file.height,reused:!!existing,visibility:"private",publication:"not_published"});
  }catch(e){return reply(422,{ok:false,stage,reason:e instanceof Error&&/^[a-z_]{3,45}$/.test(e.message)?e.message:"stage_photo_failed"});}
 });
