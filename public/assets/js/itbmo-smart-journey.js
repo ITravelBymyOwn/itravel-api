@@ -74,6 +74,11 @@
     reserve:localized('Verificar reserva','Check booking','Reservierung prüfen','Vérifier la réservation','Verificar reserva','Verifica prenotazione'),
     dwell:localized('Tiempo de visita estimado (sin desplazamientos ni pausas)','Estimated visit time (excluding travel and breaks)','Geschätzte Besuchszeit (ohne Fahrten und Pausen)','Temps de visite estimé (hors trajets et pauses)','Tempo estimado de visita (sem deslocações e pausas)','Tempo di visita stimato (esclusi tragitti e pause)'),
     tight:localized('Revisa primero estas paradas opcionales si el tiempo no alcanza','Review these optional stops first if time is insufficient','Bei Zeitmangel zuerst diese optionalen Stopps prüfen','Si le temps manque, revoir d’abord ces étapes facultatives','Se faltar tempo, reveja primeiro estas paradas opcionais','Se manca tempo, rivedi prima queste tappe facoltative'),
+    dayBudget:localized('Ventana del día','Day window','Tageszeitfenster','Créneau de la journée','Janela do dia','Finestra giornaliera'),
+    windowUnknown:localized('Ventana del día pendiente de definir.','Day window not yet defined.','Tageszeitfenster noch offen.','Créneau de la journée à définir.','Janela do dia por definir.','Finestra giornaliera da definire.'),
+    minTooLong:localized('Ni el tiempo mínimo de visitas cabe en el día. Revisa las paradas opcionales.','Even minimum visit time exceeds the day. Review optional stops.','Selbst die minimale Besuchszeit überschreitet den Tag. Optionale Stopps prüfen.','Même le temps minimal de visite dépasse la journée. Revoir les étapes facultatives.','Nem o tempo mínimo de visita cabe no dia. Reveja as paragens opcionais.','Nemmeno il tempo minimo delle visite rientra nella giornata. Rivedi le tappe facoltative.'),
+    maxTight:localized('Las visitas podrían requerir menos tiempo; faltan desplazamientos y pausas.','Visits may need to be shorter; travel and breaks are still missing.','Besuche müssen eventuell kürzer sein; Fahrten und Pausen fehlen noch.','Les visites devront peut-être être raccourcies ; trajets et pauses restent à calculer.','As visitas poderão ter de ser mais curtas; faltam deslocações e pausas.','Le visite potrebbero dover essere più brevi; mancano tragitti e pause.'),
+    routePending:localized('No confirma que todas las paradas quepan: faltan desplazamientos, pausas, acceso y reservas.','Does not confirm all stops fit: travel, breaks, access and bookings remain to be checked.','Noch keine Bestätigung: Fahrten, Pausen, Zugang und Buchungen sind zu prüfen.','Toutes les étapes ne sont pas encore confirmées : trajets, pauses, accès et réservations à vérifier.','Não confirma que todas as paragens cabem: faltam deslocações, pausas, acesso e reservas.','Non conferma che tutte le tappe rientrino: tragitti, pause, accesso e prenotazioni da verificare.'),
     services:localized('Por investigar: baños, combustible, estacionamiento, comida y alertas.','To check: restrooms, fuel, parking, food and alerts.','Zu prüfen: Toiletten, Kraftstoff, Parken, Essen und Warnungen.','À vérifier : toilettes, carburant, stationnement, repas et alertes.','A verificar: casas de banho, combustível, estacionamento, refeições e alertas.','Da verificare: servizi igienici, carburante, parcheggio, pasti e avvisi.')
   };
   const corridorStop=(id,name,labels,minutes,priority,source,requiresReservation=false)=>({id,name,labelByLanguage:labels,minutes,priority,source,requiresReservation});
@@ -738,6 +743,64 @@
   function corridorVisitEstimate(stops){
     return {min:stops.reduce((n,x)=>n+x.minutes[0],0),max:stops.reduce((n,x)=>n+x.minutes[1],0),travelIncluded:false,breaksIncluded:false};
   }
+  // The actual travel-day boundary is authoritative; never invent a day length.
+  function corridorDayWindow(stay,day,{nextStay=null,dt=null}={}){
+    day=Number(day);if(!Number.isInteger(day)||day<1||day>Number(stay?.days)||stay?.transitOnly)return null;
+    const date=windowDate(stay.startDate,day-1),w=stay.perDay?.[day-1]||{};
+    let start=minutes(w.start),end=minutes(w.end);
+    if(!date||start===null||end===null)return null;
+    if(day===1){const ready=minutes(stay.firstDayReadyTime||stay.arrivalTime);if(ready===null)return null;start=Math.max(start,ready);}
+    if(nextStay&&date===(nextStay.departureDate||nextStay.startDate)){const departure=minutes(nextStay.departureTime);if(departure===null)return null;end=Math.min(end,departure-60);}
+    const fixedStart=minutes(dt?._itbmo_user_outbound_departure_time),fixedEnd=minutes(dt?._itbmo_user_return_arrival_time);
+    if(fixedStart!==null)start=Math.max(start,fixedStart);
+    if(fixedEnd!==null)end=Math.min(end,fixedEnd);
+    if(end<=start)return null;
+    return {date,start,end,availableMinutes:end-start};
+  }
+  function corridorPreflight(stops,window){
+    const est=corridorVisitEstimate(stops),base={...est,automaticPlacementAllowed:false};
+    if(!window||!Number.isInteger(window.availableMinutes)||window.availableMinutes<=0)return {...base,state:'day_window_pending'};
+    const availableMinutes=window.availableMinutes;
+    return {...base,availableMinutes,state:est.min>=availableMinutes?'minimum_visits_exhaust_window':est.max>=availableMinutes?'visit_duration_tight':'route_time_pending'};
+  }
+  // Date-specific deterministic scheduling. Inputs must come from an external
+  // validated route/access adapter. A result is conditional, never live access.
+  // Break blocks are explicit per stop or before return; fixed bookings are immutable.
+  function corridorTimeline(manifest,{window,legMinutes,accessByStop,breakBefore,confirmedBookings}={}){
+    const base={automaticPlacementAllowed:false,liveAccessConfirmed:false,selectedStopIds:manifest?.orderedStops?.map(x=>x.id)||[]};
+    const pending=reason=>({...base,state:'route_validation_pending',reason});
+    const stops=manifest?.orderedStops;
+    const int=(v,min=0,max=1440)=>Number.isInteger(v)&&v>=min&&v<=max;
+    if(manifest?.state!=='candidate_requires_date_and_route_validation'||!Array.isArray(stops)||!stops.length||!window||!windowDate(window.date,0)||!int(window.start)||!int(window.end)||window.end<=window.start||!legMinutes||!accessByStop||!breakBefore||!confirmedBookings)return pending('missing_inputs');
+    const ids=stops.map(x=>x.id),chain=['@base',...ids,'@base'];
+    for(let i=1;i<chain.length;i++){const k=chain[i-1]+'>'+chain[i];if(!Object.hasOwn(legMinutes,k)||!int(legMinutes[k]))return pending('missing_leg');}
+    for(const id of [...ids,'@return'])if(!Object.hasOwn(breakBefore,id)||!int(breakBefore[id]))return pending('missing_break_plan');
+    for(const x of stops){
+      const a=accessByStop[x.id],b=confirmedBookings[x.id];
+      if(!a||a.date!==window.date||!Array.isArray(a.windows)||!a.windows.every(w=>int(w.start)&&int(w.end)&&w.end>w.start))return pending('missing_date_access');
+      if(!a.windows.length)return {...base,state:'date_access_conflict',stopId:x.id};
+      if(x.requiresReservation&&!b)return pending('reservation_pending');
+      if(b&&(b.date!==window.date||!int(b.start)||!int(b.end)||b.end<=b.start))return pending('invalid_booking');
+    }
+    const run=level=>{
+      let clock=window.start,prev='@base';const visits=[];
+      for(const x of stops){
+        const travel=legMinutes[prev+'>'+x.id],breakMinutes=breakBefore[x.id],arrival=clock+travel+breakMinutes,b=confirmedBookings[x.id],a=accessByStop[x.id];
+        const duration=b?b.end-b.start:x.minutes[level];
+        const possibilities=a.windows.map(w=>({start:b?b.start:Math.max(w.start,arrival),end:w.end})).filter(w=>w.start>=arrival&&w.start>=0&&w.start+duration<=w.end&&a.windows.some(original=>w.start>=original.start&&w.start+duration<=original.end)).sort((u,v)=>u.start-v.start);
+        if(!possibilities.length)return {ok:false,reason:b?'fixed_booking_conflict':'access_window_conflict',stopId:x.id};
+        const start=possibilities[0].start,end=start+duration;
+        if(end>window.end)return {ok:false,reason:'day_window_exceeded',stopId:x.id};
+        visits.push({stopId:x.id,arrivalMinute:arrival,startMinute:start,endMinute:end,travelMinutes:travel,breakMinutes,waitingMinutes:start-arrival,fixedBooking:!!b});
+        clock=end;prev=x.id;
+      }
+      const returnMinute=clock+legMinutes[prev+'>@base']+breakBefore['@return'];
+      return returnMinute<=window.end?{ok:true,visits,returnMinute,remainingMinutes:window.end-returnMinute}:{ok:false,reason:'return_after_day_end',returnMinute};
+    };
+    const comfortable=run(1);if(comfortable.ok)return {...base,state:'conditional_all_stops_fit',...comfortable};
+    const shorter=run(0);if(shorter.ok)return {...base,state:'conditional_all_stops_fit_shorter_visits',...shorter};
+    return {...base,state:'time_or_access_conflict',...shorter};
+  }
   // Only uses caller-supplied leg estimates; missing legs fail closed. No coordinates,
   // straight-line ETA guessing or automatic removal of a selected stop.
   function corridorBudget(manifest,{availableMinutes,legMinutes,breakMinutes,confirmedStopIds=[],unbookedStopIds=[]}={}){
@@ -757,22 +820,26 @@
     }
     return {...base,state:current<=availableMinutes?'recommend_optional_removals':'insufficient_budget_needs_review',estimatedMinutes:total,availableMinutes,estimatedMinutesAfterSuggestions:current,suggestedRemovals,requiresDateAccessAndReservationValidation:true};
   }
-  function mountCorridorStops(host,{stay,item,selection,lang,onChange}){
+  function mountCorridorStops(host,{stay,item,selection,lang,onChange,getWindow,onBudgetRefresh}){
     if(!host||!validCorridor(item?.corridor))return false;
     const initial=selection?.stopIds||item.corridor.stops.filter(x=>x.priority==='core').map(x=>x.id);
     const chosen=new Set(initial),panel=make('details',null,'sj-guide');panel.open=true;
     panel.append(make('summary',L(corridorCopy.title,lang)),make('p',L(corridorCopy.check,lang),'sj-note'));
-    const controls=make('div'),all=make('button',L(corridorCopy.all,lang)),none=make('button',L(corridorCopy.none,lang)),count=make('p',null,'sj-note'),list=make('ol');
-    all.type=none.type='button';controls.append(all,none);panel.append(controls,count,list);
-    const boxes=[];const refresh=()=>{const stops=item.corridor.stops.filter(x=>chosen.has(x.id)),est=corridorVisitEstimate(stops);count.textContent=L(corridorCopy.dwell,lang)+': '+est.min+'–'+est.max+' min';if(stops.some(x=>x.priority==='optional'&&!x.requiresReservation))count.textContent+=' · '+L(corridorCopy.tight,lang)+': '+stops.filter(x=>x.priority==='optional'&&!x.requiresReservation).map(x=>L(x.labelByLanguage,lang)).join(', ');onChange?.(corridorSelection(stay,item.id,stops.map(x=>x.id)));};
+    const controls=make('div'),all=make('button',L(corridorCopy.all,lang)),none=make('button',L(corridorCopy.none,lang)),count=make('p',null,'sj-note'),budget=make('p',null,'sj-note'),list=make('ol');
+    all.type=none.type='button';controls.append(all,none);panel.append(controls,count,budget,list);
+    const selectedStops=()=>item.corridor.stops.filter(x=>chosen.has(x.id));
+    const refreshBudget=()=>{const p=corridorPreflight(selectedStops(),getWindow?.());budget.textContent=p.state==='day_window_pending'?L(corridorCopy.windowUnknown,lang):L(corridorCopy.dayBudget,lang)+': '+p.availableMinutes+' min · '+L(corridorCopy[p.state==='minimum_visits_exhaust_window'?'minTooLong':p.state==='visit_duration_tight'?'maxTight':'routePending'],lang);};
+    onBudgetRefresh?.(refreshBudget);
+    const boxes=[];const refresh=()=>{const stops=selectedStops(),est=corridorVisitEstimate(stops);count.textContent=L(corridorCopy.dwell,lang)+': '+est.min+'–'+est.max+' min';if(stops.some(x=>x.priority==='optional'&&!x.requiresReservation))count.textContent+=' · '+L(corridorCopy.tight,lang)+': '+stops.filter(x=>x.priority==='optional'&&!x.requiresReservation).map(x=>L(x.labelByLanguage,lang)).join(', ');refreshBudget();onChange?.(corridorSelection(stay,item.id,stops.map(x=>x.id)));};
+
     for(const x of item.corridor.stops){const li=make('li'),label=make('label'),box=make('input');box.type='checkbox';box.checked=chosen.has(x.id);box.setAttribute('aria-label',L(x.labelByLanguage,lang));label.append(box,make('span',L(x.labelByLanguage,lang)+' · '+L(corridorCopy[x.priority],lang)+' · '+x.minutes.join('–')+' min'+(x.requiresReservation?' · '+L(corridorCopy.reserve,lang):'')));li.append(label);const link=make('a',L(copy.source,lang));link.href=x.source;link.target='_blank';link.rel='noopener noreferrer';li.append(link);list.append(li);boxes.push({x,box});box.onchange=()=>{box.checked?chosen.add(x.id):chosen.delete(x.id);refresh();};}
     const setAll=value=>{chosen.clear();for(const {x,box} of boxes){box.checked=value;if(value)chosen.add(x.id);}refresh();};
     all.onclick=()=>setAll(true);none.onclick=()=>setAll(false);
     panel.append(make('p',L(corridorCopy.services,lang),'sj-note'));host.append(panel);refresh();return true;
   }
-  function mountSavedCorridor(host,{stay,dt,lang,onChange}){
+  function mountSavedCorridor(host,{stay,dt,lang,onChange,nextStay,onBudgetRefresh}){
     const manifest=corridorManifest(stay,dt);if(!manifest)return false;
-    return mountCorridorStops(host,{stay,item:corridorItem(stay,manifest.excursionId).item,selection:dt.corridorSelection,lang,onChange});
+    return mountCorridorStops(host,{stay,item:corridorItem(stay,manifest.excursionId).item,selection:dt.corridorSelection,lang,onChange,getWindow:()=>corridorDayWindow(stay,dt.day,{nextStay,dt}),onBudgetRefresh});
   }
   function mountExcursions(host,{stay,nextStay,otherStays=[],lang,onSelect}){
     const city=getCity(stay?.place,stay?.countryCode);if(!stay||stay.transitOnly||!host||typeof onSelect!=='function')return false;
@@ -785,9 +852,9 @@
       if(q.value&&!norm(item.name+' '+L(item.labelByLanguage,lang)+' '+L(item.description,lang)).includes(norm(q.value)))continue;
       let seasons=Array.from({length:Math.min(30,Number(stay.days)||1)},(_,i)=>season(item,windowDate(stay.startDate,i)));if(seasons.every(s=>s==='unavailable'))continue;
       const c=card(item,city,lang);const conflict=[...otherStays,...(stay.dayTrips||[])].some(s=>norm(s.place)===norm(item.name));const days=eligibleDays(stay,item,{nextStay,allowProvisional:true});
-      let picked=null,addButton=null;if(validCorridor(item.corridor))mountCorridorStops(c,{stay,item,lang,onChange:value=>{picked=value;if(addButton)addButton.disabled=!value;}});
+      let picked=null,addButton=null,daySelect=null,refreshBudget=null;if(validCorridor(item.corridor))mountCorridorStops(c,{stay,item,lang,getWindow:()=>corridorDayWindow(stay,Number(daySelect?.value||days[0]?.day),{nextStay}),onBudgetRefresh:fn=>refreshBudget=fn,onChange:value=>{picked=value;if(addButton)addButton.disabled=!value;}});
       if(item.extension||conflict||!days.length){c.append(make('small',L(item.extension?copy.extension:conflict?copy.conflict:copy.noDay,lang),'sj-warning'));}
-      else {const select=make('select');select.setAttribute('aria-label',L(copy.selectDay,lang));for(const d of days){const o=make('option',d.date+(d.provisional?' · '+L(copy.provisional,lang):'')+(d.status==='conditional'?' · '+L(copy.conditional,lang):''));o.value=d.day;select.append(o);}const b=make('button',L(copy.add,lang));b.type='button';addButton=b;if(validCorridor(item.corridor))b.disabled=!picked;b.onclick=()=>{if(!validCorridor(item.corridor)||picked)onSelect(item,Number(select.value),picked);};c.append(select,b);}
+      else {const select=make('select');daySelect=select;select.onchange=()=>refreshBudget?.();select.setAttribute('aria-label',L(copy.selectDay,lang));for(const d of days){const o=make('option',d.date+(d.provisional?' · '+L(copy.provisional,lang):'')+(d.status==='conditional'?' · '+L(copy.conditional,lang):''));o.value=d.day;select.append(o);}const b=make('button',L(copy.add,lang));b.type='button';addButton=b;if(validCorridor(item.corridor))b.disabled=!picked;b.onclick=()=>{if(!validCorridor(item.corridor)||picked)onSelect(item,Number(select.value),picked);};c.append(select,b);refreshBudget?.();}
       list.append(c);
     }};q.oninput=render;filter.onchange=render;render();panel.append(make('p',L(copy.manual,lang),'sj-note'));freeGuide(panel,city,lang);return true;
   }
@@ -904,5 +971,5 @@
     const render=()=>{list.replaceChildren();for(const item of stayAttractions(stay,city,lang,search.value,filter.value)){const c=card(item,city,lang);if(item.conditional)c.append(make('small',L(copy.conditional,lang),'sj-warning'));const label=make('label'),box=make('input');box.type='checkbox';box.checked=mustDo.value.split(/\n/).some(x=>norm(x)===norm(item.name));label.append(box,document.createTextNode(' '+L(copy.select,lang)+' '+item.name));box.onchange=()=>{const rows=mustDo.value.split(/\n/);if(box.checked){if(!rows.some(x=>norm(x)===norm(item.name)))mustDo.value=[mustDo.value.trim(),item.name].filter(Boolean).join('\n');}else mustDo.value=rows.filter(x=>norm(x)!==norm(item.name)).join('\n');mustDo.dispatchEvent(new Event('input',{bubbles:true}));};c.append(label);list.append(c);}};search.oninput=render;filter.onchange=render;render();panel.append(make('p',L(copy.manual,lang),'sj-note'));
     if(lodgingText&&lodgingChoice){panel.append(make('h4',L(copy.stays,lang)));const areas=make('div',null,'sj-grid');for(const item of city.areas){const c=card(item,city,lang),b=make('button',L(copy.select,lang));b.type='button';b.onclick=()=>{if(lodgingText.value.trim()&&lodgingText.value.trim()!==item.name)return; if(['hotel','address'].includes(lodgingChoice.value))return;lodgingChoice.value='area';lodgingText.value=item.name;lodgingText.dispatchEvent(new Event('input',{bubbles:true}));};c.append(b);areas.append(c);}panel.append(areas);}freeGuide(panel,city,lang);return true;
   }
-  return Object.freeze({LANGS,categoryIds,itemCategories,categoryOptions,cities,getCity,season,eligibleDays,reservationDates,visibleItems,stayAttractions,routeSelection,routeMustDo,routeDraft,routePreferenceSeed,mergeRoutePreferenceSeed,mountRouteDetails,attractionCapacity,mountRoutePreferences,mountExcursions,mountSavedCorridor,corridorSelection,corridorManifest,corridorVisitEstimate,corridorBudget,mountPreferences,verifiedPhoto,photoManifest,catalogPhotoQueue,registerCity,L});
+  return Object.freeze({LANGS,categoryIds,itemCategories,categoryOptions,cities,getCity,season,eligibleDays,reservationDates,visibleItems,stayAttractions,routeSelection,routeMustDo,routeDraft,routePreferenceSeed,mergeRoutePreferenceSeed,mountRouteDetails,attractionCapacity,mountRoutePreferences,mountExcursions,mountSavedCorridor,corridorSelection,corridorManifest,corridorVisitEstimate,corridorBudget,corridorDayWindow,corridorPreflight,corridorTimeline,mountPreferences,verifiedPhoto,photoManifest,catalogPhotoQueue,registerCity,L});
 });
