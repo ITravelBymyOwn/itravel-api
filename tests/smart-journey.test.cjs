@@ -410,3 +410,45 @@ test('timeline never moves a fixed reservation or ignores closures or late retur
  input.accessByStop.gunnuhver.windows=[{start:640,end:700}];assert.equal(engine.corridorTimeline(manifest,input).reason,'fixed_booking_conflict');
  input.accessByStop.gunnuhver.windows=[{start:540,end:650}];input.window.end=840;assert.equal(engine.corridorTimeline(manifest,input).reason,'return_after_day_end');
 });
+
+function optimizeFixture(){
+ const selected=['gardskagi','bridge-between-continents','gunnuhver','reykjanesviti','brimketill','seltun','kleifarvatn'];
+ const manifest=engine.corridorManifest(stay,{place:'Reykjanes / Blue Lagoon',countryCode:'IS',corridorSelection:engine.corridorSelection(stay,'reykjanes',selected)});
+ const date='2027-01-12',ids=['@base',...selected],legMinutes={},accessByStop={},breakBefore={'@return':15};
+ for(const a of ids)for(const b of ids)if(a!==b)legMinutes[a+'>'+b]=20;
+ for(const id of selected){accessByStop[id]={date,windows:[{start:480,end:1200}]};breakBefore[id]=0;}
+ return {manifest,input:{window:{date,start:480,end:800},legMinutes,accessByStop,breakBefore,confirmedBookings:{}}};
+}
+test('exact optimizer keeps every stop when shorter visits make the circuit feasible',()=>{
+ const {manifest,input}=optimizeFixture();input.window.end=855;
+ const r=engine.corridorOptimize(manifest,input);
+ assert.equal(r.state,'conditional_all_stops_fit_shorter_visits');assert.deepEqual(r.suggestedRemovals,[]);
+});
+test('exact optimizer keeps maximum possible optional stops, protects core and user locks, leaves selection unchanged',()=>{
+ const {manifest,input}=optimizeFixture(),before=JSON.stringify(manifest);
+ const result=engine.corridorOptimize(manifest,input,{lockedStopIds:['kleifarvatn']});
+ assert.equal(result.state,'recommend_optional_removals');assert.equal(result.requiresTravelerApproval,true);
+ assert.ok(result.retainedStopIds.includes('kleifarvatn'));
+ assert.ok(manifest.orderedStops.filter(x=>x.priority==='core').every(x=>result.retainedStopIds.includes(x.id)));
+ assert.equal(JSON.stringify(manifest),before);
+ // Exhaustive fixture oracle: no feasible subset with more retained stops.
+ const optional=manifest.orderedStops.filter(x=>x.priority==='optional'&&x.id!=='kleifarvatn');
+ let max=0;for(let mask=0;mask<2**optional.length;mask++){
+  const kept=manifest.orderedStops.filter(x=>!optional.includes(x)||mask&(1<<optional.indexOf(x)));
+  const t=engine.corridorTimeline({...manifest,orderedStops:kept},input);
+  if(t.state.startsWith('conditional_all_stops_fit'))max=Math.max(max,kept.length);
+ }
+ assert.equal(result.retainedStopIds.length,max);
+});
+test('optimizer does not guess bypass legs and cannot discard core to force a route',()=>{
+ const {manifest,input}=optimizeFixture();
+ delete input.legMinutes['@base>gunnuhver'];
+ assert.equal(engine.corridorOptimize(manifest,input).reason,'incomplete_bypass_matrix');
+ input.legMinutes['@base>gunnuhver']=20;input.window.end=540;
+ assert.equal(engine.corridorOptimize(manifest,input).state,'no_feasible_protected_route');
+});
+test('optimizer can recommend omitting an optional closed stop only with complete remaining constraints',()=>{
+ const {manifest,input}=optimizeFixture();input.accessByStop.gardskagi.windows=[];
+ const r=engine.corridorOptimize(manifest,input);assert.equal(r.state,'recommend_optional_removals');assert.ok(r.suggestedRemovals.includes('gardskagi'));
+ input.accessByStop.gunnuhver.windows=[];assert.equal(engine.corridorOptimize(manifest,input).state,'no_feasible_protected_route');
+});
