@@ -156,6 +156,13 @@ select jsonb_build_object(
  'structured_profiles',jsonb_build_object('rows',(select count(*) from public.smart_catalog_structured_profile_qa),'states',(select coalesce(jsonb_agg(to_jsonb(t)),'[]'::jsonb) from (select state,count(*) n from public.smart_catalog_structured_profile_qa group by state) t),'language_candidates',(select coalesce(jsonb_agg(to_jsonb(v)),'[]'::jsonb) from public.smart_catalog_structured_profile_audit_qa v),'publication_authorized',(select count(*) from public.smart_catalog_structured_profile_qa where publication_authorized),'expired_leases',(select count(*) from public.smart_catalog_structured_profile_qa where state='running' and lease_until<now())),
  'narrative_candidates', (select coalesce(jsonb_agg(jsonb_build_object('source_qid',source_qid,'lang',lang,'state',candidate->>'state','validated',candidate->'validated','publication_authorized',publication_authorized)),'[]'::jsonb) from public.smart_catalog_narrative_candidates_qa),
  'atomic_weekly_schedule',(select coalesce(jsonb_agg(to_jsonb(v)),'[]'::jsonb) from schedule_completion v),
+ 'route_card_preview',jsonb_build_object(
+ 'weekly_candidates',(select count(*) from public.smart_catalog_route_card_preview_qa where planning_window->>'state' in ('single_source_draft_window','matching_draft_window','conservative_draft_window')),
+ 'duration_fit_drafts',(select count(*) from public.smart_catalog_route_card_preview_qa where draft_slot->>'state'='estimated_duration_fits_draft_window'),
+ 'date_recheck_required',(select count(*) from public.smart_catalog_route_card_preview_qa where draft_slot->'dateSpecificRecheckRequired'='true'::jsonb),
+ 'automatic_placement_allowed',(select count(*) from public.smart_catalog_route_card_preview_qa where automatic_placement_allowed),
+ 'publication_authorized',(select count(*) from public.smart_catalog_route_card_preview_qa where publication_authorized),
+ 'states',(select coalesce(jsonb_agg(jsonb_build_object('source_qid',source_qid,'day',day,'window_state',planning_window->>'state','slot_state',draft_slot->>'state','card_gate',card_gate) order by source_qid,ord),'[]'::jsonb) from public.smart_catalog_route_card_preview_qa)),
  'staged_readiness',(select coalesce(jsonb_agg(to_jsonb(v)),'[]'::jsonb) from public.smart_catalog_staged_readiness_qa v),
  'database_bytes',pg_database_size(current_database()),
  'alerts',jsonb_build_object(
