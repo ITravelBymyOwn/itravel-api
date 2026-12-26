@@ -1,4 +1,4 @@
-import { researchWithFallback, researchCatalogPhoto, enrichResearchPayload, validateCatalogPhotoIdentity, rehydrateLegacyPayload, enrichOperationalPayload, catalogLanguages, refreshCatalogLanguages } from "./research.mjs";
+import { researchWithFallback, researchCatalogPhoto, enrichResearchPayload, validateCatalogPhotoIdentity, rehydrateLegacyPayload, enrichOperationalPayload, catalogLanguages, refreshCatalogLanguages, runMobilityBackfill } from "./research.mjs";
 const QA="https://gpfoqnnznncqisunmrlc.supabase.co";
 const respond=(status:number,data:unknown)=>new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
 Deno.serve(async (req:Request)=>{
@@ -138,8 +138,34 @@ Deno.serve(async (req:Request)=>{
     const result=await rpc("smart_catalog_photo_finish_v3",{p_token:token,p_city_id:claim.job.city_id,p_item_id:claim.job.item_id,p_lease:claim.job.lease_id,p_payload:payload});
     return {status:result,candidates:payload.candidates?.length||0};
   }
+  // Use only idle/pace-wait cycles of the existing authenticated city task.
+  // No new cron, source requests or city/photo budget claims.
+  async function mobilityBackfill(){
+    const headers={apikey:key!,Authorization:"Bearer "+key!,"Content-Type":"application/json"};
+    const base=QA+"/rest/v1/smart_catalog_cities?";
+    const eligible={status:"eq.review","payload->>status":"eq.review","payload->>approvedAt":"is.null","payload->>reviewedAt":"is.null","payload->mobilitySummary->>version":"is.null"};
+    return runMobilityBackfill({
+      list:async(limit:number)=>{
+        const url=base+new URLSearchParams({...eligible,select:"id,status,payload,updated_at",order:"priority.asc,created_at.asc,id.asc",limit:String(limit)});
+        const r=await fetch(url,{headers,signal:AbortSignal.timeout(6000)});
+        if(!r.ok)throw Error("mobility_backfill_list");return r.json();
+      },
+      save:async(row:any,payload:any)=>{
+        const params={...eligible,id:"eq."+row.id,updated_at:"eq."+row.updated_at,select:"id"};
+        const r=await fetch(base+new URLSearchParams(params),{method:"PATCH",headers:{...headers,Prefer:"return=representation"},body:JSON.stringify({payload,updated_at:new Date().toISOString()}),signal:AbortSignal.timeout(6000)});
+        if(!r.ok)throw Error("mobility_backfill_save");
+        const rows=await r.json();return Array.isArray(rows)&&rows.length===1&&rows[0].id===row.id;
+      }
+    });
+  }
   const [city,photo]=await Promise.allSettled([cityWork(),photoWork()]);
   const result=(r:PromiseSettledResult<unknown>)=>r.status==="fulfilled"?r.value:{status:"retry_later",reason:r.reason instanceof Error&&/^rpc_[0-9]{3}$/.test(r.reason.message)?r.reason.message:"worker_error"};
   if(city.status==="fulfilled"&&(city.value as {status:string}).status==="unauthorized")return respond(401,{ok:false});
-  return respond(city.status==="rejected"&&photo.status==="rejected"?503:200,{ok:city.status==="fulfilled"||photo.status==="fulfilled",city:result(city),photo:result(photo)});
+  // The SQL claim authenticates the token before returning these statuses.
+  // Unauthorized, busy, failed and active city research do not enter backfill.
+  let mobility:unknown={status:"not_scheduled"};
+  if(city.status==="fulfilled"&&["pace_wait","daily_limit","idle"].includes((city.value as {status:string}).status)){
+    try{mobility=await mobilityBackfill();}catch(_){mobility={status:"retry_later",reason:"mobility_backfill_error"};}
+  }
+  return respond(city.status==="rejected"&&photo.status==="rejected"?503:200,{ok:city.status==="fulfilled"||photo.status==="fulfilled",city:result(city),photo:result(photo),mobility});
 });
