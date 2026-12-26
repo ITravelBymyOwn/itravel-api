@@ -15,8 +15,8 @@ function statements(entity,p,{allowedQualifiers=[]}={}) {
   const ranked=all.some(s=>s.rank==='preferred')?all.filter(s=>s.rank==='preferred'):all;
   // Do not silently select one value if a non-deprecated statement is unknown,
   // contradictory, historical or qualified in a way this parser cannot interpret.
-  if(ranked.some(s=>s.mainsnak?.snaktype!=='value'||Object.keys(s.qualifiers||{}).some(q=>!allowedQualifiers.includes(q))))return [];
-  return ranked.filter(s=>s.mainsnak?.datavalue && typeof s.id==='string');
+  if(ranked.some(s=>s.mainsnak?.snaktype!=='value'||!s.mainsnak?.datavalue||typeof s.id!=='string'||!s.id.trim()||Object.keys(s.qualifiers||{}).some(q=>!allowedQualifiers.includes(q))))return [];
+  return ranked;
 }
 const val = s=>s.mainsnak.datavalue.value;
 const fact = (entity,p,s,value) => ({property:p,value,statement:s.id,reference_count:(s.references||[]).length,source:'https://www.wikidata.org/wiki/'+entity.id+'?oldid='+entity.lastrevid,license:'CC0-1.0'});
@@ -25,12 +25,29 @@ function single(entity,p,convert,options) {
   if(ss.length!==1 || values[0]===null)return null;
   return fact(entity,p,ss[0],values[0]);
 }
-const TYPES = new Set(['Q16970']);
-const STYLES = new Set(['Q176483']);
+// Exact QIDs only. Do not infer a class/style from a label or subclass chain.
+// Reviewed Wikidata entities: Q16970 church; Q2977 cathedral; Q23413 castle; Q16560 palace.
+// Q176483 Gothic, Q840829 Baroque, Q46261 Romanesque, Q236122 Renaissance, Q54111 Neoclassical.
+const TYPE_TERMS = Object.freeze({
+  Q16970:{es:'Iglesia',en:'Church',de:'Kirchengebäude',fr:'Église',pt:'Igreja',it:'Chiesa'},
+  Q2977:{es:'Catedral',en:'Cathedral',de:'Kathedrale',fr:'Cathédrale',pt:'Catedral',it:'Cattedrale'},
+  Q23413:{es:'Castillo',en:'Castle',de:'Burg',fr:'Château fort',pt:'Castelo',it:'Castello'},
+  Q16560:{es:'Palacio',en:'Palace',de:'Palast',fr:'Palais',pt:'Palácio',it:'Palazzo'}
+});
+const STYLE_TERMS = Object.freeze({
+  Q176483:{es:'arquitectura gótica',en:'Gothic architecture',de:'Gotik',fr:'architecture gothique',pt:'arquitetura gótica',it:'architettura gotica'},
+  Q840829:{es:'arquitectura barroca',en:'Baroque architecture',de:'Barockarchitektur',fr:'architecture baroque',pt:'arquitetura barroca',it:'architettura barocca'},
+  Q46261:{es:'arquitectura románica',en:'Romanesque architecture',de:'Romanik',fr:'architecture romane',pt:'arquitetura românica',it:'architettura romanica'},
+  Q236122:{es:'arquitectura renacentista',en:'Renaissance architecture',de:'Renaissancearchitektur',fr:'architecture de la Renaissance',pt:'arquitetura renascentista',it:'architettura rinascimentale'},
+  Q54111:{es:'arquitectura neoclásica',en:'Neoclassical architecture',de:'klassizistische Architektur',fr:'architecture néoclassique',pt:'arquitetura neoclássica',it:'architettura neoclassica'}
+});
+const TYPES = new Set(Object.keys(TYPE_TERMS));
+const STYLES = new Set(Object.keys(STYLE_TERMS));
 function currentType(e,asOfYear) {
   const all=(e.claims?.P31||[]).filter(s=>s.rank!=='deprecated');
   const ranked=all.some(s=>s.rank==='preferred')?all.filter(s=>s.rank==='preferred'):all;
-  const ss=ranked.filter(s=>s.mainsnak?.snaktype==='value' && TYPES.has(val(s)?.id));
+  if(ranked.some(s=>s.mainsnak?.snaktype!=='value'||!s.mainsnak?.datavalue||typeof s.id!=='string'||!s.id.trim()))return null;
+  const ss=ranked.filter(s=>TYPES.has(val(s)?.id));
   if (ss.length!==1) return null;
   const s=ss[0],qs=s.qualifiers||{};
   if(Object.keys(qs).some(k=>k!=='P580')) return null;
@@ -40,7 +57,7 @@ function currentType(e,asOfYear) {
 function labels(entity,languages){
   return Object.fromEntries(languages.map(l=>[l, safeText(entity.labels?.[l]?.value)]).filter(([,v])=>v));
 }
-const RENDER={
+const LEGACY_RENDER={
   es:(c,y)=>`Iglesia de arquitectura gótica en ${c}, con fecha de origen registrada en ${y}.`,
   en:(c,y)=>`A Gothic church in ${c}, with a recorded date of origin of ${y}.`,
   de:(c,y)=>`Gotisches Kirchengebäude in ${c}. Als Entstehungsjahr ist ${y} verzeichnet.`,
@@ -48,6 +65,21 @@ const RENDER={
   pt:(c,y)=>`Igreja de arquitetura gótica em ${c}. A data de origem registrada é ${y}.`,
   it:(c,y)=>`Chiesa di architettura gotica a ${c}. La data di origine registrata è il ${y}.`
 };
+// The structured-v1 storage contract remains unchanged; architecture-v2 denotes the renderer only.
+// Keep the original phrasing for the existing pilot so its provenance remains reproducible.
+const ARCH_RENDER=Object.freeze({
+  es:(t,c,s,y)=>`${t} en ${c}. El estilo arquitectónico registrado es la ${s}. La fecha de origen registrada es ${y}.`,
+  en:(t,c,s,y)=>`${t} in ${c}. The recorded architectural style is ${s}. The recorded year of origin is ${y}.`,
+  de:(t,c,s,y)=>`${t} in ${c}. Als Baustil ist ${s} verzeichnet. Als Entstehungsjahr ist ${y} verzeichnet.`,
+  fr:(t,c,s,y)=>`${t} à ${c}. Le style architectural enregistré est l’${s}. L’année d’origine enregistrée est ${y}.`,
+  pt:(t,c,s,y)=>`${t} em ${c}. O estilo arquitetônico registrado é a ${s}. O ano de origem registrado é ${y}.`,
+  it:(t,c,s,y)=>`${t} a ${c}. Lo stile architettonico registrato è l’${s}. L’anno di origine registrato è il ${y}.`
+});
+function renderArchitecture(lang,type,style,city,year){
+  if(!Object.hasOwn(ARCH_RENDER,lang)||!TYPE_TERMS[type]?.[lang]||!STYLE_TERMS[style]?.[lang])return null;
+  if(type==='Q16970'&&style==='Q176483')return LEGACY_RENDER[lang](city,year);
+  return ARCH_RENDER[lang](TYPE_TERMS[type][lang],city,STYLE_TERMS[style][lang],year);
+}
 export function structuredProfile({entities,identity,languages,now}){
   if(!identity||![identity.qid,identity.cityQid,identity.countryQid].every(qid)||!Array.isArray(languages)||!languages.length||languages.length>20||languages.some(l=>!LANG.test(l))||new Set(languages).size!==languages.length||!Number.isFinite(Date.parse(now)))return {state:'needs_review',reason:'invalid_identity_or_registry',publication_authorized:false};
   const [e,city,country]=[identity.qid,identity.cityQid,identity.countryQid].map(q=>entities?.[q]);
@@ -62,13 +94,17 @@ export function structuredProfile({entities,identity,languages,now}){
   // Use the exact requested locale's labels only; no cross-language fallback.
   const candidates={};
   for(const l of languages){
-    if(!RENDER[l]||!ns[l]||!cs[l]||!type||!style||!inception){candidates[l]={state:'pending',reason:!RENDER[l]?'lexicon_missing':'fact_or_label_missing',validated:false};continue;}
+    const pendingReason=!Object.hasOwn(ARCH_RENDER,l)?'lexicon_missing':!type?'type_unsupported_or_ambiguous':!style?'style_unsupported_or_ambiguous':!inception?'origin_year_missing_or_ambiguous':!ns[l]?'exact_name_label_missing':!cs[l]?'exact_city_label_missing':null;
+    if(pendingReason){candidates[l]={state:'pending',reason:pendingReason,validated:false};continue;}
     // Title is separate from the description; do not repeat the type in the title.
     const name=ns[l],cityName=cs[l];
-    const description=RENDER[l](cityName,inception.value);
-    candidates[l]={state:'structured_template_candidate',name,description,validated:false,method:VERSION,
+    const description=renderArchitecture(l,type.value,style.value,cityName,inception.value);
+    if(!description){candidates[l]={state:'pending',reason:'lexicon_missing',validated:false};continue;}
+    candidates[l]={state:'structured_template_candidate',name,description,validated:false,method:VERSION,renderer_version:'architecture-v2',
       fact_keys:['type','style','inception','city'],name_source:'https://www.wikidata.org/wiki/'+e.id+'?oldid='+e.lastrevid,
       city_label_source:'https://www.wikidata.org/wiki/'+city.id+'?oldid='+city.lastrevid,license:'CC0-1.0'};
   }
-  return {state:Object.values(candidates).some(x=>x.state==='structured_template_candidate')?'candidate':'needs_review',source_qid:e.id,source_revision:e.lastrevid,facts,candidates,publication_authorized:false};
+  const complete=Object.values(candidates).some(x=>x.state==='structured_template_candidate');
+  const reason=!type?'type_unsupported_or_ambiguous':!style?'style_unsupported_or_ambiguous':!inception?'origin_year_missing_or_ambiguous':'exact_locale_or_lexicon_missing';
+  return {state:complete?'candidate':'needs_review',...(complete?{}:{reason}),source_qid:e.id,source_revision:e.lastrevid,facts,candidates,publication_authorized:false};
 }
