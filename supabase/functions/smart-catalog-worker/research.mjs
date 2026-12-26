@@ -411,6 +411,14 @@ export async function researchWithFallback(job,{primary=research,fallback=nearby
 /** Independent, bounded Commons research for published catalog items. Search
  * hits are candidates only: license evidence does not establish subject match. */
 export async function validateCatalogPhotoIdentity(job,{api=getApi}={}){return researchIdentityPhoto(job,{api,photoEvidence});}
+// Draft photos use only exact source-backed identity; no free-text fallback.
+export async function researchDraftPhoto(job,payload,{api=getApi}={}){
+ try{
+  const result=await researchIdentityPhoto(job,{api,photoEvidence,draftPayload:payload});
+  if(!result)return {status:'unavailable',reason:'invalid_draft_identity',candidates:[]};
+  return result.candidates?.length?{...result,subject:job.subject,city:job.city_name,publicationAuthorized:false}:{...result,status:'unavailable',publicationAuthorized:false};
+ }catch(e){return {status:'failed',reason:sourceError(e),candidates:[]};}
+}
 export async function researchCatalogPhoto(job,{api=getApi}={}){
  const clean=x=>String(x||'').normalize('NFKC').replace(/[^\p{L}\p{N} .'-]+/gu,' ').replace(/\s+/g,' ').trim().slice(0,120);
  const subject=clean(job?.subject),city=clean(job?.city_name);
