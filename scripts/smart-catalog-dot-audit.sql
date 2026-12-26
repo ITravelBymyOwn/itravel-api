@@ -139,7 +139,10 @@ select jsonb_build_object(
  'prepared',(select count(*) from public.smart_catalog_photo_prepared where state='prepared'),
  'ready_not_prepared',(select count(*) from public.smart_catalog_photo_queue q left join public.smart_catalog_photo_prepared p using(city_id,item_id) where q.status='ready' and p.state is distinct from 'prepared'),
  'stored_private_unlinked',(select count(*) from public.smart_catalog_staged_photo_asset_qa a where a.state='stored_private' and not exists(select 1 from public.smart_catalog_canonical_staging_qa c where c.source_qid=a.source_qid and c.photo_sha256=a.sha256)),
- 'private_reuse_scope','verified_stored_asset_only'),
+ 'reviewed_private_object_pending_finalize',(select count(*) from public.smart_catalog_staged_photo_asset_qa a where a.state='visual_reviewed' and exists(select 1 from storage.objects o where o.bucket_id='itbmo-smart-catalog-photo-qa' and o.name=a.object_key and o.metadata->>'size'=a.byte_size::text and o.metadata->>'mimetype'='image/webp')),
+ 'reviewed_without_matching_private_object',(select count(*) from public.smart_catalog_staged_photo_asset_qa a where a.state='visual_reviewed' and not exists(select 1 from storage.objects o where o.bucket_id='itbmo-smart-catalog-photo-qa' and o.name=a.object_key and o.metadata->>'size'=a.byte_size::text and o.metadata->>'mimetype'='image/webp')),
+ 'private_reuse_scope','visually_reviewed_exact_private_object_readback',
+ 'atomic_finalize_service_only',has_function_privilege('service_role','public.smart_catalog_finalize_staged_photo_qa(jsonb,jsonb,jsonb)','execute') and not has_function_privilege('anon','public.smart_catalog_finalize_staged_photo_qa(jsonb,jsonb,jsonb)','execute') and not has_function_privilege('authenticated','public.smart_catalog_finalize_staged_photo_qa(jsonb,jsonb,jsonb)','execute')),
  'canonical_staging',jsonb_build_object(
  'active_cards',(select count(*) from public.smart_catalog_canonical_staging_qa),
  'active_slots_max',3,
