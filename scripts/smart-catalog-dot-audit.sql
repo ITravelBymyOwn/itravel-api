@@ -134,6 +134,12 @@ select jsonb_build_object(
   'unique_observed_media',(select count(distinct media_id) from public.smart_catalog_draft_photo_observations),
   'new_draft_photo_observations_24h',(select count(*) from public.smart_catalog_draft_photo_observations where checked_at>now()-interval '24 hours'),
   'draft_photo_approvals',(select count(*) from public.smart_catalog_draft_photo_work_v1 where photo_approved)),
+ 'photo_preparation',jsonb_build_object(
+ 'enabled',(select enabled from public.smart_catalog_photo_prepare_control where id),
+ 'prepared',(select count(*) from public.smart_catalog_photo_prepared where state='prepared'),
+ 'ready_not_prepared',(select count(*) from public.smart_catalog_photo_queue q left join public.smart_catalog_photo_prepared p using(city_id,item_id) where q.status='ready' and p.state is distinct from 'prepared'),
+ 'stored_private_unlinked',(select count(*) from public.smart_catalog_staged_photo_asset_qa a where a.state='stored_private' and not exists(select 1 from public.smart_catalog_canonical_staging_qa c where c.source_qid=a.source_qid and c.photo_sha256=a.sha256)),
+ 'private_reuse_scope','verified_stored_asset_only'),
  'canonical_staging',jsonb_build_object(
  'active_cards',(select count(*) from public.smart_catalog_canonical_staging_qa),
  'active_slots_max',3,
