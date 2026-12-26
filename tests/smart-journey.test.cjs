@@ -360,3 +360,53 @@ test('planner saves corridor IDs and forwards canonical manifest into generation
  assert.match(plannerSource,/SELECTED DAY-TRIP CORRIDOR/);
  assert.match(plannerSource,/Do not silently add excluded stops/);
 });
+
+test('corridor day window uses actual traveler day boundaries, arrival and next transfer',()=>{
+ const s={...stay,dayTrips:[]};
+ assert.deepEqual(engine.corridorDayWindow(s,1),{date:'2027-01-11',start:900,end:1200,availableMinutes:300});
+ assert.deepEqual(engine.corridorDayWindow(s,4,{nextStay:{departureDate:'2027-01-14',departureTime:'15:00'}}),{date:'2027-01-14',start:480,end:840,availableMinutes:360});
+ assert.equal(engine.corridorDayWindow(s,4,{nextStay:{departureDate:'2027-01-14'}}),null);
+ assert.equal(engine.corridorDayWindow({...s,perDay:[]},3),null);
+ assert.equal(engine.corridorDayWindow(s,3,{dt:{_itbmo_user_outbound_departure_time:'11:00',_itbmo_user_return_arrival_time:'16:00'}}).availableMinutes,300);
+});
+test('preflight never claims route fit without travel data and warns on visit-only exhaustion',()=>{
+ const m=engine.corridorManifest(stay,{place:'Reykjanes / Blue Lagoon',countryCode:'IS',corridorSelection:engine.corridorSelection(stay,'reykjanes',['gunnuhver','blue-lagoon'])});
+ assert.equal(engine.corridorPreflight(m.orderedStops,null).state,'day_window_pending');
+ assert.equal(engine.corridorPreflight(m.orderedStops,{availableMinutes:150}).state,'minimum_visits_exhaust_window');
+ assert.equal(engine.corridorPreflight(m.orderedStops,{availableMinutes:200}).state,'visit_duration_tight');
+ assert.deepEqual(engine.corridorPreflight(m.orderedStops,{availableMinutes:600}),{min:150,max:225,travelIncluded:false,breaksIncluded:false,automaticPlacementAllowed:false,availableMinutes:600,state:'route_time_pending'});
+});
+function timelineFixture(){
+ const selected=['gunnuhver','blue-lagoon'];
+ const manifest=engine.corridorManifest(stay,{place:'Reykjanes / Blue Lagoon',countryCode:'IS',corridorSelection:engine.corridorSelection(stay,'reykjanes',selected)});
+ const date='2027-01-12';
+ return {manifest,input:{window:{date,start:480,end:900},legMinutes:{'@base>gunnuhver':60,'gunnuhver>blue-lagoon':20,'blue-lagoon>@base':55},accessByStop:{gunnuhver:{date,windows:[{start:540,end:650}]},'blue-lagoon':{date,windows:[{start:650,end:850}]}},breakBefore:{gunnuhver:0,'blue-lagoon':15,'@return':15},confirmedBookings:{'blue-lagoon':{date,start:660,end:780}}}};
+}
+test('timeline includes verified-input travel, visits, breaks, waiting, booked slot and return',()=>{
+ const {manifest,input}=timelineFixture(),before=JSON.stringify({manifest,input});
+ const r=engine.corridorTimeline(manifest,input);
+ assert.equal(r.state,'conditional_all_stops_fit');assert.equal(r.returnMinute,850);assert.equal(r.remainingMinutes,50);
+ assert.deepEqual(r.visits.map(v=>[v.stopId,v.startMinute,v.endMinute,v.waitingMinutes]),[['gunnuhver',540,585,0],['blue-lagoon',660,780,40]]);
+ assert.equal(r.automaticPlacementAllowed,false);assert.equal(r.liveAccessConfirmed,false);assert.equal(JSON.stringify({manifest,input}),before);
+});
+test('timeline tries shorter visits before declaring conflict without changing booked appointment',()=>{
+ const {manifest,input}=timelineFixture();
+ input.confirmedBookings['blue-lagoon'].start=605;input.confirmedBookings['blue-lagoon'].end=725;
+ input.accessByStop['blue-lagoon'].windows=[{start:600,end:850}];
+ input.breakBefore['blue-lagoon']=0;
+ const r=engine.corridorTimeline(manifest,input);assert.equal(r.state,'conditional_all_stops_fit'); // 585 + 20 = 605
+ input.confirmedBookings['blue-lagoon'].start=595;input.confirmedBookings['blue-lagoon'].end=715;
+ input.accessByStop['blue-lagoon'].windows=[{start:590,end:850}];
+ const shorter=engine.corridorTimeline(manifest,input);assert.equal(shorter.state,'conditional_all_stops_fit_shorter_visits');assert.equal(shorter.visits[0].endMinute,570);assert.equal(shorter.visits[1].startMinute,595);
+});
+test('timeline fails closed for missing travel, missing breaks, dates and booking',()=>{
+ for(const [mutate,reason] of [[i=>delete i.legMinutes['blue-lagoon>@base'],'missing_leg'],[i=>delete i.breakBefore['@return'],'missing_break_plan'],[i=>i.accessByStop.gunnuhver.date='2027-01-13','missing_date_access'],[i=>delete i.confirmedBookings['blue-lagoon'],'reservation_pending']]){
+  const {manifest,input}=timelineFixture();mutate(input);assert.equal(engine.corridorTimeline(manifest,input).reason,reason);
+ }
+});
+test('timeline never moves a fixed reservation or ignores closures or late return',()=>{
+ const {manifest,input}=timelineFixture();
+ input.accessByStop.gunnuhver.windows=[];assert.equal(engine.corridorTimeline(manifest,input).state,'date_access_conflict');
+ input.accessByStop.gunnuhver.windows=[{start:640,end:700}];assert.equal(engine.corridorTimeline(manifest,input).reason,'fixed_booking_conflict');
+ input.accessByStop.gunnuhver.windows=[{start:540,end:650}];input.window.end=840;assert.equal(engine.corridorTimeline(manifest,input).reason,'return_after_day_end');
+});
