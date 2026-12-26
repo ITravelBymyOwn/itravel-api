@@ -18,6 +18,18 @@ export function verifiedIdentity(job){
  const v=identityMap[job.city_id+'/'+job.item_id];
  return v&&v.subject===job.subject&&v.country===job.country_code?v:null;
 }
+export function draftPhotoIdentity(job,payload){
+ if(!/^q[1-9][0-9]*$/.test(job?.item_id||'')||!KEY.test(job?.city_id||'')||!(/^[A-Z]{2}$/.test(job?.country_code||'')))return null;
+ const qid=job.item_id.toUpperCase();
+ if(payload?.status!=='review'||payload.approvedAt!=null||payload.reviewedAt!=null||!QID.test(payload.cityQid||'')||!QID.test(payload.countryQid||'')||!Array.isArray(payload.candidates))return null;
+ const matches=payload.candidates.filter(x=>x?.qid===qid);
+ if(matches.length!==1)return null;
+ const x=matches[0],d=x.cardDraft,identity=d?.planningDraft?.identity,subject=typeof x.labels?.en==='string'?x.labels.en.trim():'';
+ if(x.status!=='review'||d?.status!=='review'||x.approvedAt!=null||d.approvedAt!=null||x.source!=='https://www.wikidata.org/wiki/'+qid||d.id!==job.item_id||d.quality?.location!=='source_supported'||d.planningDraft?.routeEligibility!=='review_candidate'||identity?.qid!==qid||identity.cityQid!==payload.cityQid||d.operationalEvidence?.fields?.dissolutionOrDemolition?.claims?.length)return null;
+ const countries=d.sourceEvidence?.countryQids;
+ if(!Array.isArray(countries)||countries.length!==1||countries[0]!==payload.countryQid||!subject||subject.length>120||/[<>\u0000-\u001f]/.test(subject)||subject!==job.subject)return null;
+ return {qid,subject,country:job.country_code,countryQid:payload.countryQid};
+}
 const current=(entity,p)=>((entity?.claims||entity?.statements)?.[p]||[]).filter(s=>s?.rank!=='deprecated'&&!s?.qualifiers?.P582?.length&&s?.mainsnak?.snaktype!=='novalue');
 const value=x=>x?.mainsnak?.datavalue?.value;
 const qualityCategories=new Set(['Category:Quality images','Category:Featured pictures on Wikimedia Commons']);
@@ -48,8 +60,8 @@ export function assessIdentityCandidate({identity,file,page,evidence,media,check
  const priority=!author||conflictingAttribution||restrictions?'blocked':prominent&&community.length?'high':depicts.length?'medium':'standard';
  return {...evidence,validation:{...validation,priority}};
 }
-export async function researchIdentityPhoto(job,{api,photoEvidence,checkedOn=new Date().toISOString().slice(0,10)}){
- const identity=verifiedIdentity(job);if(!identity)return null;
+export async function researchIdentityPhoto(job,{api,photoEvidence,checkedOn=new Date().toISOString().slice(0,10),draftPayload=null}){
+ const identity=/^q[1-9][0-9]*$/.test(job?.item_id||'')?draftPhotoIdentity(job,draftPayload):verifiedIdentity(job);if(!identity)return null;
  const data=await api(WD,{action:'wbgetentities',ids:identity.qid,props:'claims'});
  const entity=data?.entities?.[identity.qid];
  if(entity?.id!==identity.qid)return {version:2,status:'quality_review',identity:identity.qid,reason:'entity_mismatch',candidates:[]};
