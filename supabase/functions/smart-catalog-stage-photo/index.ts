@@ -1,5 +1,6 @@
 // QA-only, content-addressed staged-photo persistence. No network photo fetches.
 import {webpMetadata,LIMITS} from "../smart-catalog-photo-prepare/policy.mjs";
+import {assessStagedPhoto} from "./preflight.mjs";
 const QA="https://gpfoqnnznncqisunmrlc.supabase.co",BUCKET="itbmo-smart-catalog-photo-qa";
 const reply=(status:number,data:unknown)=>Response.json(data,{status,headers:{"Cache-Control":"no-store"}});
 async function digest(b:Uint8Array){return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",b)),x=>x.toString(16).padStart(2,"0")).join("");}
@@ -32,12 +33,14 @@ Deno.serve(async(req)=>{
  if(assets?.length!==1)throw Error("not_visually_reviewed");
  const a=assets[0];
  if(a.byte_size!==bytes.length||a.width!==file.width||a.height!==file.height||!["visual_reviewed","stored_private"].includes(a.state)||a.object_key!=="sha256/"+hash+".webp")throw Error("asset_mismatch");
- const rows=await rest("smart_catalog_canonical_staging_qa",{select:"source_qid,card_id,city_id,photo_sha256,publication_authorized",source_qid:"eq."+a.source_qid});
+ const rows=await rest("smart_catalog_canonical_staging_qa",{select:"source_qid,card_id,city_id,photo_sha256,publication_authorized,shared_fields",source_qid:"eq."+a.source_qid});
  if(rows?.length!==1||rows[0].publication_authorized!==false||(rows[0].photo_sha256&&rows[0].photo_sha256!==hash))throw Error("staging_mismatch");
- const obs=await rest("smart_catalog_draft_photo_observations",{select:"evidence",source_qid:"eq."+a.source_qid,media_id:"eq."+a.media_id,observed_day:"eq."+a.observed_day});
+ const obs=await rest("smart_catalog_draft_photo_observations",{select:"source_qid,media_id,observed_day,city_id,card_id,checked_at,evidence",source_qid:"eq."+a.source_qid,media_id:"eq."+a.media_id,observed_day:"eq."+a.observed_day});
  if(obs?.length!==1)throw Error("observation_mismatch");
  const e=obs[0].evidence;
- if(!e.author||!e.source||!e.licenseUrl||e.validation?.restrictions||e.validation?.conflictingAttribution||e.validation?.qid!==a.source_qid||e.validation?.mediaId!==a.media_id||e.photoApproved!==false||e.publicationAuthorized!==false)throw Error("rights_unconfirmed");
+ stage="preflight";
+ const assessment=assessStagedPhoto({asset:a,card:rows[0],observation:obs[0],file,hash});
+ if(assessment.state!=="eligible_private_stage")throw Error(assessment.reason);
  stage="bucket";
  const bucket=await call("/storage/v1/bucket/"+BUCKET);if(!bucket.ok)throw Error("bucket_missing");
  const b=await bucket.json();if(b.public!==false||Number(b.file_size_limit)!==LIMITS.maxBytes||b.allowed_mime_types?.length!==1||b.allowed_mime_types[0]!=="image/webp")throw Error("bucket_policy_mismatch");
