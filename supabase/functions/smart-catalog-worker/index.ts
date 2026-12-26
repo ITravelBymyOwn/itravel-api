@@ -1,4 +1,4 @@
-import { researchWithFallback, researchCatalogPhoto, enrichResearchPayload, validateCatalogPhotoIdentity, rehydrateLegacyPayload, enrichOperationalPayload, catalogLanguages, refreshCatalogLanguages, runMobilityBackfill } from "./research.mjs";
+import { researchWithFallback, researchCatalogPhoto, researchDraftPhoto, enrichResearchPayload, validateCatalogPhotoIdentity, rehydrateLegacyPayload, enrichOperationalPayload, catalogLanguages, refreshCatalogLanguages, runMobilityBackfill } from "./research.mjs";
 const QA="https://gpfoqnnznncqisunmrlc.supabase.co";
 const respond=(status:number,data:unknown)=>new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
 Deno.serve(async (req:Request)=>{
@@ -133,8 +133,20 @@ Deno.serve(async (req:Request)=>{
   }
   async function photoWork(){
     const claim=await rpc("smart_catalog_photo_claim_v3",{p_token:token});
+    if(claim?.status==="idle"){
+      try{return {status:"idle",refill:await rpc("smart_catalog_refill_draft_photo_qa",{p_token:token})};}
+      catch(_){return {status:"retry_later",reason:"draft_photo_refill_error"};}
+    }
     if(claim?.status!=="claimed")return {status:claim?.status||"idle"};
-    const payload=await researchCatalogPhoto(claim.job);
+    let payload;
+    if(/^q[1-9][0-9]*$/.test(claim.job.item_id)){
+      const headers={apikey:key!,Authorization:"Bearer "+key!};
+      const params=new URLSearchParams({id:"eq."+claim.job.city_id,status:"eq.review",select:"country_code,payload",limit:"2"});
+      const response=await fetch(QA+"/rest/v1/smart_catalog_cities?"+params,{headers,signal:AbortSignal.timeout(6000)});
+      if(!response.ok)throw Error("draft_photo_identity_read");
+      const rows=await response.json();
+      payload=await researchDraftPhoto(claim.job,Array.isArray(rows)&&rows.length===1&&rows[0].country_code===claim.job.country_code?rows[0].payload:null);
+    }else payload=await researchCatalogPhoto(claim.job);
     const result=await rpc("smart_catalog_photo_finish_v3",{p_token:token,p_city_id:claim.job.city_id,p_item_id:claim.job.item_id,p_lease:claim.job.lease_id,p_payload:payload});
     return {status:result,candidates:payload.candidates?.length||0};
   }
