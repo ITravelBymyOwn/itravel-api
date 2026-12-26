@@ -519,3 +519,41 @@ test('excursion search finds individual stops and provides an empty-state hint',
   q.value='zz-unmatched-zz';q.oninput();assert.equal(hint.hidden,false);
  }finally{global.document=old;}
 });
+
+function evidenceFixture(){
+ const {manifest,input}=timelineFixture(),options={window:input.window,mode:'car',baseAnchorId:'hotel:qa-1'};
+ const req=engine.corridorEvidenceRequest(manifest,options);
+ const now=Date.parse('2026-12-26T17:00:00Z');
+ const legs=Object.fromEntries(Object.entries(input.legMinutes).map(([k,minutes])=>[k,{state:'source_supported',mode:'car',minutes,source:'https://example.test/qa-route'}]));
+ const access=Object.fromEntries(Object.entries(input.accessByStop).map(([k,a])=>[k,{...a,state:'source_supported',source:'https://example.test/qa-access'}]));
+ const evidence={version:1,requestKey:req.requestKey,observedAt:new Date(now-1000).toISOString(),validUntil:new Date(now+60000).toISOString(),legs,access,breakBefore:input.breakBefore,confirmedBookings:input.confirmedBookings};
+ return {manifest,options,req,evidence,now};
+}
+test('evidence request enumerates exact ordered legs, return, bypasses, access and bookings',()=>{
+ const {manifest,options,req}=evidenceFixture();assert.equal(req.state,'evidence_required');
+ assert.deepEqual(req.requiredLegs,['@base>gunnuhver','gunnuhver>blue-lagoon','blue-lagoon>@base']);
+ assert.deepEqual(req.alternativeLegs,['@base>blue-lagoon','gunnuhver>@base']);
+ assert.deepEqual(req.bookingStopIds,['blue-lagoon']);
+ assert.equal(engine.corridorEvidenceRequest(manifest,{...options,baseAnchorId:null}).state,'base_anchor_pending');
+ assert.equal(engine.corridorEvidenceRequest(manifest,{...options,mode:'unknown'}).state,'transport_mode_pending');
+});
+test('translated route evidence is conditional and invalidated by changed scope, expiry or missing source',()=>{
+ const {manifest,options,evidence,now}=evidenceFixture();
+ const before=JSON.stringify({manifest,options,evidence});
+ const r=engine.corridorEvaluateEvidence(manifest,options,evidence,{now});assert.equal(r.state,'conditional_all_stops_fit');assert.equal(r.timeline.returnMinute,850);assert.equal(r.automaticPlacementAllowed,false);assert.equal(r.liveAccessConfirmed,false);assert.equal(JSON.stringify({manifest,options,evidence}),before);
+ for(const change of [{...options,baseAnchorId:'hotel:qa-2'},{...options,mode:'walk'},{...options,window:{...options.window,end:850}}])assert.equal(engine.corridorEvaluateEvidence(manifest,change,evidence,{now}).reason,'evidence_scope_mismatch');
+ assert.equal(engine.corridorEvaluateEvidence(manifest,options,evidence,{now:now+60000}).reason,'evidence_stale');
+ const bad=structuredClone(evidence);bad.legs['blue-lagoon>@base'].source='';delete bad.access.gunnuhver;delete bad.confirmedBookings['blue-lagoon'];
+ assert.deepEqual(engine.corridorEvaluateEvidence(manifest,options,bad,{now}).missing,['leg:blue-lagoon>@base','access:gunnuhver','booking:blue-lagoon']);
+});
+test('accepted excursion dates remain immutable on transition day while legacy estimated dates may be suggested again',()=>{
+ const src=plannerSource.slice(plannerSource.indexOf('function _v71MainTransitionDates_('),plannerSource.indexOf('async function _v71FetchRouteResolver_('));
+ const addDays=(date,n)=>{const d=new Date(date+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)};
+ const reassign=new Function('_tripStoryAddDays_','_v71DayTripHasTravelerClockAuthority_',src+'; return _v71ReassignIncompatibleEstimatedDayTrips_;')(addDays,()=>false);
+ const base=()=>({stays:[{place:'Reykjavík',startDate:'2027-01-11',days:4,dayTrips:[{place:'Reykjanes / Blue Lagoon',day:3,outbound:{},return:{}}]},{place:'Akureyri',departureDate:'2027-01-13',arrivalDate:'2027-01-13'}]});
+ for(const props of [{_itbmo_user_day_authority:true},{corridorSelection:{version:1,stopIds:['gunnuhver']}}]){
+  const story=base(),dt=story.stays[0].dayTrips[0];Object.assign(dt,props);assert.deepEqual(reassign(story),[]);assert.equal(dt.day,3);assert.equal(dt.scheduleAdjustment.requiresTravelerApproval,true);assert.equal(dt.scheduleAdjustment.code,'DAYTRIP_SELECTED_DAY_REVIEW_REQUIRED');assert.equal(Object.keys(dt.scheduleAdjustment.noteByLanguage).length,6);
+ }
+ const legacy=base();assert.equal(reassign(legacy).length,1);assert.notEqual(legacy.stays[0].dayTrips[0].day,3);
+ assert.match(plannerSource,/dt\.day=day;dt\._itbmo_user_day_authority=true/);
+});
