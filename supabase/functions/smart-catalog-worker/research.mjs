@@ -7,6 +7,14 @@ export function catalogLanguages(value=BASE_LANGUAGES){
  if(!Array.isArray(value)||value.length<1||value.length>30||!value.includes('en')||new Set(value).size!==value.length||value.some(x=>typeof x!=='string'||!/^([a-z]{2,3})(-[a-z0-9]{2,8}){0,2}$/.test(x)))throw Error('invalid_catalog_languages');
  return [...value];
 }
+// Capability taxonomy is separate from the attraction taxonomy and locale.
+// Exact Wikidata classes only: these are discovery hints, not operating facts.
+export const SERVICE_TYPES=Object.freeze({
+ Q813966:'restrooms',Q205495:'fuel',Q6501349:'parking',Q2140665:'ev_charging',
+ Q11707:'meal',Q30022:'meal',Q212198:'meal',Q13107184:'pharmacy',
+ Q16917:'hospital',Q55488:'railway_station'
+});
+export const SERVICE_LIMIT=16;
 const LANGS=BASE_LANGUAGES;
 const qid=x=>/^Q[1-9][0-9]*$/.test(x||'');
 const literal=x=>JSON.stringify(String(x));
@@ -79,11 +87,43 @@ const validText=(x,max=500)=>typeof x==='string'&&!!x.trim()&&x.length<=max&&!/[
 const validCoordinates=c=>Number.isFinite(c?.lat)&&Number.isFinite(c?.lon)&&Math.abs(c.lat)<=90&&Math.abs(c.lon)<=180;
 export function cityQuery(city,country,languages=LANGS){
  if(!/^[A-Z]{2}$/.test(country)||typeof city!=='string'||!city.trim()||city.length>120)throw Error('invalid city');
- return `SELECT DISTINCT ?city WHERE { ?country wdt:P297 ${literal(country)}. ?city wdt:P17 ?country; wdt:P31/wdt:P279* wd:Q515; rdfs:label ?name. VALUES ?name { ${catalogLanguages(languages).map(lang=>literal(city)+"@"+lang).join(" ")} } } LIMIT 2`;
+ return `SELECT DISTINCT ?city ?country WHERE { ?country wdt:P297 ${literal(country)}. ?city wdt:P17 ?country; wdt:P31/wdt:P279* wd:Q515; rdfs:label ?name. VALUES ?name { ${catalogLanguages(languages).map(lang=>literal(city)+"@"+lang).join(" ")} } } LIMIT 2`;
 }
 export function attractionsQuery(city){
  if(!qid(city))throw Error('invalid QID');
  return `SELECT DISTINCT ?item ?sitelinks WHERE { VALUES ?type { wd:Q570116 ${Object.keys(TYPE_RULES).map(x=>'wd:'+x).join(' ')} } ?item wdt:P131+ wd:${city}; wdt:P31/wdt:P279* ?type; wdt:P625 ?coord; wikibase:sitelinks ?sitelinks. } ORDER BY DESC(?sitelinks) ?item LIMIT 25`;
+}
+// One SPARQL request, reserved independent capacity: 25 attractions plus
+// two direct-administrative service candidates per capability (<=16). Exact
+// classes keep this branch bounded; no radius, recursive class or live search.
+export function globalDiscoveryQuery(city){
+ if(!qid(city))throw Error('invalid QID');
+ const groups=[...new Set(Object.values(SERVICE_TYPES))];
+ const branches=groups.map(capability=>{
+  const classes=Object.entries(SERVICE_TYPES).filter(([,v])=>v===capability).map(([id])=>'wd:'+id).join(' ');
+  return `{ SELECT DISTINCT ?item WHERE { VALUES ?type { ${classes} } ?item wdt:P131 wd:${city}; wdt:P31 ?type; wdt:P625 ?coord. } ORDER BY ?item LIMIT 2 }`;
+ });
+ return `SELECT ?item ?kind WHERE { { { ${attractionsQuery(city)} } BIND("attraction" AS ?kind) } UNION { { ${branches.join(' UNION ')} } BIND("service" AS ?kind) } }`;
+}
+export function serviceDiscovery(item,{cityQid,countryQid,observedAt=null}={}){
+ const d=item?.cardDraft;if(!qid(item?.qid)||!d||d.id!==item.qid.toLowerCase()||item.source!=='https://www.wikidata.org/wiki/'+item.qid)return null;
+ const types=[...new Set((d.typeQids||[]).filter(t=>Object.hasOwn(SERVICE_TYPES,t)))];
+ if(!types.length||!validCoordinates(d.coordinates)||(d.coordinates.lat===0&&d.coordinates.lon===0))return null;
+ const admin=d.sourceEvidence?.administrativeQids||[],countries=d.sourceEvidence?.countryQids||[];
+ const inCity=qid(cityQid)&&(admin.includes(cityQid)||(d.sourceEvidence?.administrativePaths||[]).some(x=>admin.includes(x.via)&&x.city===cityQid));
+ const countryConflict=qid(countryQid)&&countries.length>0&&(!countries.includes(countryQid)||countries.some(q=>q!==countryQid));
+ if(!inCity||countryConflict)return null;
+ const closed=Boolean(d.operationalEvidence?.fields?.dissolutionOrDemolition?.claims?.length);
+ return {version:1,id:d.id,qid:item.qid,source:item.source,cityQid,countryQid:qid(countryQid)?countryQid:null,countryEvidence:qid(countryQid)&&countries.includes(countryQid)?'source_supported':'unverified',typeQids:types,capabilities:[...new Set(types.map(t=>SERVICE_TYPES[t]))],labelByLanguage:{...d.labelByLanguage},coordinateReference:{lat:d.coordinates.lat,lon:d.coordinates.lon},coordinateReview:'source_candidate',routingAnchorReview:'pending',officialWebsite:d.officialWebsite||null,observedAt:observedAt||d.sourceEvidence?.observedAt||null,availabilityState:closed?'closure_evidence_requires_review':'date_check_required',verifiedOpen:false,verifiedOnRoute:false,automaticPlacementAllowed:false,publicationAuthorized:false};
+}
+export function extractServices(pool,context){
+ const out=[],seen=new Set(),counts=new Map();
+ for(const x of pool||[]){
+  const service=serviceDiscovery(x,context);if(!service||seen.has(service.qid)||!service.capabilities.some(k=>(counts.get(k)||0)<2))continue;
+  seen.add(service.qid);out.push(service);for(const cap of service.capabilities)counts.set(cap,(counts.get(cap)||0)+1);
+  if(out.length>=SERVICE_LIMIT)break;
+ }
+ return out;
 }
 // Compact, claim-level evidence. Wikidata is a discovery source, not live venue
 // confirmation. None of these claims fill customer-facing operational fields.
@@ -188,9 +228,11 @@ export function enrichCandidate(item,{cityQid=null,method=null,countryQid=null,o
  for(const l of fallbackLanguages)gaps.push('translation_'+l);
  const hardBlockers=['tourism_relevance','section',...(!canonical?['identity_name']:[]),...(location!=='source_supported'?['location']:[]),...(!categories.length?['category']:[]),...missingLanguages.map(l=>'translation_'+l)];
  const planning=planningDraft({rules,typeQids,location,coordinates:d.coordinates,qid:item.qid,cityQid,countryQid});
+ const geo=location==='source_supported'&&validCoordinates(d.coordinates)&&!(d.coordinates.lat===0&&d.coordinates.lon===0);
+ const mobilityEvidence={version:1,identity:item.qid,source:item.source,locationState:location,coordinateReference:geo?{lat:d.coordinates.lat,lon:d.coordinates.lon}:null,coordinateReview:geo?'source_candidate':'pending',routingAnchorReview:'pending',availabilityState:'date_check_required',automaticPlacementAllowed:false,publicationAuthorized:false};
  if(planning.exclusionReasons.length){hardBlockers.push('non_visit_type');gaps.push('non_visit_type');}
  const quality={version:2,location,classification:categories.length?'source_type_hint':'unclassified',missingLanguages,fallbackLanguages,hardBlockers,planningGaps:gaps,readyForPublication:false,stage:planning.exclusionReasons.length?'exclude_or_review':hardBlockers.length>2?'needs_enrichment':'editorial_review'};
- return {...item,cardDraft:{...d,categories,categoryHint:categories.length===1?categories[0]:null,labelByLanguage:labels,description,reviewRequired:gaps,quality,planningDraft:planning,sourceEvidence:{...d.sourceEvidence,locationMethod:location==='source_supported'?(admin.includes(cityQid)?'direct_administrative_claim':indirect?'two_step_administrative_claim':'wikidata_query_path'):null,cityQid,observedAt:observedAt||d.sourceEvidence?.observedAt||null,languageEvidence},status:'review'}};
+ return {...item,cardDraft:{...d,categories,categoryHint:categories.length===1?categories[0]:null,labelByLanguage:labels,description,reviewRequired:gaps,quality,planningDraft:planning,mobilityEvidence,sourceEvidence:{...d.sourceEvidence,locationMethod:location==='source_supported'?(admin.includes(cityQid)?'direct_administrative_claim':indirect?'two_step_administrative_claim':'wikidata_query_path'):null,cityQid,observedAt:observedAt||d.sourceEvidence?.observedAt||null,languageEvidence},status:'review'}};
 }
 export function enrichResearchPayload(payload,{countryQid=null,observedAt=null,languages=LANGS}={}){
  languages=catalogLanguages(languages);
@@ -198,7 +240,10 @@ export function enrichResearchPayload(payload,{countryQid=null,observedAt=null,l
  const context={cityQid:payload.cityQid,method:payload.method,countryQid,observedAt,languages};
  const candidates=payload.candidates.map(x=>x?.status==='review'&&x?.cardDraft?.status==='review'&&!x.cardDraft.reviewedAt&&!x.cardDraft.approvedAt&&!['minutes','season','booking','accessibility','hours','photo'].some(k=>x.cardDraft[k]!=null)?enrichCandidate(x,context):x);
  const qualities=candidates.map(x=>x.cardDraft?.quality).filter(Boolean);
- return {...payload,requestedLanguages:languages,candidates,operationalSummary:operationalSummary(candidates),qualitySummary:{version:2,assessed:qualities.length,classified:qualities.filter(x=>x.classification==='source_type_hint').length,locationSupported:qualities.filter(x=>x.location==='source_supported').length,sixLanguageDrafts:qualities.filter(x=>!x.missingLanguages.some(l=>BASE_LANGUAGES.includes(l))).length,configuredLanguageDrafts:qualities.filter(x=>!x.missingLanguages.length).length,requestedLanguages:languages,sourceOnlyLanguages:qualities.filter(x=>!x.fallbackLanguages.length).length,needsEnrichment:qualities.filter(x=>x.stage==='needs_enrichment').length,editorialReview:qualities.filter(x=>x.stage==='editorial_review').length,readyForPublication:0,planningDrafts:candidates.filter(x=>x.cardDraft?.planningDraft?.visitMinutesEstimate).length,excludedOrReview:candidates.filter(x=>x.cardDraft?.planningDraft?.exclusionReasons?.length).length,routeReviewCandidates:candidates.filter(x=>x.cardDraft?.planningDraft?.routeEligibility==='review_candidate').length}};
+ const derived=extractServices(candidates,{cityQid:payload.cityQid,countryQid:countryQid||payload.countryQid,observedAt});
+ const carried=Array.isArray(payload.serviceCandidates)?payload.serviceCandidates:[];
+ const serviceCandidates=[...new Map([...derived,...carried].filter(x=>x?.version===1&&qid(x.qid)&&x.publicationAuthorized===false&&x.automaticPlacementAllowed===false).map(x=>[x.qid,x])).values()].slice(0,SERVICE_LIMIT);
+ return {...payload,requestedLanguages:languages,candidates,serviceCandidates,mobilitySummary:{version:1,coordinateCandidates:candidates.filter(x=>x.cardDraft?.mobilityEvidence?.coordinateReference).length,serviceCandidates:serviceCandidates.length,routeAnchorsVerified:0,publicationAuthorized:false},operationalSummary:operationalSummary(candidates),qualitySummary:{version:2,assessed:qualities.length,classified:qualities.filter(x=>x.classification==='source_type_hint').length,locationSupported:qualities.filter(x=>x.location==='source_supported').length,sixLanguageDrafts:qualities.filter(x=>!x.missingLanguages.some(l=>BASE_LANGUAGES.includes(l))).length,configuredLanguageDrafts:qualities.filter(x=>!x.missingLanguages.length).length,requestedLanguages:languages,sourceOnlyLanguages:qualities.filter(x=>!x.fallbackLanguages.length).length,needsEnrichment:qualities.filter(x=>x.stage==='needs_enrichment').length,editorialReview:qualities.filter(x=>x.stage==='editorial_review').length,readyForPublication:0,planningDrafts:candidates.filter(x=>x.cardDraft?.planningDraft?.visitMinutesEstimate).length,excludedOrReview:candidates.filter(x=>x.cardDraft?.planningDraft?.exclusionReasons?.length).length,routeReviewCandidates:candidates.filter(x=>x.cardDraft?.planningDraft?.routeEligibility==='review_candidate').length}};
 }
 async function json(url,opts={}){const r=await fetch(url,{...opts,signal:AbortSignal.timeout(12000)});if(!r.ok)throw Error(`Source HTTP ${r.status}`);return r.json();}
 export function photoEvidence(file,data){
@@ -271,19 +316,29 @@ export async function nearbyResearch(job,{api=getApi,resolveCountry=countryIds,f
  const data=await api(wdApi,{action:'wbgetentities',ids:places.join('|'),props:'labels|descriptions|claims',languages:languages.join('|')});
  const pool=places.map(p=>candidate(data?.entities?.[p],languages)).filter(Boolean);
  const hierarchyStatus=await enrichNearbyHierarchy(pool,id,api);
- const candidates=pool.sort((a,b)=>Number(!!b.cardDraft?.categories?.length)-Number(!!a.cardDraft?.categories?.length)).slice(0,25);
+ const serviceCandidates=extractServices(pool,{cityQid:id,countryQid:country[0]});
+ const serviceOnly=x=>x.cardDraft?.typeQids?.some(t=>Object.hasOwn(SERVICE_TYPES,t))&&!x.cardDraft?.categories?.length;
+ const candidates=pool.filter(x=>!serviceOnly(x)).sort((a,b)=>Number(!!b.cardDraft?.categories?.length)-Number(!!a.cardDraft?.categories?.length)).slice(0,25);
  if(hierarchyStatus!=='rate_limited')await enrichPhotos(candidates,fetchPhoto);
- return {status:'review',cityQid:id,countryQid:country[0],reason:'nearby_candidates_need_tourism_review',...(hierarchyStatus?{hierarchyStatus}:{}),candidates};
+ return {status:'review',cityQid:id,countryQid:country[0],reason:'nearby_candidates_need_tourism_review',...(hierarchyStatus?{hierarchyStatus}:{}),candidates,serviceCandidates};
 }
 export async function research(job,{query=sparql,fetchPhoto=commons,languages=LANGS,fetchEntities=async (ids,langs)=>getApi(wdApi,{action:'wbgetentities',props:'labels|descriptions|claims',languages:langs.join('|'),ids:ids.join('|')})}={}){
  languages=catalogLanguages(languages);
- const resolved=ids(await query(cityQuery(job.city_name,job.country_code,languages)),'city');
- if(resolved.length!==1)return {status:'review',reason:resolved.length>1?'ambiguous_city':'ambiguous_or_missing_city',candidates:[]};
- const places=ids(await query(attractionsQuery(resolved[0])),'item').slice(0,25);
- if(!places.length)return {status:'review',reason:'no_candidates',cityQid:resolved[0],candidates:[]};
- const data=await fetchEntities(places,languages);const candidates=places.map(id=>candidate(data.entities?.[id],languages)).filter(Boolean);
+ const cityResult=await query(cityQuery(job.city_name,job.country_code,languages));
+ const resolved=ids(cityResult,'city'),countries=ids(cityResult,'country');
+ if(resolved.length!==1||countries.length>1)return {status:'review',reason:resolved.length>1||countries.length>1?'ambiguous_city':'ambiguous_or_missing_city',candidates:[]};
+ const discovery=await query(globalDiscoveryQuery(resolved[0]));
+ const rows=discovery?.results?.bindings||[];
+ const places=ids({results:{bindings:rows.filter(r=>r.kind?.value!=='service')}},'item').slice(0,25);
+ const serviceIds=ids({results:{bindings:rows.filter(r=>r.kind?.value==='service')}},'item').slice(0,SERVICE_LIMIT);
+ const combined=[...new Set([...places,...serviceIds])];
+ if(!combined.length)return {status:'review',reason:'no_candidates',cityQid:resolved[0],candidates:[]};
+ const data=await fetchEntities(combined,languages);
+ const candidates=places.map(id=>candidate(data.entities?.[id],languages)).filter(Boolean);
+ const services=serviceIds.map(id=>candidate(data.entities?.[id],languages)).filter(Boolean);
+ const serviceCandidates=extractServices([...services,...candidates],{cityQid:resolved[0],countryQid:countries[0]});
  await enrichPhotos(candidates,fetchPhoto);
- return {status:'review',cityQid:resolved[0],candidates};
+ return {status:'review',cityQid:resolved[0],...(countries.length===1?{countryQid:countries[0]}:{}),candidates,serviceCandidates};
 }
 
 // Shared, bounded photo evidence collection; never promotes an image to published.
@@ -308,7 +363,7 @@ export async function researchWithFallback(job,{primary=research,fallback=nearby
  try{
   const secondary=await fallback(job,{expectedCityQid:result?.cityQid||null,languages});
   if(result?.cityQid&&secondary?.cityQid&&result.cityQid!==secondary.cityQid)return {status:'review',reason:'conflicting_city_identity',candidates:[]};
-  return {...secondary,method:'wikipedia_nearby',primaryReason:result?.reason||primaryError};
+  const same=result?.cityQid&&secondary?.cityQid===result.cityQid;const combined=same?[...new Map([...(result.serviceCandidates||[]),...(secondary.serviceCandidates||[])].map(x=>[x.qid,x])).values()].slice(0,SERVICE_LIMIT):secondary.serviceCandidates;return {...secondary,...(combined?{serviceCandidates:combined}:{}),method:'wikipedia_nearby',primaryReason:result?.reason||primaryError};
  }catch(e){
   return {status:'failed',reason:'source_unavailable',primary:result?.reason||primaryError,fallback:sourceError(e)};
  }
@@ -381,7 +436,9 @@ export async function refreshCatalogLanguages(payload,configured,{api=getApi}={}
  const added=languages.filter(l=>!previous.includes(l));
  if(!added.length)return {...payload,requestedLanguages:[...new Set([...previous,...languages])]};
  const eligible=x=>x?.status==='review'&&x.cardDraft?.status==='review'&&!x.cardDraft.reviewedAt&&!x.cardDraft.approvedAt&&qid(x.qid)&&x.source==='https://www.wikidata.org/wiki/'+x.qid&&x.cardDraft.id===x.qid.toLowerCase();
- const ids=[...new Set(payload.candidates.filter(eligible).map(x=>x.qid))];
+ const serviceEligible=x=>x?.version===1&&qid(x.qid)&&x.id===x.qid.toLowerCase()&&x.source==='https://www.wikidata.org/wiki/'+x.qid&&x.publicationAuthorized===false&&x.automaticPlacementAllowed===false;
+ const services=Array.isArray(payload.serviceCandidates)?payload.serviceCandidates.slice(0,SERVICE_LIMIT):[];
+ const ids=[...new Set([...payload.candidates.filter(eligible).map(x=>x.qid),...services.filter(serviceEligible).map(x=>x.qid)])];
  const result=ids.length?await api(wdApi,{action:'wbgetentities',ids:ids.join('|'),props:'labels|descriptions',languages:added.join('|')}):{entities:{}};
  let checked=0;
  let pending=0;
@@ -401,7 +458,13 @@ export async function refreshCatalogLanguages(payload,configured,{api=getApi}={}
   }
   return {...x,labels,descriptions,missingLanguages:[...new Set([...(x.missingLanguages||[]),...added.filter(l=>!labels[l]||!descriptions[l])])],cardDraft:{...d,labelByLanguage:name,description,sourceEvidence:{...d.sourceEvidence,languageEvidence},reviewRequired:[...gaps],quality:d.quality?{...d.quality,missingLanguages:[...missing],fallbackLanguages:[...fallback],planningGaps:[...gaps],hardBlockers:[...blockers],readyForPublication:false,stage:blockers.size>2&&d.quality.stage!=='exclude_or_review'?'needs_enrichment':d.quality.stage}:d.quality}};
  });
+ const serviceCandidates=services.map(x=>{
+  if(!serviceEligible(x)){pending++;return x;}
+  const e=result?.entities?.[x.qid];if(e?.id!==x.qid||e.missing!==undefined){pending++;return x;}
+  const labels={...x.labelByLanguage};for(const l of added){const name=e.labels?.[l]?.value;if(!validText(labels[l],250)&&validText(name,250))labels[l]=name;}
+  return {...x,labelByLanguage:labels};
+ });
  const allChecked=pending===0;
  const qualities=candidates.map(x=>x.cardDraft?.quality).filter(Boolean);
- return {...payload,candidates,requestedLanguages:allChecked?[...new Set([...previous,...languages])]:previous,languageRefreshResult:{checked,pending,added},qualitySummary:{...payload.qualitySummary,configuredLanguageDrafts:qualities.filter(x=>languages.every(l=>!x.missingLanguages.includes(l))).length,requestedLanguages:languages}};
+ return {...payload,candidates,...(Array.isArray(payload.serviceCandidates)?{serviceCandidates}:{}),requestedLanguages:allChecked?[...new Set([...previous,...languages])]:previous,languageRefreshResult:{checked,pending,added},qualitySummary:{...payload.qualitySummary,configuredLanguageDrafts:qualities.filter(x=>languages.every(l=>!x.missingLanguages.includes(l))).length,requestedLanguages:languages}};
 }
