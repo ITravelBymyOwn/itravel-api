@@ -659,12 +659,53 @@
   }
   const requests=new Map(), workingCatalog=new Map(), demandCapabilities=new Map();
   const requestKey=stay=>String(stay?.countryCode||'').toUpperCase()+'|'+norm(stay?.place);
+  // Optional catalog calls never become a prerequisite for the builder. The
+  // deadline covers fetch *and* JSON parsing, even if an adapter ignores abort.
+  async function catalogJson(url,init,timeoutMs){
+    if(typeof fetch!=='function')return null;
+    let timer,controller;
+    try{
+      controller=typeof AbortController==='function'?new AbortController():null;
+      const deadline=new Promise(resolve=>{timer=setTimeout(()=>{resolve(null);try{controller?.abort();}catch(_){}},timeoutMs);});
+      const task=Promise.resolve().then(()=>fetch(url,{...init,...(controller?{signal:controller.signal}:{})})).then(r=>r?.ok?r.json():null).catch(()=>null);
+      return await Promise.race([task,deadline]);
+    }catch(_){return null;}finally{clearTimeout(timer);}
+  }
+  function safeWorkingCards(cards,limit){
+    if(!Array.isArray(cards))return [];
+    const seen=new Set(),out=[];
+    const locales=value=>Object.fromEntries(Object.entries(value&&typeof value==='object'&&!Array.isArray(value)?value:{}).filter(([l,v])=>validLocale(l)&&validText(v)).slice(0,30));
+    for(const c of cards){
+      if(c?.status!=='provisional'||typeof c.id!=='string'||!/^Q[1-9][0-9]*$/.test(c.id)||seen.has(c.id)||!validText(c.name)||c.name.length>120||c.source!=='https://www.wikidata.org/wiki/'+c.id)continue;
+      seen.add(c.id);out.push({id:c.id,name:c.name,source:c.source,status:'provisional',labels:locales(c.labels),descriptions:locales(c.descriptions),categories:[...new Set(Array.isArray(c.categories)?c.categories.filter(k=>allowedCategories.has(k)):[])].slice(0,12)});
+      if(out.length>=limit)break;
+    }
+    return out;
+  }
+  function mergeWorking(key,cards){
+    if(!cards.length)return;
+    const ids=new Set(cards.map(c=>c.id)),prior=workingCatalog.get(key)||[];
+    workingCatalog.set(key,[...cards,...prior.filter(c=>!ids.has(c.id))].slice(0,30));
+  }
   function requestCity(stay){
     const key=requestKey(stay);
     if(!stay?.place||!stay?.countryCode||stay.transitOnly||typeof fetch!=='function')return Promise.resolve(null);
     const previous=requests.get(key);if(previous&&Date.now()<previous.expires)return previous.task;
-    const url='/api/destination-suggestions?catalog=1&countryCode='+encodeURIComponent(stay.countryCode)+'&q='+encodeURIComponent(stay.place);
-    const task=fetch(url,{method:'POST',headers:{Accept:'application/json'},signal:AbortSignal.timeout(4500)}).then(r=>r.ok?r.json():null).then(r=>{if(Array.isArray(r?.workingCards)){const prior=workingCatalog.get(key)||[],cards=r.workingCards.filter(c=>/^Q[1-9][0-9]*$/.test(c?.id)&&validText(c?.name)&&c.source==='https://www.wikidata.org/wiki/'+c.id);const ids=new Set(prior.map(c=>c.id));workingCatalog.set(key,[...prior,...cards.filter(c=>!ids.has(c.id))].slice(0,30));}const city=r?.city?registerCity(r.city,stay):null;if(city)workingCatalog.delete(key);return city;}).catch(()=>null);
+    const frozen={place:stay.place,countryCode:stay.countryCode};
+    const url='/api/destination-suggestions?catalog=1&countryCode='+encodeURIComponent(frozen.countryCode)+'&q='+encodeURIComponent(frozen.place);
+    const task=catalogJson(url,{method:'POST',headers:{Accept:'application/json'}},4500).then(r=>{
+      if(r?.ok!==true)return null;
+      if(r.status==='review')mergeWorking(key,safeWorkingCards(r.workingCards,30));
+      // A structurally valid but unapproved city is still NOT published.
+      const city=r.status==='published'&&r.city?registerCity(r.city,frozen):null;
+      if(city){
+        // Keep supplemental provisional places that did not become published.
+        const existing=new Set(city.attractions.map(i=>i.source));
+        const remain=(workingCatalog.get(key)||[]).filter(c=>!existing.has(c.source));
+        if(remain.length)workingCatalog.set(key,remain);else workingCatalog.delete(key);
+      }
+      return city;
+    }).catch(()=>null);
     requests.set(key,{task,expires:Date.now()+60000});return task;
   }
   function catalogDemandCapability(stay){
@@ -672,16 +713,15 @@
     const key=requestKey(stay),prior=demandCapabilities.get(key);
     if(prior&&Date.now()<prior.expires)return prior.task;
     const url='/api/destination-suggestions?catalog=1&countryCode='+encodeURIComponent(stay.countryCode)+'&q='+encodeURIComponent(stay.place);
-    const task=fetch(url,{headers:{Accept:'application/json'},signal:AbortSignal.timeout(4500)}).then(r=>r.ok?r.json():null).then(r=>r?.demandEnabled===true).catch(()=>false);
+    const task=catalogJson(url,{headers:{Accept:'application/json'}},4500).then(r=>r?.ok===true&&r.demandEnabled===true).catch(()=>false);
     demandCapabilities.set(key,{task,expires:Date.now()+60000});return task;
   }
   async function searchPublicCatalog(stay,place){
     if(stay?.transitOnly||!stay?.countryCode||!stay?.place)return [];
     const key=requestKey(stay),url='/api/destination-suggestions?catalog=1&research=1&countryCode='+encodeURIComponent(stay.countryCode)+'&q='+encodeURIComponent(stay.place);
-    const r=await fetch(url,{method:'POST',headers:{Accept:'application/json','Content-Type':'application/json'},body:JSON.stringify({publicSearch:true,place}),signal:AbortSignal.timeout(20000)}).then(x=>x.ok?x.json():null).catch(()=>null);
-    const cards=Array.isArray(r?.workingCards)?r.workingCards.filter(c=>/^Q[1-9][0-9]*$/.test(c?.id)&&validText(c?.name)&&c.source==='https://www.wikidata.org/wiki/'+c.id).slice(0,8):[];
-    if(cards.length){const prior=workingCatalog.get(key)||[];const ids=new Set(cards.map(c=>c.id));workingCatalog.set(key,[...cards,...prior.filter(c=>!ids.has(c.id))].slice(0,30));}
-    return cards;
+    const r=await catalogJson(url,{method:'POST',headers:{Accept:'application/json','Content-Type':'application/json'},body:JSON.stringify({publicSearch:true,place})},20000);
+    const cards=r?.ok===true&&r.status==='research_ready'?safeWorkingCards(r.workingCards,8):[];
+    mergeWorking(key,cards);return cards;
   }
   // All entry points can resume independently from a saved journey.
   function loadCityForPanel(host,stay,lang,remount){

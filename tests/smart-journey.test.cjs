@@ -134,9 +134,10 @@ test('remote catalog hydrates all three independently resumed panels and ignores
    assert.ok(engine.mountPreferences(prefs,{...common,mustDo:new El('textarea'),lodgingText:new El('input'),lodgingChoice:new El('select')}));
    engine.mountExcursions(detached,{...common,onSelect(){}});
    detached.isConnected=false;
+   await Promise.resolve(); // Optional fetch starts outside the synchronous builder path.
    assert.equal(calls,1);
    assert.match(route.children[0].textContent,/Looking for verified/);
-   resolveFetch({ok:true,json:async()=>({city})});
+   resolveFetch({ok:true,json:async()=>({ok:true,status:'published',city})});
    await new Promise(r=>setImmediate(r));
    assert.ok(route.children.some(x=>x.tag==='details'));
    assert.ok(trips.children.some(x=>x.tag==='section'));
