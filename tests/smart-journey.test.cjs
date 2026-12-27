@@ -618,3 +618,48 @@ test('saved corridor review changes checked stops only on explicit approval and 
   assert.equal(walk(host,'input').filter(x=>x.checked).length,result.stopIds.length);
  }finally{restore();}
 });
+
+function scenarioPlannerFixture(lang='en'){
+ const start=plannerSource.indexOf('function _tripStoryScenarioText_('),end=plannerSource.indexOf('const _v218TripStoryValidateCore_',start);
+ const day=(date,n)=>{const d=new Date(date+'T12:00:00Z');if(!Number.isFinite(d.getTime()))return '';d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)};
+ return new Function('plannerUILanguage','routeCopy','routeMessage','_tripStoryTimeMinutes_','_tripStoryStayEnd_','_tripStoryAddDays_','_tripStoryDMY_',plannerSource.slice(start,end)+';return {_tripStoryDurationChangeCheck_,_tripStoryReturnNextDay_,_tripStoryScenarioIssues_,_tripStoryScenarioText_,_tripStoryValidate_};')(()=>lang,(_,en)=>en,(_,en)=>en,v=>{const [h,m]=v.split(':').map(Number);return h*60+m;},s=>day(s.startDate,s.days-1),day,x=>x);
+}
+const scenarioStay=(props={})=>({place:'Reykjavík',countryCode:'IS',startDate:'2027-01-11',days:3,dayTrips:[],perDay:[{start:'08:00',end:'20:00'}],...props});
+const nightTrip=(props={})=>({day:2,place:'Northern lights',outbound:{departureTime:'18:00',arrivalTime:'19:00'},return:{departureTime:'23:00',arrivalTime:'01:00'},...props});
+test('transit-only destination does not require sightseeing windows or permit excursions',()=>{
+ const f=scenarioPlannerFixture(),transit=scenarioStay({days:1,transitOnly:true,perDay:[{start:'20:00',end:'08:00'}]});
+ assert.deepEqual(f._tripStoryValidate_({stays:[transit],ended:true}),[]);
+ transit.dayTrips=[nightTrip({day:1})];assert.ok(f._tripStoryValidate_({stays:[transit],ended:true}).some(x=>x.code==='DAYTRIP_TRANSIT_CONFLICT'));
+ assert.equal(f._tripStoryDurationChangeCheck_(transit,true,1),'confirm_transit');
+ assert.match(plannerSource,/guard==='confirm_transit'&&!window\.confirm/);
+});
+test('reducing stay cannot silently move or discard day trips; duplicate/range guards',()=>{
+ const f=scenarioPlannerFixture(),st=scenarioStay({dayTrips:[nightTrip({day:3})]});
+ assert.equal(f._tripStoryDurationChangeCheck_(st,false,2),'day_conflict');assert.equal(st.dayTrips[0].day,3);
+ assert.equal(f._tripStoryDurationChangeCheck_(st,false,3),'ok');
+ const invalid=scenarioStay({days:2,dayTrips:[nightTrip({day:3}),nightTrip({day:3})]});
+ assert.ok(f._tripStoryScenarioIssues_(invalid).some(x=>x.code==='DAYTRIP_DAY_RANGE'));
+ assert.ok(f._tripStoryScenarioIssues_(invalid).some(x=>x.code==='DAYTRIP_DUPLICATE_DAY'));
+});
+test('night return permitted only within existing evening rollover policy and conflicts are date-aware',()=>{
+ const f=scenarioPlannerFixture(),dt=nightTrip(),st=scenarioStay({dayTrips:[dt]});
+ assert.equal(f._tripStoryReturnNextDay_(dt.return),true);
+ assert.equal(f._tripStoryReturnNextDay_({departureTime:'10:00',arrivalTime:'09:00'}),false);
+ assert.equal(f._tripStoryReturnNextDay_({departureTime:'22:00',arrivalTime:'22:00'}),false);
+ assert.ok(!f._tripStoryValidate_({stays:[st],ended:true}).some(x=>x.code==='DAYTRIP_RETURN'));
+ st.dayTrips.push(nightTrip({day:3,outbound:{departureTime:'00:30',arrivalTime:'01:30'}}));
+ assert.ok(f._tripStoryScenarioIssues_(st).some(x=>x.code==='DAYTRIP_RETURN_OVERLAP'));st.dayTrips.pop();
+ const next=scenarioStay({place:'Akureyri',startDate:'2027-01-13',arrivalDate:'2027-01-13',departureDate:'2027-01-13',departureTime:'00:30',arrivalTime:'06:00'});
+ assert.ok(f._tripStoryValidate_({stays:[st,next],ended:true}).some(x=>x.code==='DAYTRIP_TRANSFER_OVERLAP'));
+ next.departureTime='03:00';assert.ok(!f._tripStoryValidate_({stays:[st,next],ended:true}).some(x=>x.code==='DAYTRIP_TRANSFER_OVERLAP'));
+ for(const lang of ['es','en','de','fr','pt-BR','it'])assert.ok(scenarioPlannerFixture(lang)._tripStoryScenarioText_('transitDiscard').length>20);
+});
+
+test('same-day transit connection rejects leaving before arrival, allows chronological onward travel',()=>{
+ const f=scenarioPlannerFixture();
+ const st=scenarioStay({place:'Madrid',countryCode:'ES',days:1,transitOnly:true,arrivalDate:'2027-01-11',arrivalTime:'15:00'});
+ const next=scenarioStay({place:'Barcelona',countryCode:'ES',startDate:'2027-01-11',arrivalDate:'2027-01-11',departureDate:'2027-01-11',departureTime:'14:00',arrivalTime:'18:00'});
+ assert.ok(f._tripStoryValidate_({stays:[st,next],ended:true}).some(x=>x.code==='MOVE_CONNECTION_OVERLAP'));
+ next.departureTime='15:00';assert.ok(f._tripStoryValidate_({stays:[st,next],ended:true}).some(x=>x.code==='MOVE_CONNECTION_OVERLAP'));
+ next.departureTime='16:00';assert.ok(!f._tripStoryValidate_({stays:[st,next],ended:true}).some(x=>x.code==='MOVE_CONNECTION_OVERLAP'));
+});
