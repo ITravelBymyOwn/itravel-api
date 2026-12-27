@@ -36,9 +36,10 @@ begin
   select * into r from public.smart_catalog_demand_cache where city_id=p_city and request_key=p_key;
   if found and r.reserved_at>now()-interval '24 hours' then
     if r.state='complete' then return jsonb_build_object('status','cached','result',r.result); end if;
+    if r.state='failed' then return jsonb_build_object('status','unavailable'); end if;
     return jsonb_build_object('status','pending');
   end if;
-  if (select count(*) from public.smart_catalog_demand_cache where reserved_at>=date_trunc('day',now()))>=24 then return jsonb_build_object('status','budget_wait'); end if;
+  if (select count(*) from public.smart_catalog_demand_cache where reserved_at>=(date_trunc('day',now() at time zone 'UTC') at time zone 'UTC'))>=24 then return jsonb_build_object('status','budget_wait'); end if;
   if (select count(*) from public.smart_catalog_demand_cache where city_id=p_city and reserved_at>now()-interval '24 hours')>=3 then return jsonb_build_object('status','city_wait'); end if;
   insert into public.smart_catalog_demand_cache(city_id,request_key,kind) values(p_city,p_key,p_kind)
   on conflict(city_id,request_key) do update set reserved_at=now(),lease=gen_random_uuid(),state='reserved',result=null,kind=p_kind
@@ -48,22 +49,60 @@ end;
 $$;
 create function public.smart_catalog_demand_finish(p_city text,p_key text,p_lease uuid,p_result jsonb) returns text
 language plpgsql security invoker set search_path='' as $$
-declare r public.smart_catalog_demand_cache%rowtype; item jsonb; cq text; coq text;
+declare r public.smart_catalog_demand_cache%rowtype; item jsonb; cq text; coq text; result_status text;
+  accepted text[] := array[]::text[]; known_city text; known_seed text; known_country text;
 begin
-  select * into r from public.smart_catalog_demand_cache where city_id=p_city and request_key=p_key and lease=p_lease and state='reserved' for update;
+  select * into r from public.smart_catalog_demand_cache
+    where city_id=p_city and request_key=p_key and lease=p_lease and state='reserved'
+    and reserved_at>now()-interval '5 minutes' for update;
   if not found then return 'stale'; end if;
-  if p_result is null or jsonb_typeof(p_result)<>'object' or length(p_result::text)>250000 or coalesce(p_result->>'status','') not in ('research_ready','no_candidates','unresolved','unavailable') or jsonb_typeof(p_result->'candidates') is distinct from 'array' or jsonb_array_length(p_result->'candidates')>8 then return 'invalid'; end if;
-  cq:=p_result->>'cityQid'; coq:=p_result->>'countryQid';
-  for item in select value from jsonb_array_elements(p_result->'candidates') loop
-    if cq ~ '^Q[1-9][0-9]*$' and coq ~ '^Q[1-9][0-9]*$' and item->>'qid' ~ '^Q[1-9][0-9]*$'
-      and item->>'source'='https://www.wikidata.org/wiki/'||(item->>'qid')
-      and item#>>'{cardDraft,planningDraft,identity,cityQid}'=cq and item#>>'{cardDraft,planningDraft,identity,countryQid}'=coq
-      and item#>>'{cardDraft,planningDraft,identity,locationStatus}'='source_supported' then
-      insert into public.smart_catalog_demand_items(city_id,qid,city_qid,country_qid,candidate) values(p_city,item->>'qid',cq,coq,item)
-      on conflict(city_id,qid) do nothing;
-    end if;
-  end loop;
-  update public.smart_catalog_demand_cache set state=case when p_result->>'status'='unavailable' then 'failed' else 'complete' end,result=p_result-'candidates' where city_id=p_city and request_key=p_key;
+  if p_result is null or jsonb_typeof(p_result)<>'object' or length(p_result::text)>250000
+    or coalesce(p_result->>'status','') not in ('research_ready','no_candidates','unresolved','unavailable')
+    or jsonb_typeof(p_result->'candidates') is distinct from 'array' then return 'invalid'; end if;
+  if jsonb_array_length(p_result->'candidates')>8 then return 'invalid'; end if;
+  cq:=p_result->>'cityQid'; coq:=p_result->>'countryQid'; result_status:=p_result->>'status';
+  if result_status='research_ready' and (coalesce(cq,'') !~ '^Q[1-9][0-9]*$' or coalesce(coq,'') !~ '^Q[1-9][0-9]*$') then return 'invalid'; end if;
+  if result_status<>'research_ready' and jsonb_array_length(p_result->'candidates')<>0 then return 'invalid'; end if;
+  select payload->>'cityQid',seed_qid,payload->>'countryQid' into known_city,known_seed,known_country
+    from public.smart_catalog_cities where id=p_city;
+  if result_status='research_ready' and ((known_city is not null and known_city<>cq) or (known_seed is not null and known_seed<>cq) or (known_country is not null and known_country<>coq)) then
+    result_status:='unresolved'; 
+  end if;
+  if result_status='research_ready' then
+    for item in select value from jsonb_array_elements(p_result->'candidates') loop
+      if item->>'qid' ~ '^Q[1-9][0-9]*$'
+        and item->>'source'='https://www.wikidata.org/wiki/'||(item->>'qid')
+        and item->>'status'='review' and item#>>'{cardDraft,status}'='review'
+        and item#>>'{cardDraft,id}'=lower(item->>'qid')
+        and item#>>'{cardDraft,planningDraft,identity,namespace}'='wikidata'
+        and item#>>'{cardDraft,planningDraft,identity,qid}'=item->>'qid'
+        and item#>>'{cardDraft,planningDraft,identity,source}'=item->>'source'
+        and item#>>'{cardDraft,planningDraft,identity,cityQid}'=cq
+        and item#>>'{cardDraft,planningDraft,identity,countryQid}'=coq
+        and item#>>'{cardDraft,planningDraft,identity,locationStatus}'='source_supported'
+        and (item#>'{cardDraft,sourceEvidence,administrativeQids}') ? cq
+        and jsonb_typeof(item#>'{cardDraft,sourceEvidence,countryQids}')='array'
+        and (item#>'{cardDraft,sourceEvidence,countryQids}') <@ jsonb_build_array(coq)
+        and not(item ? 'approvedAt' or item ? 'reviewedAt' or (item->'cardDraft') ? 'approvedAt' or (item->'cardDraft') ? 'reviewedAt')
+        and item#>>'{cardDraft,planningDraft,usableForLiveItinerary}'='false'
+        and item#>>'{cardDraft,quality,readyForPublication}'='false' then
+        insert into public.smart_catalog_demand_items(city_id,qid,city_qid,country_qid,candidate) values(p_city,item->>'qid',cq,coq,item)
+        on conflict(city_id,qid) do nothing;
+        if exists(select 1 from public.smart_catalog_demand_items where city_id=p_city and qid=item->>'qid' and city_qid=cq and country_qid=coq)
+          and not(item->>'qid'=any(accepted)) then accepted:=array_append(accepted,item->>'qid'); end if;
+      end if;
+    end loop;
+    if cardinality(accepted)=0 then result_status:='no_candidates'; end if;
+  end if;
+  if coalesce(cq,'') !~ '^Q[1-9][0-9]*$' then cq:=null; end if;
+  if coalesce(coq,'') !~ '^Q[1-9][0-9]*$' then coq:=null; end if;
+  -- Cache only the strictly scoped accepted identities; never store the raw query,
+  -- caller-provided cards or arbitrary response metadata. API must project cards
+  -- from canonical demand items via workingCatalogCards on both fresh/cache paths.
+  update public.smart_catalog_demand_cache set
+    state=case when result_status='unavailable' then 'failed' else 'complete' end,
+    result=jsonb_build_object('status',result_status,'cityQid',cq,'countryQid',coq,'qids',to_jsonb(accepted))
+    where city_id=p_city and request_key=p_key;
   return 'complete';
 end;
 $$;

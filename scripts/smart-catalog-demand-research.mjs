@@ -35,7 +35,7 @@ export async function researchDemand({city,country,place='',languages=BASE_LANGU
   if(!ids.length)return {status:'no_candidates',cityQid,countryQid,cards:[],candidates:[]};
   const params=new URLSearchParams({action:'wbgetentities',format:'json',ids:ids.join('|'),props:'labels|descriptions|claims',languages:languages.join('|')});
   const entities=await requestJson('https://www.wikidata.org/w/api.php?'+params,1800,fetcher,'application/json');
-  const candidates=ids.map(id=>candidate(entities?.entities?.[id],languages)).filter(x=>x&&x.cardDraft?.sourceEvidence?.administrativeQids?.includes(cityQid)&&(!x.cardDraft.sourceEvidence.countryQids.length||x.cardDraft.sourceEvidence.countryQids.every(c=>c===countryQid))&&(!place||Object.values(x.labels).some(v=>normal(v)===normal(place))))
+  const candidates=ids.map(id=>entities?.entities?.[id]?.id===id?candidate(entities.entities[id],languages):null).filter(x=>x&&x.cardDraft?.sourceEvidence?.administrativeQids?.includes(cityQid)&&(!x.cardDraft.sourceEvidence.countryQids.length||x.cardDraft.sourceEvidence.countryQids.every(c=>c===countryQid))&&(!place||Object.values(x.labels).some(v=>normal(v)===normal(place))))
     .map(x=>enrichCandidate(x,{cityQid,countryQid,observedAt:new Date().toISOString(),languages}))
     .filter(x=>x.cardDraft?.planningDraft?.identity?.locationStatus==='source_supported'&&x.cardDraft?.categories?.length);
   const cards=workingCatalogCards({cityQid,countryQid,candidates});
