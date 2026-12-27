@@ -1,0 +1,12 @@
+# QA handoff — on-demand provisional catalog
+Status: staged, not activated. No production changes. The Supabase migration confirmation expired; QA tables were verified absent. The executor became unavailable before test execution.
+## Files
+- scripts/smart-catalog-demand-qa.sql: service-role-only cache and canonical place review queue, RLS, 24 source reservations/day global, three/city per rolling 24h, 24h cache, seven-day pruning. No raw traveler name stored. These are pilot limits, not permanent commercial limits.
+- scripts/smart-catalog-demand-research.mjs: bounded Wikidata discovery, strict city/country resolution, direct administrative identity and recognized classes, up to 8 provisional results, no photos or operating claims. Exact name search requires explicit user action ("Search public sources"); manual entry remains private and available without the lookup.
+- tests/smart-catalog-demand.test.mjs: staged tests, not run.
+## Activation gates
+1. Confirm and apply SQL only to gpfoqnnznncqisunmrlc QA. Verify RLS/permissions; exercise reserve/cache/budget/duplicate/stale lease and finish in rollback/test fixtures.
+2. Run tests and source pilot; reject ambiguity and provider timeouts; no retries on 429.
+3. Wire POST preview/astra API, using existing canonical GeoNames gate, existing city enqueue, service-only reservation, HMAC/hash of public-name query key, configured central language registry, bounded external calls. Return sanitized workingCards and never expose service secret. Do not send dates, users, trip details, or raw private notes to external sources. No synchronous blocking of route continuation. Public-source search button localized in ES/EN/DE/FR/PT/IT; name entry continues to work independently.
+4. In scheduled worker idle/pace-wait cycles, merge at most 2 canonically identified demand rows into matching unapproved review payloads via optimistic updated_at predicate; recompute summaries via enrichResearchPayload. Mark integrated only on successful write or already-present QID. Published cities, full batches, ambiguity and conflicting identities remain separate review candidates; never overwrite approved cards. Wire supplemental review and later publish workflow.
+5. Test actual preview browser: known city, no research, named public attraction, no match, timeout, language coverage, transit suppression, manual selection retained, published hydration, no duplicate; generate itinerary with selected provisional item and no catalog dependency. Do not promote main.
