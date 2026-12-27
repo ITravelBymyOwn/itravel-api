@@ -1,9 +1,9 @@
-import {BINDINGS,robotsUrl,allowedUrl,reviewedRobots,eligibleHistory,extractOfficial} from './pilot.mjs';
+import {BINDINGS,robotsUrl,allowedUrl,reviewedRobots,eligibleHistory,extractOfficial,routeMentionPlan} from './pilot.mjs';
 const QA='https://gpfoqnnznncqisunmrlc.supabase.co';
 const output=(status:number,value:unknown)=>new Response(JSON.stringify(value),{status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});
 function fixedEqual(a:string,b:string){if(a.length!==64||b.length!==64)return false;let d=0;for(let i=0;i<64;i++)d|=a.charCodeAt(i)^b.charCodeAt(i);return d===0;}
-async function getBounded(url:string,max:number,kind:'html'|'text'){
- if(!allowedUrl(url))throw Error('unapproved_source');
+async function getBounded(url:string,max:number,kind:'html'|'text',binding:any){
+ if(!allowedUrl(url,binding))throw Error('unapproved_source');
  const res=await fetch(url,{redirect:'error',credentials:'omit',signal:AbortSignal.timeout(10000),headers:{'User-Agent':'ITBMO-catalog-pilot/1.0 (admin@itravelbymyown.com)','Accept':kind==='html'?'text/html':'text/plain'}});
  if(!res.ok)throw Error('source_http_'+res.status);
  const type=res.headers.get('content-type')||'';
@@ -30,10 +30,19 @@ Deno.serve(async(req:Request)=>{
   const table='mobility_source_observation',day=new Date().toISOString().slice(0,10);
   // One upstream source per invocation, shared between both stop tasks. The
   // unique observation key is an atomic per-day reservation; no duplicate fetch.
-  for(const binding of BINDINGS){
+  // Derive candidates from the latest unexpired observation of an active
+  // corridor. Do not write to the reviewed catalog or pretend source links are canonical stops.
+  const scopes={city_id:'eq.IS-reykjavik',excursion_id:'eq.reykjanes',stop_id:'eq.@circuit'};
+  const scope=await rest('mobility_research_queue',{...scopes,task_kind:'eq.corridor_definition',active:'eq.true',status:'in.(pending,in_review)',select:'status',limit:'1'});
+  const recent=scope?.length===1?await rest(table,{...scopes,adapter:'eq.official_structured_v1',select:'city_id,excursion_id,stop_id,source_url,state,valid_until,observed_day,evidence',order:'observed_day.desc',limit:'1'}):[];
+  const plan=routeMentionPlan(recent?.[0]);
+  const discovered=plan.filter(x=>x.state==='pending_place_research').slice(0,12).map(x=>x.binding);
+  for(const binding of [...BINDINGS,...discovered]){
    const filters={city_id:'eq.'+binding.cityId,excursion_id:'eq.'+binding.excursionId,stop_id:'eq.'+binding.stopId};
-   const tasks=await rest('mobility_research_queue',{...filters,select:'task_kind,status,source_hint',active:'eq.true',task_kind:binding.kind==='corridor_definition'?'eq.corridor_definition':'in.(public_anchor,access_source)',status:'in.(pending,in_review)'});
-   if(!Array.isArray(tasks)||!tasks.some(t=>t.source_hint===binding.hint||t.source_hint===binding.url))continue;
+   if(binding.kind!=='discovered_stop'){
+    const tasks=await rest('mobility_research_queue',{...filters,select:'task_kind,status,source_hint',active:'eq.true',task_kind:binding.kind==='corridor_definition'?'eq.corridor_definition':'in.(public_anchor,access_source)',status:'in.(pending,in_review)'});
+    if(!Array.isArray(tasks)||!tasks.some(t=>t.source_hint===binding.hint||t.source_hint===binding.url))continue;
+   }
    const obs={...filters,adapter:'eq.official_structured_v1'};
    const old=await rest(table,{...obs,select:'state,observed_day,valid_until',order:'observed_day.desc',limit:'3'});
    if(!eligibleHistory(old,day,Date.now()))continue;
@@ -41,21 +50,22 @@ Deno.serve(async(req:Request)=>{
    if(reserved?.length!==1)return output(200,{ok:true,state:'already_reserved'});
    let evidence:any,state='needs_review';
    try{
-    const robots=await getBounded(robotsUrl(binding),50000,'text'),rule=reviewedRobots(robots,new URL(binding.url).pathname);
+    const robots=await getBounded(robotsUrl(binding),50000,'text',binding),rule=reviewedRobots(robots,new URL(binding.url).pathname);
     if(!rule.allowed)evidence={reason:'robots_not_confirmed',publicationAuthorized:false};
-    else{if(rule.delayMs)await new Promise(r=>setTimeout(r,rule.delayMs));const html=await getBounded(binding.url,1000000,'html');evidence=extractOfficial(html,binding,new Date().toISOString());state=evidence.state==='candidate'?'candidate':'needs_review';}
+    else{if(rule.delayMs)await new Promise(r=>setTimeout(r,rule.delayMs));const html=await getBounded(binding.url,1000000,'html',binding);evidence=extractOfficial(html,binding,new Date().toISOString());state=evidence.state==='candidate'?'candidate':'needs_review';}
    }catch(e){state='retry';evidence={reason:e instanceof Error&&/^source_http_[0-9]{3}$/.test(e.message)?e.message:'source_unavailable',publicationAuthorized:false};}
+   if(binding.kind==='discovered_stop')evidence={...evidence,discovery:{parentSource:binding.parentSource,parentObservedDay:binding.parentObservedDay,articleLabel:binding.articleLabel,canonicalStopAuthorized:false}};
    const at=new Date(),expiry=state==='candidate'?new Date(at.getTime()+7*86400000).toISOString():null;
    const saved=await rest(table,{...obs,observed_day:'eq.'+day,state:'eq.running'},{method:'PATCH',headers:{'Content-Type':'application/json',Prefer:'return=representation'},body:JSON.stringify({state,evidence,checked_at:at.toISOString(),valid_until:expiry})});
    if(saved?.length!==1)return output(409,{ok:false,reason:'reservation_changed'});
    // Individual tasks are moved to review only if relevant candidate fields exist.
-   if(state==='candidate'){
+   if(state==='candidate'&&binding.kind!=='discovered_stop'){
     const kinds=[];if(evidence.fields.routeDefinitionCandidate)kinds.push('corridor_definition');if(evidence.fields.placeCoordinatesCandidate)kinds.push('public_anchor');
     if(evidence.fields.weeklyHoursCandidate||evidence.fields.seasonalHoursCandidate)kinds.push('access_source');
     if(kinds.length)await rest('mobility_research_queue',{...filters,active:'eq.true',status:'eq.pending',task_kind:'in.('+kinds.join(',')+')'},{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:'in_review',updated_at:at.toISOString()})});
    }
    return output(200,{ok:true,state,stopId:binding.stopId,reason:evidence.reason,publication:'not_published'});
   }
-  return output(200,{ok:true,state:'no_bound_work'});
+  return output(200,{ok:true,state:'no_bound_work',discovered:discovered.length,existingMentions:plan.filter(x=>x.state==='existing_stop_hint').length,areaMentions:plan.filter(x=>x.state==='area_or_unclassified_review').length});
  }catch{return output(422,{ok:false,reason:'pilot_failed'});}
 });

@@ -32,3 +32,31 @@ select city_id,excursion_id,stop_id,state,
 from public.mobility_source_observation
 where state='candidate' or evidence->'fields' ? 'coordinateConflict'
 order by checked_at desc limit 50;
+
+-- Derived official-route worklist; candidate identity keys are separate from
+-- canonical stop IDs. No public catalog mutation or implicit publication.
+with latest as (
+ select o.* from public.mobility_source_observation o
+ where city_id='IS-reykjavik' and excursion_id='reykjanes' and stop_id='@circuit'
+ and adapter='official_structured_v1' order by observed_day desc limit 1
+), active as (
+ select * from latest where state='candidate' and valid_until>now()
+ and exists(select 1 from public.mobility_research_queue q where q.city_id=latest.city_id and q.excursion_id=latest.excursion_id and q.task_kind='corridor_definition' and q.stop_id='@circuit' and q.active and q.status in ('pending','in_review'))
+ and source_url='https://www.visitreykjanes.is/en/travel-info/blogg/a-day-in-reykjanes-1'
+ and evidence#>>'{fields,routeDefinitionCandidate,publicationAuthorized}'='false'
+ and evidence#>>'{fields,routeDefinitionCandidate,automaticPlacementAllowed}'='false'
+), mentions as (
+ select a.city_id,a.excursion_id,m->>'label' label,m->>'sourceUrl' source_url,
+ (m->>'articlePosition')::int article_position,substring(m->>'sourceUrl' from '/([a-z0-9-]+)$') slug
+ from active a cross join lateral jsonb_array_elements(case when jsonb_typeof(a.evidence#>'{fields,routeDefinitionCandidate,sourceMentions}')='array' then a.evidence#>'{fields,routeDefinitionCandidate,sourceMentions}' else '[]'::jsonb end) m
+ where m->>'identityReview'='pending' and m->>'articlePosition' ~ '^[0-9]{1,2}$'
+ and m->>'sourceUrl' ~ '^https://www\.visitreykjanes\.is/en/[a-zA-Z0-9/-]+$'
+), known(slug,stop_id) as (values ('the-lighthouse-on-gardskagi','gardskagi'),('brimketill','brimketill'),('gunnuhver','gunnuhver'),('reykjanes-lighthouse','reykjanesviti'),('bridge-between-continents','bridge-between-continents'),('kleifarvatn','kleifarvatn'),('seltun','seltun')),
+classified as (
+ select m.*,case when k.stop_id is not null then 'existing_stop_hint' when m.source_url ~ '^https://www\.visitreykjanes\.is/en/place/[a-z0-9-]{1,60}$' then 'pending_place_research' else 'area_or_unclassified_review' end kind,
+ case when k.stop_id is not null then k.stop_id when m.source_url ~ '^https://www\.visitreykjanes\.is/en/place/[a-z0-9-]{1,60}$' then 'mention-'||m.slug end stop_id
+ from mentions m left join known k on k.slug=m.slug and m.source_url ~ '^https://www\.visitreykjanes\.is/en/(place/|destinations/nature/scenic-nature/|moya/toy/index/place/)[a-z0-9-]+$'
+)
+select c.label,c.source_url,c.article_position,c.kind,c.stop_id,o.state latest_observation_state,o.checked_at,o.valid_until,o.evidence->>'reason' reason
+from classified c left join lateral (select state,checked_at,valid_until,evidence from public.mobility_source_observation o where o.city_id=c.city_id and o.excursion_id=c.excursion_id and o.stop_id=c.stop_id and o.adapter='official_structured_v1' order by observed_day desc limit 1) o on true
+order by c.article_position;

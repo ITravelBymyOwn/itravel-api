@@ -1,4 +1,4 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {BINDINGS,robotsUrl,allowedUrl,reviewedRobots,eligibleHistory,extractOfficial} from '../supabase/functions/mobility-source-pilot/pilot.mjs';
+import test from 'node:test';import assert from 'node:assert/strict';import {BINDINGS,robotsUrl,allowedUrl,reviewedRobots,eligibleHistory,extractOfficial,routeMentionPlan} from '../supabase/functions/mobility-source-pilot/pilot.mjs';
 const g=BINDINGS.find(x=>x.stopId==='gunnuhver'),b=BINDINGS.find(x=>x.stopId==='blue-lagoon'),at='2026-12-27T10:00:00Z';
 const ld=x=>'<script type="application/ld+json">'+JSON.stringify(x)+'</script>';
 test('exact URL registry and conservative robots rules',()=>{assert.equal(allowedUrl(g.url),true);assert.equal(allowedUrl(robotsUrl(g)),true);assert.equal(allowedUrl(g.url+'?x=1'),false);assert.equal(allowedUrl('https://localhost/'),false);assert.equal(reviewedRobots('User-agent: *\nDisallow: /en/place',new URL(g.url).pathname).allowed,false);assert.equal(reviewedRobots('User-agent: *\nDisallow: \nCrawl-delay: 2',new URL(g.url).pathname).delayMs,2000);assert.equal(reviewedRobots('User-agent: other\nDisallow: /',new URL(g.url).pathname).allowed,false);});
@@ -33,4 +33,33 @@ test('official article links are bounded and deduplicated and never declared a n
  assert.equal(extractOfficial(article.replace('Our suggested itinerary','Other'),route,at).state,'needs_review');
  assert.equal(extractOfficial(article.replace('A day in Reykjanes','Unrelated'),route,at).state,'needs_review');
  assert.equal(extractOfficial(article.replace('href="/en/place/gunnuhver"','data-href="/en/place/gunnuhver"').replace('href="/en/place/gunnuhver">Duplicate','data-href="/en/place/gunnuhver">Duplicate'),route,at).state,'needs_review');
+});
+
+const mention=(label,uri,articlePosition)=>({label,sourceUrl:uri,articlePosition,identityReview:'pending'});
+const o={city_id:'IS-reykjavik',excursion_id:'reykjanes',stop_id:'@circuit',source_url:route.url,state:'candidate',valid_until:'2027-01-03T00:00:00Z',observed_day:'2026-12-27',evidence:{fields:{routeDefinitionCandidate:{kind:'official_article_mentions',publicationAuthorized:false,automaticPlacementAllowed:false,orderState:'article_order_not_routing_order',sourceMentions:[
+ mention('Gunnuhver Hot Springs','https://www.visitreykjanes.is/en/place/gunnuhver',1),
+ mention('Stampar','https://www.visitreykjanes.is/en/place/stampar',2),
+ mention('Garður','https://www.visitreykjanes.is/en/destinations/munincipalities/gardur',3),
+ mention('Graenesvatn','https://www.visitreykjanes.is/en/place/graenavatn',4),
+ mention('Eldborg by Geitahlíð','https://www.visitreykjanes.is/en/place/stora-eldborg-next-to-geitahlid',5),
+ mention('external','https://example.org/en/place/stampar',6),
+ mention('query','https://www.visitreykjanes.is/en/place/test?x=1',7),
+ mention('duplicates','https://www.visitreykjanes.is/en/place/stampar',8)
+]}}}};
+test('derive known, new and area candidates from only active scoped route evidence; no arbitrary fetch URL',()=>{
+ const plan=routeMentionPlan(o,Date.parse(at));assert.deepEqual(plan.map(x=>x.state),['existing_stop_hint','pending_place_research','area_or_unclassified_review','pending_place_research','pending_place_research']);
+ assert.equal(plan[0].stopId,'gunnuhver');assert.equal(plan[1].stopId,'mention-stampar');
+ const b=plan[3].binding;assert.equal(b.name,'Grænavatn');assert.equal(allowedUrl(b.url,b),true);assert.equal(allowedUrl(b.url,{...b}),false);assert.equal(allowedUrl(b.url),false);
+ assert.equal(allowedUrl('https://www.visitreykjanes.is/en/place/other',b),false);
+ const e=extractOfficial('<h1>Grænavatn</h1><p>N63° 53′ 4.891″ W22° 3′ 16.158″</p><a>Get directions</a>',b,at);
+ assert.equal(e.state,'candidate');assert.equal(e.fields.placeCoordinatesCandidate.notEntrance,true);assert.equal(e.discovery.canonicalStopAuthorized,false);assert.equal(e.discovery.parentSource,route.url);
+ assert.equal(extractOfficial('<h1>Other</h1>',b,at).state,'needs_review');
+});
+test('stale, wrong-scope, altered or noncandidate route observations abstain',()=>{
+ assert.deepEqual(routeMentionPlan(o,Date.parse('2027-01-04')),[]);
+ assert.deepEqual(routeMentionPlan({...o,city_id:'IS-other'},Date.parse(at)),[]);
+ assert.deepEqual(routeMentionPlan({...o,state:'needs_review'},Date.parse(at)),[]);
+ assert.deepEqual(routeMentionPlan({...o,source_url:'https://example.com'},Date.parse(at)),[]);
+ const corrupt=structuredClone(o);corrupt.evidence.fields.routeDefinitionCandidate.publicationAuthorized=true;
+ assert.deepEqual(routeMentionPlan(corrupt,Date.parse(at)),[]);
 });

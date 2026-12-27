@@ -33,7 +33,41 @@ export function reviewedRobots(robots,path){
  return wildcard?{allowed:matches[0]?.allowed??true,delayMs:delay}:denied;
 }
 export const robotsUrl=b=>new URL('/robots.txt',b.url).href;
-export const allowedUrl=u=>BINDINGS.some(b=>u===b.url||u===robotsUrl(b));
+// Dynamic candidates may only originate from the exact current, server-stored
+// official route observation. They are NOT canonical corridor stops.
+const discoveredBindings=new WeakSet();
+const trustedBinding=b=>BINDINGS.includes(b)||discoveredBindings.has(b);
+export const allowedUrl=(u,b)=>b?trustedBinding(b)&&(u===b.url||u===robotsUrl(b)):BINDINGS.some(x=>u===x.url||u===robotsUrl(x));
+// Documented alias: slug variants in the same authority; do not merge towns
+// with individual places. Names for two discovered links were corroborated
+// against the authority's own page titles, not guessed from prose.
+const officialNames=Object.freeze({
+ 'graenavatn':'Grænavatn',
+ 'stora-eldborg-next-to-geitahlid':'Stóra-Eldborg next to Geitahlíð'
+});
+export function routeMentionPlan(observation,now=Date.now()){
+ const routeBinding=BINDINGS.find(b=>b.kind==='corridor_definition');
+ const route=observation?.evidence?.fields?.routeDefinitionCandidate;
+ if(!routeBinding||observation?.city_id!==routeBinding.cityId||observation?.excursion_id!==routeBinding.excursionId||observation?.stop_id!=='@circuit'||observation?.source_url!==routeBinding.url||observation?.state!=='candidate'||!Number.isFinite(now)||!Number.isFinite(Date.parse(observation.valid_until))||Date.parse(observation.valid_until)<=now||route?.kind!=='official_article_mentions'||route.publicationAuthorized!==false||route.automaticPlacementAllowed!==false||route.orderState!=='article_order_not_routing_order'||!Array.isArray(route.sourceMentions)||route.sourceMentions.length>30)return [];
+ const known=new Map(BINDINGS.filter(b=>b.stopId!=='@circuit'&&new URL(b.url).hostname==='www.visitreykjanes.is').map(b=>[new URL(b.url).pathname.split('/').filter(Boolean).at(-1),b.stopId]));
+ const seen=new Set(),out=[];
+ for(const m of route.sourceMentions){
+  if(typeof m?.label!=='string'||!m.label.trim()||m.label.length>160||/[<>\u0000-\u001f]/.test(m.label)||m.identityReview!=='pending'||!Number.isInteger(m.articlePosition)||m.articlePosition<1||m.articlePosition>30)continue;
+  let u;try{u=new URL(m.sourceUrl);}catch{continue;}
+  if(u.href!==m.sourceUrl||u.origin!=='https://www.visitreykjanes.is'||u.username||u.password||u.search||u.hash||seen.has(u.href))continue;
+  seen.add(u.href);
+  const slug=u.pathname.split('/').filter(Boolean).at(-1);
+  const entry={label:m.label,sourceUrl:u.href,articlePosition:m.articlePosition};
+  if(known.has(slug)&&/^\/en\/(?:place\/|destinations\/nature\/scenic-nature\/|moya\/toy\/index\/place\/)[a-z0-9-]+$/.test(u.pathname)){out.push({...entry,state:'existing_stop_hint',stopId:known.get(slug)});continue;}
+  if(!/^\/en\/place\/[a-z0-9-]{1,60}$/.test(u.pathname)){
+   out.push({...entry,state:'area_or_unclassified_review'});continue;
+  }
+  const b=Object.freeze({cityId:routeBinding.cityId,excursionId:routeBinding.excursionId,stopId:'mention-'+slug,name:Object.hasOwn(officialNames,slug)?officialNames[slug]:m.label,url:u.href,kind:'discovered_stop',articleLabel:m.label,parentSource:routeBinding.url,parentObservedDay:observation.observed_day});
+  discoveredBindings.add(b);
+  out.push({...entry,state:'pending_place_research',stopId:b.stopId,binding:b});
+ }
+ return out;
+}
 const norm=x=>String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase().replace(/\s+/g,' ');
 const clock=x=>typeof x==='string'&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(x);
 const numeric=x=>typeof x==='number'&&Number.isFinite(x);
@@ -50,7 +84,7 @@ const matchesHeading=(html,level,name)=>{
  return [...html.matchAll(re)].filter(m=>norm(visible(m[1]))===norm(name));
 };
 function officialPlaceCoordinates(html,binding){
- if(new URL(binding.url).hostname!=='www.visitreykjanes.is'||binding.kind)return null;
+ if(new URL(binding.url).hostname!=='www.visitreykjanes.is'||binding.kind==='corridor_definition')return null;
  const matches=matchesHeading(html,1,binding.name);
  if(matches.length!==1)return null;
  const start=matches[0].index+matches[0][0].length;
@@ -107,8 +141,8 @@ function lagoonSeason(html){
  return all.every(Boolean)?{seasonal:all.slice(0,4),exceptions:all.slice(4),yearUnspecified:true}:null;
 }
 export function extractOfficial(html,binding,observedAt){
- const base={sourceUrl:binding?.url,observedAt,method:'official_structured_v1',publicationAuthorized:false,liveAccessConfirmed:false,requiresIdentityEntranceAndDateReview:true};
- if(typeof html!=='string'||html.length>1000000||!BINDINGS.includes(binding))return {...base,state:'needs_review',reason:'invalid_binding_or_body'};
+ const base={sourceUrl:binding?.url,observedAt,method:'official_structured_v1',publicationAuthorized:false,liveAccessConfirmed:false,requiresIdentityEntranceAndDateReview:true,...(binding?.kind==='discovered_stop'?{discovery:{parentSource:binding.parentSource,parentObservedDay:binding.parentObservedDay,articleLabel:binding.articleLabel,canonicalStopAuthorized:false}}:{})};
+ if(typeof html!=='string'||html.length>1000000||!trustedBinding(binding))return {...base,state:'needs_review',reason:'invalid_binding_or_body'};
  const fields={};
  if(binding.kind==='corridor_definition'){
   const route=extractRouteMentions(html,binding);if(route)fields.routeDefinitionCandidate=route;
