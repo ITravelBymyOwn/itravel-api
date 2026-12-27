@@ -40,7 +40,8 @@ Deno.serve(async(req:Request)=>{
   for(const binding of [...BINDINGS,...discovered]){
    const filters={city_id:'eq.'+binding.cityId,excursion_id:'eq.'+binding.excursionId,stop_id:'eq.'+binding.stopId};
    if(binding.kind!=='discovered_stop'){
-    const tasks=await rest('mobility_research_queue',{...filters,select:'task_kind,status,source_hint',active:'eq.true',task_kind:binding.kind==='corridor_definition'?'eq.corridor_definition':'in.(public_anchor,access_source)',status:'in.(pending,in_review)'});
+    const taskFilters=binding.kind==='route_service'?{...filters,stop_id:'eq.@circuit'}:filters;
+    const tasks=await rest('mobility_research_queue',{...taskFilters,select:'task_kind,status,source_hint',active:'eq.true',task_kind:binding.kind==='corridor_definition'?'eq.corridor_definition':binding.kind==='route_service'?'eq.route_services':'in.(public_anchor,access_source)',status:'in.(pending,in_review)'});
     if(!Array.isArray(tasks)||!tasks.some(t=>t.source_hint===binding.hint||t.source_hint===binding.url))continue;
    }
    const obs={...filters,adapter:'eq.official_structured_v1'};
@@ -62,6 +63,7 @@ Deno.serve(async(req:Request)=>{
    if(state==='candidate'&&binding.kind!=='discovered_stop'){
     const kinds=[];if(evidence.fields.routeDefinitionCandidate)kinds.push('corridor_definition');if(evidence.fields.placeCoordinatesCandidate)kinds.push('public_anchor');
     if(evidence.fields.weeklyHoursCandidate||evidence.fields.seasonalHoursCandidate)kinds.push('access_source');
+    if(binding.kind==='route_service'&&evidence.fields.routeServiceEvidenceCandidate)await rest('mobility_research_queue',{...filters,stop_id:'eq.@circuit',active:'eq.true',status:'eq.pending',task_kind:'eq.route_services'},{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:'in_review',updated_at:at.toISOString()})});
     if(kinds.length)await rest('mobility_research_queue',{...filters,active:'eq.true',status:'eq.pending',task_kind:'in.('+kinds.join(',')+')'},{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:'in_review',updated_at:at.toISOString()})});
    }
    return output(200,{ok:true,state,stopId:binding.stopId,reason:evidence.reason,publication:'not_published'});

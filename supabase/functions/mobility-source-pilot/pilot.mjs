@@ -9,7 +9,7 @@ export const BINDINGS=Object.freeze([
  ['blue-lagoon','Blue Lagoon','https://www.bluelagoon.com/day-visit/the-blue-lagoon','https://www.bluelagoon.com/en/opening-hours'],
  ['seltun','Seltún','https://www.visitreykjanes.is/en/place/seltun'],
  ['kleifarvatn','Kleifarvatn','https://www.visitreykjanes.is/en/destinations/nature/scenic-nature/kleifarvatn']
-].map(([stopId,name,url,hint])=>Object.freeze({cityId:'IS-reykjavik',excursionId:'reykjanes',stopId,name,url,hint:hint||url})).concat([Object.freeze({cityId:'IS-reykjavik',excursionId:'reykjanes',stopId:'@circuit',name:'A day in Reykjanes',url:'https://www.visitreykjanes.is/en/travel-info/blogg/a-day-in-reykjanes-1',hint:'https://www.visiticeland.com/',kind:'corridor_definition',section:'Our suggested itinerary',sourcePublishedDate:'2024-04-03'})]));
+].map(([stopId,name,url,hint])=>Object.freeze({cityId:'IS-reykjavik',excursionId:'reykjanes',stopId,name,url,hint:hint||url})).concat([Object.freeze({cityId:'IS-reykjavik',excursionId:'reykjanes',stopId:'@circuit',name:'A day in Reykjanes',url:'https://www.visitreykjanes.is/en/travel-info/blogg/a-day-in-reykjanes-1',hint:'https://www.visiticeland.com/',kind:'corridor_definition',section:'Our suggested itinerary',sourcePublishedDate:'2024-04-03'}),Object.freeze({cityId:'IS-reykjavik',excursionId:'reykjanes',stopId:'@services-seltun',name:'Seltún',url:'https://www.visitreykjanes.is/is/afangastadir/nattura/reykjanes/seltun',hint:'https://www.visiticeland.com/',kind:'route_service',relatedStopId:'seltun',sourceLocale:'is'})]));
 export function reviewedRobots(robots,path){
  const denied={allowed:false,delayMs:0};
  if(typeof robots!=="string"||robots.length>50000||!/^\/[a-z0-9_/-]+$/i.test(path))return denied;
@@ -49,7 +49,7 @@ export function routeMentionPlan(observation,now=Date.now()){
  const routeBinding=BINDINGS.find(b=>b.kind==='corridor_definition');
  const route=observation?.evidence?.fields?.routeDefinitionCandidate;
  if(!routeBinding||observation?.city_id!==routeBinding.cityId||observation?.excursion_id!==routeBinding.excursionId||observation?.stop_id!=='@circuit'||observation?.source_url!==routeBinding.url||observation?.state!=='candidate'||!Number.isFinite(now)||!Number.isFinite(Date.parse(observation.valid_until))||Date.parse(observation.valid_until)<=now||route?.kind!=='official_article_mentions'||route.publicationAuthorized!==false||route.automaticPlacementAllowed!==false||route.orderState!=='article_order_not_routing_order'||!Array.isArray(route.sourceMentions)||route.sourceMentions.length>30)return [];
- const known=new Map(BINDINGS.filter(b=>b.stopId!=='@circuit'&&new URL(b.url).hostname==='www.visitreykjanes.is').map(b=>[new URL(b.url).pathname.split('/').filter(Boolean).at(-1),b.stopId]));
+ const known=new Map(BINDINGS.filter(b=>b.stopId!=='@circuit'&&b.kind!=='route_service'&&new URL(b.url).hostname==='www.visitreykjanes.is').map(b=>[new URL(b.url).pathname.split('/').filter(Boolean).at(-1),b.stopId]));
  const seen=new Set(),out=[];
  for(const m of route.sourceMentions){
   if(typeof m?.label!=='string'||!m.label.trim()||m.label.length>160||/[<>\u0000-\u001f]/.test(m.label)||m.identityReview!=='pending'||!Number.isInteger(m.articlePosition)||m.articlePosition<1||m.articlePosition>30)continue;
@@ -125,6 +125,27 @@ export function extractRouteMentions(html,binding){
  if(refs.length<3)return null;
  return {kind:'official_article_mentions',sourcePublishedDate:binding.sourcePublishedDate,sourceMentions:refs,orderState:'article_order_not_routing_order',completeness:'partial_mentions_only',alternativeReview:'required',loopFeasibility:'unknown',serviceDiscovery:'pending',liveAccessConfirmed:false,automaticPlacementAllowed:false,publicationAuthorized:false};
 }
+// Presence evidence only, from specifically reviewed place-page statements.
+function officialServiceEvidence(html,binding){
+ const profile=binding.kind==='route_service'&&binding.stopId==='@services-seltun'
+  ?{locale:'is',related:'seltun',direction:/Leiðarlýsing/iu,checks:[['parking',/Bílastæði við Seltún/iu],['restrooms',/þjónustu- og salernishús/iu]]}
+  :binding.stopId==='seltun'?{locale:'en',related:'seltun',direction:/\bGet directions\b/i,checks:[['parking',/\bLocation:\s*Road 42,\s*parking\b/i]]}
+  :binding.stopId==='brimketill'?{locale:'en',related:'brimketill',direction:/\bGet directions\b/i,checks:[['parking',/\bviewing platform overlooking Brimketill\b[^.!?]{0,100}\bparking lot\b/i]]}:null;
+ if(!profile||!BINDINGS.includes(binding))return null;
+ const headings=matchesHeading(html,1,binding.name);if(headings.length!==1)return null;
+ const start=headings[0].index+headings[0][0].length;
+ const tail=html.slice(start,start+100000);
+ const nextHeading=tail.search(/<h[12]\b/i);
+ const section=visible(nextHeading<0?tail:tail.slice(0,nextHeading));
+ const end=section.match(profile.direction);if(!end||end.index>20000)return null;
+ const body=section.slice(0,end.index);
+ // Abstain on contradictory or temporary facility language anywhere in the
+ // bounded place description. Presence is not availability or operating status.
+ if(/\b(?:closed|no parking|no toilets|no restrooms|temporarily|not available)\b|lokað|ekki|tímabundið/iu.test(body))return null;
+ const candidates=profile.checks.filter(([,pattern])=>pattern.test(body)).map(([capability])=>({capability,relatedStopId:profile.related,sourceLocale:profile.locale,presenceState:'official_mention_only',availability:'unknown',hours:'unknown',accessibility:'unknown',fee:'unknown',coordinates:null,roadAccess:'unknown',detourMinutes:null,automaticPlacementAllowed:false}));
+ if(profile.locale==='is'&&!candidates.some(c=>c.capability==='parking'))return null;
+ return candidates.length?{candidates,coverage:'partial',missingCapabilities:['restrooms','fuel','ev_charging','meal','parking','pharmacy','hospital'].filter(x=>!candidates.some(c=>c.capability===x)),routeFeasibility:'unknown',publicationAuthorized:false}:null;
+}
 function lagoonSeason(html){
  const matches=[...html.matchAll(/<h[1-6]\b[^>]*>([\s\S]{1,250}?)<\/h[1-6]>([\s\S]{0,10000}?)(?=<h[1-6]\b|$)/gi)].filter(m=>norm(plain(m[1]))==='blue lagoon opening hours');
  if(matches.length!==1)return null;
@@ -148,6 +169,8 @@ export function extractOfficial(html,binding,observedAt){
   const route=extractRouteMentions(html,binding);if(route)fields.routeDefinitionCandidate=route;
   return Object.keys(fields).length?{...base,state:'candidate',reason:'route_mentions_require_review',fields}:{...base,state:'needs_review',reason:'no_unambiguous_route_section',fields:{}};
  }
+ const service=officialServiceEvidence(html,binding);if(service)fields.routeServiceEvidenceCandidate=service;
+ if(binding.kind==='route_service')return service?{...base,state:'candidate',reason:'partial_service_presence_requires_review',fields}:{...base,state:'needs_review',reason:'no_unambiguous_service_evidence',fields:{}};
  if(binding.stopId==='blue-lagoon'){
   const hours=lagoonSeason(html);
   if(hours)fields.seasonalHoursCandidate=hours;

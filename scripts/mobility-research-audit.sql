@@ -60,3 +60,19 @@ classified as (
 select c.label,c.source_url,c.article_position,c.kind,c.stop_id,o.state latest_observation_state,o.checked_at,o.valid_until,o.evidence->>'reason' reason
 from classified c left join lateral (select state,checked_at,valid_until,evidence from public.mobility_source_observation o where o.city_id=c.city_id and o.excursion_id=c.excursion_id and o.stop_id=c.stop_id and o.adapter='official_structured_v1' order by observed_day desc limit 1) o on true
 order by c.article_position;
+
+
+-- Service presence: most recent nonexpired evidence per binding, deduped by canonical stop and capability.
+with latest as (
+ select distinct on (city_id,excursion_id,stop_id,adapter) city_id,excursion_id,stop_id,source_url,state,checked_at,valid_until,evidence
+ from public.mobility_source_observation where adapter='official_structured_v1'
+ order by city_id,excursion_id,stop_id,adapter,observed_day desc
+), candidates as (
+ select l.city_id,l.excursion_id,l.source_url,l.checked_at,l.valid_until,c->>'relatedStopId' related_stop,c->>'capability' capability,c->>'sourceLocale' source_locale
+ from latest l cross join lateral jsonb_array_elements(case when jsonb_typeof(l.evidence#>'{fields,routeServiceEvidenceCandidate,candidates}')='array' then l.evidence#>'{fields,routeServiceEvidenceCandidate,candidates}' else '[]'::jsonb end) c
+ where l.state='candidate' and l.valid_until>now() and l.evidence->>'publicationAuthorized'='false'
+ and l.evidence#>>'{fields,routeServiceEvidenceCandidate,publicationAuthorized}'='false'
+ and c->>'automaticPlacementAllowed'='false' and c->>'presenceState'='official_mention_only'
+)
+select city_id,excursion_id,related_stop,capability,count(distinct source_url) evidence_sources,array_agg(distinct source_locale) source_locales,max(checked_at) last_checked,min(valid_until) earliest_expiry
+from candidates group by city_id,excursion_id,related_stop,capability order by city_id,excursion_id,related_stop,capability;

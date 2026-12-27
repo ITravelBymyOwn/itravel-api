@@ -63,3 +63,24 @@ test('stale, wrong-scope, altered or noncandidate route observations abstain',()
  const corrupt=structuredClone(o);corrupt.evidence.fields.routeDefinitionCandidate.publicationAuthorized=true;
  assert.deepEqual(routeMentionPlan(corrupt,Date.parse(at)),[]);
 });
+
+const services=BINDINGS.find(x=>x.kind==='route_service');
+const serviceHtml='<h1>Seltún</h1><p>Bílastæði við Seltún er búið að útbúa nýtt þjónustu- og salernishús</p><a>Leiðarlýsing</a>';
+test('native-language source produces partial service evidence only',()=>{
+ const e=extractOfficial(serviceHtml,services,at),s=e.fields.routeServiceEvidenceCandidate;
+ assert.equal(e.state,'candidate');assert.deepEqual(s.candidates.map(c=>c.capability),['parking','restrooms']);assert.equal(s.coverage,'partial');assert.ok(s.missingCapabilities.includes('fuel'));
+ assert.ok(s.candidates.every(c=>c.relatedStopId==='seltun'&&c.availability==='unknown'&&c.coordinates===null&&c.detourMinutes===null&&!c.automaticPlacementAllowed));assert.equal(s.publicationAuthorized,false);
+});
+test('service parser rejects wrong identity, missing direction, contradictory or hidden statements and copied binding',()=>{
+ for(const html of [serviceHtml.replace('Seltún</h1>','Other</h1>'),serviceHtml.replace('Leiðarlýsing','Other'),serviceHtml.replace('salernishús','salernishús lokað'),serviceHtml.replace('<p>','<script>').replace('</p>','</script>'),serviceHtml.replace('<p>','<h2>Other</h2><p>')])assert.equal(extractOfficial(html,services,at).state,'needs_review');
+ assert.equal(extractOfficial(serviceHtml,{...services},at).state,'needs_review');
+});
+test('ordinary English place observation adds parking only and does not invent toilets',()=>{
+ const b=BINDINGS.find(x=>x.stopId==='seltun'),html='<h1>Seltún</h1><p>Location: Road 42, parking, near Kleifarvatn.</p><a>Get directions</a>';
+ const s=extractOfficial(html,b,at).fields.routeServiceEvidenceCandidate;
+ assert.deepEqual(s.candidates.map(c=>c.capability),['parking']);assert.ok(s.missingCapabilities.includes('restrooms'));
+});
+test('native service binding does not replace existing official Seltún stop identity',()=>{
+ const copy=structuredClone(o);copy.evidence.fields.routeDefinitionCandidate.sourceMentions=[mention('Seltún','https://www.visitreykjanes.is/en/place/seltun',1)];
+ assert.equal(routeMentionPlan(copy,Date.parse(at))[0].stopId,'seltun');
+});
