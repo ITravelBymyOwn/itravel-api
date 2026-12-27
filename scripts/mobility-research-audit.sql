@@ -13,3 +13,10 @@ select jobname,schedule,active from cron.job where jobname in ('itbmo-mobility-r
 select status,start_time,end_time,return_message from cron.job_run_details
 where jobid=(select jobid from cron.job where jobname='itbmo-mobility-research-queue-qa')
 order by start_time desc limit 10;
+
+select stop_id,state,evidence->>'reason' reason,checked_at,valid_until
+from public.mobility_source_observation order by checked_at desc limit 30;
+select jobname,schedule,active from cron.job where jobname='itbmo-mobility-source-pilot-qa';
+select status,start_time,end_time,return_message from cron.job_run_details
+where jobid=(select jobid from cron.job where jobname='itbmo-mobility-source-pilot-qa')
+order by start_time desc limit 10;
