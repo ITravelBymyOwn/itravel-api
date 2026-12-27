@@ -14,6 +14,11 @@
   const language=x=>{const l=String(x||'').toLowerCase().replace(/_/g,'-');return validLocale(l)?l:'en';};
   const L=(dict,lang)=>{const l=language(lang);return dict?.[l]||dict?.[l.split('-')[0]]||dict?.en||'';};
   const copy={
+    workingPublicSearch:localized('Buscar en fuentes públicas','Search public sources','Öffentliche Quellen durchsuchen','Rechercher dans les sources publiques','Pesquisar fontes públicas','Cerca nelle fonti pubbliche'),
+    workingPublicHint:localized('Escribe solo el nombre público de un lugar, o deja el campo vacío para descubrir opciones. No incluyas datos personales, reservas ni notas privadas.','Enter only a public place name, or leave blank to discover options. Do not include personal data, bookings or private notes.','Gib nur den öffentlichen Ortsnamen ein oder lasse das Feld leer. Keine persönlichen Daten, Buchungen oder privaten Notizen.','Saisissez uniquement le nom public d’un lieu ou laissez le champ vide. N’indiquez aucune donnée personnelle, réservation ou note privée.','Introduza apenas o nome público de um local ou deixe em branco. Não inclua dados pessoais, reservas ou notas privadas.','Inserisci solo il nome pubblico di un luogo oppure lascia vuoto. Non includere dati personali, prenotazioni o note private.'),
+    workingPublicSearching:localized('Consultando fuentes…','Checking sources…','Quellen werden geprüft…','Consultation des sources…','A consultar fontes…','Consultazione delle fonti…'),
+    workingPublicUnavailable:localized('No hay coincidencias verificables disponibles por ahora. Puedes añadir el lugar manualmente y continuar.','No verifiable matches are available right now. You can add the place manually and continue.','Derzeit sind keine überprüfbaren Treffer verfügbar. Du kannst den Ort manuell hinzufügen und fortfahren.','Aucune correspondance vérifiable pour le moment. Ajoutez le lieu manuellement et continuez.','Não há resultados verificáveis neste momento. Pode adicionar o local manualmente e continuar.','Al momento nessuna corrispondenza verificabile. Puoi aggiungere il luogo manualmente e continuare.'),
+    workingPublicFound:localized('Consulta completada. Revisa las opciones identificadas.','Search complete. Review the identified options.','Suche abgeschlossen. Prüfe die gefundenen Optionen.','Recherche terminée. Consultez les options identifiées.','Pesquisa concluída. Consulte as opções identificadas.','Ricerca completata. Rivedi le opzioni individuate.'),
     workingTitle:localized('¿Falta algún lugar que quieras visitar?','Missing a place you want to visit?','Fehlt ein Ort, den du besuchen möchtest?','Un lieu que vous souhaitez visiter manque ?','Falta algum local que queira visitar?','Manca un luogo che vuoi visitare?'),
     workingHint:localized('Agrega lugares aunque todavía no tengan foto o ficha completa. Se tendrán en cuenta al personalizar tu itinerario.','Add places even without a photo or complete card. They will be considered when personalizing your itinerary.','Ergänze Orte auch ohne Foto oder vollständige Karte. Sie werden bei der Reiseplanung berücksichtigt.','Ajoutez des lieux même sans photo ni fiche complète. Ils seront pris en compte lors de la personnalisation.','Adicione locais mesmo sem foto ou ficha completa. Serão considerados ao personalizar o itinerário.','Aggiungi luoghi anche senza foto o scheda completa. Saranno considerati nella personalizzazione.'),
     workingResearch:localized('Lugares identificados en fuentes, aún en revisión','Places identified in sources, still under review','In Quellen gefundene Orte, noch in Prüfung','Lieux identifiés dans des sources, encore en cours de vérification','Locais identificados em fontes, ainda em revisão','Luoghi individuati nelle fonti, ancora in verifica'),
@@ -652,15 +657,31 @@
     const existing=getCity(stay.place,stay.countryCode);if(existing)return existing;
     cities.push(c);return c;
   }
-  const requests=new Map(), workingCatalog=new Map();
+  const requests=new Map(), workingCatalog=new Map(), demandCapabilities=new Map();
   const requestKey=stay=>String(stay?.countryCode||'').toUpperCase()+'|'+norm(stay?.place);
   function requestCity(stay){
     const key=requestKey(stay);
     if(!stay?.place||!stay?.countryCode||stay.transitOnly||typeof fetch!=='function')return Promise.resolve(null);
     const previous=requests.get(key);if(previous&&Date.now()<previous.expires)return previous.task;
     const url='/api/destination-suggestions?catalog=1&countryCode='+encodeURIComponent(stay.countryCode)+'&q='+encodeURIComponent(stay.place);
-    const task=fetch(url,{method:'POST',headers:{Accept:'application/json'},signal:AbortSignal.timeout(4500)}).then(r=>r.ok?r.json():null).then(r=>{if(Array.isArray(r?.workingCards))workingCatalog.set(key,r.workingCards.filter(c=>/^Q[1-9][0-9]*$/.test(c?.id)&&validText(c?.name)&&c.source==='https://www.wikidata.org/wiki/'+c.id).slice(0,30));const city=r?.city?registerCity(r.city,stay):null;if(city)workingCatalog.delete(key);return city;}).catch(()=>null);
+    const task=fetch(url,{method:'POST',headers:{Accept:'application/json'},signal:AbortSignal.timeout(4500)}).then(r=>r.ok?r.json():null).then(r=>{if(Array.isArray(r?.workingCards)){const prior=workingCatalog.get(key)||[],cards=r.workingCards.filter(c=>/^Q[1-9][0-9]*$/.test(c?.id)&&validText(c?.name)&&c.source==='https://www.wikidata.org/wiki/'+c.id);const ids=new Set(prior.map(c=>c.id));workingCatalog.set(key,[...prior,...cards.filter(c=>!ids.has(c.id))].slice(0,30));}const city=r?.city?registerCity(r.city,stay):null;if(city)workingCatalog.delete(key);return city;}).catch(()=>null);
     requests.set(key,{task,expires:Date.now()+60000});return task;
+  }
+  function catalogDemandCapability(stay){
+    if(!stay?.place||!stay?.countryCode||stay.transitOnly||typeof fetch!=='function')return Promise.resolve(false);
+    const key=requestKey(stay),prior=demandCapabilities.get(key);
+    if(prior&&Date.now()<prior.expires)return prior.task;
+    const url='/api/destination-suggestions?catalog=1&countryCode='+encodeURIComponent(stay.countryCode)+'&q='+encodeURIComponent(stay.place);
+    const task=fetch(url,{headers:{Accept:'application/json'},signal:AbortSignal.timeout(4500)}).then(r=>r.ok?r.json():null).then(r=>r?.demandEnabled===true).catch(()=>false);
+    demandCapabilities.set(key,{task,expires:Date.now()+60000});return task;
+  }
+  async function searchPublicCatalog(stay,place){
+    if(stay?.transitOnly||!stay?.countryCode||!stay?.place)return [];
+    const key=requestKey(stay),url='/api/destination-suggestions?catalog=1&research=1&countryCode='+encodeURIComponent(stay.countryCode)+'&q='+encodeURIComponent(stay.place);
+    const r=await fetch(url,{method:'POST',headers:{Accept:'application/json','Content-Type':'application/json'},body:JSON.stringify({publicSearch:true,place}),signal:AbortSignal.timeout(20000)}).then(x=>x.ok?x.json():null).catch(()=>null);
+    const cards=Array.isArray(r?.workingCards)?r.workingCards.filter(c=>/^Q[1-9][0-9]*$/.test(c?.id)&&validText(c?.name)&&c.source==='https://www.wikidata.org/wiki/'+c.id).slice(0,8):[];
+    if(cards.length){const prior=workingCatalog.get(key)||[];const ids=new Set(cards.map(c=>c.id));workingCatalog.set(key,[...cards,...prior.filter(c=>!ids.has(c.id))].slice(0,30));}
+    return cards;
   }
   // All entry points can resume independently from a saved journey.
   function loadCityForPanel(host,stay,lang,remount){
@@ -1099,7 +1120,9 @@
     const input=make('input'),add=make('button',L(copy.workingAdd,lang)),list=make('div',null,'sj-grid'),research=make('div');
     input.type='text';input.maxLength=120;input.placeholder=L(copy.workingPlaceholder,lang);input.setAttribute('aria-label',input.placeholder);
     add.type='button';const count=make('p',null,'sj-note');count.setAttribute('aria-live','polite');
-    panel.append(input,add,count,list,research);host.append(panel);
+    const publicControls=make('div'),publicSearch=make('button',L(copy.workingPublicSearch,lang)),publicHint=make('p',L(copy.workingPublicHint,lang),'sj-note'),publicStatus=make('p',null,'sj-note');
+    publicControls.hidden=true;publicSearch.type='button';publicStatus.setAttribute('role','status');publicStatus.setAttribute('aria-live','polite');publicControls.append(publicHint,publicSearch,publicStatus);
+    panel.append(input,add,publicControls,count,list,research);host.append(panel);
     const render=()=>{
       list.replaceChildren();count.textContent=names.length+'/15 · '+L(copy.workingLimit,lang);add.disabled=names.length>=15;
       for(const name of names){const match=workingMatch(stay,name,sourceIds.get(norm(name))),c=match?card(match.item,match.city,lang):make('div',null,'sj-card'),remove=make('button',L(copy.workingRemove,lang));remove.type='button';remove.onclick=()=>{names.splice(names.indexOf(name),1);sourceIds.delete(norm(name));save();};if(!match)c.append(make('strong',name));c.append(make('p',L(match?copy.workingUpdated:copy.workingSaved,lang),'sj-note'),remove);list.append(c);}
@@ -1116,8 +1139,14 @@
     const save=()=>{if(stay.transitOnly||identity!==stayIdentity(stay))return;onChange?.({identity,names:[...names],sourceIds:Object.fromEntries(sourceIds)});render();};
     const insert=(value,qid)=>{const name=cleanWorkingName(value);if(!name||names.length>=15||names.some(n=>norm(n)===norm(name)))return;names.push(name);if(typeof qid==='string'&&/^Q[1-9][0-9]*$/.test(qid))sourceIds.set(norm(name),qid);input.value='';save();};
     add.onclick=()=>insert(input.value);input.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();insert(input.value);}});
+    const active=()=>host.isConnected&&panel.isConnected&&!stay.transitOnly&&identity===stayIdentity(stay);
+    const capability=()=>catalogDemandCapability(stay).then(enabled=>{if(active())publicControls.hidden=!enabled;});
+    publicSearch.onclick=async()=>{if(!active()||publicControls.hidden||publicSearch.disabled)return;const value=input.value.trim();if(value.length>120||/[\x00-\x1f\x7f]/.test(value))return;publicSearch.disabled=true;publicStatus.textContent=L(copy.workingPublicSearching,lang);
+      const cards=await searchPublicCatalog({place:stay.place,countryCode:stay.countryCode,transitOnly:stay.transitOnly},value);
+      if(!active())return;publicSearch.disabled=false;publicStatus.textContent=L(cards.length?copy.workingPublicFound:copy.workingPublicUnavailable,lang);render();
+    };
     render();
-    const refresh=()=>{if(!getCity(stay.place,stay.countryCode))requestCity({place:stay.place,countryCode:stay.countryCode}).then(()=>{if(host.isConnected&&panel.isConnected&&!stay.transitOnly&&identity===stayIdentity(stay))render();});};refresh();panel.addEventListener('toggle',()=>{if(panel.open)refresh();});
+    const refresh=()=>{if(!getCity(stay.place,stay.countryCode))requestCity({place:stay.place,countryCode:stay.countryCode}).then(()=>{if(active())render();});if(panel.open)capability();};refresh();panel.addEventListener('toggle',()=>{if(panel.open)refresh();});
     return true;
   }
   const routeTextFields=['mustDo','lodgingText','reservations','avoid','notes'];

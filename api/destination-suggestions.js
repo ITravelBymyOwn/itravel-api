@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { workingCatalogCards } from "./_lib/catalog-working-cards.mjs";
+import { demandEnabled, handlePublicDemand, parsePublicSearch } from "./_lib/catalog-demand-http.mjs";
 
 /*
   ITBMO Destinations V2 — bilingual global autocomplete.
@@ -161,13 +162,30 @@ async function smartCatalog(req,res){
     if(!lookup.ok)throw Error("lookup");
     const row=(await lookup.json())[0];
     if(row&&normalizeSearch(row.city_name)!==normalizeSearch(canonical))return res.status(200).json({ok:false,status:"unresolved"});
-    if(row?.status==="published")return res.status(200).json({ok:true,status:"published",city:row.payload});
-    if(req.method==="GET")return res.status(200).json({ok:true,status:row?.status||"missing"});
+    const enabled=demandEnabled(process.env);
+    const explicit=String(req.query?.research||'')==='1';
+    if(explicit){
+      // Never let an unauthenticated arbitrary body trigger discovery while off.
+      if(req.method!=="POST")return res.status(405).json({ok:false,status:"invalid"});
+      if(!enabled)return res.status(200).json({ok:false,status:"disabled",workingCards:[]});
+      if(!parsePublicSearch(req.body))return res.status(400).json({ok:false,status:"invalid",workingCards:[]});
+      // Existing user enqueue contract is the only way to register a missing city.
+      // Published cities may supplement missing places without modifying approval.
+      if(!row||row.status==="queued"){
+        const enqueue=await fetch(qa+"/rest/v1/rpc/smart_catalog_enqueue",{method:"POST",headers,body:JSON.stringify({p_id:id,p_country:country,p_city:canonical}),signal:AbortSignal.timeout(1800)});
+        if(!enqueue.ok)throw Error("enqueue");
+        const state=await enqueue.json();
+        if(state!=="queued"&&state!=="review"&&state!=="published"&&state!=="researching")return res.status(200).json({ok:false,status:state==="daily_limit"?"daily_limit":"unavailable",workingCards:[]});
+      }
+      return res.status(200).json(await handlePublicDemand({canonical:{id,name:canonical,country},body:req.body,env:process.env}));
+    }
+    if(row?.status==="published")return res.status(200).json({ok:true,status:"published",city:row.payload,demandEnabled:enabled});
+    if(req.method==="GET")return res.status(200).json({ok:true,status:row?.status||"missing",demandEnabled:enabled});
     if(req.method!=="POST")return res.status(405).json({ok:false,status:"invalid"});
-    if(row&&row.status!=="queued")return res.status(200).json({ok:true,status:row.status,workingCards:row.status==="review"?workingCatalogCards(row.payload):[]});
+    if(row&&row.status!=="queued")return res.status(200).json({ok:true,status:row.status,workingCards:row.status==="review"?workingCatalogCards(row.payload):[],demandEnabled:enabled});
     const enqueue=await fetch(qa+"/rest/v1/rpc/smart_catalog_enqueue",{method:"POST",headers,body:JSON.stringify({p_id:id,p_country:country,p_city:canonical}),signal:AbortSignal.timeout(1800)});
     if(!enqueue.ok)throw Error("enqueue");
-    return res.status(200).json({ok:true,status:await enqueue.json()});
+    return res.status(200).json({ok:true,status:await enqueue.json(),demandEnabled:enabled});
   }catch(_){return res.status(200).json({ok:false,status:"unavailable"});}
 }
 

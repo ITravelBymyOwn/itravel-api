@@ -62,6 +62,20 @@ schedule_completion as (
  from schedule_classified group by source_qid
 ),
 city_counts as (select status,count(*) n from public.smart_catalog_cities group by status),
+country_coverage as (
+ select country_code,count(*) total,
+ count(*) filter(where status='published') published,
+ count(*) filter(where status='review') researched,
+ count(*) filter(where status='queued' and attempt_count<3 and coalesce(retry_after,now())<=now()) eligible_pending
+ from public.smart_catalog_cities group by country_code
+),
+queue_coverage as (
+ select count(*) filter(where status='queued' and attempt_count<3 and coalesce(retry_after,now())<=now()) eligible,
+ count(*) filter(where status='queued' and (attempt_count>=3 or coalesce(retry_after,now())>now())) delayed_or_exhausted,
+ count(*) filter(where seed_qid is not null and created_at>=date_trunc('day',now() at time zone 'UTC') at time zone 'UTC') seeded_today,
+ count(*) filter(where status='review' and seed_qid is not null and payload->>'cityQid' is distinct from seed_qid) seed_identity_mismatches
+ from public.smart_catalog_cities
+),
 photo_counts as (select status,count(*) n from public.smart_catalog_photo_queue group by status),
 review as (select payload from public.smart_catalog_cities where status='review'),
 quality as (select payload->'qualitySummary' q from review),
@@ -96,13 +110,28 @@ storage_usage as (select count(*) objects,coalesce(sum((metadata->>'size')::bigi
 select jsonb_build_object(
  'checked_at',now(),
  'city_statuses',(select jsonb_object_agg(status,n) from city_counts),
+ 'global_coverage',jsonb_build_object(
+   'country_codes',(select count(*) from country_coverage),
+   'one_destination',(select count(*) from country_coverage where total=1),
+   'up_to_three',(select count(*) from country_coverage where total<=3),
+   'up_to_five',(select count(*) from country_coverage where total<=5),
+   'without_researched',(select count(*) from country_coverage where researched+published=0),
+   'without_eligible_pending',(select count(*) from country_coverage where eligible_pending=0),
+   'queue',(select to_jsonb(queue_coverage) from queue_coverage),
+   'floor',300,'target',450,'daily_global_seed_cap',160,
+   'suggested_refill',(select greatest(0,least(450-eligible,160-seeded_today)) from queue_coverage),
+   'coverage_review_shortlist',(select coalesce(jsonb_agg(to_jsonb(x)),'[]'::jsonb) from (
+      select * from country_coverage where eligible_pending=0 order by total,researched+published,country_code limit 25
+   ) x)
+ ),
+
  'photo_statuses',(select jsonb_object_agg(status,n) from photo_counts),
  'draft_photo_evidence',(select jsonb_build_object('candidates_with_filename',count(*) filter(where nullif(item->>'photoCandidate','') is not null),'with_photo_metadata',count(*) filter(where jsonb_typeof(item->'photoEvidence')='object'),'license_and_author_signals',count(*) filter(where nullif(item->'photoEvidence'->>'licenseUrl','') is not null and nullif(item->'photoEvidence'->>'authorMetadata','') is not null),'ready',count(*) filter(where item->'photoEvidence'->>'status'='ready')) from review_photo_candidates),
  'control',(select to_jsonb(control) from control),
  'cron_dispatch',(select jsonb_agg(to_jsonb(jobs)) from jobs),
  'language_coverage',(select jsonb_agg(to_jsonb(language_coverage) order by lang) from language_coverage),
  'published_language_gaps',(select coalesce(jsonb_agg(to_jsonb(published_language_gaps)),'[]'::jsonb) from published_language_gaps),
- 'languages_pending_refresh',(select count(*) from review,control where not(to_jsonb(catalog_languages) <@ coalesce(payload->'requestedLanguages','["es","en","de","fr","pt","it"]'::jsonb))),
+ 'languages_pending_refresh',(select count(*) from review,control where not(to_jsonb(catalog_languages) <@ coalesce(nullif(payload->'requestedLanguages','null'::jsonb),'[]'::jsonb))),
  'languages_exhausted',(select count(*) from review,control where payload->'languageBackfill'->>'signature'=array_to_string(catalog_languages,',') and (payload->'languageBackfill'->>'state'='needs_review' or (payload->'languageBackfill'->>'attempts')::int>=3 and payload->'languageBackfill'->>'state' in ('running','retry'))),
  'drafts',jsonb_build_object(
   'assessed',(select coalesce(sum((q->>'assessed')::int),0) from quality),
@@ -176,7 +205,8 @@ select jsonb_build_object(
    'backfill_pending',(select count(*) from public.smart_catalog_cities where status='review' and coalesce(payload->'mobilitySummary'->>'version','')<>'1')),
  'database_bytes',pg_database_size(current_database()),
  'alerts',jsonb_build_object(
-  'refill_queue',coalesce((select n from city_counts where status='queued'),0)<300,
+  'refill_queue',(select eligible<300 from queue_coverage),
+  'below_operating_target',(select eligible<450 from queue_coverage),
   'missing_or_disabled_cron',(select count(*) from jobs where active)<6 or exists(select 1 from jobs where not active),
   'cron_dispatch_failures',(select coalesce(sum(failed_dispatches_24h),0) from jobs)>0,
   'city_claim_stale',coalesce((select budget_day=current_date and attempts_today<effective_city_daily_limit and (last_city_claim_at is null or last_city_claim_at<now()-interval '60 minutes') from control),false),
