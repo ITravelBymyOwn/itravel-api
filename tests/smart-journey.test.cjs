@@ -694,3 +694,5 @@ test('research cards expose only source-grounded identity and descriptive fields
  assert.deepEqual(workingCatalogCards({...payload,countryQid:'Q9'}),[]);
  assert.deepEqual(workingCatalogCards({...payload,candidates:[{...candidate,source:'https://evil.example'}]}),[]);
 });
+
+test('a provisional name can render a published card after the city becomes available without removing the choice',()=>{const item=ice.attractions[0],stay={place:'Reykjavík',countryCode:'IS',workingAttractions:{identity:'IS:reykjavik',names:[item.name]}};assert.equal(engine.workingMatch(stay,item.name).item,item);assert.equal(engine.workingMatch({...stay,countryCode:'GB'},item.name),null);assert.equal(engine.workingMatch(stay,item.name,'Q999999999'),null);assert.deepEqual(engine.workingNames(stay),[item.name]);});
