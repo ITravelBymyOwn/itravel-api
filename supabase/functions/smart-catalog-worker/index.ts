@@ -1,4 +1,5 @@
 import { researchWithFallback, researchCatalogPhoto, researchDraftPhoto, enrichResearchPayload, validateCatalogPhotoIdentity, rehydrateLegacyPayload, enrichOperationalPayload, catalogLanguages, requestedCatalogLanguages, refreshCatalogLanguages, runMobilityBackfill } from "./research.mjs";
+import { runDemandMerge } from "./demand-merge.mjs";
 const QA="https://gpfoqnnznncqisunmrlc.supabase.co";
 const respond=(status:number,data:unknown)=>new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
 Deno.serve(async (req:Request)=>{
@@ -170,14 +171,42 @@ Deno.serve(async (req:Request)=>{
       }
     });
   }
+  async function demandBackfill(){
+    const headers={apikey:key!,Authorization:"Bearer "+key!,"Content-Type":"application/json"};
+    const rest=async(path:string,params:Record<string,string>,init:RequestInit={})=>{
+      const r=await fetch(QA+"/rest/v1/"+path+"?"+new URLSearchParams(params),{...init,headers:{...headers,...init.headers},signal:AbortSignal.timeout(6000)});
+      if(!r.ok)throw Error("demand_rest_"+r.status);
+      return r.status===204?null:r.json();
+    };
+    const cfg=await rest("smart_catalog_worker_control",{select:"catalog_languages",id:"eq.true"});
+    if(!Array.isArray(cfg)||cfg.length!==1||!Array.isArray(cfg[0].catalog_languages))throw Error("demand_language_registry");
+    return runDemandMerge({
+      registry:cfg[0].catalog_languages,
+      list:async(limit:number)=>rest("smart_catalog_demand_items",{select:"city_id,qid,city_qid,country_qid,candidate,status,updated_at,smart_catalog_cities!inner(status)",status:"eq.review","smart_catalog_cities.status":"eq.review",order:"created_at.asc,city_id.asc,qid.asc",limit:String(limit)}),
+      read:async(id:string)=>{
+        const rows=await rest("smart_catalog_cities",{select:"id,status,payload,seed_qid,updated_at",id:"eq."+id,status:"eq.review",limit:"2"});
+        return Array.isArray(rows)&&rows.length===1?rows[0]:null;
+      },
+      save:async(row:any,payload:any)=>{
+        const rows=await rest("smart_catalog_cities",{id:"eq."+row.id,status:"eq.review",updated_at:"eq."+row.updated_at,select:"id"},{method:"PATCH",headers:{Prefer:"return=representation"},body:JSON.stringify({payload,updated_at:new Date().toISOString()})});
+        return Array.isArray(rows)&&rows.length===1&&rows[0].id===row.id;
+      },
+      mark:async(row:any,state:string)=>{
+        const rows=await rest("smart_catalog_demand_items",{city_id:"eq."+row.city_id,qid:"eq."+row.qid,status:"eq.review",updated_at:"eq."+row.updated_at,select:"qid"},{method:"PATCH",headers:{Prefer:"return=representation"},body:JSON.stringify({status:state,updated_at:new Date().toISOString()})});
+        return Array.isArray(rows)&&rows.length===1&&rows[0].qid===row.qid;
+      }
+    });
+  }
   const [city,photo]=await Promise.allSettled([cityWork(),photoWork()]);
   const result=(r:PromiseSettledResult<unknown>)=>r.status==="fulfilled"?r.value:{status:"retry_later",reason:r.reason instanceof Error&&/^rpc_[0-9]{3}$/.test(r.reason.message)?r.reason.message:"worker_error"};
   if(city.status==="fulfilled"&&(city.value as {status:string}).status==="unauthorized")return respond(401,{ok:false});
   // The SQL claim authenticates the token before returning these statuses.
   // Unauthorized, busy, failed and active city research do not enter backfill.
   let mobility:unknown={status:"not_scheduled"};
+  let demand:unknown={status:"not_scheduled"};
   if(city.status==="fulfilled"&&["pace_wait","daily_limit","idle"].includes((city.value as {status:string}).status)){
     try{mobility=await mobilityBackfill();}catch(_){mobility={status:"retry_later",reason:"mobility_backfill_error"};}
+    try{demand=await demandBackfill();}catch(_){demand={status:"retry_later",reason:"demand_backfill_error"};}
   }
-  return respond(city.status==="rejected"&&photo.status==="rejected"?503:200,{ok:city.status==="fulfilled"||photo.status==="fulfilled",city:result(city),photo:result(photo),mobility});
+  return respond(city.status==="rejected"&&photo.status==="rejected"?503:200,{ok:city.status==="fulfilled"||photo.status==="fulfilled",city:result(city),photo:result(photo),mobility,demand});
 });

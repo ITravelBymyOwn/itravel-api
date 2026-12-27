@@ -245,6 +245,12 @@ export function enrichResearchPayload(payload,{countryQid=null,observedAt=null,l
  if(payload?.status!=='review'||!Array.isArray(payload.candidates))return payload;
  const context={cityQid:payload.cityQid,method:payload.method,countryQid,observedAt,languages};
  const candidates=payload.candidates.map(x=>x?.status==='review'&&x?.cardDraft?.status==='review'&&!x.cardDraft.reviewedAt&&!x.cardDraft.approvedAt&&!['minutes','season','booking','accessibility','hours','photo'].some(k=>x.cardDraft[k]!=null)?enrichCandidate(x,context):x);
+ return summarizeReviewPayload({...payload,candidates},{countryQid,observedAt,languages});
+}
+// Recompute aggregate fields without changing existing card evidence.
+export function summarizeReviewPayload(payload,{countryQid=null,observedAt=null,languages=LANGS}={}){
+ languages=catalogLanguages(languages);
+ const candidates=payload.candidates;
  const qualities=candidates.map(x=>x.cardDraft?.quality).filter(Boolean);
  const derived=extractServices(candidates,{cityQid:payload.cityQid,countryQid:countryQid||payload.countryQid,observedAt});
  const carried=Array.isArray(payload.serviceCandidates)?payload.serviceCandidates:[];

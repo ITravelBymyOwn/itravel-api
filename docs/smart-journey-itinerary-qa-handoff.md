@@ -67,3 +67,8 @@
 - Remaining acceptance: verify preview deployment/browser and downstream generation with incomplete catalog; add canonical POI-level demand resolution for user-entered names and on-demand research for wholly unresearched cities before asserting global automatic card completion. The city-level research queue alone is not a guarantee of individual card publication. Existing QA-only gate and background publishing requirements remain unchanged.
 
 - Follow-up: selected research cards retain canonical source QID in the trip. When reviewed data becomes published, exact source matches or (for manual names) unambiguous exact attraction names in the same city hydrate the existing selection, preserving traveler intent. 75 local tests passed; end-to-end UI validation still required.
+
+
+## Revalidación 27 dic 2026
+- Consulta QA: 849 review, 428 pendientes elegibles, 7 publicados, 11.787 filas de trabajo de tarjeta, 0 circuitos remotos en payload con paradas y 0 filas de preview con colocación automática permitida. 6 cron catálogo y 2 de movilidad activos. No confundir circuito estático Reykjanes o fixtures con cobertura remota mundial.
+- Regresión del planner exacto (hash eea31c0c507ec25ef2def066a44492b3125e640a), Smart Journey y adaptadores: 99/99 pruebas locales. No hay validación E2E del navegador ni proveedor de movilidad habilitado; requeridos anclas, tiempos de red y acceso por fecha, servicios de ruta, integración de contexto y generación, escenarios e idiomas reales. No afirmar que la construcción de recorridos esté completa.

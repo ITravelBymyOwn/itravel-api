@@ -110,6 +110,12 @@ storage_usage as (select count(*) objects,coalesce(sum((metadata->>'size')::bigi
 select jsonb_build_object(
  'checked_at',now(),
  'city_statuses',(select jsonb_object_agg(status,n) from city_counts),
+ 'demand_backlog',jsonb_build_object(
+   'states',(select coalesce(jsonb_object_agg(status,n),'{}'::jsonb) from (select status,count(*) n from public.smart_catalog_demand_items group by status) d),
+   'eligible_review_city',(select count(*) from public.smart_catalog_demand_items d join public.smart_catalog_cities c on c.id=d.city_id where d.status='review' and c.status='review'),
+   'published_city_separate_review',(select count(*) from public.smart_catalog_demand_items d join public.smart_catalog_cities c on c.id=d.city_id where d.status='review' and c.status='published'),
+   'queued_city_waiting',(select count(*) from public.smart_catalog_demand_items d join public.smart_catalog_cities c on c.id=d.city_id where d.status='review' and c.status='queued')
+ ),
  'global_coverage',jsonb_build_object(
    'country_codes',(select count(*) from country_coverage),
    'one_destination',(select count(*) from country_coverage where total=1),
