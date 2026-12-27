@@ -437,3 +437,28 @@ test('draft photo identity must be unique, source-backed and still in review',as
  const wrong=await researchDraftPhoto(job,payload,{api:async(url,params)=>{assert.equal(params.action,'wbgetentities');return {entities:{Q101:{id:'Q101',claims:{P17:[{mainsnak:{datavalue:{value:{id:'Q30'}}}}]}}}};}});
  assert.equal(wrong.reason,'country_unverified');
 });
+
+test('legacy absent language ledger researches active registry rather than assuming it is complete',async()=>{
+ const {BASE_LANGUAGES,requestedCatalogLanguages,catalogLanguages,refreshCatalogLanguages}=await import('../supabase/functions/smart-catalog-worker/research.mjs');
+ assert.deepEqual(requestedCatalogLanguages(undefined),[]);
+ assert.deepEqual(requestedCatalogLanguages(null),[]);
+ assert.deepEqual(requestedCatalogLanguages([]),[]);
+ assert.throws(()=>catalogLanguages([]));
+ assert.deepEqual(requestedCatalogLanguages(BASE_LANGUAGES),BASE_LANGUAGES);
+ const c=candidate({id:'Q123',labels:{en:{value:'Fixture museum'}},descriptions:{en:{value:'Existing fixture text'}}});
+ c.cardDraft.hours='manual';c.cardDraft.photo={id:'existing'};c.cardDraft.quality={missingLanguages:[],fallbackLanguages:[],planningGaps:[],hardBlockers:[],stage:'editorial_review'};
+ const registry=[...BASE_LANGUAGES,'ja'];
+ let calls=0;
+ const source=async(_,params)=>{calls++;assert.equal(params.ids,'Q123');assert.equal(params.languages,registry.join('|'));return {entities:{Q123:{id:'Q123',labels:{es:{value:'Museo de prueba'}},descriptions:{es:{value:'Descripción de prueba'}}}}};};
+ const r=await refreshCatalogLanguages({status:'review',candidates:[c]},registry,{api:source});
+ assert.deepEqual(r.requestedLanguages,registry);assert.equal(calls,1);
+ assert.equal(r.candidates[0].cardDraft.description.es,'Descripción de prueba');
+ assert.equal(r.candidates[0].cardDraft.description.en,'Existing fixture text');
+ assert.equal(r.candidates[0].cardDraft.hours,'manual');assert.equal(r.candidates[0].cardDraft.photo.id,'existing');
+ assert.equal(r.candidates[0].cardDraft.quality.readyForPublication,false);
+ await refreshCatalogLanguages(r,registry,{api:async()=>{throw Error('unexpected redundant call');}});
+ const pending=await refreshCatalogLanguages({status:'review',candidates:[c]},registry,{api:async()=>({entities:{}})});
+ assert.deepEqual(pending.requestedLanguages,[]);assert.equal(pending.languageRefreshResult.pending,1);
+ const resumed=await refreshCatalogLanguages(pending,registry,{api:source});
+ assert.deepEqual(resumed.requestedLanguages,registry);assert.equal(calls,2);
+});

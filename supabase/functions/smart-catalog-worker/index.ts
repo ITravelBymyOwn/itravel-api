@@ -1,4 +1,4 @@
-import { researchWithFallback, researchCatalogPhoto, researchDraftPhoto, enrichResearchPayload, validateCatalogPhotoIdentity, rehydrateLegacyPayload, enrichOperationalPayload, catalogLanguages, refreshCatalogLanguages, runMobilityBackfill } from "./research.mjs";
+import { researchWithFallback, researchCatalogPhoto, researchDraftPhoto, enrichResearchPayload, validateCatalogPhotoIdentity, rehydrateLegacyPayload, enrichOperationalPayload, catalogLanguages, requestedCatalogLanguages, refreshCatalogLanguages, runMobilityBackfill } from "./research.mjs";
 const QA="https://gpfoqnnznncqisunmrlc.supabase.co";
 const respond=(status:number,data:unknown)=>new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
 Deno.serve(async (req:Request)=>{
@@ -36,7 +36,7 @@ Deno.serve(async (req:Request)=>{
         const row=rows[0],prev=row.payload;
         if(prev?.status!=="review"||prev.approvedAt||prev.reviewedAt||!Array.isArray(prev.candidates)||prev.candidates.length>25)return respond(409,{ok:false,reason:"not_eligible"});
         const signature=languages.join(","),old=prev.languageBackfill?.signature===signature?prev.languageBackfill:null;
-        const prior=catalogLanguages(prev.requestedLanguages);
+        const prior=requestedCatalogLanguages(prev.requestedLanguages);
         if(languages.every(l=>prior.includes(l)))return respond(200,{ok:true,reason:"already_requested",languages});
         if((old?.attempts||0)>=3||old?.state==="needs_review"||old?.state==="complete"||old?.nextAttemptAt&&Date.parse(old.nextAttemptAt)>Date.now())return respond(200,{ok:true,reason:"retry_wait"});
         const now=new Date(),attempts=(old?.attempts||0)+1,nextAttemptAt=new Date(now.getTime()+86400000).toISOString();

@@ -7,6 +7,12 @@ export function catalogLanguages(value=BASE_LANGUAGES){
  if(!Array.isArray(value)||value.length<1||value.length>30||!value.includes('en')||new Set(value).size!==value.length||value.some(x=>typeof x!=='string'||!/^([a-z]{2,3})(-[a-z0-9]{2,8}){0,2}$/.test(x)))throw Error('invalid_catalog_languages');
  return [...value];
 }
+// The active registry must be valid; absence of a historical requested-language
+// ledger is not evidence that any language was previously researched.
+export function requestedCatalogLanguages(value){
+ if(value==null||(Array.isArray(value)&&value.length===0))return [];
+ return catalogLanguages(value);
+}
 // Capability taxonomy is separate from the attraction taxonomy and locale.
 // Exact Wikidata classes only: these are discovery hints, not operating facts.
 export const SERVICE_TYPES=Object.freeze({
@@ -479,7 +485,7 @@ export async function rehydrateLegacyPayload(payload,countryCode,{api=getApi,obs
 export async function refreshCatalogLanguages(payload,configured,{api=getApi}={}){
  const languages=catalogLanguages(configured);
  if(payload?.status!=='review'||!Array.isArray(payload.candidates)||payload.candidates.length>25||payload.approvedAt||payload.reviewedAt)return null;
- const previous=catalogLanguages(payload.requestedLanguages||BASE_LANGUAGES);
+ const previous=requestedCatalogLanguages(payload.requestedLanguages);
  const added=languages.filter(l=>!previous.includes(l));
  if(!added.length)return {...payload,requestedLanguages:[...new Set([...previous,...languages])]};
  const eligible=x=>x?.status==='review'&&x.cardDraft?.status==='review'&&!x.cardDraft.reviewedAt&&!x.cardDraft.approvedAt&&qid(x.qid)&&x.source==='https://www.wikidata.org/wiki/'+x.qid&&x.cardDraft.id===x.qid.toLowerCase();
