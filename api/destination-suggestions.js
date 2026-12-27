@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
+import { workingCatalogCards } from "./_lib/catalog-working-cards.mjs";
 
 /*
   ITBMO Destinations V2 — bilingual global autocomplete.
@@ -163,7 +164,7 @@ async function smartCatalog(req,res){
     if(row?.status==="published")return res.status(200).json({ok:true,status:"published",city:row.payload});
     if(req.method==="GET")return res.status(200).json({ok:true,status:row?.status||"missing"});
     if(req.method!=="POST")return res.status(405).json({ok:false,status:"invalid"});
-    if(row)return res.status(200).json({ok:true,status:row.status});
+    if(row&&row.status!=="queued")return res.status(200).json({ok:true,status:row.status,workingCards:row.status==="review"?workingCatalogCards(row.payload):[]});
     const enqueue=await fetch(qa+"/rest/v1/rpc/smart_catalog_enqueue",{method:"POST",headers,body:JSON.stringify({p_id:id,p_country:country,p_city:canonical}),signal:AbortSignal.timeout(1800)});
     if(!enqueue.ok)throw Error("enqueue");
     return res.status(200).json({ok:true,status:await enqueue.json()});
