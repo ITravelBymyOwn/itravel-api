@@ -663,3 +663,34 @@ test('same-day transit connection rejects leaving before arrival, allows chronol
  next.departureTime='15:00';assert.ok(f._tripStoryValidate_({stays:[st,next],ended:true}).some(x=>x.code==='MOVE_CONNECTION_OVERLAP'));
  next.departureTime='16:00';assert.ok(!f._tripStoryValidate_({stays:[st,next],ended:true}).some(x=>x.code==='MOVE_CONNECTION_OVERLAP'));
 });
+
+test('provisional choices survive serialization and seed the itinerary without a published city',()=>{
+ const st={place:'Example town',countryCode:'GB',workingAttractions:{identity:'GB:example town',names:['Market','Museum','museum','\nHistoric street']}};
+ const restored=JSON.parse(JSON.stringify(st));assert.deepEqual(engine.workingNames(restored),['Market','museum','Historic street']);
+ assert.match(engine.routePreferenceSeed([restored],st.place).mustDo,/Market/);
+ assert.equal(engine.routePreferenceSeed([{...restored,transitOnly:true}],st.place).mustDo,undefined);
+ assert.deepEqual(engine.workingNames({...restored,countryCode:'US'}),[]);
+ assert.deepEqual(engine.routePreferenceSeed([restored,{...restored,countryCode:'US'}],st.place),{});
+});
+test('provisional choices coexist with reviewed attraction selections and merge by normalized name',()=>{
+ const item=ice.attractions[0],st={place:'Reykjavík',countryCode:'IS',days:2,smartJourney:{cityId:ice.id,attractionIds:[item.id]},workingAttractions:{identity:'IS:reykjavik',names:[item.name,'A new museum']}};
+ const seed=engine.routePreferenceSeed([st],st.place);assert.equal(seed.mustDo.split('\n').filter(n=>n===item.name).length,1);assert.match(seed.mustDo,/A new museum/);
+});
+test('purpose labels and descriptions are localized; existing transit semantics remain intact',()=>{
+ const start=plannerSource.indexOf('function _tripStoryPurpose_('),end=plannerSource.indexOf('function _tripStoryDaysOptions_(',start);
+ for(const lang of ['es','en','de','fr','pt-BR','it']){
+  const f=new Function('plannerUILanguage','_tripStoryEsc_',plannerSource.slice(start,end)+';return {_tripStoryPurpose_,_tripStoryPurposeMarkup_};')(()=>lang,x=>x);
+  assert.equal(f._tripStoryPurpose_({transitOnly:true,purpose:'sleep_only',days:1}),'sleep_only');
+  assert.equal(f._tripStoryPurpose_({days:3,purpose:'short_visit'}),'visit');
+  const html=f._tripStoryPurposeMarkup_({days:1},true);assert.equal((html.match(/data-stay-purpose=/g)||[]).length,4);assert.equal((html.match(/<small /g)||[]).length,4);
+ }
+ assert.match(plannerSource,/input.dataset.stayPurpose=purpose/);
+});
+test('research cards expose only source-grounded identity and descriptive fields',async()=>{
+ const {workingCatalogCards}=await import('../api/_lib/catalog-working-cards.mjs');
+ const candidate={qid:'Q3',source:'https://www.wikidata.org/wiki/Q3',labels:{en:'Museum'},descriptions:{en:'Museum in town'},cardDraft:{categories:['museum'],hours:{value:'never expose'},photo:'private',planningDraft:{identity:{qid:'Q3',source:'https://www.wikidata.org/wiki/Q3',namespace:'wikidata',cityQid:'Q1',countryQid:'Q2',locationStatus:'source_supported'}}}};
+ const payload={cityQid:'Q1',countryQid:'Q2',candidates:[candidate,candidate]};
+ const cards=workingCatalogCards(payload);assert.equal(cards.length,1);assert.equal(cards[0].name,'Museum');assert.equal(cards[0].status,'provisional');assert.equal(cards[0].hours,undefined);assert.equal(cards[0].photo,undefined);
+ assert.deepEqual(workingCatalogCards({...payload,countryQid:'Q9'}),[]);
+ assert.deepEqual(workingCatalogCards({...payload,candidates:[{...candidate,source:'https://evil.example'}]}),[]);
+});
