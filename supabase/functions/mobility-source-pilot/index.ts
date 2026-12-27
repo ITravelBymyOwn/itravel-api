@@ -32,7 +32,7 @@ Deno.serve(async(req:Request)=>{
   // unique observation key is an atomic per-day reservation; no duplicate fetch.
   for(const binding of BINDINGS){
    const filters={city_id:'eq.'+binding.cityId,excursion_id:'eq.'+binding.excursionId,stop_id:'eq.'+binding.stopId};
-   const tasks=await rest('mobility_research_queue',{...filters,select:'task_kind,status,source_hint',active:'eq.true',task_kind:'in.(public_anchor,access_source)',status:'in.(pending,in_review)'});
+   const tasks=await rest('mobility_research_queue',{...filters,select:'task_kind,status,source_hint',active:'eq.true',task_kind:binding.kind==='corridor_definition'?'eq.corridor_definition':'in.(public_anchor,access_source)',status:'in.(pending,in_review)'});
    if(!Array.isArray(tasks)||!tasks.some(t=>t.source_hint===binding.hint||t.source_hint===binding.url))continue;
    const obs={...filters,adapter:'eq.official_structured_v1'};
    const old=await rest(table,{...obs,select:'state,observed_day,valid_until',order:'observed_day.desc',limit:'3'});
@@ -50,7 +50,7 @@ Deno.serve(async(req:Request)=>{
    if(saved?.length!==1)return output(409,{ok:false,reason:'reservation_changed'});
    // Individual tasks are moved to review only if relevant candidate fields exist.
    if(state==='candidate'){
-    const kinds=[];if(evidence.fields.placeCoordinatesCandidate)kinds.push('public_anchor');
+    const kinds=[];if(evidence.fields.routeDefinitionCandidate)kinds.push('corridor_definition');if(evidence.fields.placeCoordinatesCandidate)kinds.push('public_anchor');
     if(evidence.fields.weeklyHoursCandidate||evidence.fields.seasonalHoursCandidate)kinds.push('access_source');
     if(kinds.length)await rest('mobility_research_queue',{...filters,active:'eq.true',status:'eq.pending',task_kind:'in.('+kinds.join(',')+')'},{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:'in_review',updated_at:at.toISOString()})});
    }
