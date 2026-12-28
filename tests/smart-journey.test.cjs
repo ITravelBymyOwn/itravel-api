@@ -707,3 +707,29 @@ test('destination studio summarizes reviewed, manual and excursion selections wi
   assert.match(plannerSource,/studioEngine\.mountJourneyStudio\(studioHost/);
   assert.match(plannerSource,/if\(selection&&!studioEngine\.corridorManifest\(st,dt\)\)return/);
 });
+
+test('studio day board preserves exact chosen dates and never invents assignments for city activities',()=>{
+ const s={...stay,startDate:'2027-01-30',days:4,dayTrips:[{day:2,place:'Reykjanes / Blue Lagoon',corridorSelection:{stopIds:['gunnuhver','seltun']}},{day:4,place:'Golden Circle'}]};
+ const before=JSON.stringify(s), days=engine.studioItineraryDays(s);
+ assert.deepEqual(days.map(d=>d.date),['2027-01-30','2027-01-31','2027-02-01','2027-02-02']);
+ assert.deepEqual(days.map(d=>d.trips.length),[0,1,0,1]);assert.equal(days[1].trips[0].stops,2);assert.equal(JSON.stringify(s),before);
+ assert.deepEqual(engine.studioItineraryDays({...s,transitOnly:true}),[]);assert.deepEqual(engine.studioItineraryDays({...s,startDate:'2027-02-31'}),[]);
+ assert.equal(engine.studioItineraryDays({...s,days:50}).length,30);
+});
+test('removing a duplicate reviewed and working selection removes both identities only for that stay',()=>{
+ const s={...stay,smartJourney:{cityId:ice.id,attractionIds:['hallgrimskirkja','harpa'],attractionNames:[{id:'hallgrimskirkja',name:'Hallgrímskirkja'},{id:'harpa',name:'Harpa'}]},workingAttractions:{identity:'IS:reykjavik',names:['Hallgrímskirkja','New Museum'],sourceIds:{hallgrimskirkja:'Q123', 'new museum':'Q456'}}};
+ const before=JSON.stringify(s),p=engine.removeStudioPlace(s,'Hallgrimskirkja');assert.deepEqual(p.smartJourney.attractionIds,['harpa']);assert.deepEqual(p.smartJourney.attractionNames,[{id:'harpa',name:'Harpa'}]);assert.deepEqual(p.workingAttractions.names,['New Museum']);assert.deepEqual(p.workingAttractions.sourceIds,{'new museum':'Q456'});assert.equal(JSON.stringify(s),before);
+ assert.equal(engine.removeStudioPlace(s,'Not selected'),null);assert.equal(engine.removeStudioPlace({...s,transitOnly:true},'Harpa'),null);
+ assert.deepEqual(engine.studioSelections({...s,...p}).places.map(x=>x.name),['Harpa','New Museum']);
+});
+test('studio removal handles unknown researched city with saved identity and manual selection',()=>{
+ const s={place:'Example town',countryCode:'IS',smartJourney:{cityId:'IS-example-town',attractionIds:['a','b'],attractionNames:[{id:'a',name:'Museum'},{id:'b',name:'Park'}]},workingAttractions:{identity:'IS:example town',names:['Museum']}};
+ const p=engine.removeStudioPlace(s,'Museum');assert.deepEqual(p.smartJourney.attractionIds,['b']);assert.equal(engine.studioSelections({...s,...p}).places[0].name,'Park');
+});
+test('studio layout, quick destination access and selected itinerary tools are preview opt-in',()=>{
+ assert.match(plannerSource,/const studioEnabled=new URLSearchParams\(location.search\).get\('smartjourney'\)==='1'/);
+ assert.match(plannerSource,/if\(studioEnabled\)window.ITBMOSmartJourney.installStudioWorkspace\(overlay\)/);
+ assert.match(plannerSource,/studioEnabled&&!st.transitOnly&&st.startDate&&st.countryCode&&\['decision','review'\]\.includes\(phase\)\?'data-story-open':'data-story-edit'/);
+ assert.match(plannerSource,/excursionControls:studioEnabled\?studioHost.querySelector\('\.gj-existing'\):null/);
+ assert.match(plannerSource,/onRemovePlace:name=>\{/);
+});

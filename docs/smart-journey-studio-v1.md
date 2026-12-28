@@ -19,3 +19,10 @@ One continuous visual travel design surface: route timeline (stays, transit, vis
 
 ## Release gate
 A selected stop must either be in the resulting itinerary or be clearly flagged with a reason and a suggested alternative. An excluded stop must never be silently added. Rental-car circuits must not receive synthetic bus transfers unless the user explicitly chooses a mixed mode. Manual attractions must continue to work if the catalog is unavailable. Test in all six enabled UI languages plus responsive desktop/mobile, with dates, transit, overnight-only, open-jaw, partial visits, repeated city and long multi-city routes. Do not promote main until QA is accepted.
+
+## Second slice: full-screen route workspace (preview only)
+- Opt-in `smartjourney=1` replaces the floating builder shell with a full-viewport responsive workspace, preserving minimize/resume, traveler, route, validation and payment contracts. Non-opt-in behavior is unchanged.
+- Active destination library, selected activities and day board are persistent under dedicated tabs. Day trips show their original selected day and stop count. City activities are explicitly unassigned until generation; no simulated schedule or invented availability.
+- Select existing destinations from the side rail without reopening setup; the separate Edit action retains access to logistical inputs. Quick access is restricted to route decision/review so incomplete setup is not bypassed.
+- Existing day-trip move/edit/remove controls live under My selection. Remove a selected activity by its canonical normalized name, including overlapping reviewed/manual records in that stay only. Missing photos have an explicit neutral placeholder, not a substitute photograph.
+- Automated tests cover exact dates over month boundaries, transit exclusion, selected-trip day preservation, safe removal of overlapping identity records and unknown city fallback. Whole route setup and postpayment remain incremental migrations; deterministic generation blockers above remain open.
