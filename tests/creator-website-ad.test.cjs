@@ -36,3 +36,8 @@ test('generator remains attached to active commercial codes, never the personal 
  const outreach=read('public/assets/js/itbmo-outreach.js');assert.match(outreach,/anuncio:item.creator_code/);assert.match(portal,/data-website-ad-code/);
  const pass=portal.slice(portal.indexOf('function creatorPassPanel'),portal.indexOf('function creatorPassPanel')+3500);assert.doesNotMatch(pass,/websiteAdPanel/);
 });
+
+test('banner-specific image payload is bounded and individually versioned for caching',()=>{
+ const files=['rome','santorini','skogafoss','logo'];const total=files.reduce((sum,name)=>sum+fs.statSync(path.join(__dirname,'../public/assets/img/creator-ad-v1',name+'.webp')).size,0);assert.ok(total<=160000,'Ad images '+total+' bytes');
+ const conf=JSON.parse(read('vercel.json'));const rule=conf.routes.find(x=>x.src.includes('creator-ad-v1'));assert.match(rule.headers['Cache-Control'],/max-age=31536000, immutable/);
+});

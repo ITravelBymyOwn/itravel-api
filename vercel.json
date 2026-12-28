@@ -381,6 +381,11 @@
       "dest": "/public/sitemap-v297.xml"
     },
     {
+      "src": "^/assets/img/creator-ad-v1/(rome|santorini|skogafoss|logo)\\.webp$",
+      "dest": "/public/assets/img/creator-ad-v1/$1.webp",
+      "headers": {"Cache-Control": "public, max-age=31536000, immutable"}
+    },
+    {
       "src": "^/creator-ad\\.html$",
       "dest": "/public/creator-ad.html",
       "headers": {
