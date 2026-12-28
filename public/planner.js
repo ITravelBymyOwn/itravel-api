@@ -13916,6 +13916,100 @@ function _excelItineraryRowHeight_(values,widths,context){
   return Math.min(409,Math.max(24,maxLines*15+8));
 }
 
+// Selected-circuit findings are a separate review artifact, not invented itinerary rows.
+function _corridorExportReviewCopy_(lang){
+  const copy={
+    es:['Paradas pendientes de revisar','Revisión de paradas','Consulta el anexo de revisión.','Consulta la hoja de revisión.','El motivo no se ha confirmado. Revisa el tiempo disponible o considera otro día antes de aceptar una omisión. Las paradas de esta lista no son nuevas actividades ni reservas.','Fecha','Día','Parada o visita','Hallazgo','Parada no encontrada','Parada excluida presente','Visita ambigua'],
+    en:['Stops to review','Stop review','See the review appendix.','See the review sheet.','The reason is not confirmed. Review available time or consider another day before accepting an omission. This list does not add new activities or reservations.','Date','Day','Stop or visit','Finding','Stop not found','Excluded stop present','Ambiguous visit'],
+    de:['Zu prüfende Stopps','Stoppprüfung','Siehe Anhang zur Prüfung.','Siehe Prüfblatt.','Der Grund ist nicht bestätigt. Prüfe die verfügbare Zeit oder einen anderen Tag, bevor du eine Auslassung akzeptierst. Diese Liste enthält keine neuen Aktivitäten oder Reservierungen.','Datum','Tag','Stopp oder Besuch','Befund','Stopp nicht gefunden','Ausgeschlossener Stopp vorhanden','Mehrdeutiger Besuch'],
+    fr:['Étapes à revoir','Étapes à revoir','Voir l’annexe de vérification.','Voir la feuille de vérification.','La raison n’est pas confirmée. Vérifiez le temps disponible ou envisagez un autre jour avant d’accepter une omission. Cette liste n’ajoute ni activités ni réservations.','Date','Jour','Étape ou visite','Constat','Étape non trouvée','Étape exclue présente','Visite ambiguë'],
+    pt:['Paradas a revisar','Revisão de paradas','Consulte o anexo de revisão.','Consulte a planilha de revisão.','O motivo não foi confirmado. Confira o tempo disponível ou considere outro dia antes de aceitar uma omissão. Esta lista não acrescenta atividades nem reservas.','Data','Dia','Parada ou visita','Constatação','Parada não encontrada','Parada excluída presente','Visita ambígua'],
+    it:['Tappe da rivedere','Revisione tappe','Consulta l’appendice di verifica.','Consulta il foglio di verifica.','Il motivo non è confermato. Verifica il tempo disponibile o valuta un altro giorno prima di accettare un’omissione. Questo elenco non aggiunge attività né prenotazioni.','Data','Giorno','Tappa o visita','Esito','Tappa non trovata','Tappa esclusa presente','Visita ambigua']
+  };
+  const [title,sheet,appendix,sheetLink,detail,date,day,stop,finding,missing,excluded,ambiguous]=copy[lang==='pt-BR'?'pt':lang]||copy.en;
+  return {title,sheet,appendix,sheetLink,detail,date,day,stop,finding,missing,excluded,ambiguous};
+}
+function _corridorExportReviewRows_(sourceItineraries,lang,dateForDay){
+  const result=[],seen=new Set(),locale=lang==='pt-BR'?'pt':lang;
+  for(const [source,itinerary] of Object.entries(sourceItineraries||{})){
+    const entries=itinerary?.audit?.corridor_coverage;
+    if(!Array.isArray(entries))continue;
+    for(const entry of entries){
+      const report=entry?.report,day=Number(entry?.day);
+      if(!report?.requiresReview||!Number.isInteger(day)||day<1)continue;
+      const date=String(entry.source_date||dateForDay(source,day)||'');
+      const groups=[
+        ['missing',Array.isArray(report.selected)?report.selected.filter(x=>x&&x.state!=='placed'):[]],
+        ['excluded',Array.isArray(report.excludedVisited)?report.excludedVisited:[]],
+        ['ambiguous',Array.isArray(report.ambiguous)?report.ambiguous:[]]
+      ];
+      for(const [kind,stops] of groups)for(const stop of stops){
+        const name=String(stop?.labels?.[locale]||stop?.name||'').trim();
+        if(!name)continue;
+        // A stop with the same name on another date or in another unit is a separate finding.
+        const key=JSON.stringify([source,day,entry.unit_id||'',entry.excursion_id||'',kind,stop.id||name]);
+        if(seen.has(key))continue;
+        seen.add(key);result.push({date,day,kind,name});
+      }
+    }
+  }
+  const dateOrder=value=>{const d=parseDMY(value);return d?d.getTime():Infinity;};
+  return result.sort((a,b)=>{const first=dateOrder(a.date),second=dateOrder(b.date);return (first===second?0:first-second)||a.day-b.day;});
+}
+function _appendCorridorReviewWorksheet_(workbook,summary,rows,copy){
+  if(!rows.length)return;
+  // Summary is deliberately a pointer; individual findings have their own separate table.
+  summary.mergeCells('B20:G21');
+  const notice=summary.getCell('B20');notice.value=copy.title+' — '+copy.sheetLink;
+  notice.font={bold:true,size:11,color:{argb:'8A5A00'}};notice.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFF6DA'}};
+  notice.alignment={vertical:'middle',wrapText:true};summary.getRow(20).height=24;summary.getRow(21).height=18;
+  const sheet=workbook.addWorksheet(copy.sheet,{views:[{state:'frozen',ySplit:5,showGridLines:false}]});
+  const widths=[16,10,60,37];widths.forEach((width,i)=>sheet.getColumn(i+1).width=width);
+  sheet.mergeCells('A1:D1');const title=sheet.getCell('A1');title.value=copy.title;title.font={size:18,bold:true,color:{argb:'FFFFFF'}};title.fill={type:'pattern',pattern:'solid',fgColor:{argb:'092C4C'}};title.alignment={vertical:'middle'};sheet.getRow(1).height=32;
+  sheet.mergeCells('A2:D4');const detail=sheet.getCell('A2');detail.value=copy.detail;detail.font={size:11,color:{argb:'503B2B'}};detail.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFF6DA'}};detail.alignment={vertical:'middle',wrapText:true};for(let row=2;row<=4;row++)sheet.getRow(row).height=22;
+  const header=sheet.getRow(5);header.values=[copy.date,copy.day,copy.stop,copy.finding];header.height=28;
+  header.eachCell(c=>{c.font={bold:true,color:{argb:'FFFFFF'}};c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'092C4C'}};c.alignment={vertical:'middle',wrapText:true};});
+  for(const entry of rows){
+    const value=[entry.date,entry.day,entry.name,copy[entry.kind]];
+    const row=sheet.addRow(value);
+    // The existing row-height helper measures text fields at index 6+.
+    row.height=_excelItineraryRowHeight_([...Array(6).fill(''),...value],[...Array(6).fill(10),...widths],null);
+    row.eachCell(c=>{c.font={size:11,color:{argb:'092C4C'}};c.alignment={vertical:'top',wrapText:true};c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFF8EE'}};c.border={bottom:{style:'thin',color:{argb:'E2C8AE'}}};});
+  }
+  sheet.autoFilter={from:{row:5,column:1},to:{row:5+rows.length,column:4}};
+  sheet.pageSetup={orientation:'landscape',paperSize:9,fitToPage:true,fitToWidth:1,fitToHeight:0,printTitlesRow:'1:5'};
+}
+function _appendCorridorReviewPdf_(doc,rows,copy,{W,H,font,wrapped}){
+  if(!rows.length)return;
+  const left=34,right=W-34,bottom=H-52,step=14;
+  let y=0;
+  const newPage=()=>{
+    doc.addPage('a4','portrait');
+    doc.setFillColor(249,252,255);doc.rect(0,0,W,90,'F');
+    doc.setFillColor(8,123,250);doc.rect(0,86,W*.45,4,'F');doc.setFillColor(28,183,194);doc.rect(W*.45,86,W*.55,4,'F');
+    font('bold',14);doc.setTextColor(8,35,65);doc.text('ITBMO',left,34);
+    const titleLines=wrapped(copy.title,'bold',16,W-68);doc.text(titleLines,left,61,{lineHeightFactor:1.15});
+    y=104+Math.max(0,titleLines.length-1)*19;
+    const lines=wrapped(copy.detail,'normal',10,W-68);
+    doc.setTextColor(80,59,43);doc.text(lines,left,y,{lineHeightFactor:1.4});y+=lines.length*step+16;
+  };
+  newPage();
+  for(const entry of rows){
+    const heading=wrapped([entry.date,copy.day+' '+entry.day,copy[entry.kind]].filter(Boolean).join(' · '),'bold',10,W-78);
+    const lines=wrapped(entry.name,'normal',11,W-78);
+    // Start a real review on the next page if its first line and heading cannot fit.
+    const height=heading.length*step+lines.length*step+16;
+    if(y+Math.min(height,heading.length*step+step+16)>bottom)newPage();
+    if(y+height>bottom&&height<bottom-200)newPage();
+    doc.setTextColor(128,69,31);font('bold',10);doc.text(heading,left+5,y,{lineHeightFactor:1.4});y+=heading.length*step;
+    for(const line of lines){
+      if(y+step>bottom){newPage();doc.setTextColor(128,69,31);font('bold',10);doc.text(heading,left+5,y,{lineHeightFactor:1.4});y+=heading.length*step;}
+      font('normal',11);doc.setTextColor(8,35,65);doc.text(line,left+5,y);y+=step;
+    }
+    doc.setDrawColor(225,232,240);doc.line(left,y-5,right,y-5);y+=12;
+  }
+}
+
 async function exportItineraryToXLSX(options={}){
   const blocks=_exportPhysicalDestinationBlocks_();
   const language=_plannerOutputLang_(),es=language==='es';
@@ -14012,6 +14106,8 @@ async function exportItineraryToXLSX(options={}){
   sheet.headerFooter.oddFooter=localized('xlsxPage') ? '&LITBMO&C'+localized('xlsxPage')+'&R'+localized('xlsxSubject') : es?'&LITBMO&C&P de &N&RItinerario editable':'&LITBMO&CPage &P of &N&REditable itinerary';
   sheet.properties.defaultRowHeight=20;
 
+  const reviewRows=_corridorExportReviewRows_(itineraries,language,getDayDateLabel);
+  _appendCorridorReviewWorksheet_(workbook,summary,reviewRows,_corridorExportReviewCopy_(language));
   const buffer=await workbook.xlsx.writeBuffer();
   const blob=new Blob([buffer],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
   const d=new Date(),yyyy=d.getFullYear(),mm=String(d.getMonth()+1).padStart(2,'0'),dd=String(d.getDate()).padStart(2,'0');
@@ -14132,6 +14228,8 @@ async function exportItineraryToPDF(options={}){
   if(!window.jspdf?.jsPDF){alert(getLang()==='es'?'No se pudo cargar el generador de PDF.':'The PDF generator could not be loaded.');return;}
   const {jsPDF}=window.jspdf,doc=new jsPDF({orientation:'portrait',unit:'pt',format:'a4'});
   const outLang=_plannerOutputLang_(),es=outLang==='es';
+  const reviewRows=_corridorExportReviewRows_(itineraries,outLang,getDayDateLabel),reviewCopy=_corridorExportReviewCopy_(outLang);
+  const reviewDates=new Set(reviewRows.map(x=>x.date).filter(Boolean));
   const label=(key, spanish, english)=>window.ITBMODocumentCopy?.text(outLang,key) || (es?spanish:english);
   _itbmoPdfRegisterFonts_(doc);
   const logo=await _itbmoPdfLogoDataUrl_();
@@ -14310,6 +14408,10 @@ async function exportItineraryToPDF(options={}){
       }
     }
     if(_v106PdfAuroraContext_(day,pdfAuroraRoots)){doc.setFillColor(249,252,255);doc.rect(W-225,76,191,20,'F');font('bold',7.2);doc.setTextColor(32,122,145);doc.text(label('aurora','ZONA Y ÉPOCA DE AURORAS BOREALES','NORTHERN LIGHTS AREA & SEASON'),W-34,88,{align:'right',maxWidth:185});}
+    if(reviewDates.has(day.date)){
+      doc.setTextColor(128,69,31);
+      headingBottom=headingText(reviewCopy.title+' · '+reviewCopy.appendix,'bold',9,34,headingBottom+15,W-68);
+    }
     if(continued){font('normal',7);headingBottom+=12;doc.text(label('continued','Continuación','Continued'),W-34,headingBottom,{align:'right'});}
     return headingBottom+12;
   };
@@ -14374,6 +14476,7 @@ async function exportItineraryToPDF(options={}){
       }
     }
   }
+  _appendCorridorReviewPdf_(doc,reviewRows,reviewCopy,{W,H,font,wrapped});
   const total=doc.getNumberOfPages();for(let page=1;page<=total;page++){
     doc.setPage(page);doc.setDrawColor(225,232,240);doc.line(34,H-28,W-34,H-28);
     font('normal',7);doc.setTextColor(113,128,143);
