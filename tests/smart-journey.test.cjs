@@ -867,3 +867,59 @@ test('visit budget exposes signed remaining capacity without claiming verified r
  assert.ok(b.remainingAtMinimum<0);assert.ok(b.remainingAtMaximum<b.remainingAtMinimum);assert.equal(b.automaticPlacementAllowed,false);assert.equal(b.travelIncluded,false);
  const loose=engine.corridorVisitBudget(manifest.orderedStops,{availableMinutes:600});assert.ok(loose.remainingAtMaximum>0);
 });
+
+test('corridor placement ignores transfers, notes, generic circuit labels and wrong stop names',()=>{
+ const m=engine.corridorManifest(stay,{place:'Reykjanes / Blue Lagoon',corridorSelection:engine.corridorSelection(stay,'reykjanes',['gunnuhver','kleifarvatn','brimketill'],['kleifarvatn'])});
+ const experience=(activity,canonical_place=activity,extra={})=>({activity,commerce_context:{semantic_type:'FREE_SIGHT',canonical_place},...extra});
+ const r=engine.corridorCoverage(m,[
+  experience('Visit Gunnuhver'),
+  experience('Fahrt zum See Kleifarvatn','Kleifarvatn',{kind:'transfer'}),
+  experience('Scenic walk','Reykjanes',{notes:'Kleifarvatn'}),
+  experience('Drive past Brimketill'),
+  {activity:'Transfer to Blue Lagoon',commerce_context:{semantic_type:'TRANSPORT'}},
+  experience('Visita a Seltún')
+ ]);
+ assert.deepEqual(r.selected.map(x=>[x.id,x.state,x.protected]),[['gunnuhver','placed',true],['brimketill','not_found_in_generated_rows',false],['kleifarvatn','not_found_in_generated_rows',true]]);
+ assert.deepEqual(r.excludedVisited.map(x=>x.id),['seltun']);assert.equal(r.liveAccessConfirmed,false);
+});
+test('coverage recognizes translated titles and treats a combined title as ambiguous rather than proving multiple visits',()=>{
+ const m=engine.corridorManifest(stay,{place:'Reykjanes / Blue Lagoon',corridorSelection:engine.corridorSelection(stay,'reykjanes',['bridge-between-continents','reykjanesviti','kleifarvatn'])});
+ const row=name=>({activity:name,commerce_context:{semantic_type:'FREE_SIGHT',canonical_place:name}});
+ for(const lang of engine.LANGS){
+  const r=engine.corridorCoverage(m,m.orderedStops.map(x=>row(x.labels[lang])));
+  assert.ok(r.selected.every(x=>x.state==='placed'));assert.equal(r.requiresReview,false);
+ }
+ const r=engine.corridorCoverage(m,[row('Reykjanes Lighthouse and Lake Kleifarvatn')]);
+ assert.equal(r.ambiguous.length,1);assert.ok(r.selected.every(x=>x.state!=='placed'));
+});
+test('planner corridor gate isolates the exact stay and window and distinguishes protected, optional and excluded stops',()=>{
+ const start=plannerSource.indexOf('function _v3SelectedCorridorCoverage_('),end=plannerSource.indexOf('function _v3MergedHardPhysicalAudit_(');
+ const f=vm.runInNewContext(plannerSource.slice(start,end)+';({_v3SelectedCorridorCoverage_,_v3SelectedCorridorErrors_})',{ITBMOSmartJourney:engine,_v110SemanticRole_:r=>r.role||'experience'});
+ const m=engine.corridorManifest(stay,{place:'Reykjanes / Blue Lagoon',corridorSelection:engine.corridorSelection(stay,'reykjanes',['gunnuhver','kleifarvatn','brimketill'],['kleifarvatn'])});
+ const unit={id:'a',unit_type:'DAY_TRIP',days:[3],windows:[{window_id:'w3',day:3}],day_trips:[{corridor:m}]};
+ const row=(activity,stay_unit_id='a',planning_window_id='w3')=>({activity,stay_unit_id,planning_window_id,day:3,commerce_context:{semantic_type:'FREE_SIGHT',canonical_place:activity}});
+ const report=f._v3SelectedCorridorCoverage_([row('Gunnuhver'),row('Kleifarvatn','another'),row('Brimketill','a','other-window'),row('Blue Lagoon')],unit);
+ const errors=f._v3SelectedCorridorErrors_(report);
+ assert.deepEqual(Array.from(errors,x=>x.code),['MISSING_CORRIDOR_PROTECTED_STOP','MISSING_CORRIDOR_OPTIONAL_STOP','EXCLUDED_CORRIDOR_STOP']);
+ assert.deepEqual(Array.from(errors[0].stops,x=>x.id),['kleifarvatn']);
+ assert.match(plannerSource,/units\.forEach\(unit=>errors\.push\(\.\.\._v3SelectedCorridorErrors_/);
+ assert.match(plannerSource,/corridor_coverage:\(generated\.units/);
+ assert.equal(f._v3SelectedCorridorCoverage_([],{...unit,unit_type:'BASE_STAY'}).length,0);
+});
+test('a selected excursion must have its own dated physical unit before generation',()=>{
+ const start=plannerSource.indexOf('function _v3MissingSelectedCorridorUnits_('),end=plannerSource.indexOf('function _v3MergedHardPhysicalAudit_(');
+ const f=vm.runInNewContext(plannerSource.slice(start,end)+';_v3MissingSelectedCorridorUnits_', {_tripStoryAddDays_:(d,n)=>new Date(Date.parse(d)+n*86400000).toISOString().slice(0,10)});
+ const dt={id:'exc',day:3,corridor:engine.corridorManifest(stay,{place:'Reykjanes / Blue Lagoon',corridorSelection:engine.corridorSelection(stay,'reykjanes',['gunnuhver'])})};
+ const contract={trip_story_stays:[{id:'a',startDate:'2027-01-11',dayTrips:[dt]}],route_days:[{date:'2027-01-13',day:3}]};
+ const unit={id:'excursion-unit',unit_type:'DAY_TRIP',parent_stay_id:'a',day_trips:[dt],windows:[{date:'2027-01-13'}]};
+ assert.equal(f(contract,[unit]).length,0);
+ for(const units of [[],[{...unit,parent_stay_id:'other'}],[{...unit,windows:[{date:'2027-01-14'}]}]])assert.equal(f(contract,units)[0].code,'CORRIDOR_UNIT_MISSING');
+});
+test('review notice labels optional omissions in all six languages without inventing logistics reasons',()=>{
+ class El {constructor(tag){this.tag=tag;this.children=[];this.style={};this.textContent='';}append(...x){this.children.push(...x);}appendChild(x){this.children.push(x);}setAttribute(){}}
+ const start=plannerSource.indexOf('function _v3CorridorReviewNotice_('),end=plannerSource.indexOf('function renderCityItinerary(');
+ const f=vm.runInNewContext(plannerSource.slice(start,end)+';_v3CorridorReviewNotice_', {document:{createElement:t=>new El(t)}});
+ const data={audit:{corridor_coverage:[{day:3,report:{requiresReview:true,selected:[{name:'Kleifarvatn',labels:{es:'Lago Kleifarvatn'},state:'not_found_in_generated_rows'}]}}]}};
+ for(const lang of engine.LANGS){const notice=f(data,3,lang);assert.equal(notice.tag,'aside');assert.ok(notice.children[0].textContent);assert.match(notice.children[1].children[0].textContent,/Kleifarvatn/);}
+ assert.equal(f(data,2,'en'),null);
+});

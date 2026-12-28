@@ -4161,6 +4161,26 @@ function renderCityTabs(){
   }
 }
 
+function _v3CorridorReviewNotice_(data,day,lang){
+  const reports=(data?.audit?.corridor_coverage||[]).filter(x=>Number(x.day)===Number(day)&&x.report?.requiresReview);
+  const missing=reports.flatMap(x=>x.report.selected.filter(stop=>stop.state!=='placed'));
+  if(!missing.length)return null;
+  const texts={
+    es:['Paradas pendientes de revisar','No aparecen en el itinerario generado. No se ha confirmado el motivo. Revisa el tiempo disponible o considera otro día antes de aceptar la omisión.'],
+    en:['Stops to review','These stops are not in the generated itinerary. The reason is not confirmed. Review the time available or consider another day before accepting their omission.'],
+    de:['Zu prüfende Stopps','Diese Stopps fehlen in der erstellten Route. Der Grund ist nicht bestätigt. Prüfe die verfügbare Zeit oder einen anderen Tag, bevor du die Auslassung akzeptierst.'],
+    fr:['Étapes à revoir','Ces étapes ne figurent pas dans l’itinéraire généré. La raison n’est pas confirmée. Vérifiez le temps disponible ou envisagez un autre jour avant d’accepter leur omission.'],
+    pt:['Paragens a rever','Estas paragens não constam do itinerário gerado. O motivo não foi confirmado. Reveja o tempo disponível ou considere outro dia antes de aceitar a omissão.'],
+    it:['Tappe da rivedere','Queste tappe non sono presenti nell’itinerario generato. Il motivo non è confermato. Verifica il tempo disponibile o valuta un altro giorno prima di accettare l’omissione.']
+  };
+  const [title,detail]=texts[lang]||texts.en;
+  const section=document.createElement('aside');section.className='sj-corridor-review-notice';section.setAttribute('role','status');
+  section.style.cssText='padding:14px 16px;margin:12px 0;border:1px solid #d5a77e;border-radius:12px;background:#fff8ee;color:#503b2b';
+  const heading=document.createElement('strong');heading.textContent=title;
+  const list=document.createElement('ul');for(const stop of missing){const li=document.createElement('li');li.textContent=stop.labels?.[lang]||stop.name;list.appendChild(li);}
+  const explanation=document.createElement('p');explanation.textContent=detail;section.append(heading,list,explanation);return section;
+}
+
 function renderCityItinerary(city){
   if(!city || !itineraries[city]) return;
   const data = itineraries[city];
@@ -4214,6 +4234,7 @@ function renderCityItinerary(city){
       `;
       tb.appendChild(tr);
     });
+    const corridorNotice=_v3CorridorReviewNotice_(data,dayNum,_plannerOutputLang_());if(corridorNotice)sec.appendChild(corridorNotice);
     $itWrap.appendChild(sec);
     sections.push(sec);
   });
@@ -4355,7 +4376,7 @@ function _immersiveRenderDayTimeline_(city,dayNum){
   const target=qs('#itinerary-focus-day-content');if(!target)return;const rows=itineraries?.[city]?.byDay?.[dayNum]||[],copy=_immersiveViewerCopy_();target.innerHTML='';
   if(!rows.length){target.innerHTML='<p class="itinerary-focus-empty">—</p>';return;} const timeline=document.createElement('div');timeline.className='itinerary-focus-timeline';
   rows.forEach((r,index)=>{const item=document.createElement('article');item.className='itinerary-focus-activity';const duration=_v39VisibleDuration_(r);item.innerHTML=`<div class="itinerary-focus-activity__time"><strong>${_immersiveEscapeHtml_(_v117VisibleStart_(r))}</strong><span>${_immersiveEscapeHtml_(_v116VisibleEnd_(r))}</span></div><div class="itinerary-focus-activity__rail"><i></i></div><div class="itinerary-focus-activity__card"><h4>${_immersiveEscapeHtml_(r.activity||'')}</h4><div class="itinerary-focus-activity__chips">${r.transport?`<span>${_immersiveEscapeHtml_(_v40VisibleTransportForRow_(r))}</span>`:''}${duration?`<span>${_immersiveEscapeHtml_(duration)}</span>`:''}</div><button class="itinerary-focus-detail-toggle" type="button" aria-expanded="false">${_immersiveEscapeHtml_(copy.details)} <i aria-hidden="true">＋</i></button><div class="itinerary-focus-activity__details" hidden>${r.from||r.to?`<p><b>${_immersiveEscapeHtml_(copy.route)}:</b> ${_immersiveEscapeHtml_(r.from||'')} ${r.from&&r.to?'→':''} ${_immersiveEscapeHtml_(r.to||'')}</p>`:''}${r.notes?`<p><b>${_immersiveEscapeHtml_(copy.notes)}:</b> ${_immersiveEscapeHtml_(r.notes)}</p>`:''}</div></div>`;
-    const toggle=qs('.itinerary-focus-detail-toggle',item),details=qs('.itinerary-focus-activity__details',item);toggle?.addEventListener('click',()=>{const expanded=toggle.getAttribute('aria-expanded')==='true';toggle.setAttribute('aria-expanded',expanded?'false':'true');details.hidden=expanded;toggle.firstChild.textContent=(expanded?copy.details:copy.hideDetails)+' ';const icon=qs('i',toggle);if(icon)icon.textContent=expanded?'＋':'−';});timeline.appendChild(item);});target.appendChild(timeline);
+    const toggle=qs('.itinerary-focus-detail-toggle',item),details=qs('.itinerary-focus-activity__details',item);toggle?.addEventListener('click',()=>{const expanded=toggle.getAttribute('aria-expanded')==='true';toggle.setAttribute('aria-expanded',expanded?'false':'true');details.hidden=expanded;toggle.firstChild.textContent=(expanded?copy.details:copy.hideDetails)+' ';const icon=qs('i',toggle);if(icon)icon.textContent=expanded?'＋':'−';});timeline.appendChild(item);});const notice=_v3CorridorReviewNotice_(itineraries?.[city],dayNum,_plannerOutputLang_());if(notice)target.appendChild(notice);target.appendChild(timeline);
 }
 function _immersiveRenderPrepareShell_(city){const target=qs('#itinerary-focus-day-content'),copy=_immersiveViewerCopy_();if(!target)return;target.innerHTML=`<section class="itinerary-focus-prepare-shell"><div class="itinerary-focus-prepare-mark" aria-hidden="true">✦</div><span class="itinerary-focus-prepare-city">${_immersiveEscapeHtml_(city)}</span><h4>${_immersiveEscapeHtml_(copy.prepareTitle)}</h4><p>${_immersiveEscapeHtml_(copy.prepareIntro)}</p><div class="itinerary-focus-prepare-categories"><span>🎟 <b>${getLang()==='es'?'Entradas':'Tickets'}</b></span><span>✦ <b>${getLang()==='es'?'Tours':'Tours'}</b></span><span>↗ <b>${getLang()==='es'?'Moverte':'Getting around'}</b></span><span>＋ <b>${getLang()==='es'?'Más':'More'}</b></span></div><small>${_immersiveEscapeHtml_(copy.prepareSafe)}</small></section>`;}
 function _immersiveRenderDays_(){const nav=qs('#itinerary-focus-days');if(!nav)return;const days=_immersiveDaysForCity_(immersiveItineraryCity);nav.innerHTML='';nav.hidden=immersiveItineraryMode!=='itinerary';if(nav.hidden)return;days.forEach(day=>{const b=document.createElement('button');b.type='button';b.className='itinerary-focus-day-btn'+(day===immersiveItineraryDay?' active':'');b.textContent=t('uiDayTitle',day);b.addEventListener('click',()=>{immersiveItineraryDay=day;scheduleImmersiveItineraryRender();});nav.appendChild(b);});requestAnimationFrame(()=>nav.querySelector('.active')?.scrollIntoView({behavior:'smooth',block:'nearest',inline:'center'}));}
@@ -4468,7 +4489,18 @@ function _workspaceSnapshotViews_(){
     const byDay={};
     dates.forEach((date,index)=>{byDay[index+1]=view.dates.get(date)||[];});
     destinations.push({city:view.city,country:view.country||'',days:dates.length,baseDate:dates[0]});
-    workspaceItineraries[view.city]={baseDate:dates[0],currentDay:1,byDay};
+    const corridor_coverage=dates.flatMap((date,index)=>{
+      const dayRows=view.dates.get(date)||[],seen=new Set(),out=[];
+      for(const row of dayRows){
+        const source=row.workspace_source_unit,id=String(row.stay_unit_id||row.commerce_context?.stay_unit_id||'');
+        for(const entry of itineraries?.[source]?.audit?.corridor_coverage||[]){
+          if(!id||entry.unit_id!==id||Number(entry.day)!==Number(row.day)||seen.has(id))continue;
+          seen.add(id);out.push({...entry,day:index+1,source_day:entry.day});
+        }
+      }
+      return out;
+    });
+    workspaceItineraries[view.city]={baseDate:dates[0],currentDay:1,byDay,...(corridor_coverage.length?{audit:{corridor_coverage}}:{})};
     sourceMap[view.city]=[...view.source_units][0]||view.city;
   });
   return {destinations,itineraries:workspaceItineraries,source_map:sourceMap};
@@ -7532,7 +7564,7 @@ function _v112MissingProtectedAnchors_(manifest=[],rows=[]){
 }
 
 function _v112RepairBlockRows_(rows=[],findings=[],scopeDays=[]){
-  const fullDayCodes=new Set(['MISSING_DAY','MISSING_PHYSICAL_WINDOW','WRONG_OVERNIGHT_BASE']);
+  const fullDayCodes=new Set(['MISSING_DAY','MISSING_PHYSICAL_WINDOW','WRONG_OVERNIGHT_BASE','MISSING_CORRIDOR_PROTECTED_STOP','MISSING_CORRIDOR_OPTIONAL_STOP','EXCLUDED_CORRIDOR_STOP','AMBIGUOUS_CORRIDOR_VISIT']);
   if((findings||[]).some(f=>fullDayCodes.has(String(f?.code||'')))){
     const set=new Set((scopeDays||[]).map(Number));
     return (rows||[]).filter(r=>set.has(Number(r?.day)));
@@ -8789,7 +8821,8 @@ function _v3HardBlockingCodes_(){
     'INVENTED_DEPARTURE_LOGISTICS','ROW_TOO_SHORT',
     // V286: an authoritative night experience missing or replaced by logistics
     // cannot be checkpointed locally and rediscovered as a global merge failure.
-    'MISSING_NIGHT_OVERLAY_EXECUTION','NIGHT_OVERLAY_TOO_SHORT','ORPHAN_NIGHT_CONTINUATION'
+    'MISSING_NIGHT_OVERLAY_EXECUTION','NIGHT_OVERLAY_TOO_SHORT','ORPHAN_NIGHT_CONTINUATION',
+    'MISSING_CORRIDOR_PROTECTED_STOP','EXCLUDED_CORRIDOR_STOP','AMBIGUOUS_CORRIDOR_VISIT','CORRIDOR_COVERAGE_UNAVAILABLE','CORRIDOR_UNIT_MISSING'
   ]);
 }
 
@@ -8798,7 +8831,7 @@ function _v3RepairableCodes_(){
     ..._v3HardBlockingCodes_(),
     'GENERIC_TO','AMBIGUOUS_TO','CATEGORY_DWELL_TOO_SHORT','ANCHOR_TIME_HIDDEN_AS_GAP',
     'OUTDOOR_OUTSIDE_USEFUL_DAYLIGHT','RIGID_AURORA_ROW','MISSING_AURORA_FINAL_NOTE',
-    'DURATION_UNPARSEABLE','WEEKDAY_DATE_MISMATCH'
+    'DURATION_UNPARSEABLE','WEEKDAY_DATE_MISMATCH','MISSING_CORRIDOR_OPTIONAL_STOP'
   ]);
 }
 
@@ -8886,6 +8919,43 @@ function _v291Coverage_(rows=[],contract={},totalDays=1){
   return {...raw,required,transit_only_empty:raw.missing.filter(d=>!required.includes(d)),
     missing:raw.missing.filter(d=>required.includes(d))};
 }
+function _v3SelectedCorridorCoverage_(rows=[],unit={}){
+  if(unit.unit_type!=='DAY_TRIP')return [];
+  const windows=new Set((unit.windows||[]).filter(w=>w.window_id).map(w=>Number(w.day)+'|'+String(w.window_id)));
+  const owned=(rows||[]).filter(r=>String(r.stay_unit_id||r.commerce_context?.stay_unit_id||'')===String(unit.id||'')&&windows.has(Number(r.day)+'|'+String(r.planning_window_id||r.commerce_context?.planning_window_id||''))&&_v110SemanticRole_(r)==='experience');
+  return (unit.day_trips||[]).filter(dt=>dt.corridor?.state==='candidate_requires_date_and_route_validation').map(dt=>{
+    const report=globalThis.ITBMOSmartJourney?.corridorCoverage?.(dt.corridor,owned);
+    return {day:Number(unit.days?.[0]),unit_id:unit.id,excursion_id:dt.corridor.excursionId,report:report||null};
+  });
+}
+function _v3SelectedCorridorErrors_(coverage=[]){
+  return coverage.flatMap(item=>{
+    const common={day:item.day,stay_unit_id:item.unit_id};
+    if(!item.report)return [{...common,code:'CORRIDOR_COVERAGE_UNAVAILABLE',instruction:'Do not publish without verifying the selected corridor.'}];
+    const missing=item.report.selected.filter(x=>x.state!=='placed');
+    const findings=[];
+    for(const [code,stops,instruction] of [
+      ['MISSING_CORRIDOR_PROTECTED_STOP',missing.filter(x=>x.protected),'Keep the selected protected stops as substantive visits when feasible. Never invent access or shorten protected stops to force a fit; if infeasible, do not silently substitute them.'],
+      ['MISSING_CORRIDOR_OPTIONAL_STOP',missing.filter(x=>!x.protected),'Try to recover these selected optional stops without compromising safe timing, protected stops or the return. Do not invent access.'],
+      ['EXCLUDED_CORRIDOR_STOP',item.report.excludedVisited,'Remove these explicitly deselected visits. A transfer endpoint or route title is not a visit.'],
+      ['AMBIGUOUS_CORRIDOR_VISIT',item.report.ambiguous,'Use separate substantive rows with concrete stop identities; a broad corridor title cannot verify a visit.']
+    ])if(stops.length)findings.push({...common,code,stops,instruction});
+    return findings;
+  });
+}
+function _v3MissingSelectedCorridorUnits_(contract={},units=[]){
+  const missing=[];
+  for(const stay of contract.trip_story_stays||[]){
+    if(stay.transitOnly)continue;
+    for(const dt of stay.dayTrips||[]){
+      if(dt.corridor?.state!=='candidate_requires_date_and_route_validation')continue;
+      const date=_tripStoryAddDays_(stay.startDate,Math.max(0,Number(dt.day||1)-1));
+      const exists=units.some(u=>u.unit_type==='DAY_TRIP'&&String(u.parent_stay_id)===String(stay.id)&&u.windows?.some(w=>String(w.date)===String(date))&&u.day_trips?.some(x=>x.corridor?.excursionId===dt.corridor.excursionId&&(!dt.id||String(x.id)===String(dt.id))));
+      if(!exists)missing.push({code:'CORRIDOR_UNIT_MISSING',day:Number((contract.route_days||[]).find(d=>d.date===date)?.day)||null,stay_unit_id:stay.id,excursion_id:dt.corridor.excursionId,instruction:'The selected excursion has no owner-day physical planning window. Reconcile its route window before generation; do not silently replace it with base-city activities.'});
+    }
+  }
+  return missing;
+}
 function _v3MergedHardPhysicalAudit_(rows=[],contract={},totalDays=1){
   const errors=[];
   const maxDay=Math.max(1,Number(totalDays)||1);
@@ -8896,6 +8966,8 @@ function _v3MergedHardPhysicalAudit_(rows=[],contract={},totalDays=1){
   const routeDays=new Map((contract?.route_days||[]).map(d=>[Number(d.day),d]));
   const units=_v3BuildPhysicalStayUnits_(contract);
   const unitById=new Map(units.map(u=>[String(u.id),u]));
+  errors.push(..._v3MissingSelectedCorridorUnits_(contract,units));
+  units.forEach(unit=>errors.push(..._v3SelectedCorridorErrors_(_v3SelectedCorridorCoverage_(rows,unit)).filter(e=>_v3HardBlockingCodes_().has(e.code))));
   const windowCoverage=_v3PhysicalWindowCoverage_(rows,units);
   windowCoverage.missing.forEach(w=>errors.push({code:'MISSING_PHYSICAL_WINDOW',day:w.day,stay_unit_id:w.stay_unit_id,window_id:w.window_id,location:w.location,window:`${w.start||''}-${w.end||'open'}`}));
 
@@ -10287,7 +10359,7 @@ Plan ONLY the useful time supplied for this physical planning unit. Its type is 
 - Every row must remain inside one supplied planning_window and use that window's original global day number. For ordinary BASE/DAY_TRIP units, respect the window physical location. For a TIE REGIONAL unit, the window is the authoritative clock boundary anchored to the base and the supplied route_manifest/allowed_physical_locations define the regional corridor inside it.
 - Apply preference_execution_policy to the entire stay, including the excursion and all transitions. Explicit mobility restrictions and confirmed reservations outrank optional experiences and generic tourist density.
 - If unit_type is DAY_TRIP, maximize a coherent, traveler-friendly visit inside the supplied excursion window only. The deterministic outbound/return movements define its boundaries; do not invent extra tourism in the base before or after it.
-- SELECTED DAY-TRIP CORRIDOR: where day_trips contains corridor.state=candidate_requires_date_and_route_validation, use its orderedStops as traveler-selected candidates, not an already confirmed route. Try to fit all selected stops using real route legs/dwell/breaks, daylight, date access, service needs and the base return. Preserve the suggested order unless verified routing or a fixed reservation requires a change; explain changes. Do not silently add excluded stops, compress protected visits, invent road/venue access, booking availability or exact live ETAs. If all cannot fit, present explicit recommendations to remove lower-priority optional stops first, preserving confirmed reservations, personally locked stops (lockedStopIds / userLocked), and connectivity, then explain any main-stop or user-priority conflict. A personally locked stop is not a reservation and must not be suggested as a disposable visit. The corridor does not authorize travel through closures or new fixed movements. Do not treat an unconfirmed requested stop as a reservation. Consult the supplied safety sources when available and flag missing live verification. Preserve actual trip boundaries.
+- SELECTED DAY-TRIP CORRIDOR: where day_trips contains corridor.state=candidate_requires_date_and_route_validation, use its orderedStops as traveler-selected candidates, not an already confirmed route. Try to fit all selected stops using real route legs/dwell/breaks, daylight, date access, service needs and the base return. Preserve the suggested order unless verified routing or a fixed reservation requires a change; explain changes. Do not silently add excluded stops, compress protected visits, invent road/venue access, booking availability or exact live ETAs. If all cannot fit, present explicit recommendations to remove lower-priority optional stops first, preserving confirmed reservations, personally locked stops (lockedStopIds / userLocked), and connectivity, then explain any main-stop or user-priority conflict. A personally locked stop is not a reservation and must not be suggested as a disposable visit. Emit one substantive named experience row per selected stop; use its canonical stop name or supplied translated label in activity and commerce_context.canonical_place. A transfer endpoint, generic circuit label, or mention in Notes is not a visit. The corridor does not authorize travel through closures or new fixed movements. Do not treat an unconfirmed requested stop as a reservation. Consult the supplied safety sources when available and flag missing live verification. Preserve actual trip boundaries.
 - If unit_type is BASE_STAY, plan only the supplied BASE windows. Day Trips are generated by independent physical units and must not be recreated here.
 - When lodging_location contains coordinates, honor the latitude and longitude as the user's supplied geographic anchor. An approximate_area is only an approximate planning center; neither it nor a user_supplied_point is externally verified. Never invent an address or claim verified routing, travel times or booking.
 - If tie_structure is supplied, it is the authoritative strategic brief for this unit. Protect its day identity, experience cluster, selected defining/major experience_inventory anchors owned by this day, CORE/HIGH route_manifest stops, structural slack, night overlays and verification needs. V129: base_strategy is already resolved upstream; lodging_base therefore represents either the traveler-fixed lodging/base or ITBMO's jointly optimized base area. Do not substitute or re-optimize that base. corridor_candidates are decision evidence, not a second itinerary: execute only the selected owner-day structure and do not resurrect omitted corridors. For BASE days, use the owner-day selected experiences/day directive as one geographically sensible urban/local corridor from the lodging base, minimizing backtracking; for REGIONAL days, route_manifest remains the executable strategic corridor. For a REGIONAL unit, treat CORE/HIGH corridor anchors—including a strong route-closing/terminal experience—as structurally senior to OPTIONAL/DROP_FIRST micro-stops: preserve honest anchor dwell first, then fit supporting stops into remaining feasible capacity. OPTIONAL/DROP_FIRST micro-stops may be omitted when physical feasibility, daylight, fatigue or a stronger anchor requires it. V129: among otherwise comparable marginal opportunities that genuinely fit, favor the stop that adds a distinctive facet or meaningfully completes the selected corridor narrative with low detour; this is a tie-breaker, never a requirement to add another stop. Do not invent live confirmation for verification_required items. Do not spend long blocks on supporting filler while an owned defining/major anchor remains unrealized.
@@ -10418,7 +10490,7 @@ async function _v3AuditAndRepairPhysicalStay_(contract,unit,initialRows,totalDay
       }
     }
     const nightOwnerLeaks=_v127NightOwnerDayLeakErrors_(rows);
-    return _v111CompileAuditReport_({...base,errors:[...(base.errors||[]),...missing,...regionalFirstOrigin,...regionalReturn,...missingNightExecution,...nightOwnerLeaks]});
+    return _v111CompileAuditReport_({...base,errors:[...(base.errors||[]),...missing,...regionalFirstOrigin,...regionalReturn,...missingNightExecution,...nightOwnerLeaks,..._v3SelectedCorridorErrors_(_v3SelectedCorridorCoverage_(rows,unit))]});
   };
 
   let rows=_v3StampStayRows_(_dedupeRows_(initialRows||[]),unit);
@@ -10590,6 +10662,8 @@ async function _v3GeneratePhysicalStaySequence_(city,dest,perDay,baseDate,hotel,
   const contract=_v3CompactContract_(city,dest,perDay,baseDate,hotel,transport);
   const baseUnits=_v3BuildPhysicalStayUnits_(contract);
   const units=await _tieEnrichPhysicalUnits_(contract,baseUnits);
+  const missingCorridorUnits=_v3MissingSelectedCorridorUnits_(contract,units);
+  if(missingCorridorUnits.length){const error=new Error('V3_ROUTE_PHYSICAL_BLOCK_AFTER_MERGE:missing_selected_corridor_unit');error.v3BlockingErrors=missingCorridorUnits;throw error;}
   contract.tie_physical_units=JSON.parse(JSON.stringify(units));
   if(!units.length) throw new Error(`V3_NO_PHYSICAL_STAYS:${city}`);
   console.info(`[ITBMO V3 STAYS] trip: ${units.length} independent physical planning unit(s)`,units.map(u=>({id:u.id,place:u.physical_destination,days:u.days,windows:u.windows.length,type:u.unit_type||'BASE_STAY',dayTrips:(u.day_trips||[]).length})));
@@ -10620,7 +10694,7 @@ async function _v3GeneratePhysicalStaySequence_(city,dest,perDay,baseDate,hotel,
         // in V64). Reject that cache locally so only the affected Stay regenerates.
         const cachedPhysical=_v3PhysicalWindowCoverage_(restamped,[unit]);
         const cachedDays=_v3CoverageForDays_(restamped,[...(unit.days||[])],dest.days);
-        if(restamped.length===cached.rows.length && !cachedPhysical.missing.length && !cachedDays.missing.length){
+        if(restamped.length===cached.rows.length && !cachedPhysical.missing.length && !cachedDays.missing.length && !_v3SelectedCorridorErrors_(_v3SelectedCorridorCoverage_(restamped,unit)).some(e=>_v3HardBlockingCodes_().has(e.code))){
           results[index]={...cached,rows:restamped,unit,reused:true};
           if(!generationRecoveryState?.accepted_stays?.[_v3AcceptedStayCacheKey_(contract,unit)]){
             await _v3AcceptedStaySet_(contract,unit,{...cached,rows:restamped});
@@ -10966,7 +11040,7 @@ async function generateCityItinerary(city,{silentFailure=false}={}){
     }
     // Preserve local Stay QA reports for diagnostics/recovery without allowing a
     // later destination to invalidate an already accepted independent stay.
-    const report={errors:[],stay_units:(generated.stayResults||[]).map(result=>({
+    const report={errors:[],corridor_coverage:(generated.units||[]).flatMap(unit=>_v3SelectedCorridorCoverage_(rows,unit)),stay_units:(generated.stayResults||[]).map(result=>({
       stay_unit_id:result.unit?.id,
       destination:result.unit?.base_destination||result.unit?.physical_destination,
       errors:result.audit?.errors||[]
