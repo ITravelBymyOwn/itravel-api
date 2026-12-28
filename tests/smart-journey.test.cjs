@@ -697,3 +697,13 @@ test('research cards expose only source-grounded identity and descriptive fields
 });
 
 test('a provisional name can render a published card after the city becomes available without removing the choice',()=>{const item=ice.attractions[0],stay={place:'Reykjavík',countryCode:'IS',workingAttractions:{identity:'IS:reykjavik',names:[item.name]}};assert.equal(engine.workingMatch(stay,item.name).item,item);assert.equal(engine.workingMatch({...stay,countryCode:'GB'},item.name),null);assert.equal(engine.workingMatch(stay,item.name,'Q999999999'),null);assert.deepEqual(engine.workingNames(stay),[item.name]);});
+
+test('destination studio summarizes reviewed, manual and excursion selections without duplicates or mutation',()=>{
+  const s={...stay,smartJourney:{cityId:ice.id,attractionIds:['hallgrimskirkja']},workingAttractions:{identity:'IS:reykjavik',names:['Hallgrímskirkja','Reykjavík Maritime Museum']},dayTrips:[{day:2,place:'Reykjanes / Blue Lagoon',corridorSelection:{stopIds:['gunnuhver','seltun']}}]};
+  const before=JSON.stringify(s),summary=engine.studioSelections(s);
+  assert.deepEqual(summary.places.map(x=>x.name),['Hallgrímskirkja','Reykjavík Maritime Museum']);
+  assert.deepEqual(summary.trips,[{name:'Reykjanes / Blue Lagoon',day:2,stops:2}]);
+  assert.equal(JSON.stringify(s),before);
+  assert.match(plannerSource,/studioEngine\.mountJourneyStudio\(studioHost/);
+  assert.match(plannerSource,/if\(selection&&!studioEngine\.corridorManifest\(st,dt\)\)return/);
+});
