@@ -2009,6 +2009,11 @@
           actions.append(collaboratorAgreement(item.creator_code,item.partner_status),remove);
           record.append(actions);
           if (item.partner_status==='active') {
+            if(/^[A-Z0-9][A-Z0-9_-]{2,39}$/.test(item.creator_code||'')){
+              const adUrl=new URL('/creator-portal.html',location.origin);
+              adUrl.search=new URLSearchParams({lang:'es',anuncio:item.creator_code});
+              actions.append(openLink('Generar anuncio y enlaces web',adUrl));
+            }
             record.append(prospectAttribution(row.id,item.creator_code));
           }
           return record;

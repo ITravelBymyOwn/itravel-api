@@ -7,8 +7,10 @@
   const creator = normalize(params.get('creator'));
   const medium = params.get('utm_medium');
   const sourceParam = params.get('utm_source');
-  const source = ['youtube','instagram','tiktok','creator'].includes(sourceParam) ? sourceParam : 'creator';
-  const explicit = validCreator(direct) && direct === creator &&
+  const source = ['youtube','instagram','tiktok','website','creator'].includes(sourceParam) ? sourceParam : 'creator';
+  const websitePlacement = params.get('utm_content');
+  const validWebsite = source!=='website' || (typeof websitePlacement==='string' && /^[a-z0-9][a-z0-9._-]{0,59}$/.test(websitePlacement));
+  const explicit = validWebsite && validCreator(direct) && direct === creator &&
     medium === 'creator' && params.get('utm_campaign') === 'creator_partnership';
   const key = 'itbmo_creator_link_v1';
   const lifetime = 24 * 60 * 60 * 1000;
@@ -29,9 +31,9 @@
   if (explicit) {
     // Capture marketing context separately from commercial attribution, which
     // remains dependent on server-validated promotion redemption and payment.
-    const touch={source,medium:'creator',campaign:'creator_partnership',creator:code,landing_page:location.pathname};
+    const touch={source,medium:'creator',campaign:'creator_partnership',creator:code,landing_page:location.pathname,...(source==='website'?{content:websitePlacement}:{})};
     foundation?.captureAttribution?.(touch);
-    foundation?.track?.('planner_open',{...touch,campaign_key:touch.campaign,channel:source,promotion_code:code});
+    foundation?.track?.('planner_open',{...touch,campaign_key:touch.campaign,channel:source,promotion_code:code,...(source==='website'?{placement:websitePlacement}:{})});
     void foundation?.syncAttribution?.();
   } else if (validPromo(direct) && !params.has('creator')) {
     // Preserve historic promo-only link visit counting.

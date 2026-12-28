@@ -219,7 +219,7 @@
     button.addEventListener('click', async () => {
       const status = feedback || el('copy-status');
       try {
-        await navigator.clipboard.writeText(value);
+        await navigator.clipboard.writeText(typeof value==='function'?value():value);
         status.textContent = t('Copiado al portapapeles.', 'Copied to clipboard.');
       } catch {
         status.textContent = t('Selecciona y copia el texto del campo.', 'Select and copy the text from the field.');
@@ -265,7 +265,57 @@
     const status = document.createElement('p');
     status.id = 'copy-status';
     status.setAttribute('role', 'status');
-    panel.append(status);
+    panel.append(status,websiteAdPanel(code,false));
+  }
+
+  function websiteAdPanel(code,administrative=false) {
+    const helper=window.ITBMOWebAd;
+    const words={
+      es:['Anuncio animado para web','Ubicación del anuncio','Ej. blog-portada','Formato','Idioma de la audiencia','Enlace directo','Enlace del anuncio','HTML para insertar en la web','Copiar','Usa un identificador distinto por ubicación, sin espacios. El código de audiencia conserva el convenio.','Usa letras minúsculas, números, punto, guion o guion bajo (máx. 60).','Vista previa','Rectángulo','Horizontal','Móvil','Adaptable'],
+      en:['Animated website ad','Ad placement','e.g. blog-home','Format','Audience language','Direct link','Ad link','HTML to embed on your website','Copy','Use a different placement ID for each site or position. The audience code keeps your agreement.','Use lowercase letters, numbers, dot, dash or underscore (max. 60).','Preview','Rectangle','Leaderboard','Mobile','Responsive'],
+      de:['Animierte Website-Anzeige','Anzeigenplatzierung','z. B. blog-start','Format','Sprache des Publikums','Direktlink','Anzeigenlink','HTML zum Einbetten auf deiner Website','Kopieren','Nutze eine eigene ID pro Website oder Position. Der Publikumscode behält deine Vereinbarung.','Kleinbuchstaben, Zahlen, Punkt, Bindestrich oder Unterstrich (max. 60).','Vorschau','Rechteck','Horizontal','Mobil','Responsiv'],
+      fr:['Annonce animée pour site web','Emplacement publicitaire','Ex. blog-accueil','Format','Langue du public','Lien direct','Lien de l’annonce','HTML à intégrer sur votre site','Copier','Utilise un identifiant par site ou emplacement. Le code public conserve ton accord.','Minuscules, chiffres, point, tiret ou tiret bas (max. 60).','Aperçu','Rectangle','Horizontal','Mobile','Adaptable'],
+      'pt-BR':['Anúncio animado para site','Posição do anúncio','Ex. blog-inicio','Formato','Idioma do público','Link direto','Link do anúncio','HTML para inserir no site','Copiar','Use um ID diferente por site ou posição. O código do público mantém seu acordo.','Use letras minúsculas, números, ponto, hífen ou sublinhado (máx. 60).','Prévia','Retângulo','Horizontal','Celular','Responsivo'],
+      it:['Annuncio animato per sito web','Posizione annuncio','Es. blog-home','Formato','Lingua del pubblico','Link diretto','Link annuncio','HTML da inserire nel sito','Copia','Usa un ID diverso per sito o posizione. Il codice del pubblico mantiene il tuo accordo.','Minuscole, numeri, punto, trattino o underscore (max. 60).','Anteprima','Rettangolo','Orizzontale','Mobile','Adattabile']
+    }[administrative?'es':lang] || [];
+    const panel=document.createElement('details');panel.className='website-ad-panel';
+    const title=document.createElement('summary');title.textContent=words[0];panel.append(title);
+    if(!helper||!helper.validCode(code))return panel;
+    const help=document.createElement('p');help.textContent=words[9];panel.append(help);
+    const placement=document.createElement('input');placement.type='text';placement.maxLength=60;placement.value='website';placement.placeholder=words[2];placement.autocomplete='off';placement.spellcheck=false;
+    const format=document.createElement('select');
+    [['rectangle',words[12]+' · 300 × 250'],['leaderboard',words[13]+' · 728 × 90'],['mobile',words[14]+' · 320 × 100'],['responsive',words[15]+' · 100% × 250']].forEach(([value,label])=>{const option=document.createElement('option');option.value=value;option.textContent=label;format.append(option)});
+    const audience=document.createElement('select');
+    for(const [value,name] of [['es','Español'],['en','English'],['de','Deutsch'],['fr','Français'],['pt-BR','Português'],['it','Italiano']]){const opt=document.createElement('option');opt.value=value;opt.textContent=name;audience.append(opt)}
+    audience.value=helper.language(lang);
+    const settings=document.createElement('div');settings.className='website-ad-settings';
+    for(const [label,control] of [[words[1],placement],[words[3],format],[words[4],audience]]){const field=document.createElement('label');field.append(label,control);settings.append(field)}
+    panel.append(settings);
+    const status=document.createElement('p');status.setAttribute('role','status');
+    const outputs=[],preview=document.createElement('div');preview.className='website-ad-preview';
+    let result=null,frame=null;
+    for(const [label,property] of [[words[5],'link'],[words[6],'ad'],[words[7],'html']]){
+      const row=document.createElement('div');row.className='creator-share-row';
+      const field=document.createElement('label'),input=document.createElement(property==='html'?'textarea':'input');input.readOnly=true;
+      if(property==='html')input.rows=4;
+      field.append(label,input);
+      const button=copyButton(words[8],()=>result?.[property]||'',status);row.append(field,button);panel.append(row);outputs.push({input,button,property})
+    }
+    const previewLabel=document.createElement('h4');previewLabel.textContent=words[11];panel.append(status,previewLabel,preview);
+    function refresh(){
+      try{result=helper.links(location.origin,code,audience.value,placement.value,format.value);status.textContent='';}
+      catch(_){result=null;status.textContent=words[10];}
+      for(const field of outputs){field.input.value=result?.[field.property]||'';field.button.disabled=!result;}
+      if(!panel.open||!result){if(frame)frame.remove();frame=null;return;}
+      if(!frame){frame=document.createElement('iframe');frame.title=words[11]+' · ITBMO';frame.loading='lazy';frame.setAttribute('sandbox','allow-scripts allow-popups allow-popups-to-escape-sandbox');frame.referrerPolicy='no-referrer';preview.append(frame);}
+      const dimensions=helper.formats[format.value];
+      frame.style.width=typeof dimensions.width==='number'?dimensions.width+'px':'100%';
+      frame.style.height=dimensions.height+'px';if(frame.getAttribute('src')!==result.ad)frame.src=result.ad;
+    }
+    // Text edits are cheap and local; only load an ad for an explicitly opened panel.
+    placement.addEventListener('change',refresh);placement.addEventListener('input',()=>{if(!helper.validPlacement(placement.value)){result=null;for(const field of outputs){field.input.value='';field.button.disabled=true;}status.textContent=words[10];if(frame)frame.remove();frame=null;}else {result=helper.links(location.origin,code,audience.value,placement.value,format.value);for(const field of outputs){field.input.value=result[field.property];field.button.disabled=false;}status.textContent='';}});
+    format.addEventListener('change',refresh);audience.addEventListener('change',refresh);panel.addEventListener('toggle',refresh);refresh();
+    return panel;
   }
 
   function creatorPassPanel(pass) {
@@ -469,6 +519,7 @@
       if (data.web_offer) renderWebOffer(data.web_offer);
       if (data.is_admin && !directoryLoaded) {
         if (openLinkedTask) directorySearch.value = taskLinkCode;
+        else if(openLinkedAd) directorySearch.value=adLinkCode;
         void loadDirectory();
         void loadAgreementTasks();
         void loadNetReview();
@@ -664,6 +715,8 @@
 
   const taskLinkCode = new URLSearchParams(location.search).get('convenio');
   let openLinkedTask = /^[A-Z0-9][A-Z0-9_-]{2,39}$/.test(taskLinkCode || '');
+  const adLinkCode=new URLSearchParams(location.search).get('anuncio');
+  let openLinkedAd=!openLinkedTask&&/^[A-Z0-9][A-Z0-9_-]{2,39}$/.test(adLinkCode||'');
   let loadingTasks = false;
 
   async function loadAgreementTasks() {
@@ -854,6 +907,7 @@
       pass.append(label,save,status);card.append(pass);
     }
     card.append(links);
+    if(row.status==='active'&&row.agreement?.active){const adPanel=websiteAdPanel(row.code,true);adPanel.dataset.websiteAdCode=row.code;card.append(adPanel);}
     return card;
   }
 
@@ -948,6 +1002,7 @@
           .find(item => item.dataset.agreementCode === taskLinkCode);
         button?.click();
       }
+      if(openLinkedAd){openLinkedAd=false;const ad=Array.from(directory.querySelectorAll('[data-website-ad-code]')).find(item=>item.dataset.websiteAdCode===adLinkCode);if(ad){ad.open=true;ad.scrollIntoView({block:'center'});}}
       cursor = data.creators.at(-1)?.code || cursor;
       directoryMore.hidden = !data.more;
       directoryStatus.textContent = directory.children.length ? '' :

@@ -62,8 +62,11 @@ begin
  insert into public.marketing_touchpoints(event_id,event_name,properties)
  select ref||'-visit-'||channel,'planner_open',jsonb_build_object('source',channel,'channel',channel,'medium','creator','campaign_key','creator_partnership','creator',creator_code_value,'promotion_code',creator_code_value)
  from unnest(array['youtube','instagram','tiktok']) channel;
+ insert into public.marketing_touchpoints(event_id,event_name,properties)
+ select ref||'-web-'||placement,'planner_open',jsonb_build_object('source','website','channel','website','medium','creator','campaign_key','creator_partnership','creator',creator_code_value,'promotion_code',creator_code_value,'content',placement,'placement',placement)
+ from unnest(array['site.home','site.sidebar']) placement;
  result:=public.itbmo_creator_summary(partner_profile,'sandbox');
- if (result#>>'{codes,0,visits}')::integer is distinct from 3
+ if (result#>>'{codes,0,visits}')::integer is distinct from 5
  or (result#>>'{codes,0,sales}')::integer is distinct from 0
  then raise exception 'Channel visits must not create sales: %',result; end if;
  insert into public.promo_redemptions(promo_code_id,user_id,trip_id,base_amount,discount_amount,final_amount,currency)

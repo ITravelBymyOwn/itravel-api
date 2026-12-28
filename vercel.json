@@ -381,6 +381,16 @@
       "dest": "/public/sitemap-v297.xml"
     },
     {
+      "src": "^/creator-ad\\.html$",
+      "dest": "/public/creator-ad.html",
+      "headers": {
+        "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors https: http:",
+        "Referrer-Policy": "no-referrer",
+        "X-Robots-Tag": "noindex, nofollow",
+        "Permissions-Policy": "camera=(), microphone=(), geolocation=()"
+      }
+    },
+    {
       "src": "/(.*)",
       "dest": "/public/$1"
     }
