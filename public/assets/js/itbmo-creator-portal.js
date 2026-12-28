@@ -198,9 +198,13 @@
     }
   }
 
-  function creatorLink(code) {
+  function creatorLink(code, channel = 'creator') {
     const url = new URL('/planner.html', location.origin);
-    url.search = new URLSearchParams({ lang: locale.publicLanguage(lang), promo: code });
+    const source = ['youtube','instagram','tiktok','creator'].includes(channel) ? channel : 'creator';
+    url.search = new URLSearchParams({
+      lang: locale.publicLanguage(lang), promo: code, creator: code,
+      utm_source: source, utm_medium: 'creator', utm_campaign: 'creator_partnership'
+    });
     const link = document.createElement('a');
     link.href = url;
     link.textContent = t('Abrir enlace', 'Open link');
@@ -239,6 +243,23 @@
       input.value = value;
       field.append(label, input);
       row.append(field, copyButton(action, value));
+      panel.append(row);
+    }
+    // One commercial code; channel-specific links enable measurement without
+    // changing the promotion, commission, language or environment.
+    const channelLabel = {es:'Enlaces por canal',en:'Links by channel',de:'Links nach Kanal',fr:'Liens par canal','pt-BR':'Links por canal',it:'Link per canale'};
+    const heading = document.createElement('h3');
+    heading.textContent = channelLabel[lang] || channelLabel.en;
+    panel.append(heading);
+    for (const [channel, label] of [['youtube','YouTube'],['instagram','Instagram'],['tiktok','TikTok']]) {
+      const row = document.createElement('div');
+      row.className = 'creator-share-row';
+      const field = document.createElement('label');
+      const input = document.createElement('input');
+      input.readOnly = true;
+      input.value = creatorLink(code,channel).href;
+      field.append(label,input);
+      row.append(field,copyButton(t('Copiar enlace','Copy link'),input.value));
       panel.append(row);
     }
     const status = document.createElement('p');

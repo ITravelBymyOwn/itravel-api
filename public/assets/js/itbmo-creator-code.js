@@ -1,7 +1,43 @@
 (() => {
-  const code = new URLSearchParams(location.search).get('promo')?.trim().toUpperCase();
-  if (!code || !/^[A-Z0-9_-]{1,80}$/.test(code)) return;
-  window.ITBMOFoundation?.track('planner_open', { medium: 'creator', promotion_code: code });
+  const params = new URLSearchParams(location.search);
+  const normalize = value => String(value || '').trim().toUpperCase();
+  const validPromo = code => /^[A-Z0-9_-]{1,80}$/.test(code);
+  const validCreator = code => /^[A-Z0-9][A-Z0-9_-]{2,39}$/.test(code);
+  const direct = normalize(params.get('promo'));
+  const creator = normalize(params.get('creator'));
+  const medium = params.get('utm_medium');
+  const sourceParam = params.get('utm_source');
+  const source = ['youtube','instagram','tiktok','creator'].includes(sourceParam) ? sourceParam : 'creator';
+  const explicit = validCreator(direct) && direct === creator &&
+    medium === 'creator' && params.get('utm_campaign') === 'creator_partnership';
+  const key = 'itbmo_creator_link_v1';
+  const lifetime = 24 * 60 * 60 * 1000;
+  let remembered = null;
+  try {
+    if (explicit) sessionStorage.setItem(key,JSON.stringify({code:direct,expires:Date.now()+lifetime}));
+    else if (params.has('promo') || params.has('creator')) sessionStorage.removeItem(key);
+    else {
+      const entry = JSON.parse(sessionStorage.getItem(key) || 'null');
+      if (validCreator(entry?.code) && Number.isFinite(entry.expires) &&
+          entry.expires>Date.now() && entry.expires<=Date.now()+lifetime) remembered=entry.code;
+      else sessionStorage.removeItem(key);
+    }
+  } catch (_) { /* URL continues to work when storage is disabled. */ }
+  const code = validPromo(direct) ? direct : (!params.has('promo') && !params.has('creator') ? remembered : '');
+  if (!code) return;
+  const foundation = window.ITBMOFoundation;
+  if (explicit) {
+    // Capture marketing context separately from commercial attribution, which
+    // remains dependent on server-validated promotion redemption and payment.
+    const touch={source,medium:'creator',campaign:'creator_partnership',creator:code,landing_page:location.pathname};
+    foundation?.captureAttribution?.(touch);
+    foundation?.track?.('planner_open',{...touch,campaign_key:touch.campaign,channel:source,promotion_code:code});
+    void foundation?.syncAttribution?.();
+  } else if (validPromo(direct) && !params.has('creator')) {
+    // Preserve historic promo-only link visit counting.
+    foundation?.track?.('planner_open',{medium:'creator',promotion_code:code});
+  }
   const input = document.getElementById('checkout-promo-input');
   if (input && !input.value) input.value = code;
+  // No automatic redemption: the buyer retains control of Apply and checkout.
 })();
