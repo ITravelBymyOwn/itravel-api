@@ -98,6 +98,12 @@
     minTooLong:localized('Ni el tiempo mínimo de visitas cabe en el día. Revisa las paradas opcionales.','Even minimum visit time exceeds the day. Review optional stops.','Selbst die minimale Besuchszeit überschreitet den Tag. Optionale Stopps prüfen.','Même le temps minimal de visite dépasse la journée. Revoir les étapes facultatives.','Nem o tempo mínimo de visita cabe no dia. Reveja as paragens opcionais.','Nemmeno il tempo minimo delle visite rientra nella giornata. Rivedi le tappe facoltative.'),
     maxTight:localized('Las visitas podrían requerir menos tiempo; faltan desplazamientos y pausas.','Visits may need to be shorter; travel and breaks are still missing.','Besuche müssen eventuell kürzer sein; Fahrten und Pausen fehlen noch.','Les visites devront peut-être être raccourcies ; trajets et pauses restent à calculer.','As visitas poderão ter de ser mais curtas; faltam deslocações e pausas.','Le visite potrebbero dover essere più brevi; mancano tragitti e pause.'),
     routePending:localized('No confirma que todas las paradas quepan: faltan desplazamientos, pausas, acceso y reservas.','Does not confirm all stops fit: travel, breaks, access and bookings remain to be checked.','Noch keine Bestätigung: Fahrten, Pausen, Zugang und Buchungen sind zu prüfen.','Toutes les étapes ne sont pas encore confirmées : trajets, pauses, accès et réservations à vérifier.','Não confirma que todas as paragens cabem: faltam deslocações, pausas, acesso e reservas.','Non conferma che tutte le tappe rientrino: tragitti, pause, accesso e prenotazioni da verificare.'),
+    protect:localized('No quiero perderme esta parada','Must include this stop','Diesen Stopp nicht verpassen','Ne pas manquer cette étape','Não quero perder esta paragem','Non voglio perdere questa tappa'),
+    protected:localized('Imprescindible para mí','Must include for me','Für mich unverzichtbar','Indispensable pour moi','Imprescindível para mim','Indispensabile per me'),
+    protectedCount:localized('Prioridades personales','Personal priorities','Persönliche Prioritäten','Priorités personnelles','Prioridades pessoais','Priorità personali'),
+    room:localized('Tiempo restante para traslados y pausas, antes de validarlos','Time left for travel and breaks, before validation','Restzeit für Fahrten und Pausen, noch ungeprüft','Temps restant pour trajets et pauses, avant validation','Tempo restante para deslocações e pausas, antes da validação','Tempo rimanente per tragitti e pause, prima della verifica'),
+    excess:localized('Las visitas por sí solas superan el tiempo disponible','Visits alone exceed the available time','Besuche allein überschreiten die verfügbare Zeit','Les visites seules dépassent le temps disponible','Só as visitas excedem o tempo disponível','Le sole visite superano il tempo disponibile'),
+    noOptional:localized('Las paradas seleccionadas están protegidas; revisa tiempos, fecha o selección.','Selected stops are protected; review timings, date or selection.','Ausgewählte Stopps sind geschützt; Zeiten, Datum oder Auswahl prüfen.','Les étapes choisies sont protégées ; revoyez horaires, date ou choix.','As paragens selecionadas estão protegidas; reveja horários, data ou seleção.','Le tappe scelte sono protette; rivedi orari, data o selezione.'),
     services:localized('Por investigar: baños, combustible, estacionamiento, comida y alertas.','To check: restrooms, fuel, parking, food and alerts.','Zu prüfen: Toiletten, Kraftstoff, Parken, Essen und Warnungen.','À vérifier : toilettes, carburant, stationnement, repas et alertes.','A verificar: casas de banho, combustível, estacionamento, refeições e alertas.','Da verificare: servizi igienici, carburante, parcheggio, pasti e avvisi.')
   };
   const corridorStop=(id,name,labels,minutes,priority,source,requiresReservation=false)=>({id,name,labelByLanguage:labels,minutes,priority,source,requiresReservation});
@@ -801,20 +807,21 @@
     const city=getCity(stay?.place,stay?.countryCode),item=city?.excursions.find(x=>x.id===excursionId);
     return item&&validCorridor(item.corridor)?{city,item}:null;
   }
-  function corridorSelection(stay,excursionId,stopIds){
+  function corridorSelection(stay,excursionId,stopIds,lockedStopIds=[]){
     const match=corridorItem(stay,excursionId);
     if(!match||!Array.isArray(stopIds)||!stopIds.length||stopIds.length>match.item.corridor.stops.length||new Set(stopIds).size!==stopIds.length)return null;
     const selected=new Set(stopIds);
+    if(!Array.isArray(lockedStopIds)||new Set(lockedStopIds).size!==lockedStopIds.length||lockedStopIds.some(id=>!selected.has(id)))return null;
     if(stopIds.some(id=>!match.item.corridor.stops.some(x=>x.id===id)))return null;
-    return {version:1,cityId:match.city.id,excursionId,stopIds:match.item.corridor.stops.filter(x=>selected.has(x.id)).map(x=>x.id)};
+    return {version:1,cityId:match.city.id,excursionId,stopIds:match.item.corridor.stops.filter(x=>selected.has(x.id)).map(x=>x.id),...(lockedStopIds.length?{lockedStopIds:match.item.corridor.stops.filter(x=>lockedStopIds.includes(x.id)).map(x=>x.id)}:{})};
   }
   function corridorManifest(stay,dt){
     const raw=dt?.corridorSelection,match=corridorItem(stay,raw?.excursionId);
     if(!match||raw.version!==1||raw.cityId!==match.city.id||norm(dt.place)!==norm(match.item.name)||String(dt.countryCode||stay.countryCode).toUpperCase()!==match.city.countryCode)return null;
-    const selection=corridorSelection(stay,raw.excursionId,raw.stopIds);if(!selection)return null;
-    const selected=new Set(selection.stopIds),c=match.item.corridor;
-    const stops=c.stops.filter(x=>selected.has(x.id)).map(x=>({id:x.id,name:x.name,minutes:[...x.minutes],priority:x.priority,requiresReservation:x.requiresReservation,source:x.source}));
-    return {version:1,state:'candidate_requires_date_and_route_validation',base:stay.place,cityId:match.city.id,countryCode:match.city.countryCode,returnToBase:true,excursionId:match.item.id,orderedStops:stops,excludedStopIds:c.stops.filter(x=>!selected.has(x.id)).map(x=>x.id),excludedStops:c.stops.filter(x=>!selected.has(x.id)).map(x=>({id:x.id,name:x.name})),optionalReviewOrder:stops.filter(x=>x.priority==='optional'&&!x.requiresReservation).map(x=>x.id),serviceNeeds:[...c.serviceNeeds],safetySources:[...c.safetySources],automaticPlacementAllowed:false,liveAccessConfirmed:false,reservationsConfirmed:false};
+    const selection=corridorSelection(stay,raw.excursionId,raw.stopIds,raw.lockedStopIds===undefined?[]:raw.lockedStopIds);if(!selection)return null;
+    const selected=new Set(selection.stopIds),locked=new Set(selection.lockedStopIds||[]),c=match.item.corridor;
+    const stops=c.stops.filter(x=>selected.has(x.id)).map(x=>({id:x.id,name:x.name,minutes:[...x.minutes],priority:x.priority,requiresReservation:x.requiresReservation,source:x.source,...(locked.has(x.id)?{userLocked:true}:{})}));
+    return {version:1,state:'candidate_requires_date_and_route_validation',base:stay.place,cityId:match.city.id,countryCode:match.city.countryCode,returnToBase:true,excursionId:match.item.id,orderedStops:stops,excludedStopIds:c.stops.filter(x=>!selected.has(x.id)).map(x=>x.id),excludedStops:c.stops.filter(x=>!selected.has(x.id)).map(x=>({id:x.id,name:x.name})),lockedStopIds:[...locked],optionalReviewOrder:stops.filter(x=>x.priority==='optional'&&!x.requiresReservation&&!locked.has(x.id)).map(x=>x.id),serviceNeeds:[...c.serviceNeeds],safetySources:[...c.safetySources],automaticPlacementAllowed:false,liveAccessConfirmed:false,reservationsConfirmed:false};
   }
   function corridorVisitEstimate(stops){
     return {min:stops.reduce((n,x)=>n+x.minutes[0],0),max:stops.reduce((n,x)=>n+x.minutes[1],0),travelIncluded:false,breaksIncluded:false};
@@ -838,6 +845,10 @@
     if(!window||!Number.isInteger(window.availableMinutes)||window.availableMinutes<=0)return {...base,state:'day_window_pending'};
     const availableMinutes=window.availableMinutes;
     return {...base,availableMinutes,state:est.min>=availableMinutes?'minimum_visits_exhaust_window':est.max>=availableMinutes?'visit_duration_tight':'route_time_pending'};
+  }
+  function corridorVisitBudget(stops,window){
+    const preflight=corridorPreflight(stops,window),available=preflight.availableMinutes;
+    return {...preflight,remainingAtMinimum:Number.isInteger(available)?available-preflight.min:null,remainingAtMaximum:Number.isInteger(available)?available-preflight.max:null};
   }
   // Date-specific deterministic scheduling. Inputs must come from an external
   // validated route/access adapter. A result is conditional, never live access.
@@ -886,6 +897,8 @@
   function corridorOptimize(manifest,input={}, {lockedStopIds=[]}={}){
     const base={automaticPlacementAllowed:false,selectedStopIds:manifest?.orderedStops?.map(x=>x.id)||[],suggestedRemovals:[]};
     if(!Array.isArray(lockedStopIds)||new Set(lockedStopIds).size!==lockedStopIds.length||lockedStopIds.some(id=>!base.selectedStopIds.includes(id)))return {...base,state:'optimization_pending',reason:'invalid_locked_stops'};
+    const storedLocks=manifest?.lockedStopIds||[];if(!Array.isArray(storedLocks)||new Set(storedLocks).size!==storedLocks.length||storedLocks.some(id=>!base.selectedStopIds.includes(id)))return {...base,state:'optimization_pending',reason:'invalid_locked_stops'};
+    lockedStopIds=[...new Set([...lockedStopIds,...storedLocks,...(manifest?.orderedStops||[]).filter(s=>s.userLocked===true).map(s=>s.id)])];
     const all=corridorTimeline(manifest,input);
     if(all.state==='conditional_all_stops_fit'||all.state==='conditional_all_stops_fit_shorter_visits')return {...base,state:all.state,timeline:all};
     const stops=manifest?.orderedStops;
@@ -977,11 +990,11 @@
   function corridorBudget(manifest,{availableMinutes,legMinutes,breakMinutes,confirmedStopIds=[],unbookedStopIds=[]}={}){
     const base={automaticPlacementAllowed:false,selectedStopIds:manifest?.orderedStops?.map(x=>x.id)||[]};
     if(manifest?.state!=='candidate_requires_date_and_route_validation'||!Array.isArray(manifest.orderedStops)||!manifest.orderedStops.length||!Number.isInteger(availableMinutes)||availableMinutes<=0||availableMinutes>1440||!Number.isInteger(breakMinutes)||breakMinutes<0||breakMinutes>availableMinutes||!legMinutes||typeof legMinutes!=='object')return {...base,state:'route_time_pending',suggestedRemovals:[]};
-    const confirmed=new Set(confirmedStopIds),unbooked=new Set(unbookedStopIds),stops=manifest.orderedStops;
+    const confirmed=new Set([...confirmedStopIds,...(manifest.lockedStopIds||[])]),unbooked=new Set(unbookedStopIds),stops=manifest.orderedStops;
     const evaluate=items=>{let total=breakMinutes,prev='@base';for(const x of items){const key=prev+'>'+x.id,m=legMinutes[key];if(!Object.hasOwn(legMinutes,key)||!Number.isInteger(m)||m<0||m>1440)return null;total+=m+x.minutes[1];prev=x.id;}const key=prev+'>@base',back=legMinutes[key];if(!Object.hasOwn(legMinutes,key)||!Number.isInteger(back)||back<0||back>1440)return null;return total+back;};
     const total=evaluate(stops);if(total===null)return {...base,state:'route_time_pending',suggestedRemovals:[]};
     if(total<=availableMinutes)return {...base,state:'estimated_budget_fits',estimatedMinutes:total,availableMinutes,suggestedRemovals:[],requiresDateAccessAndReservationValidation:true};
-    const optional=stops.filter(x=>x.priority==='optional'&&!confirmed.has(x.id)&&(!x.requiresReservation||unbooked.has(x.id)));
+    const optional=stops.filter(x=>x.priority==='optional'&&!x.userLocked&&!confirmed.has(x.id)&&(!x.requiresReservation||unbooked.has(x.id)));
     // Rank optional removals by verified time saving, re-evaluating the whole remaining chain after each removal.
     // Keep at least one selected stop; never remove a confirmed or unknown-booking reservation.
     let remaining=[...stops],current=total;const suggestedRemovals=[];
@@ -1047,40 +1060,44 @@
     };
     return clear;
   }
+  const CORRIDOR_STYLE='.sj-corridor{display:grid;gap:8px;min-width:0}.sj-corridor__actions{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}.sj-corridor progress{width:100%;height:10px;accent-color:#168b90}.sj-corridor progress[data-pressure="minimum_visits_exhaust_window"],.sj-corridor progress[data-pressure="visit_duration_tight"]{accent-color:#c66c40}.sj-corridor__stops{display:grid;gap:8px;margin:10px 0;padding:0;list-style:none}.sj-corridor__stops li{display:grid;gap:6px;padding:12px;border:1px solid #d5e5ea;border-radius:12px;background:#fff}.sj-corridor__stops li[data-selected=true]{border-color:#168b90;background:#f0faf9}.sj-corridor__stops label{display:flex!important;align-items:flex-start!important;gap:8px;color:#143b50;cursor:pointer}.sj-corridor__stops input{flex:none!important;width:18px!important;height:18px!important;margin-top:3px!important;accent-color:#168b90}.sj-corridor__stop-copy{display:grid;gap:4px;min-width:0}.sj-corridor__stop-copy small{color:#516770}.sj-corridor__lock{justify-self:start;text-align:left!important;border:1px solid #bed7de!important;border-radius:8px!important;background:#fff!important;color:#245b69!important;padding:6px 9px!important;font-size:.8rem!important}.sj-corridor__lock[aria-pressed=true]{background:#126581!important;color:#fff!important;border-color:#126581!important}.sj-corridor__lock:disabled{opacity:.42}.sj-corridor__stops a{justify-self:start;font-size:.78rem;color:#126581}.sj-corridor button:focus-visible{outline:2px solid #d37a52;outline-offset:2px}';
   function mountCorridorStops(host,{stay,item,selection,lang,onChange,getWindow,onBudgetRefresh,routeReview}){
     if(!host||!validCorridor(item?.corridor))return false;
     const initial=selection?.stopIds||item.corridor.stops.filter(x=>x.priority==='core').map(x=>x.id);
-    const chosen=new Set(initial),panel=make('details',null,'sj-guide');panel.open=true;
+    const chosen=new Set(initial),locked=new Set((selection?.lockedStopIds||[]).filter(id=>chosen.has(id))),panel=make('details',null,'sj-guide sj-corridor');panel.open=true;
     panel.append(make('summary',L(corridorCopy.title,lang)),make('p',L(corridorCopy.check,lang),'sj-note'));
-    const controls=make('div'),all=make('button',L(corridorCopy.all,lang)),none=make('button',L(corridorCopy.none,lang)),recommended=make('button',L(corridorCopy.addRecommended,lang)),count=make('p',null,'sj-note'),budget=make('p',null,'sj-note'),list=make('ol');
-    all.type=none.type=recommended.type='button';controls.append(all,none,recommended);count.setAttribute('aria-live','polite');budget.setAttribute('aria-live','polite');panel.append(controls,count,budget,list);
+    const controls=make('div'),all=make('button',L(corridorCopy.all,lang)),none=make('button',L(corridorCopy.none,lang)),recommended=make('button',L(corridorCopy.addRecommended,lang)),count=make('p',null,'sj-note'),budget=make('p',null,'sj-note'),meter=make('progress'),list=make('ol',null,'sj-corridor__stops');
+    all.type=none.type=recommended.type='button';controls.append(all,none,recommended);count.setAttribute('aria-live','polite');budget.setAttribute('aria-live','polite');controls.className='sj-corridor__actions';meter.setAttribute('aria-label',L(corridorCopy.dwell,lang));panel.append(make('style',CORRIDOR_STYLE),controls,count,meter,budget,list);
     const selectedStops=()=>item.corridor.stops.filter(x=>chosen.has(x.id));
     let invalidateReview=null;
     const refreshBudget=()=>{
       invalidateReview?.();
-      const stops=selectedStops(),p=corridorPreflight(stops,getWindow?.());
+      const stops=selectedStops(),p=corridorVisitBudget(stops,getWindow?.());
+      meter.hidden=!stops.length||!Number.isInteger(p.availableMinutes);meter.max=p.availableMinutes||1;meter.value=Math.min(meter.max,p.max);meter.setAttribute('data-pressure',p.state);
       if(!stops.length){budget.textContent=L(corridorCopy.empty,lang);return;}
       const warning=p.state==='minimum_visits_exhaust_window'||p.state==='visit_duration_tight';
       budget.textContent=p.state==='day_window_pending'?L(corridorCopy.windowUnknown,lang):L(corridorCopy.dayBudget,lang)+': '+p.availableMinutes+' min · '+L(corridorCopy[p.state==='minimum_visits_exhaust_window'?'minTooLong':p.state==='visit_duration_tight'?'maxTight':'routePending'],lang);
       // Only offer review candidates when visit-time evidence indicates pressure.
       // Reservation-required stops are not offered as easy removals.
-      const optional=stops.filter(x=>x.priority==='optional'&&!x.requiresReservation);
-      if(warning&&optional.length)budget.textContent+=' · '+L(corridorCopy.tight,lang)+': '+optional.map(x=>L(x.labelByLanguage,lang)).join(', ');
+      if(Number.isInteger(p.remainingAtMaximum)){const fmt=n=>String(n)+' min';if(p.remainingAtMinimum<0)budget.textContent+=' · '+L(corridorCopy.excess,lang)+': '+fmt(Math.max(0,-p.remainingAtMinimum))+' – '+fmt(-p.remainingAtMaximum);if(p.remainingAtMinimum>=0)budget.textContent+=' · '+L(corridorCopy.room,lang)+': '+fmt(Math.max(0,p.remainingAtMaximum))+' – '+fmt(p.remainingAtMinimum);}
+      const optional=stops.filter(x=>x.priority==='optional'&&!x.requiresReservation&&!locked.has(x.id));
+      if(warning&&optional.length)budget.textContent+=' · '+L(corridorCopy.tight,lang)+': '+optional.map(x=>L(x.labelByLanguage,lang)).join(', ');else if(warning)budget.textContent+=' · '+L(corridorCopy.noOptional,lang);
     };
     onBudgetRefresh?.(refreshBudget);
-    const boxes=[];const refresh=()=>{const stops=selectedStops(),est=corridorVisitEstimate(stops);count.textContent=L(corridorCopy.selected,lang)+': '+stops.length+'/'+item.corridor.stops.length+(stops.length?' · '+L(corridorCopy.dwell,lang)+': '+est.min+'–'+est.max+' min':'');all.disabled=stops.length===item.corridor.stops.length;none.disabled=!stops.length;recommended.disabled=item.corridor.stops.every(x=>x.priority!=='core'||chosen.has(x.id));refreshBudget();onChange?.(corridorSelection(stay,item.id,stops.map(x=>x.id)));};
+    const boxes=[];const refresh=()=>{const stops=selectedStops(),est=corridorVisitEstimate(stops);count.textContent=L(corridorCopy.selected,lang)+': '+stops.length+'/'+item.corridor.stops.length+(stops.length?' · '+L(corridorCopy.dwell,lang)+': '+est.min+'–'+est.max+' min':'');all.disabled=stops.length===item.corridor.stops.length;none.disabled=!stops.length;recommended.disabled=item.corridor.stops.every(x=>x.priority!=='core'||chosen.has(x.id));if(locked.size)count.textContent+=' · '+L(corridorCopy.protectedCount,lang)+': '+locked.size;for(const {x,box,lock,li} of boxes){li.setAttribute('data-selected',String(box.checked));lock.disabled=!box.checked;lock.setAttribute('aria-pressed',String(locked.has(x.id)));lock.textContent=L(locked.has(x.id)?corridorCopy.protected:corridorCopy.protect,lang);}
+      refreshBudget();onChange?.(corridorSelection(stay,item.id,stops.map(x=>x.id),[...locked]));};
 
-    for(const x of item.corridor.stops){const li=make('li'),label=make('label'),box=make('input');box.type='checkbox';box.checked=chosen.has(x.id);box.setAttribute('aria-label',L(x.labelByLanguage,lang));label.append(box,make('span',L(x.labelByLanguage,lang)+' · '+L(corridorCopy[x.priority],lang)+' · '+x.minutes.join('–')+' min'+(x.requiresReservation?' · '+L(corridorCopy.reserve,lang):'')));li.append(label);const link=make('a',L(copy.source,lang));link.href=x.source;link.target='_blank';link.rel='noopener noreferrer';li.append(link);list.append(li);boxes.push({x,box});box.onchange=()=>{box.checked?chosen.add(x.id):chosen.delete(x.id);refresh();};}
-    const setAll=value=>{chosen.clear();for(const {x,box} of boxes){box.checked=value;if(value)chosen.add(x.id);}refresh();};
+    for(const x of item.corridor.stops){const li=make('li'),label=make('label'),box=make('input'),body=make('span',null,'sj-corridor__stop-copy'),lock=make('button',null,'sj-corridor__lock');box.type='checkbox';box.checked=chosen.has(x.id);box.setAttribute('aria-label',L(x.labelByLanguage,lang));body.append(make('strong',L(x.labelByLanguage,lang)),make('small',L(corridorCopy[x.priority],lang)+' · '+x.minutes.join('–')+' min'+(x.requiresReservation?' · '+L(corridorCopy.reserve,lang):'')));label.append(box,body);li.append(label);const link=make('a',L(copy.source,lang));link.href=x.source;link.target='_blank';link.rel='noopener noreferrer';lock.type='button';lock.setAttribute('aria-label',L(corridorCopy.protect,lang)+': '+L(x.labelByLanguage,lang));lock.onclick=()=>{if(!box.checked)return;locked.has(x.id)?locked.delete(x.id):locked.add(x.id);refresh();};li.append(lock,link);list.append(li);boxes.push({x,box,lock,li});box.onchange=()=>{if(box.checked)chosen.add(x.id);else{chosen.delete(x.id);locked.delete(x.id);}refresh();};}
+    const setAll=value=>{chosen.clear();if(!value)locked.clear();for(const {x,box} of boxes){box.checked=value;if(value)chosen.add(x.id);}refresh();};
     all.onclick=()=>setAll(true);none.onclick=()=>setAll(false);
     // Explicit additive recommendation: never discard optional stops already chosen.
     recommended.onclick=()=>{for(const {x,box} of boxes)if(x.priority==='core'){box.checked=true;chosen.add(x.id);}refresh();};
     if(routeReview?.getOptions&&routeReview?.requestEvidence)invalidateReview=mountCorridorReview(panel,{lang,requestEvidence:routeReview.requestEvidence,now:routeReview.now,getContext:()=>{
-      const selection=corridorSelection(stay,item.id,selectedStops().map(x=>x.id));
+      const selection=corridorSelection(stay,item.id,selectedStops().map(x=>x.id),[...locked]);
       const manifest=selection&&corridorManifest(stay,{place:item.name,countryCode:stay.countryCode,corridorSelection:selection});
       const options=routeReview.getOptions()||{};
-      return {manifest,options:{...options,window:getWindow?.()},lockedStopIds:options.lockedStopIds,labels:Object.fromEntries(item.corridor.stops.map(x=>[x.id,L(x.labelByLanguage,lang)]))};
-    },onApply:ids=>{chosen.clear();for(const {x,box} of boxes){box.checked=ids.includes(x.id);if(box.checked)chosen.add(x.id);}refresh();}});
+      return {manifest,options:{...options,window:getWindow?.()},lockedStopIds:[...new Set([...(options.lockedStopIds||[]),...locked])],labels:Object.fromEntries(item.corridor.stops.map(x=>[x.id,L(x.labelByLanguage,lang)]))};
+    },onApply:ids=>{if([...locked].some(id=>!ids.includes(id)))return;chosen.clear();for(const {x,box} of boxes){box.checked=ids.includes(x.id);if(box.checked)chosen.add(x.id);}refresh();}});
     panel.append(make('p',L(corridorCopy.services,lang),'sj-note'));host.append(panel);refresh();return true;
   }
   function mountSavedCorridor(host,{stay,dt,lang,onChange,nextStay,onBudgetRefresh,routeReview}){
@@ -1107,7 +1124,7 @@
       let seasons=Array.from({length:Math.min(30,Number(stay.days)||1)},(_,i)=>season(item,windowDate(stay.startDate,i)));if(seasons.every(s=>s==='unavailable'))continue;
       const c=card(item,city,lang);const conflict=[...otherStays,...(stay.dayTrips||[])].some(s=>norm(s.place)===norm(item.name));const days=eligibleDays(stay,item,{nextStay,allowProvisional:true});
       const draft=drafts.get(item.id)||{};drafts.set(item.id,draft);
-      let picked=null,addButton=null,daySelect=null,refreshBudget=null;if(validCorridor(item.corridor))mountCorridorStops(c,{stay,item,selection:Object.hasOwn(draft,'stopIds')?{stopIds:draft.stopIds}:null,lang,getWindow:()=>corridorDayWindow(stay,Number(daySelect?.value||days.find(d=>d.day===draft.day)?.day||days[0]?.day),{nextStay}),onBudgetRefresh:fn=>refreshBudget=fn,routeReview,onChange:value=>{picked=value;draft.stopIds=value?[...value.stopIds]:[];if(addButton)addButton.disabled=!value;}});
+      let picked=null,addButton=null,daySelect=null,refreshBudget=null;if(validCorridor(item.corridor))mountCorridorStops(c,{stay,item,selection:Object.hasOwn(draft,'stopIds')?{stopIds:draft.stopIds,lockedStopIds:draft.lockedStopIds||[]}:null,lang,getWindow:()=>corridorDayWindow(stay,Number(daySelect?.value||days.find(d=>d.day===draft.day)?.day||days[0]?.day),{nextStay}),onBudgetRefresh:fn=>refreshBudget=fn,routeReview,onChange:value=>{picked=value;draft.stopIds=value?[...value.stopIds]:[];draft.lockedStopIds=value?[...(value.lockedStopIds||[])]:[];if(addButton)addButton.disabled=!value;}});
       if(item.extension||conflict||!days.length){c.append(make('small',L(item.extension?copy.extension:conflict?copy.conflict:copy.noDay,lang),'sj-warning'));}
       else {const select=make('select');daySelect=select;select.onchange=()=>{draft.day=Number(select.value);refreshBudget?.();};select.setAttribute('aria-label',L(copy.selectDay,lang));for(const d of days){const o=make('option',d.date+(d.provisional?' · '+L(copy.provisional,lang):'')+(d.status==='conditional'?' · '+L(copy.conditional,lang):''));o.value=d.day;select.append(o);}select.value=String(days.find(d=>d.day===draft.day)?.day||days[0].day);draft.day=Number(select.value);const b=make('button',L(copy.add,lang));b.type='button';addButton=b;if(validCorridor(item.corridor))b.disabled=!picked;b.onclick=()=>{if(!validCorridor(item.corridor)||picked)onSelect(item,Number(select.value),picked);};c.append(select,b);refreshBudget?.();}
       list.append(c);visible++;
@@ -1516,5 +1533,5 @@
     const render=()=>{list.replaceChildren();for(const item of stayAttractions(stay,city,lang,search.value,filter.value)){const c=card(item,city,lang);if(item.conditional)c.append(make('small',L(copy.conditional,lang),'sj-warning'));const label=make('label'),box=make('input');box.type='checkbox';box.checked=mustDo.value.split(/\n/).some(x=>norm(x)===norm(item.name));label.append(box,document.createTextNode(' '+L(copy.select,lang)+' '+item.name));box.onchange=()=>{const rows=mustDo.value.split(/\n/);if(box.checked){if(!rows.some(x=>norm(x)===norm(item.name)))mustDo.value=[mustDo.value.trim(),item.name].filter(Boolean).join('\n');}else mustDo.value=rows.filter(x=>norm(x)!==norm(item.name)).join('\n');mustDo.dispatchEvent(new Event('input',{bubbles:true}));};c.append(label);list.append(c);}};search.oninput=render;filter.onchange=render;render();panel.append(make('p',L(copy.manual,lang),'sj-note'));
     if(lodgingText&&lodgingChoice){panel.append(make('h4',L(copy.stays,lang)));const areas=make('div',null,'sj-grid');for(const item of city.areas){const c=card(item,city,lang),b=make('button',L(copy.select,lang));b.type='button';b.onclick=()=>{if(lodgingText.value.trim()&&lodgingText.value.trim()!==item.name)return; if(['hotel','address'].includes(lodgingChoice.value))return;lodgingChoice.value='area';lodgingText.value=item.name;lodgingText.dispatchEvent(new Event('input',{bubbles:true}));};c.append(b);areas.append(c);}panel.append(areas);}freeGuide(panel,city,lang);return true;
   }
-  return Object.freeze({mountJourneyStudio,mountLodgingStudio,lodgingSelection,lodgingDraftUpdate,repeatedLodgingStays,confirmedStayLodging,mountRepeatedLodging,parseLodgingLocation,lodgingCoordinateAnchor,studioSelections,studioItineraryDays,removeStudioPlace,installStudioWorkspace,LANGS,categoryIds,itemCategories,categoryOptions,cities,getCity,season,eligibleDays,reservationDates,visibleItems,stayAttractions,routeSelection,routeMustDo,workingNames,workingMatch,mountWorkingAttractions,routeDraft,routePreferenceSeed,mergeRoutePreferenceSeed,mountRouteDetails,attractionCapacity,mountRoutePreferences,mountExcursions,mountSavedCorridor,corridorSelection,corridorManifest,corridorVisitEstimate,corridorBudget,corridorDayWindow,corridorPreflight,corridorTimeline,corridorOptimize,corridorEvidenceRequest,corridorEvaluateEvidence,mountCorridorReview,mountPreferences,verifiedPhoto,photoManifest,catalogPhotoQueue,registerCity,L});
+  return Object.freeze({mountJourneyStudio,mountLodgingStudio,lodgingSelection,lodgingDraftUpdate,repeatedLodgingStays,confirmedStayLodging,mountRepeatedLodging,parseLodgingLocation,lodgingCoordinateAnchor,studioSelections,studioItineraryDays,removeStudioPlace,installStudioWorkspace,LANGS,categoryIds,itemCategories,categoryOptions,cities,getCity,season,eligibleDays,reservationDates,visibleItems,stayAttractions,routeSelection,routeMustDo,workingNames,workingMatch,mountWorkingAttractions,routeDraft,routePreferenceSeed,mergeRoutePreferenceSeed,mountRouteDetails,attractionCapacity,mountRoutePreferences,mountExcursions,mountSavedCorridor,corridorSelection,corridorManifest,corridorVisitEstimate,corridorVisitBudget,corridorBudget,corridorDayWindow,corridorPreflight,corridorTimeline,corridorOptimize,corridorEvidenceRequest,corridorEvaluateEvidence,mountCorridorReview,mountPreferences,verifiedPhoto,photoManifest,catalogPhotoQueue,registerCity,L});
 });

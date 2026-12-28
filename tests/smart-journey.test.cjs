@@ -819,3 +819,51 @@ test('repeated stay and excursion inherit their own lodging by parent stay ID, n
  assert.equal(builders._tieStableRequest_(contract,make('one')).lodging_authority.coordinates.latitude,41.9);
  assert.equal(builders._tieStableRequest_(contract,make('unknown')).lodging_authority.mode,'ITBMO_RECOMMEND');
 });
+
+test('personal priority round-trips in a corridor and protects optional stops without claiming a reservation',()=>{
+ const selection=engine.corridorSelection(stay,'reykjanes',['kleifarvatn','gunnuhver','brimketill'],['kleifarvatn','brimketill']);
+ assert.deepEqual(selection.lockedStopIds,['brimketill','kleifarvatn']);
+ const dt=JSON.parse(JSON.stringify({place:'Reykjanes / Blue Lagoon',countryCode:'IS',corridorSelection:selection}));
+ const m=engine.corridorManifest(stay,dt);
+ assert.deepEqual(m.lockedStopIds,['brimketill','kleifarvatn']);
+ assert.deepEqual(m.orderedStops.filter(s=>s.userLocked).map(s=>s.id),m.lockedStopIds);
+ assert.equal(m.orderedStops.find(s=>s.id==='kleifarvatn').requiresReservation,false);
+ assert.equal(m.reservationsConfirmed,false);
+ assert.deepEqual(m.optionalReviewOrder,[]);
+ for(const locks of [['seltun'],['brimketill','brimketill'],null])assert.equal(engine.corridorSelection(stay,'reykjanes',selection.stopIds,locks),null);
+ assert.match(plannerSource,/personally locked stops \(lockedStopIds \/ userLocked\)/);
+});
+test('optimizer respects persisted personal priority even if not supplied separately',()=>{
+ const {manifest,input}=optimizeFixture();
+ const selected=manifest.orderedStops.map(x=>x.id);
+ const selection=engine.corridorSelection(stay,'reykjanes',selected,['kleifarvatn']);
+ const m=engine.corridorManifest(stay,{place:'Reykjanes / Blue Lagoon',corridorSelection:selection});
+ const result=engine.corridorOptimize(m,input);
+ assert.equal(result.state,'recommend_optional_removals');
+ assert.ok(result.retainedStopIds.includes('kleifarvatn'));
+ assert.ok(!result.suggestedRemovals.includes('kleifarvatn'));
+ const all=engine.corridorManifest(stay,{place:'Reykjanes / Blue Lagoon',corridorSelection:engine.corridorSelection(stay,'reykjanes',selected,selected)});
+ assert.equal(engine.corridorOptimize(all,input).state,'no_feasible_protected_route');
+});
+test('personal priority is actionable in all six languages, survives redraw, and clears only with explicit deselection',()=>{
+ class El {constructor(tag){this.tag=tag;this.children=[];this.value='';this.checked=false;this.textContent='';}append(...x){this.children.push(...x);}prepend(...x){this.children.unshift(...x);}replaceChildren(...x){this.children=x;}setAttribute(k,v){this[k]=v;}}
+ const old=global.document;global.document={createElement:t=>new El(t)};
+ const walk=(el,tag)=>[...(el.tag===tag?[el]:[]),...el.children.flatMap(x=>x&&typeof x==='object'?walk(x,tag):[])];
+ try{for(const lang of engine.LANGS){
+  const dt={day:3,place:'Reykjanes / Blue Lagoon',countryCode:'IS',corridorSelection:engine.corridorSelection(stay,'reykjanes',['brimketill','gunnuhver'])};
+  let result;const mount=()=>{const host=new El('div');assert.ok(engine.mountSavedCorridor(host,{stay,dt,lang,onChange:x=>result=x}));return host;};
+  let host=mount(),lock=walk(host,'button').filter(x=>x.className==='sj-corridor__lock')[4];
+  assert.ok(lock.textContent);assert.equal(lock.disabled,false);assert.equal(lock['aria-pressed'],'false');
+  lock.onclick();assert.deepEqual(result.lockedStopIds,['brimketill']);assert.equal(lock['aria-pressed'],'true');
+  dt.corridorSelection=JSON.parse(JSON.stringify(result));host=mount();lock=walk(host,'button').filter(x=>x.className==='sj-corridor__lock')[4];
+  assert.equal(lock['aria-pressed'],'true');walk(host,'button')[2].onclick();assert.deepEqual(result.lockedStopIds,['brimketill']);
+  const box=walk(host,'input')[4];box.checked=false;box.onchange();assert.equal(lock.disabled,true);assert.equal(result.lockedStopIds,undefined);assert.ok(!result.stopIds.includes('brimketill'));
+ }}
+ finally{global.document=old;}
+});
+test('visit budget exposes signed remaining capacity without claiming verified route time',()=>{
+ const {manifest}=optimizeFixture();
+ const b=engine.corridorVisitBudget(manifest.orderedStops,{availableMinutes:60});
+ assert.ok(b.remainingAtMinimum<0);assert.ok(b.remainingAtMaximum<b.remainingAtMinimum);assert.equal(b.automaticPlacementAllowed,false);assert.equal(b.travelIncluded,false);
+ const loose=engine.corridorVisitBudget(manifest.orderedStops,{availableMinutes:600});assert.ok(loose.remainingAtMaximum>0);
+});
