@@ -3,8 +3,8 @@
   const code=params.get('creator'),placement=params.get('placement'),lang=helper.language(params.get('lang'));
   const format=Object.hasOwn(helper.formats,params.get('format'))?params.get('format'):'rectangle';
   const translations={
-    es:['Tu viaje. Tu manera.','Crea tu itinerario personalizado.','Planifica tu viaje','Pausar animación','Reanudar animación'],
-    en:['Your trip. Your way.','Create your own personalized itinerary.','Plan your trip','Pause animation','Resume animation'],
+    es:['Tu viaje. Tu estilo.','Crea tu itinerario personalizado.','Planifica tu viaje','Pausar animación','Reanudar animación'],
+    en:['Your trip. Your style.','Create your own personalized itinerary.','Plan your trip','Pause animation','Resume animation'],
     de:['Deine Reise. Dein Stil.','Erstelle deine persönliche Reiseroute.','Reise planen','Animation pausieren','Animation fortsetzen'],
     fr:['Ton voyage. Ton style.','Crée ton itinéraire personnalisé.','Planifie ton voyage','Mettre en pause','Reprendre l’animation'],
     'pt-BR':['Sua viagem. Seu estilo.','Crie seu roteiro personalizado.','Planeje sua viagem','Pausar animação','Retomar animação'],
@@ -13,6 +13,7 @@
   const words=translations[lang],ad=document.querySelector('.ad'),cta=document.getElementById('cta'),pause=document.getElementById('pause');
   document.documentElement.lang=lang;
   ad.dataset.format=format;
+  if(window.top===window.self)document.body?.classList?.add('standalone-preview');
   document.getElementById('headline').textContent=words[0];
   document.getElementById('subline').textContent=words[1];
   document.getElementById('cta-text').textContent=words[2];
