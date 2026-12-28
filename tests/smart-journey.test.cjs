@@ -911,7 +911,7 @@ test('a selected excursion must have its own dated physical unit before generati
  const f=vm.runInNewContext(plannerSource.slice(start,end)+';_v3MissingSelectedCorridorUnits_', {_tripStoryAddDays_:(d,n)=>new Date(Date.parse(d)+n*86400000).toISOString().slice(0,10)});
  const dt={id:'exc',day:3,corridor:engine.corridorManifest(stay,{place:'Reykjanes / Blue Lagoon',corridorSelection:engine.corridorSelection(stay,'reykjanes',['gunnuhver'])})};
  const contract={trip_story_stays:[{id:'a',startDate:'2027-01-11',dayTrips:[dt]}],route_days:[{date:'2027-01-13',day:3}]};
- const unit={id:'excursion-unit',unit_type:'DAY_TRIP',parent_stay_id:'a',day_trips:[dt],windows:[{date:'2027-01-13'}]};
+ const unit={id:'excursion-unit',unit_type:'DAY_TRIP',circuit:{state:'planning_window'},parent_stay_id:'a',day_trips:[dt],windows:[{date:'2027-01-13'}]};
  assert.equal(f(contract,[unit]).length,0);
  for(const units of [[],[{...unit,parent_stay_id:'other'}],[{...unit,windows:[{date:'2027-01-14'}]}]])assert.equal(f(contract,units)[0].code,'CORRIDOR_UNIT_MISSING');
 });
@@ -922,4 +922,61 @@ test('review notice labels optional omissions in all six languages without inven
  const data={audit:{corridor_coverage:[{day:3,report:{requiresReview:true,selected:[{name:'Kleifarvatn',labels:{es:'Lago Kleifarvatn'},state:'not_found_in_generated_rows'}]}}]}};
  for(const lang of engine.LANGS){const notice=f(data,3,lang);assert.equal(notice.tag,'aside');assert.ok(notice.children[0].textContent);assert.match(notice.children[1].children[0].textContent,/Kleifarvatn/);}
  assert.equal(f(data,2,'en'),null);
+});
+
+test('circular planning ignores stale bus estimates and preserves explicit self-drive and bounded user clocks',()=>{
+ const s={...stay,dayTrips:[]};
+ const selection=engine.corridorSelection(s,'reykjanes',['gunnuhver','kleifarvatn']);
+ const dt={id:'circuit-a',day:3,place:'Reykjanes / Blue Lagoon',corridorSelection:selection,routeResolution:{legs:[{mode:'bus'}]},outbound:{transportMode:'bus',departureTime:'09:00'},return:{transportMode:'bus',arrivalTime:'18:00'}};
+ const original=JSON.stringify(dt);
+ const plan=engine.corridorExecutionPlan(s,dt,{localTransport:'car'});
+ assert.equal(plan.state,'planning_window');assert.equal(plan.mode,'car');assert.equal(plan.routeName,'Reykjanes');assert.equal(plan.start,'08:00');assert.equal(plan.end,'20:00');assert.equal(plan.routeTimesVerified,false);assert.equal(JSON.stringify(dt),original);
+ const fixed=engine.corridorExecutionPlan(s,{...dt,_itbmo_user_outbound_mode:'car',_itbmo_user_outbound_departure_time:'09:00',_itbmo_user_return_arrival_time:'18:00'});
+ assert.equal(fixed.start,'09:00');assert.equal(fixed.end,'18:00');assert.equal(fixed.startFixed,true);assert.equal(fixed.endFixed,true);
+ assert.equal(engine.corridorExecutionPlan(s,{...dt,_itbmo_user_return_departure_time:'16:00'}).reason,'intermediate_transfer_clock_requires_review');
+ assert.equal(engine.corridorExecutionPlan(s,dt,{transitionDay:true}).reason,'inter_stay_transition_day');
+ assert.equal(engine.corridorExecutionPlan(s,dt,{localTransport:'public'}).reason,'unsupported_mode_requires_review');
+ assert.equal(engine.corridorExecutionPlan(s,{...dt,_itbmo_user_return_arrival_time:'21:00'}).reason,'day_window_conflict');
+ assert.ok(engine.corridorManifest(s,{...dt,place:'Reykjanes'}));
+ for(const lang of engine.LANGS)assert.ok(engine.corridorReviewMessage('inter_stay_transition_day',lang));
+});
+
+test('actual route compiler assigns circular day one window and zero synthetic transfers; ordinary day trips stay unchanged',()=>{
+ const source=fs.readFileSync(require('node:path').join(__dirname,'../public/travel-model-v2.js'),'utf8');
+ const window={ITBMOSmartJourney:engine};vm.runInNewContext(source,{window});
+ const s={...stay,dayTrips:[]};
+ const dt={id:'circuit-a',day:3,place:'Reykjanes / Blue Lagoon',corridorSelection:engine.corridorSelection(s,'reykjanes',['gunnuhver','kleifarvatn']),routeResolution:{legs:[{mode:'bus'}]},outbound:{transportMode:'bus',departureTime:'09:00',arrivalTime:'10:00'},return:{transportMode:'bus',departureTime:'16:00',arrivalTime:'17:00'}};
+ const ordinary={id:'ordinary',day:2,place:'Akranes',outbound:{transportMode:'bus',departureTime:'08:00',arrivalTime:'09:00',timeStatus:'estimated'},return:{transportMode:'bus',departureTime:'16:00',arrivalTime:'17:00',timeStatus:'estimated'}};
+ const model={trip_story:{stays:[{...s,dayTrips:[dt,ordinary]}]},preferences:{places:{'reykjavík':{localTransport:'car'}}}};
+ const compiled=window.ITBMOTravelV2.compileForDestination({city:s.place,days:s.days},model);
+ const day=compiled.day_contexts[2],other=compiled.day_contexts[1];
+ assert.equal(day.fixed_transfers.length,0);assert.equal(day.location_windows.length,1);assert.equal(day.location_windows[0].location,'Reykjanes');
+ assert.equal(day.location_windows[0].circuit.mode,'car');assert.equal(day.location_windows[0].circuit.dayTripId,'circuit-a');assert.equal(day.overnight_base,s.place);
+ assert.equal(other.fixed_transfers.length,2);assert.ok(other.fixed_transfers.every(x=>x.mode==='bus'));assert.equal(compiled.segments.length,1);
+ // Feed the real compiler windows into the real physical unit selector.
+ const start=plannerSource.indexOf('function _v3BuildPhysicalStayUnits_('),end=plannerSource.indexOf('function _v3StayContract_(');
+ const build=vm.runInNewContext(plannerSource.slice(start,end)+';_v3BuildPhysicalStayUnits_',{
+  console:{info(){},warn(){}},_v3PhysicalKey_:x=>String(x||'').toLowerCase(),_arePoiAliases_:(a,b)=>a===b,_v3IsFullTransitDay_:()=>false,
+  _v285EffectiveStoryDayTrips_:x=>x.dayTrips||[],_v290EffectiveBaseWindow_:w=>w,_hhmmToMinutes_:v=>v?Number(v.split(':')[0])*60+Number(v.split(':')[1]):null,_v114LogicalRowCompare_:(a,b)=>a.day-b.day,
+  _tripStoryAddDays_:(d,n)=>new Date(Date.parse(d)+n*86400000).toISOString().slice(0,10)
+ });
+ const contract={planning_unit:s.place,route_days:compiled.day_contexts,trip_story_stays:[{...s,dayTrips:[{...dt,corridor:engine.corridorManifest(s,dt)},ordinary]}]};
+ const units=build(contract),circuit=units.find(x=>x.circuit);
+ assert.ok(circuit);assert.equal(circuit.unit_type,'DAY_TRIP');assert.equal(circuit.physical_destination,'Reykjanes');assert.equal(circuit.inbound_boundary,null);assert.equal(circuit.outbound_boundary,null);assert.ok(circuit.allowed_physical_locations.includes(s.place));assert.ok(circuit.allowed_physical_locations.includes('Gunnuhver'));
+ assert.ok(!units.find(x=>x.unit_type==='BASE_STAY').days.includes(3));
+ assert.equal(units.find(x=>x.physical_destination==='Akranes').inbound_boundary.mode,'bus');
+});
+test('circular mobility rejects synthetic region endpoints, missing return and contradictory bus while preserving real self-drive',()=>{
+ const start=plannerSource.indexOf('function _v3CircuitMobilityErrors_('),end=plannerSource.indexOf('function _v3MissingSelectedCorridorUnits_(');
+ const audit=vm.runInNewContext(plannerSource.slice(start,end)+';_v3CircuitMobilityErrors_',{
+  _v3PhysicalKey_:v=>String(v||'').toLowerCase(),_v3StayContract_:()=>({lodging_base:'Hotel Example'}),_isPureTransportRow_:r=>r.kind==='transport',_v114LogicalRowCompare_:(a,b)=>a.start.localeCompare(b.start)
+ });
+ const unit={id:'c1',days:[3],circuit:{state:'planning_window',mode:'car',base:'Reykjavík',routeName:'Reykjanes',start:'08:00',end:'20:00'},day_trips:[{corridor:{legacyRouteName:'Reykjanes / Blue Lagoon'}}]};
+ const row=(start,end,from,to,transport,kind='transport')=>({day:3,stay_unit_id:'c1',start,end,from,to,transport,kind});
+ const rows=[row('08:00','09:00','Hotel Example','Gunnuhver','Car'),row('09:00','09:30','Gunnuhver','Gunnuhver','', 'visit'),row('09:30','10:00','Gunnuhver','Kleifarvatn','Car'),row('10:00','10:30','Kleifarvatn','Kleifarvatn','','visit'),row('10:30','11:30','Kleifarvatn','Hotel Example','Car')];
+ assert.equal(audit(rows,unit).length,0);
+ assert.ok(audit(rows.slice(0,-1),unit).some(e=>e.reason==='missing_lodging_roundtrip'));
+ assert.ok(audit(rows.map((x,i)=>i===0?{...x,transport:'Bus'}:x),unit).some(e=>e.reason==='self_drive_mode_mismatch'));
+ assert.ok(audit(rows.map((x,i)=>i===0?{...x,to:'Reykjanes / Blue Lagoon'}:x),unit).some(e=>e.reason==='synthetic_region_endpoint'));
+ assert.ok(audit(rows,{...unit,circuit:{...unit.circuit,endFixed:true}}).some(e=>e.reason==='fixed_circuit_clock'));
 });

@@ -107,7 +107,7 @@
     services:localized('Por investigar: baños, combustible, estacionamiento, comida y alertas.','To check: restrooms, fuel, parking, food and alerts.','Zu prüfen: Toiletten, Kraftstoff, Parken, Essen und Warnungen.','À vérifier : toilettes, carburant, stationnement, repas et alertes.','A verificar: casas de banho, combustível, estacionamento, refeições e alertas.','Da verificare: servizi igienici, carburante, parcheggio, pasti e avvisi.')
   };
   const corridorStop=(id,name,labels,minutes,priority,source,requiresReservation=false)=>({id,name,labelByLanguage:labels,minutes,priority,source,requiresReservation});
-  const reykjanesCorridor={version:1,returnToBase:true,stops:[
+  const reykjanesCorridor={version:1,returnToBase:true,routeName:'Reykjanes',stops:[
     corridorStop('gardskagi','Garðskagi Lighthouses',localized('Faros de Garðskagi','Garðskagi Lighthouses','Leuchttürme Garðskagi','Phares de Garðskagi','Faróis de Garðskagi','Fari di Garðskagi'),[20,30],'optional','https://www.visitreykjanes.is/en/place/the-lighthouse-on-gardskagi'),
     corridorStop('bridge-between-continents','Bridge Between Continents',localized('Puente entre Continentes','Bridge Between Continents','Brücke zwischen den Kontinenten','Pont entre les continents','Ponte entre Continentes','Ponte tra i continenti'),[20,30],'core','https://www.visitreykjanes.is/en/place/bridge-between-continents'),
     corridorStop('gunnuhver','Gunnuhver',localized('Gunnuhver','Gunnuhver','Gunnuhver','Gunnuhver','Gunnuhver','Gunnuhver'),[30,45],'core','https://www.visitreykjanes.is/en/place/gunnuhver'),
@@ -790,7 +790,7 @@
   function visibleItems(items,date,lang,query=''){let q=norm(query);return items.filter(x=>season(x,date)!=='unavailable'&&(!q||norm(x.name+' '+L(x.labelByLanguage,lang)+' '+L(x.description,lang)).includes(q)));}
   function make(tag,txt,cls){const e=document.createElement(tag);if(txt)e.textContent=txt;if(cls)e.className=cls;return e;}
   function section(host,title,lang){const outer=make('section',null,'sj-panel');outer.append(make('h4',title),make('p',L(copy.limited,lang),'sj-note'));host.prepend(outer);return outer;}
-  function card(item,city,lang){const el=make('div',null,'sj-card');const fig=photoFigure(city,item);if(fig)el.append(fig);el.append(make('strong',L(item.labelByLanguage,lang)||item.name),make('p',L(item.description,lang)));
+  function card(item,city,lang){const el=make('div',null,'sj-card');const fig=photoFigure(city,item);if(fig)el.append(fig);el.append(make('strong',L(item.labelByLanguage,lang)||item.corridor?.routeName||item.name),make('p',L(item.description,lang)));
     if(item.minutes)el.append(make('small',item.minutes.map(x=>Number((x/60).toFixed(1))).join('–')+' '+L(copy.hours,lang)+' · '+L(copy.estimated,lang)));
     else if(city.attractions.includes(item)||city.excursions.includes(item))el.append(make('small',L(copy.unknownDuration,lang),'sj-warning'));
     if(item.modes)el.append(make('small',item.modes.map(m=>L(copy.modes[m],lang)).join(' · ')));
@@ -817,11 +817,11 @@
   }
   function corridorManifest(stay,dt){
     const raw=dt?.corridorSelection,match=corridorItem(stay,raw?.excursionId);
-    if(!match||raw.version!==1||raw.cityId!==match.city.id||norm(dt.place)!==norm(match.item.name)||String(dt.countryCode||stay.countryCode).toUpperCase()!==match.city.countryCode)return null;
+    if(!match||raw.version!==1||raw.cityId!==match.city.id||![norm(match.item.name),norm(match.item.corridor.routeName||match.item.name)].includes(norm(dt.place))||String(dt.countryCode||stay.countryCode).toUpperCase()!==match.city.countryCode)return null;
     const selection=corridorSelection(stay,raw.excursionId,raw.stopIds,raw.lockedStopIds===undefined?[]:raw.lockedStopIds);if(!selection)return null;
     const selected=new Set(selection.stopIds),locked=new Set(selection.lockedStopIds||[]),c=match.item.corridor;
     const stops=c.stops.filter(x=>selected.has(x.id)).map(x=>({id:x.id,name:x.name,labels:{...x.labelByLanguage},minutes:[...x.minutes],priority:x.priority,requiresReservation:x.requiresReservation,source:x.source,...(locked.has(x.id)?{userLocked:true}:{})}));
-    return {version:1,state:'candidate_requires_date_and_route_validation',base:stay.place,cityId:match.city.id,countryCode:match.city.countryCode,returnToBase:true,excursionId:match.item.id,orderedStops:stops,excludedStopIds:c.stops.filter(x=>!selected.has(x.id)).map(x=>x.id),excludedStops:c.stops.filter(x=>!selected.has(x.id)).map(x=>({id:x.id,name:x.name,labels:{...x.labelByLanguage}})),lockedStopIds:[...locked],optionalReviewOrder:stops.filter(x=>x.priority==='optional'&&!x.requiresReservation&&!locked.has(x.id)).map(x=>x.id),serviceNeeds:[...c.serviceNeeds],safetySources:[...c.safetySources],automaticPlacementAllowed:false,liveAccessConfirmed:false,reservationsConfirmed:false};
+    return {version:1,state:'candidate_requires_date_and_route_validation',base:stay.place,cityId:match.city.id,countryCode:match.city.countryCode,returnToBase:true,excursionId:match.item.id,routeName:c.routeName||match.item.name,legacyRouteName:match.item.name,supportedModes:[...(match.item.modes||[])],orderedStops:stops,excludedStopIds:c.stops.filter(x=>!selected.has(x.id)).map(x=>x.id),excludedStops:c.stops.filter(x=>!selected.has(x.id)).map(x=>({id:x.id,name:x.name,labels:{...x.labelByLanguage}})),lockedStopIds:[...locked],optionalReviewOrder:stops.filter(x=>x.priority==='optional'&&!x.requiresReservation&&!locked.has(x.id)).map(x=>x.id),serviceNeeds:[...c.serviceNeeds],safetySources:[...c.safetySources],automaticPlacementAllowed:false,liveAccessConfirmed:false,reservationsConfirmed:false};
   }
   // Verify placement, not opening hours, booking, or live feasibility. Only
   // a substantive experience with an identifiable stop counts; notes, transfer
@@ -868,6 +868,38 @@
     if(fixedEnd!==null)end=Math.min(end,fixedEnd);
     if(end<=start)return null;
     return {date,start,end,availableMinutes:end-start};
+  }
+  // A selected circuit is an owner-day route, not a city-to-city movement.
+  // Never reuse an estimated intercity bus or synthesize an arrival clock.
+  function corridorReviewMessage(reason,lang){
+    const labels={
+      inter_stay_transition_day:localized('El circuito necesita un día sin traslados entre estancias. Elige otro día.','This circuit needs a day without inter-stay transfers. Choose another day.','Dieser Rundweg benötigt einen Tag ohne Ortswechsel. Wähle einen anderen Tag.','Ce circuit nécessite une journée sans transfert entre séjours. Choisissez un autre jour.','Este circuito precisa de um dia sem deslocações entre estadias. Escolha outro dia.','Questo circuito richiede un giorno senza trasferimenti tra soggiorni. Scegli un altro giorno.'),
+      intermediate_transfer_clock_requires_review:localized('Revisa las horas de llegada intermedia o salida de regreso. Para un circuito indica la salida y el regreso al alojamiento.','Review intermediate arrival or return-departure times. For a circuit, specify departure from and arrival back at lodging.','Prüfe Zwischenankunft oder Rückfahrtbeginn. Gib Abfahrt und Rückkehr zur Unterkunft an.','Revoyez les horaires intermédiaires. Indiquez le départ et le retour à l’hébergement.','Reveja as horas intermédias. Indique a saída e o regresso ao alojamento.','Rivedi gli orari intermedi. Indica partenza e rientro all’alloggio.'),
+      unsupported_mode_requires_review:localized('No se ha verificado este modo para todo el circuito. Revisa el transporte elegido.','This mode has not been verified for the whole circuit. Review your transport choice.','Diese Verkehrsart ist für den Rundweg nicht geprüft. Prüfe deine Wahl.','Ce mode n’est pas vérifié pour tout le circuit. Revoyez votre choix.','Este modo não foi verificado para todo o circuito. Reveja a escolha.','Questa modalità non è verificata per tutto il circuito. Rivedi la scelta.'),
+      day_window_conflict:localized('Revisa las horas disponibles para realizar el circuito completo y volver al alojamiento.','Review the available hours for the entire circuit and return to lodging.','Prüfe die verfügbare Zeit für die gesamte Rundfahrt und Rückkehr.','Vérifiez les heures disponibles pour le circuit et le retour.','Reveja as horas disponíveis para o circuito completo e regresso.','Verifica le ore disponibili per il circuito completo e il rientro.')
+    };
+    return L(labels[reason]||labels.day_window_conflict,lang);
+  }
+  function corridorExecutionPlan(stay,dt,{nextStay=null,localTransport='',transitionDay=false}={}){
+    const manifest=corridorManifest(stay,dt);
+    if(!manifest)return null;
+    const pending=reason=>({state:'review_required',reason,routeName:manifest.routeName,excursionId:manifest.excursionId});
+    if(!dt.id||!stay.id)return pending('missing_owner_identity');
+    if(transitionDay)return pending('inter_stay_transition_day');
+    const fixed=(key,part,field)=>dt[key]??((!dt.routeResolution&&dt[part]?.timeStatus==='user_fixed')?dt[part][field]:'');
+    const start=fixed('_itbmo_user_outbound_departure_time','outbound','departureTime');
+    const end=fixed('_itbmo_user_return_arrival_time','return','arrivalTime');
+    if(fixed('_itbmo_user_outbound_arrival_time','outbound','arrivalTime')||fixed('_itbmo_user_return_departure_time','return','departureTime'))return pending('intermediate_transfer_clock_requires_review');
+    const window=corridorDayWindow(stay,dt.day,{nextStay,dt:{_itbmo_user_outbound_departure_time:start,_itbmo_user_return_arrival_time:end}});
+    if(!window||(start&&minutes(start)!==window.start)||(end&&minutes(end)!==window.end))return pending('day_window_conflict');
+    const explicit=String(dt._itbmo_user_outbound_mode??(!dt.routeResolution?dt.outbound?.transportMode||'':'')).toLowerCase();
+    const explicitReturn=String(dt._itbmo_user_return_mode??(!dt.routeResolution?dt.return?.transportMode||'':'')).toLowerCase();
+    if(explicit&&explicitReturn&&explicit!==explicitReturn&&explicitReturn!=='recommend')return pending('mixed_boundary_modes_require_review');
+    const requested=(explicit&&explicit!=='recommend'?explicit:explicitReturn&&explicitReturn!=='recommend'?explicitReturn:localTransport)||'recommend';
+    const mode=String(requested).toLowerCase();
+    if(!['recommend','mixed',...manifest.supportedModes].includes(mode))return pending('unsupported_mode_requires_review');
+    const hhmm=n=>String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
+    return {version:1,state:'planning_window',routeName:manifest.routeName,excursionId:manifest.excursionId,parentStayId:stay.id,dayTripId:dt.id,date:window.date,start:hhmm(window.start),end:hhmm(window.end),startFixed:Boolean(start),endFixed:Boolean(end),mode,base:stay.place,supportedModes:manifest.supportedModes,routeTimesVerified:false,liveAccessConfirmed:false,reservationsConfirmed:false};
   }
   function corridorPreflight(stops,window){
     const est=corridorVisitEstimate(stops),base={...est,automaticPlacementAllowed:false};
@@ -1131,7 +1163,7 @@
   }
   function mountSavedCorridor(host,{stay,dt,lang,onChange,nextStay,onBudgetRefresh,routeReview}){
     const raw=dt?.corridorSelection,match=corridorItem(stay,raw?.excursionId);
-    if(!match||raw.version!==1||raw.cityId!==match.city.id||norm(dt.place)!==norm(match.item.name)||String(dt.countryCode||stay.countryCode).toUpperCase()!==match.city.countryCode||!Array.isArray(raw.stopIds))return false;
+    if(!match||raw.version!==1||raw.cityId!==match.city.id||![norm(match.item.name),norm(match.item.corridor.routeName||match.item.name)].includes(norm(dt.place))||String(dt.countryCode||stay.countryCode).toUpperCase()!==match.city.countryCode||!Array.isArray(raw.stopIds))return false;
     // An explicitly cleared selection is an editable draft, never a valid manifest.
     // Keeping its controls mounted lets travelers select stops again after a redraw.
     if(raw.stopIds.length&&!corridorManifest(stay,dt))return false;
@@ -1562,5 +1594,5 @@
     const render=()=>{list.replaceChildren();for(const item of stayAttractions(stay,city,lang,search.value,filter.value)){const c=card(item,city,lang);if(item.conditional)c.append(make('small',L(copy.conditional,lang),'sj-warning'));const label=make('label'),box=make('input');box.type='checkbox';box.checked=mustDo.value.split(/\n/).some(x=>norm(x)===norm(item.name));label.append(box,document.createTextNode(' '+L(copy.select,lang)+' '+item.name));box.onchange=()=>{const rows=mustDo.value.split(/\n/);if(box.checked){if(!rows.some(x=>norm(x)===norm(item.name)))mustDo.value=[mustDo.value.trim(),item.name].filter(Boolean).join('\n');}else mustDo.value=rows.filter(x=>norm(x)!==norm(item.name)).join('\n');mustDo.dispatchEvent(new Event('input',{bubbles:true}));};c.append(label);list.append(c);}};search.oninput=render;filter.onchange=render;render();panel.append(make('p',L(copy.manual,lang),'sj-note'));
     if(lodgingText&&lodgingChoice){panel.append(make('h4',L(copy.stays,lang)));const areas=make('div',null,'sj-grid');for(const item of city.areas){const c=card(item,city,lang),b=make('button',L(copy.select,lang));b.type='button';b.onclick=()=>{if(lodgingText.value.trim()&&lodgingText.value.trim()!==item.name)return; if(['hotel','address'].includes(lodgingChoice.value))return;lodgingChoice.value='area';lodgingText.value=item.name;lodgingText.dispatchEvent(new Event('input',{bubbles:true}));};c.append(b);areas.append(c);}panel.append(areas);}freeGuide(panel,city,lang);return true;
   }
-  return Object.freeze({mountJourneyStudio,mountLodgingStudio,lodgingSelection,lodgingDraftUpdate,repeatedLodgingStays,confirmedStayLodging,mountRepeatedLodging,parseLodgingLocation,lodgingCoordinateAnchor,studioSelections,studioItineraryDays,removeStudioPlace,installStudioWorkspace,LANGS,categoryIds,itemCategories,categoryOptions,cities,getCity,season,eligibleDays,reservationDates,visibleItems,stayAttractions,routeSelection,routeMustDo,workingNames,workingMatch,mountWorkingAttractions,routeDraft,routePreferenceSeed,mergeRoutePreferenceSeed,mountRouteDetails,attractionCapacity,mountRoutePreferences,mountExcursions,mountSavedCorridor,corridorSelection,corridorManifest,corridorCoverage,corridorVisitEstimate,corridorVisitBudget,corridorBudget,corridorDayWindow,corridorPreflight,corridorTimeline,corridorOptimize,corridorEvidenceRequest,corridorEvaluateEvidence,mountCorridorReview,mountPreferences,verifiedPhoto,photoManifest,catalogPhotoQueue,registerCity,L});
+  return Object.freeze({mountJourneyStudio,mountLodgingStudio,lodgingSelection,lodgingDraftUpdate,repeatedLodgingStays,confirmedStayLodging,mountRepeatedLodging,parseLodgingLocation,lodgingCoordinateAnchor,studioSelections,studioItineraryDays,removeStudioPlace,installStudioWorkspace,LANGS,categoryIds,itemCategories,categoryOptions,cities,getCity,season,eligibleDays,reservationDates,visibleItems,stayAttractions,routeSelection,routeMustDo,workingNames,workingMatch,mountWorkingAttractions,routeDraft,routePreferenceSeed,mergeRoutePreferenceSeed,mountRouteDetails,attractionCapacity,mountRoutePreferences,mountExcursions,mountSavedCorridor,corridorSelection,corridorManifest,corridorCoverage,corridorVisitEstimate,corridorVisitBudget,corridorBudget,corridorDayWindow,corridorReviewMessage,corridorExecutionPlan,corridorPreflight,corridorTimeline,corridorOptimize,corridorEvidenceRequest,corridorEvaluateEvidence,mountCorridorReview,mountPreferences,verifiedPhoto,photoManifest,catalogPhotoQueue,registerCity,L});
 });

@@ -518,7 +518,7 @@
   function effectiveStoryDayTrips(st,stays){
     const key=x=>norm(x||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();
     const independent=new Set((stays||[]).map(s=>key(s?.place)).filter(Boolean));
-    return (st?.dayTrips||[]).filter(dt=>!independent.has(key(dt?.place)));
+    return (st?.dayTrips||[]).filter(dt=>dt?.corridorSelection||!independent.has(key(dt?.place)));
   }
 
   function compileTripStoryContinuous(destination,story,model){
@@ -548,7 +548,16 @@
       const arrivalUserFixed=Boolean(st.arrivalTime && String(st.timeStatus||'').toLowerCase()!=='estimated' && !st.arrival_route_estimated);
       movements.push({id:`story_move_${st.id||i}`,origin:prev.place,destination:st.place,departureDate:st.departureDate||st.startDate,arrivalDate:st.arrivalDate||st.startDate,departureTime:st.departureTime||'',arrivalTime:st.arrivalTime||'',transportMode:st.transportMode||'other',timePrecision:(st.departureTime&&st.arrivalTime)?(arrivalUserFixed?'exact':'estimated'):'unknown',source:departureUserFixed?(arrivalUserFixed?'USER_FIXED':'MIXED_AUTHORITY'):'ROUTE_ESTIMATED',departure_source:departureUserFixed?'USER_FIXED':'ROUTE_ESTIMATED',arrival_source:arrivalUserFixed?'USER_FIXED':'ROUTE_ESTIMATED',transport_source:st.transportStatus==='route_estimated'?'ROUTE_ESTIMATED':'USER_FIXED',departure_user_fixed:departureUserFixed,arrival_user_fixed:arrivalUserFixed,routeResolution:st.routeResolution||null,disposition:'continue',nights:Number(st.days||1)});
     }
-    stays.forEach(st=>effectiveStoryDayTrips(st,stays).forEach((dt,j)=>{if(!norm(dt.place))return;const date=addDays(st.startDate,Math.max(0,Number(dt.day||1)-1));movements.push({id:`story_daytrip_${dt.id||j}`,origin:st.place,destination:dt.place,departureDate:date,arrivalDate:date,departureTime:dt.outbound?.departureTime||'',arrivalTime:dt.outbound?.arrivalTime||'',returnDepartureDate:date,returnDepartureTime:dt.return?.departureTime||'',returnArrivalDate:date,returnArrivalTime:dt.return?.arrivalTime||'',returnDestination:st.place,transportMode:dt.outbound?.transportMode||'other',returnTransportMode:dt.return?.transportMode||dt.outbound?.transportMode||'other',timePrecision:(dt.outbound?.departureTime&&dt.outbound?.arrivalTime&&dt.return?.departureTime&&dt.return?.arrivalTime)?(dt.outbound?.timeStatus==='estimated'?'estimated':'exact'):'unknown',source:dt.outbound?.timeStatus==='estimated'?'ROUTE_ESTIMATED':'USER_FIXED',routeResolution:dt.routeResolution||null,disposition:'roundtrip'});}));
+    const circuits=[];
+    stays.forEach((st,si)=>effectiveStoryDayTrips(st,stays).forEach((dt,j)=>{if(!norm(dt.place))return;
+      if(dt.corridorSelection){
+        const date=addDays(st.startDate,Math.max(0,Number(dt.day||1)-1));
+        const transitionDay=movements.some(m=>m.departureDate===date||m.arrivalDate===date);
+        const pref=model?.preferences?.places?.[norm(st.place).toLowerCase()]||{};
+        const plan=window.ITBMOSmartJourney?.corridorExecutionPlan?.(st,dt,{nextStay:stays[si+1],localTransport:pref.localTransport,transitionDay});
+        circuits.push({date,plan,stay:st,dt});return;
+      }
+      const date=addDays(st.startDate,Math.max(0,Number(dt.day||1)-1));movements.push({id:`story_daytrip_${dt.id||j}`,origin:st.place,destination:dt.place,departureDate:date,arrivalDate:date,departureTime:dt.outbound?.departureTime||'',arrivalTime:dt.outbound?.arrivalTime||'',returnDepartureDate:date,returnDepartureTime:dt.return?.departureTime||'',returnArrivalDate:date,returnArrivalTime:dt.return?.arrivalTime||'',returnDestination:st.place,transportMode:dt.outbound?.transportMode||'other',returnTransportMode:dt.return?.transportMode||dt.outbound?.transportMode||'other',timePrecision:(dt.outbound?.departureTime&&dt.outbound?.arrivalTime&&dt.return?.departureTime&&dt.return?.arrivalTime)?(dt.outbound?.timeStatus==='estimated'?'estimated':'exact'):'unknown',source:dt.outbound?.timeStatus==='estimated'?'ROUTE_ESTIMATED':'USER_FIXED',routeResolution:dt.routeResolution||null,disposition:'roundtrip'});}));
     dayContexts.forEach(ctx=>{
       const dayMoves=movements.filter(m=>m.departureDate===ctx.date||m.returnDepartureDate===ctx.date).sort((a,b)=>(a.departureTime||'99:99').localeCompare(b.departureTime||'99:99'));
       let cursor=ctx._dayStart,location=ctx.start_location;
@@ -596,6 +605,16 @@
       });
       if(!dayMoves.length){ctx.location_windows.push({location:ctx.start_location,start:ctx._dayStart,end:ctx._dayEnd,type:'plannable',flexible_start:!ctx._dayStart,flexible_end:!ctx._dayEnd,open_end:!ctx._dayEnd});}
       else if(cursor&&!ctx.flexible_movement&&(!ctx._dayEnd||cursor<ctx._dayEnd)){ctx.location_windows.push({location,start:cursor,end:ctx._dayEnd||null,type:'plannable',flexible_end:!ctx._dayEnd,open_end:!ctx._dayEnd});}
+      // A circular excursion owns a single planning window, including all
+      // movement from/to its lodging base. Never generate synthetic city legs.
+      const selectedCircuits=circuits.filter(c=>c.date===ctx.date);
+      if(selectedCircuits.length===1&&!dayMoves.length){
+        const c=selectedCircuits[0],plan=c.plan;
+        if(plan?.state==='planning_window'&&norm(ctx.start_location)===norm(c.stay.place)){
+          ctx.location_windows=[{window_id:'circuit-'+plan.parentStayId+'-'+plan.dayTripId+'-'+ctx.date,location:plan.routeName,start:plan.start,end:plan.end,type:'plannable',day_trip:true,circuit:plan}];
+          ctx.end_location=c.stay.place;ctx.overnight_base=c.stay.place;
+        }
+      }
       // V271 MAIN planning windows: do not drop regional corridor stops merely
       // because they are not declared as separate day trips. Preserve V270's
       // transit-only rule: a stop explicitly flagged as transit is logistics.
@@ -608,7 +627,7 @@
           addDays(st.startDate,Math.max(0,Number(dt.day||1)-1))===date));
         return !excursionVisit && visits.length>0 && visits.every(st=>st.transitOnly===true || st.transitOnly==='true');
       };
-      ctx.location_windows=ctx.location_windows.filter(w=>w.type==='fixed_transfer' || !transitOnlyLocation(w.location,ctx.date));
+      ctx.location_windows=ctx.location_windows.filter(w=>w.type==='fixed_transfer' || Boolean(w.circuit) || !transitOnlyLocation(w.location,ctx.date));
       delete ctx._owner;delete ctx._dayStart;delete ctx._dayEnd;
     });
     return {schema_version:VERSION,parent_destination:destination.city,day_contexts:dayContexts,segments:movements,main_destination_transitions:[],trip_story_compiled:true};
