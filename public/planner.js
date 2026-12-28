@@ -4495,7 +4495,7 @@ function _workspaceSnapshotViews_(){
         const source=row.workspace_source_unit,id=String(row.stay_unit_id||row.commerce_context?.stay_unit_id||'');
         for(const entry of itineraries?.[source]?.audit?.corridor_coverage||[]){
           if(!id||entry.unit_id!==id||Number(entry.day)!==Number(row.day)||seen.has(id))continue;
-          seen.add(id);out.push({...entry,day:index+1,source_day:entry.day});
+          seen.add(id);out.push({...entry,day:index+1,source_day:entry.day,source_date:date});
         }
       }
       return out;

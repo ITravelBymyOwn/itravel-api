@@ -254,7 +254,49 @@ const siteNav=$('.tw-site-nav');if(siteNav)siteNav.setAttribute('aria-label',wor
 const badge=$('#tw-prepare-badge');if(badge)badge.textContent=t.prepareBadge;
 
 $('#tw-status-label').textContent=t.ready;$('#tw-overview-kicker').textContent=t.overviewK;$('#tw-overview-title').textContent=t.overviewT;$('#tw-overview-copy').textContent=t.overviewC;$('#tw-trip-kicker').textContent=t.wholeK;$('#tw-trip-title').textContent=t.wholeT;$('#tw-trip-copy').textContent=t.wholeC;const disclosure=$('#tw-link-disclosure');if(disclosure)disclosure.textContent=t.linkDisclosure;$('#tw-connectivity-kicker').textContent=t.connectivityK;$('#tw-connectivity-title').textContent=t.connectivityT;$('#tw-connectivity-copy').textContent=t.connectivityC;$('#tw-insurance-kicker').textContent=t.insuranceK;$('#tw-insurance-title').textContent=t.insuranceT;$('#tw-insurance-copy').textContent=t.insuranceC;$('#tw-connectivity-status').textContent=t.coming;$('#tw-insurance-status').textContent=t.coming;$('#tw-all-cities span').textContent=t.all;$('#tw-city-kicker').textContent=t.cityK;$('#tw-mode-itinerary b').textContent=t.it;$('#tw-mode-prepare b').textContent=t.prep;$('#tw-prepare-teaser').textContent=t.prepareTeaser;$('#tw-prepare-badge').textContent=t.prepareBadge;const essentialsK=$('#tw-overview-essentials-kicker');if(essentialsK)essentialsK.textContent=t.overviewEssentialsK;const essentialsT=$('#tw-overview-essentials-title');if(essentialsT)essentialsT.textContent=t.overviewEssentialsT;const essentialsC=$('#tw-overview-essentials-copy');if(essentialsC)essentialsC.textContent=t.overviewEssentialsC;const essentialsBtn=$('#tw-overview-essentials-cta');if(essentialsBtn)essentialsBtn.textContent=t.overviewEssentialsCta;const daysNav=$('#tw-days');if(daysNav)daysNav.setAttribute('aria-label',workspaceLabel('itineraryDays','Días del itinerario','Itinerary days'));const floatingAll=$('#tw-floating-all-cities');if(floatingAll){const b=floatingAll.querySelector('b');if(b)b.textContent=t.all;floatingAll.setAttribute('aria-label',t.all)}const floatingPrepare=$('#tw-floating-prepare');if(floatingPrepare){const b=floatingPrepare.querySelector('b'),em=floatingPrepare.querySelector('em');if(b)b.textContent=t.prep;if(em)em.textContent=t.prepareBadge;floatingPrepare.setAttribute('aria-label',t.prep)}}
-function overview(){city=null;$('#tw-city').hidden=true;$('#tw-overview').hidden=false;window.dispatchEvent(new Event('tw:overview-opened'));const cs=cities(),total=journeyTripDays(),tripDaysLabel=total===1?(workspaceLabel('travelDay','día de viaje','travel day')):(workspaceLabel('travelDays','días de viaje','travel days'));$('#tw-overview-summary').textContent=`${cs.length} ${cs.length===1?t.city:t.cities} · ${total} ${tripDaysLabel}`;const grid=$('#tw-city-grid');grid.innerHTML='';cs.forEach((c,i)=>{const b=document.createElement('button');const count=journeyVisits(c).length?journeyTouristDays(c):days(c).length;b.type='button';b.className='tw-city-card';b.innerHTML=`<span class="tw-city-num">${String(i+1).padStart(2,'0')}</span><small>${esc(range(c))}</small><h2>${esc(c)}</h2><p>${journeyTransitOnly(c)?(workspaceLabel('transitOnly','Sólo tránsito','Transit only')):`${count} ${esc(count===1?t.d:t.ds)}`}</p><span class="tw-city-go">${journeyTransitOnly(c)?(workspaceLabel('connections','Ver conexiones','View connections')):esc(t.explore)} <i>→</i></span>`;b.onclick=()=>enter(c);grid.appendChild(b)});scrollTo({top:0,behavior:'smooth'})}
+// Keep review metadata distinct from itinerary rows: no fabricated activities or implied acceptance.
+function corridorReviewEntries(workspace){
+  const entries=new Map();
+  for(const [name,itinerary] of Object.entries(workspace?.itineraries||{})){
+    for(const entry of itinerary?.audit?.corridor_coverage||[]){
+      if(!entry?.report?.requiresReview||!Array.isArray(entry.report.selected))continue;
+      const date=entry.source_date||recoveryDateLabel(itinerary.baseDate,entry.day);
+      const key=JSON.stringify([entry.unit_id||name,entry.excursion_id||'',entry.source_day||entry.day]);
+      if(!entries.has(key))entries.set(key,{...entry,date,city:name});
+    }
+  }
+  for(const entry of workspace?.corridor_reviews||[]){
+    if(!entry?.report?.requiresReview||!Array.isArray(entry.report.selected))continue;
+    const key=JSON.stringify([entry.unit_id||entry.city,entry.excursion_id||'',entry.source_day||entry.day]);
+    entries.set(key,entry);
+  }
+  return [...entries.values()];
+}
+function corridorReviewMarkup(entries,language){
+  if(!entries.length)return '';
+  const locale=language==='pt-BR'?'pt':language;
+  const [title,detail,missing,excluded,ambiguous]=({
+    es:['Paradas pendientes de revisar','No se ha confirmado el motivo. Revisa el tiempo disponible o considera otro día antes de aceptar una omisión.','Paradas no encontradas','Paradas excluidas presentes','Visitas ambiguas'],
+    en:['Stops to review','The reason is not confirmed. Review available time or consider another day before accepting an omission.','Stops not found','Excluded stops present','Ambiguous visits'],
+    de:['Zu prüfende Stopps','Der Grund ist nicht bestätigt. Prüfe die verfügbare Zeit oder einen anderen Tag, bevor du eine Auslassung akzeptierst.','Nicht gefundene Stopps','Ausgeschlossene Stopps vorhanden','Mehrdeutige Besuche'],
+    fr:['Étapes à revoir','La raison n’est pas confirmée. Vérifiez le temps disponible ou envisagez un autre jour avant d’accepter une omission.','Étapes non trouvées','Étapes exclues présentes','Visites ambiguës'],
+    pt:['Paradas a revisar','O motivo não foi confirmado. Confira o tempo disponível ou considere outro dia antes de aceitar uma omissão.','Paradas não encontradas','Paradas excluídas presentes','Visitas ambíguas'],
+    it:['Tappe da rivedere','Il motivo non è confermato. Verifica il tempo disponibile o valuta un altro giorno prima di accettare un’omissione.','Tappe non trovate','Tappe escluse presenti','Visite ambigue']
+  })[locale]||['Stops to review','The reason is not confirmed. Review available time or consider another day before accepting an omission.','Stops not found','Excluded stops present','Ambiguous visits'];
+  const list=(label,stops)=>stops.length?`<p><strong>${esc(label)}</strong></p><ul>${stops.map(stop=>`<li>${esc(stop.labels?.[locale]||stop.name)}</li>`).join('')}</ul>`:'';
+  return `<aside class="tw-corridor-review" role="status" style="border:1px solid #d5a77e;border-radius:14px;padding:16px;margin:12px 0;background:#fff8ee;color:#503b2b"><h3>${esc(title)}</h3>${entries.map(entry=>`<div>${entry.date?`<strong>${esc(entry.date)}</strong>`:''}${list(missing,entry.report.selected.filter(x=>x.state!=='placed'))}${list(excluded,entry.report.excludedVisited||[])}${list(ambiguous,entry.report.ambiguous||[])}</div>`).join('')}<p>${esc(detail)}</p></aside>`;
+}
+function refreshOverviewCorridorReview(){
+  const grid=$('#tw-city-grid');
+  if(!grid)return;
+  $('#tw-overview-corridor-review')?.remove();
+  const entries=corridorReviewEntries(data);
+  if(!entries.length)return;
+  const container=document.createElement('div');container.id='tw-overview-corridor-review';
+  container.innerHTML=corridorReviewMarkup(entries,uiLang);grid.before(container);
+  const state=$('#tw-status-label');if(state)state.textContent=({es:'Tu viaje requiere revisión',en:'Your trip needs review',de:'Deine Reise muss geprüft werden',fr:'Votre voyage doit être vérifié','pt-BR':'Sua viagem precisa de revisão',it:'Il tuo viaggio richiede una verifica'})[uiLang]||'Your trip needs review';
+}
+function overview(){city=null;$('#tw-city').hidden=true;$('#tw-overview').hidden=false;window.dispatchEvent(new Event('tw:overview-opened'));const cs=cities(),total=journeyTripDays(),tripDaysLabel=total===1?(workspaceLabel('travelDay','día de viaje','travel day')):(workspaceLabel('travelDays','días de viaje','travel days'));$('#tw-overview-summary').textContent=`${cs.length} ${cs.length===1?t.city:t.cities} · ${total} ${tripDaysLabel}`;const grid=$('#tw-city-grid');grid.innerHTML='';cs.forEach((c,i)=>{const b=document.createElement('button');const count=journeyVisits(c).length?journeyTouristDays(c):days(c).length;b.type='button';b.className='tw-city-card';b.innerHTML=`<span class="tw-city-num">${String(i+1).padStart(2,'0')}</span><small>${esc(range(c))}</small><h2>${esc(c)}</h2><p>${journeyTransitOnly(c)?(workspaceLabel('transitOnly','Sólo tránsito','Transit only')):`${count} ${esc(count===1?t.d:t.ds)}`}</p><span class="tw-city-go">${journeyTransitOnly(c)?(workspaceLabel('connections','Ver conexiones','View connections')):esc(t.explore)} <i>→</i></span>`;b.onclick=()=>enter(c);grid.appendChild(b)});refreshOverviewCorridorReview();scrollTo({top:0,behavior:'smooth'})}
 function enter(c){city=c;const ds=days(c);day=ds.includes(Number(data?.itineraries?.[c]?.currentDay))?Number(data.itineraries[c].currentDay):(ds[0]||null);mode='prepare';$('#tw-overview').hidden=true;$('#tw-city').hidden=false;window.ITBMOFoundation?.track('city_workspace_opened',{destination:c,language:lang});renderCity();window.dispatchEvent(new Event('tw:city-entered'));scrollTo({top:0,behavior:'smooth'})}
 function renderCity(){if(!city)return;const hasDays=days(city).length>0;if(!hasDays&&mode==='itinerary')mode='prepare';$('#tw-city-name').textContent=city;$('#tw-city-dates').textContent=range(city);const ib=$('#tw-mode-itinerary'),pb=$('#tw-mode-prepare');ib.disabled=!hasDays;ib.setAttribute('aria-disabled',hasDays?'false':'true');ib.classList.toggle('active',mode==='itinerary');pb.classList.toggle('active',mode==='prepare');ib.setAttribute('aria-selected',mode==='itinerary');pb.setAttribute('aria-selected',mode==='prepare');renderDays();mode==='itinerary'?renderItinerary():renderPrepare();window.dispatchEvent(new Event('tw:prepare-mode-changed'))}
 function keepActiveDayFullyVisible(nav,active,index){
@@ -293,7 +335,7 @@ function visibleWorkspaceDuration(row={}){
 // attached to its generated activity; never paraphrase it through Context.
 function pdfActivityNote(row){return String(row?.notes??'').replace(/\r?\n/g,' ').replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]/g,'').replace(/[\u2010-\u2015\u2212]/g,'-').replace(/\s+/g,' ').trim()}
 
-function renderItinerary(){const rows=data?.itineraries?.[city]?.byDay?.[day]||[],b=base(city),date=b?fmt(addDays(b,day-1)):'',ds=days(city),idx=ds.indexOf(day);let html=`<div class="tw-day-header"><div><span class="tw-kicker">${esc(city)}</span><h2>${esc(t.dayLabel)} ${day}${date?` · ${esc(date)}`:''}</h2></div><span class="tw-day-count">${idx+1} / ${ds.length}</span></div><div class="tw-timeline">`;rows.forEach((r,i)=>{const activity=String(r.activity||'').replace(/^rev:\s*/i,''),notes=pdfActivityNote(r),route=[r.from,r.to].filter(Boolean).join(' → '),transport=typeof r.workspace_pdf_transport==='string'?r.workspace_pdf_transport:String(r.transport||''),duration=typeof r.workspace_pdf_duration==='string'?r.workspace_pdf_duration:visibleWorkspaceDuration(r);html+=`<article class="tw-stop"><div class="tw-time">${esc(r.start||'')}<small>${esc(r.end||'')}</small></div><div class="tw-node"></div><div class="tw-stop-card"><h3>${esc(activity)}</h3><div class="tw-pills">${transport?`<span class="tw-pill">${esc(transport)}</span>`:''}${duration?`<span class="tw-pill">${esc(duration)}</span>`:''}</div>${(route||notes)?`<button class="tw-details-btn" type="button" data-detail="${i}">${esc(t.details)} ＋</button><div class="tw-details" id="tw-detail-${i}" hidden>${route?`<div class="tw-detail"><small>${esc(t.route)}</small><b>${esc(route)}</b></div>`:''}${transport?`<div class="tw-detail"><small>${esc(t.transport)}</small><b>${esc(transport)}</b></div>`:''}${duration?`<div class="tw-detail"><small>${esc(t.duration)}</small><b>${esc(duration)}</b></div>`:''}${notes?`<div class="tw-detail"><small>${esc(t.notes)}</small><b>${esc(notes)}</b></div>`:''}</div>`:''}</div></article>`});html+='</div>';$('#tw-content').innerHTML=html;document.querySelectorAll('[data-detail]').forEach(btn=>btn.onclick=()=>{const box=$(`#tw-detail-${btn.dataset.detail}`),open=!box.hidden;box.hidden=open;btn.textContent=(open?t.details:t.hide)+(open?' ＋':' −')})}
+function renderItinerary(){const rows=data?.itineraries?.[city]?.byDay?.[day]||[],b=base(city),date=b?fmt(addDays(b,day-1)):'',ds=days(city),idx=ds.indexOf(day);let html=`<div class="tw-day-header"><div><span class="tw-kicker">${esc(city)}</span><h2>${esc(t.dayLabel)} ${day}${date?` · ${esc(date)}`:''}</h2></div><span class="tw-day-count">${idx+1} / ${ds.length}</span></div><div class="tw-timeline">`;rows.forEach((r,i)=>{const activity=String(r.activity||'').replace(/^rev:\s*/i,''),notes=pdfActivityNote(r),route=[r.from,r.to].filter(Boolean).join(' → '),transport=typeof r.workspace_pdf_transport==='string'?r.workspace_pdf_transport:String(r.transport||''),duration=typeof r.workspace_pdf_duration==='string'?r.workspace_pdf_duration:visibleWorkspaceDuration(r);html+=`<article class="tw-stop"><div class="tw-time">${esc(r.start||'')}<small>${esc(r.end||'')}</small></div><div class="tw-node"></div><div class="tw-stop-card"><h3>${esc(activity)}</h3><div class="tw-pills">${transport?`<span class="tw-pill">${esc(transport)}</span>`:''}${duration?`<span class="tw-pill">${esc(duration)}</span>`:''}</div>${(route||notes)?`<button class="tw-details-btn" type="button" data-detail="${i}">${esc(t.details)} ＋</button><div class="tw-details" id="tw-detail-${i}" hidden>${route?`<div class="tw-detail"><small>${esc(t.route)}</small><b>${esc(route)}</b></div>`:''}${transport?`<div class="tw-detail"><small>${esc(t.transport)}</small><b>${esc(transport)}</b></div>`:''}${duration?`<div class="tw-detail"><small>${esc(t.duration)}</small><b>${esc(duration)}</b></div>`:''}${notes?`<div class="tw-detail"><small>${esc(t.notes)}</small><b>${esc(notes)}</b></div>`:''}</div>`:''}</div></article>`});html+='</div>';const audit=(data?.itineraries?.[city]?.audit?.corridor_coverage||[]).filter(entry=>Number(entry.day)===Number(day)&&entry.report?.requiresReview&&Array.isArray(entry.report.selected)).map(entry=>({...entry,date:entry.source_date||date}));$('#tw-content').innerHTML=corridorReviewMarkup(audit,uiLang)+html;document.querySelectorAll('[data-detail]').forEach(btn=>btn.onclick=()=>{const box=$(`#tw-detail-${btn.dataset.detail}`),open=!box.hidden;box.hidden=open;btn.textContent=(open?t.details:t.hide)+(open?' ＋':' −')})}
 function _v67CommercialIntercityEndpoints_(origin='',destination=''){
   const a=normalizeWorkspaceEntity(origin),b=normalizeWorkspaceEntity(destination);
   if(!a||!b||a===b)return false;
@@ -2361,7 +2403,7 @@ function checkpointPhysicalWorkspace(checkpoint,journeyStory){
   const ensure=(place,country='')=>{
     const display=String(place||'').trim(),key=normalizeWorkspaceEntity(display);
     if(!display||!key)return null;
-    if(!views.has(key))views.set(key,{city:display,country:country||countryByPlace.get(key)||'',dates:new Map(),source:''});
+    if(!views.has(key))views.set(key,{city:display,country:country||countryByPlace.get(key)||'',dates:new Map(),source:'',reviews:new Map()});
     const view=views.get(key);
     if(!view.country)view.country=country||countryByPlace.get(key)||'';
     return view;
@@ -2385,6 +2427,12 @@ function checkpointPhysicalWorkspace(checkpoint,journeyStory){
         if(!view.dates.has(date))view.dates.set(date,[]);
         view.dates.get(date).push({...row,physical_location:place,
           commerce_context:{...context,physical_destination:place}});
+        const unitId=String(row.stay_unit_id||context.stay_unit_id||'');
+        if(unitId)for(const entry of itinerary?.audit?.corridor_coverage||[]){
+          if(String(entry.unit_id)!==unitId||Number(entry.day)!==dayNumber)continue;
+          if(!view.reviews.has(date))view.reviews.set(date,new Map());
+          view.reviews.get(date).set(JSON.stringify([unitId,entry.excursion_id]),{...entry,source_day:entry.source_day||entry.day,source_date:date});
+        }
         if(!view.source)view.source=sourceCity;
       });
     });
@@ -2396,7 +2444,8 @@ function checkpointPhysicalWorkspace(checkpoint,journeyStory){
     if(!dates.length)return;
     const byDay={};dates.forEach((date,index)=>{byDay[index+1]=view.dates.get(date)||[]});
     destinations.push({city:view.city,country:view.country||'',days:dates.length,baseDate:dates[0]});
-    itineraries[view.city]={baseDate:dates[0],currentDay:1,byDay};
+    const corridor_coverage=dates.flatMap((date,index)=>[...(view.reviews.get(date)?.values()||[])].map(entry=>({...entry,day:index+1})));
+    itineraries[view.city]={baseDate:dates[0],currentDay:1,byDay,...(corridor_coverage.length?{audit:{corridor_coverage}}:{})};
     sourceMap[view.city]=view.source||view.city;
   });
   return {destinations,itineraries,source_map:sourceMap};
@@ -2418,7 +2467,10 @@ function chooseRicherWorkspace(cached,recovered,tripId=''){
   const validCached=cached&&(!tripId||String(cached.trip_id||'')===String(tripId));
   if(!validCached)return recovered||null;
   if(!recovered)return cached;
-  return workspaceCompleteness(cached)>=workspaceCompleteness(recovered)?cached:recovered;
+  if(workspaceCompleteness(cached)<workspaceCompleteness(recovered))return recovered;
+  // A richer old cache must not erase a newly recovered review from its own trip.
+  const recoveredReviews=corridorReviewEntries(recovered);
+  return recoveredReviews.length?{...cached,corridor_reviews:recoveredReviews}:cached;
 }
 
 function cacheWorkspaceSnapshot(workspace){
@@ -2483,6 +2535,7 @@ function tripToWorkspace(trip){
     workspace_source_map:useRecovered?recovered.source_map:{},
     city_meta:cityMeta,
     itineraries:presentationItineraries,
+    corridor_reviews:corridorReviewEntries({itineraries}),
     // V278: retain the paid journey boundaries on server-based workspace recovery.
     journey_story:(()=>{
       return journeyStory;
