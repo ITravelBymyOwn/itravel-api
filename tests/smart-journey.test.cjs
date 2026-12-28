@@ -159,13 +159,13 @@ test('pre-payment details survive JSON resume and seed paid preferences without 
 test('repeated stays do not guess conflicting scalar details and manual destinations work',()=>{
  const st={place:'Unknown',countryCode:'AT',routePreferences:{identity:'AT:unknown',pace:'relaxed',lodgingChoice:'hotel',lodgingText:'A',mustDo:'Museum'}};
  const other={...st,routePreferences:{...st.routePreferences,pace:'intense',lodgingText:'B',mustDo:'Museum\nPark'}};
- assert.deepEqual(engine.routePreferenceSeed([st,other],'Unknown'),{mustDo:'Museum\nPark',lodgingChoice:'hotel'});
+ assert.deepEqual(engine.routePreferenceSeed([st,other],'Unknown'),{mustDo:'Museum\nPark'});
  assert.equal(engine.routeDraft({...st,place:'Other'}).pace,undefined);
 });
 
 test('route seed replaces untouched defaults but never confirmed or explicit paid choices',()=>{
- const defaults={saved:false,localTransport:'recommend',pace:'balanced',lodgingChoice:''};
- const seed={localTransport:'public',pace:'relaxed',lodgingChoice:'area'};
+ const defaults={saved:false,localTransport:'recommend',pace:'balanced',lodgingChoice:'',lodgingText:''};
+ const seed={localTransport:'public',pace:'relaxed',lodgingChoice:'area',lodgingText:'Center'};
  assert.deepEqual(engine.mergeRoutePreferenceSeed(defaults,defaults,seed),{saved:false,...seed});
  assert.deepEqual(engine.mergeRoutePreferenceSeed(defaults,{...defaults,saved:true},seed),{...defaults,saved:true});
  assert.equal(engine.mergeRoutePreferenceSeed(defaults,{...defaults,localTransport:'car'},seed).localTransport,'car');
@@ -732,4 +732,39 @@ test('studio layout, quick destination access and selected itinerary tools are p
  assert.match(plannerSource,/studioEnabled&&!st.transitOnly&&st.startDate&&st.countryCode&&\['decision','review'\]\.includes\(phase\)\?'data-story-open':'data-story-edit'/);
  assert.match(plannerSource,/excursionControls:studioEnabled\?studioHost.querySelector\('\.gj-existing'\):null/);
  assert.match(plannerSource,/onRemovePlace:name=>\{/);
+});
+
+test('lodging studio chooses a catalog area in one action and preserves other active stay preferences',()=>{
+ const s={...stay,routePreferences:{identity:'IS:reykjavik',localTransport:'car',pace:'relaxed',mustDo:'Museum'}};
+ const before=JSON.stringify(s),area=ice.areas[0];const next=engine.lodgingDraftUpdate(s,'area',area.name);
+ assert.equal(next.lodgingText,area.name);assert.equal(next.lodgingChoice,'area');assert.equal(next.localTransport,'car');assert.equal(next.mustDo,'Museum');assert.equal(next.pace,'relaxed');
+ const updated={...s,routePreferences:next};assert.deepEqual(engine.lodgingSelection(updated),{kind:'area',anchor:area.name,ready:true});
+ assert.equal(engine.routePreferenceSeed([updated],s.place).lodgingText,area.name);assert.equal(JSON.stringify(s),before);
+ const restored=JSON.parse(JSON.stringify(updated));assert.deepEqual(engine.lodgingSelection(restored),engine.lodgingSelection(updated));
+});
+test('lodging remains optional, manual address and hotel require an anchor, recommendation clears old anchor',()=>{
+ const s={place:'Unknown',countryCode:'AT',routePreferences:{identity:'AT:unknown',lodgingChoice:'hotel',lodgingText:'Hotel A',notes:'Quiet'}};
+ assert.equal(engine.lodgingDraftUpdate(s,'hotel',' '),null);assert.equal(engine.lodgingDraftUpdate(s,'address',''),null);assert.equal(engine.lodgingDraftUpdate({...s,transitOnly:true},'area','Center'),null);
+ const rec=engine.lodgingDraftUpdate(s,'recommend','stale hotel');assert.equal(rec.lodgingText,'');assert.equal(rec.notes,'Quiet');assert.deepEqual(engine.lodgingSelection({...s,routePreferences:rec}),{kind:'recommend',anchor:'',ready:true});
+ const seed=engine.routePreferenceSeed([{...s,routePreferences:rec}],s.place);assert.equal(seed.lodgingChoice,'recommend');assert.equal(seed.lodgingText,undefined);
+ const cleared=engine.lodgingDraftUpdate(s,'','');assert.equal(cleared.lodgingText,'');assert.equal(engine.lodgingSelection({...s,routePreferences:cleared}).ready,false);
+ const fixed=engine.lodgingDraftUpdate(s,'address','123 Test Street');assert.equal(fixed.lodgingText,'123 Test Street');
+ assert.deepEqual(engine.lodgingSelection({...s,place:'Other'}),{kind:'',anchor:'',ready:false});
+});
+test('lodging seed never combines different anchor kinds or overrides confirmed paid inputs',()=>{
+ const s={place:'Example',countryCode:'AT',routePreferences:{identity:'AT:example',lodgingChoice:'hotel',lodgingText:'A'}};
+ const other={...s,routePreferences:{identity:'AT:example',lodgingChoice:'area',lodgingText:'A'}};
+ assert.equal(engine.routePreferenceSeed([s,other],'Example').lodgingText,undefined);assert.equal(engine.routePreferenceSeed([s,other],'Example').lodgingChoice,undefined);
+ const bad={...s,routePreferences:{identity:'AT:example',lodgingChoice:'hotel',lodgingText:''}};assert.equal(engine.routePreferenceSeed([s,bad],'Example').lodgingChoice,undefined);
+ const defaults={saved:false,lodgingChoice:'',lodgingText:''},seed={lodgingChoice:'area',lodgingText:'Center'};
+ assert.deepEqual(engine.mergeRoutePreferenceSeed(defaults,{lodgingChoice:'hotel',lodgingText:'Hotel A'},seed),{...defaults,lodgingChoice:'hotel',lodgingText:'Hotel A'});
+ assert.deepEqual(engine.mergeRoutePreferenceSeed(defaults,{}, {lodgingChoice:'area'}),defaults);
+ assert.deepEqual(engine.mergeRoutePreferenceSeed(defaults,{lodgingChoice:'recommend'},seed),{...defaults,...seed});
+});
+test('chosen lodging anchor reaches existing physical stay generator contract',()=>{
+ const s={...stay,routePreferences:engine.lodgingDraftUpdate(stay,'area','Miðborg')};
+ const pref=engine.routePreferenceSeed([s],s.place);const source=plannerSource.slice(plannerSource.indexOf('function _v3StayContract_('),plannerSource.indexOf('// An excursion can contain a lunch'));
+ const build=vm.runInNewContext('function _v3PhysicalKey_(s){return String(s||"").toLowerCase()};function _arePoiAliases_(a,b){return a===b};'+source+';_v3StayContract_');
+ const out=build({place_preferences:{[s.place]:pref}},{physical_destination:s.place,physical_key:s.place.toLowerCase(),base_destination:s.place,unit_type:'BASE_STAY',days:[1],windows:[]});
+ assert.equal(out.lodging_base,'Miðborg');assert.equal(out.place_preference.lodgingChoice,'area');
 });
