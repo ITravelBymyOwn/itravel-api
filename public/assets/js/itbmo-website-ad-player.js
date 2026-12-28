@@ -3,13 +3,22 @@
   const code=params.get('creator'),placement=params.get('placement'),lang=helper.language(params.get('lang'));
   const format=Object.hasOwn(helper.formats,params.get('format'))?params.get('format'):'rectangle';
   const translations={
-    es:['Tu viaje. Tu estilo.','Crea tu itinerario personalizado.','Planifica tu viaje','Pausar animación','Reanudar animación'],
-    en:['Your trip. Your style.','Create your own personalized itinerary.','Plan your trip','Pause animation','Resume animation'],
-    de:['Deine Reise. Dein Stil.','Erstelle deine persönliche Reiseroute.','Reise planen','Animation pausieren','Animation fortsetzen'],
-    fr:['Ton voyage. Ton style.','Crée ton itinéraire personnalisé.','Planifie ton voyage','Mettre en pause','Reprendre l’animation'],
-    'pt-BR':['Sua viagem. Seu estilo.','Crie seu roteiro personalizado.','Planeje sua viagem','Pausar animação','Retomar animação'],
-    it:['Il tuo viaggio. Il tuo stile.','Crea il tuo itinerario personalizzato.','Organizza il viaggio','Metti in pausa','Riprendi animazione']
+    es:['Tu viaje empieza aquí.','Un itinerario hecho a tu medida.','Planifica tu viaje','Pausar animación','Reanudar animación'],
+    en:['Your dream trip starts here.','A personalized itinerary, made for you.','Plan your trip','Pause animation','Resume animation'],
+    de:['Hier beginnt deine Traumreise.','Deine Reiseroute, ganz nach Maß.','Reise planen','Animation pausieren','Animation fortsetzen'],
+    fr:['Ton voyage commence ici.','Un itinéraire à ton image.','Planifie ton voyage','Mettre en pause','Reprendre l’animation'],
+    'pt-BR':['Sua viagem começa aqui.','Um roteiro feito para você.','Planeje sua viagem','Pausar animação','Retomar animação'],
+    it:['Il tuo viaggio inizia qui.','Un itinerario su misura per te.','Organizza il viaggio','Metti in pausa','Riprendi animazione']
   };
+  const steps={
+    es:['Descubre destinos','Elige tus lugares','Crea tu ruta'],
+    en:['Discover destinations','Choose your places','Build your route'],
+    de:['Entdecke Reiseziele','Wähle deine Orte','Plane deine Route'],
+    fr:['Découvre des destinations','Choisis tes lieux','Crée ton parcours'],
+    'pt-BR':['Descubra destinos','Escolha seus lugares','Crie seu roteiro'],
+    it:['Scopri destinazioni','Scegli i tuoi luoghi','Crea il tuo percorso']
+  };
+  ['step-discover','step-choose','step-route'].forEach((id,i)=>{const el=document.getElementById(id);if(el)el.textContent=steps[lang][i];});
   const words=translations[lang],ad=document.querySelector('.ad'),cta=document.getElementById('cta'),pause=document.getElementById('pause');
   document.documentElement.lang=lang;
   ad.dataset.format=format;
