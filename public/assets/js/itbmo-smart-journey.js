@@ -1305,10 +1305,16 @@
     recommendHint:localized('Aún no tengo hospedaje. Usar una base orientativa para diseñar el itinerario.','I have not booked lodging yet. Use a suggested base for planning.','Ich habe noch nichts gebucht. Eine empfohlene Basis zur Planung nutzen.','Je n’ai encore rien réservé. Utiliser une base conseillée pour la planification.','Ainda não reservei. Usar uma base sugerida no planejamento.','Non ho ancora prenotato. Usa una base consigliata per pianificare.'),
     hotel:localized('Ya sé dónde me hospedaré','I know where I will stay','Ich kenne meine Unterkunft','Je connais mon hébergement','Já sei onde vou ficar','So dove alloggerò'),
     hotelHint:localized('Hotel, apartamento, hostal u otro alojamiento.','Hotel, apartment, hostel or other accommodation.','Hotel, Wohnung, Hostel oder andere Unterkunft.','Hôtel, appartement, auberge ou autre hébergement.','Hotel, apartamento, hostel ou outra hospedagem.','Hotel, appartamento, ostello o altro alloggio.'),
-    area:localized('Prefiero una zona','I prefer an area','Ich bevorzuge ein Viertel','Je préfère un quartier','Prefiro uma área','Preferisco una zona'),
+    area:localized('Zona o dirección aproximada','Area or approximate address','Viertel oder ungefähre Adresse','Quartier ou adresse approximative','Área ou endereço aproximado','Zona o indirizzo approssimativo'),
     areaHint:localized('Selecciona un barrio o indica uno que ya conoces. No es una reserva.','Choose a neighborhood or enter one you know. This is not a booking.','Wähle ein Viertel oder gib ein bekanntes ein. Keine Buchung.','Choisissez un quartier ou indiquez celui que vous connaissez. Ce n’est pas une réservation.','Escolha um bairro ou indique um conhecido. Não é uma reserva.','Scegli un quartiere o indicane uno noto. Non è una prenotazione.'),
-    address:localized('Tengo una dirección','I have an address','Ich kenne die Adresse','J’ai une adresse','Tenho um endereço','Ho un indirizzo'),
+    address:localized('Dirección exacta','Exact address','Genaue Adresse','Adresse exacte','Endereço exato','Indirizzo esatto'),
     addressHint:localized('Para una vivienda, apartamento u otra ubicación exacta.','For a home, apartment or another exact location.','Für ein Haus, eine Wohnung oder einen anderen genauen Standort.','Pour un domicile, un appartement ou un autre lieu précis.','Para uma casa, apartamento ou localização exata.','Per una casa, un appartamento o un altro luogo preciso.'),
+    coordinates:localized('Coordenadas o enlace de mapa','Coordinates or map link','Koordinaten oder Kartenlink','Coordonnées ou lien de carte','Coordenadas ou link de mapa','Coordinate o link alla mappa'),
+    coordinatesHint:localized('Pega latitud y longitud o un enlace completo de Google Maps, Apple Maps u OpenStreetMap.','Paste latitude and longitude or a full Google Maps, Apple Maps or OpenStreetMap link.','Füge Breiten- und Längengrad oder einen vollständigen Kartenlink ein.','Collez latitude et longitude ou un lien complet de carte.','Cole latitude e longitude ou um link completo de mapa.','Incolla latitudine e longitudine o un link completo della mappa.'),
+    point:localized('Punto proporcionado por ti · no verificado externamente','Point supplied by you · not externally verified','Dein Punkt · nicht extern geprüft','Point fourni par vous · non vérifié','Ponto fornecido por você · não verificado','Punto fornito da te · non verificato'),
+    approximate:localized('Centro aproximado del mapa · no es una dirección exacta','Approximate map center · not an exact address','Ungefähre Kartenmitte · keine genaue Adresse','Centre approximatif · pas une adresse exacte','Centro aproximado · não é um endereço exato','Centro approssimativo · non è un indirizzo esatto'),
+    unresolved:localized('Abre el enlace y copia las coordenadas del lugar (no un enlace corto ni una ruta).','Open the link and copy the place coordinates, not a short link or route.','Öffne den Link und kopiere die Ortskoordinaten, keinen Kurz- oder Routenlink.','Ouvrez le lien et copiez les coordonnées du lieu, pas un lien court ni un trajet.','Abra o link e copie as coordenadas do local, não um link curto ou rota.','Apri il link e copia le coordinate del luogo, non un link breve o un percorso.'),
+    invalid:localized('Introduce una ubicación válida; latitud entre −90 y 90, longitud entre −180 y 180.','Enter a valid location; latitude −90 to 90, longitude −180 to 180.','Gib einen gültigen Standort ein; Breitengrad −90 bis 90, Längengrad −180 bis 180.','Saisissez un lieu valide ; latitude −90 à 90, longitude −180 à 180.','Informe um local válido; latitude −90 a 90, longitude −180 a 180.','Inserisci un luogo valido; latitudine da −90 a 90, longitudine da −180 a 180.'),
     choose:localized('Usar esta zona como base','Use this area as my base','Dieses Viertel als Basis nutzen','Utiliser ce quartier comme base','Usar esta área como base','Usa questa zona come base'),
     save:localized('Guardar ubicación','Save location','Standort speichern','Enregistrer le lieu','Salvar localização','Salva posizione'),
     clear:localized('Decidir más adelante','Decide later','Später entscheiden','Décider plus tard','Decidir depois','Decidi più tardi'),
@@ -1322,11 +1328,57 @@
     const v=routeDraft(stay),kind=v.lodgingChoice||'',anchor=kind&&kind!=='recommend'?String(v.lodgingText||'').trim():'';
     return {kind,anchor,ready:kind==='recommend'||Boolean(kind&&anchor)};
   }
+  // Coordinates use decimal degrees, latitude first. No remote lookup, redirect
+  // expansion or inference from a map viewport as though it were a verified pin.
+  function lodgingPair(raw){
+    const m=String(raw||'').trim().match(/^([+-]?(?:\d+(?:\.\d+)?|\.\d+))\s*(?:,\s*|;\s*|\s+)([+-]?(?:\d+(?:\.\d+)?|\.\d+))$/);
+    if(!m)return null;
+    const latitude=Number(m[1]),longitude=Number(m[2]);
+    if(!Number.isFinite(latitude)||!Number.isFinite(longitude)||Math.abs(latitude)>90||Math.abs(longitude)>180)return null;
+    return {latitude:Number(latitude.toFixed(7)),longitude:Number(longitude.toFixed(7))};
+  }
+  function lodgingCoordinateAnchor(anchor,kind){
+    const pair=lodgingPair(anchor);
+    return pair?{...pair,precision:kind==='area'?'approximate_area':'user_supplied_point',verified:false}:null;
+  }
+  function parseLodgingLocation(raw,kind='address'){
+    const text=String(raw||'').trim();
+    const point=(pair,approximate=false)=>pair?{type:'coordinates',kind:approximate||kind==='area'?'area':'address',anchor:pair.latitude+', '+pair.longitude,precision:approximate||kind==='area'?'approximate':'point'}:{type:'invalid'};
+    if(!text)return {type:'invalid'};
+    if(lodgingPair(text))return point(lodgingPair(text));
+    if(/^[+-]?[\d.]+\s*[,; ]\s*[+-]?[\d.]+$/.test(text))return {type:'invalid'};
+    if(/^geo:/i.test(text))return point(lodgingPair(text.slice(4).split(/[?;]/)[0]));
+    if(/^(?:https?:\/\/|www\.|maps\.app\.goo\.gl|goo\.gl\/)/i.test(text)){
+      let url;try{url=new URL(/^https?:/i.test(text)?text:'https://'+text);}catch{return {type:'invalid'};}
+      if(!['https:','http:'].includes(url.protocol)||url.username||url.password)return {type:'unresolved'};
+      const host=url.hostname.toLowerCase(),path=decodeURIComponentSafe(url.pathname),params=url.searchParams;
+      const google=/^(?:www\.|maps\.)?google\.(?:com|[a-z]{2}|co\.[a-z]{2}|com\.[a-z]{2})$/.test(host);
+      if(google&&(host.startsWith('maps.')||/^\/maps(?:\/|$)/.test(path))){
+        if(/\/dir(?:\/|$)/.test(path)||params.has('destination')||params.has('origin')||params.has('daddr')||params.has('saddr'))return {type:'unresolved'};
+        const rawPins=[...decodeURIComponentSafe(url.href).matchAll(/!3d([+-]?[\d.]+)!4d([+-]?[\d.]+)/g)].map(m=>m[1]+','+m[2]);
+        for(const key of ['q','query'])if(params.has(key)&&lodgingPair(params.get(key)))rawPins.push(params.get(key));
+        const search=path.match(/\/search\/([^/]+)/);if(search&&lodgingPair(search[1]))rawPins.push(search[1]);
+        if(rawPins.length){const pairs=rawPins.map(lodgingPair);if(pairs.some(x=>!x)||new Set(pairs.map(x=>JSON.stringify(x))).size!==1)return {type:'unresolved'};return point(pairs[0]);}
+        const center=path.match(/@([+-]?[\d.]+),([+-]?[\d.]+)/);if(center)return point(lodgingPair(center[1]+','+center[2]),true);
+      }else if(['maps.apple.com','www.openstreetmap.org','openstreetmap.org'].includes(host)){
+        if(params.has('saddr')||params.has('daddr')||params.has('route'))return {type:'unresolved'};
+        if(params.has('mlat')&&params.has('mlon'))return point(lodgingPair(params.get('mlat')+','+params.get('mlon')));
+        if(params.has('coordinate'))return point(lodgingPair(params.get('coordinate')));
+        if(params.has('q')&&lodgingPair(params.get('q')))return point(lodgingPair(params.get('q')));
+        if(params.has('ll'))return point(lodgingPair(params.get('ll')),true);
+        const center=url.hash.match(/^#map=\d+\/([+-]?[\d.]+)\/([+-]?[\d.]+)$/);if(center)return point(lodgingPair(center[1]+','+center[2]),true);
+      }
+      return {type:'unresolved'};
+    }
+    return kind==='coordinates'?{type:'invalid'}:{type:'text',kind,anchor:text};
+  }
+  function decodeURIComponentSafe(text){try{return decodeURIComponent(text);}catch{return text;}}
   function lodgingDraftUpdate(stay,kind,anchor=''){
-    if(!stay||stay.transitOnly||!['','recommend','hotel','area','address'].includes(kind))return null;
+    if(!stay||stay.transitOnly||!['','recommend','hotel','area','address','coordinates'].includes(kind))return null;
     const text=String(anchor||'').replace(/[\u0000-\u001f\u007f]+/g,' ').trim().slice(0,2000);
-    if(kind&&kind!=='recommend'&&!text)return null;
-    return {...routeDraft(stay),identity:stayIdentity(stay),lodgingChoice:kind,lodgingText:kind&&kind!=='recommend'?text:''};
+    const parsed=kind&&kind!=='recommend'?parseLodgingLocation(text,kind):{kind,anchor:''};
+    if(!parsed.kind&&kind&&kind!=='recommend')return null;
+    return {...routeDraft(stay),identity:stayIdentity(stay),lodgingChoice:parsed.kind,lodgingText:parsed.anchor||''};
   }
   function mountLodgingStudio(host,{stay,lang,onChange,otherStays=[]}){
     if(!host||!stay||stay.transitOnly)return false;
@@ -1334,12 +1386,12 @@
     const headline=make('h4',L(lodgingCopy.title,lang));root.append(headline,make('p',L(lodgingCopy.hint,lang),'sj-note'));
     const status=make('div',null,'sj-lodging__status');status.setAttribute('aria-live','polite');
     const options=make('div',null,'sj-lodging__options'),editor=make('div',null,'sj-lodging__editor'),areas=make('div',null,'sj-lodging__areas');root.append(status,options,editor,areas);host.append(root);
-    let selected=lodgingSelection(stay),editing=selected.kind;const buttons=new Map();
-    const commit=(kind,anchor='')=>{if(stayIdentity(stay)!==identity||stay.transitOnly)return;const next=lodgingDraftUpdate(stay,kind,anchor);if(!next)return;onChange?.(next);selected={kind,anchor:next.lodgingText,ready:Boolean(kind)};editing=kind;render();};
-    const renderStatus=()=>{status.replaceChildren(make('strong',L(lodgingCopy.current,lang)),make('span',selected.ready?(selected.kind==='recommend'?L(lodgingCopy.recommend,lang):selected.anchor):L(copy.notSet,lang)));if(selected.ready&&selected.kind!=='recommend')status.append(make('small',L(lodgingCopy.unconfirmed,lang),'sj-note'));const clear=make('button',L(lodgingCopy.clear,lang));clear.type='button';clear.onclick=()=>commit('');status.append(clear);};
-    for(const kind of ['recommend','hotel','area','address']){const b=make('button',null,'sj-lodging__option');b.type='button';b.append(make('strong',L(lodgingCopy[kind],lang)),make('span',L(lodgingCopy[kind+'Hint'],lang)));b.onclick=()=>{if(kind==='recommend')commit(kind);else{editing=kind;render();editor.querySelector('input')?.focus();}};options.append(b);buttons.set(kind,b);}
-    function renderAreas(){areas.replaceChildren();if(editing==='hotel'||editing==='address')return;const city=getCity(stay.place,stay.countryCode);areas.append(make('h4',L(copy.stays,lang)));if(!city||!city.areas.length){areas.append(make('p',L(lodgingCopy.noAreas,lang),'sj-note'));return;}const grid=make('div',null,'sj-grid');for(const item of city.areas){const c=card(item,city,lang),b=make('button',L(lodgingCopy.choose,lang),'sj-studio__add');b.type='button';const chosen=selected.kind==='area'&&norm(selected.anchor)===norm(item.name);b.setAttribute('aria-pressed',String(chosen));b.setAttribute('aria-label',L(lodgingCopy.choose,lang)+': '+item.name);c.dataset.selected=String(chosen);if(!c.querySelector('figure'))c.prepend(make('div',L(studioCopy.noPhoto,lang),'sj-studio__no-photo'));b.onclick=()=>commit('area',item.name);c.append(b);grid.append(c);}areas.append(grid);}
-    function render(){renderStatus();for(const [kind,b] of buttons)b.setAttribute('aria-pressed',String(kind===editing));editor.replaceChildren();if(['hotel','area','address'].includes(editing)){const input=make('input'),label=make('label',L(copy.lodgingValues[editing],lang)),save=make('button',L(lodgingCopy.save,lang),'sj-studio__add');input.type='text';input.maxLength=2000;input.value=editing===selected.kind?selected.anchor:'';input.setAttribute('aria-label',L(copy.lodgingValues[editing],lang));save.type='button';save.disabled=!input.value.trim();input.oninput=()=>{save.disabled=!input.value.trim();};save.onclick=()=>commit(editing,input.value);input.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();if(!save.disabled)commit(editing,input.value);}});label.append(input);editor.append(label,save);}renderAreas();}
+    let selected=lodgingSelection(stay),editing=lodgingCoordinateAnchor(selected.anchor,selected.kind)?'coordinates':selected.kind;const buttons=new Map();
+    const commit=(kind,anchor='')=>{if(stayIdentity(stay)!==identity||stay.transitOnly)return;const next=lodgingDraftUpdate(stay,kind,anchor);if(!next)return;onChange?.(next);selected={kind:next.lodgingChoice,anchor:next.lodgingText,ready:Boolean(next.lodgingChoice)};editing=lodgingCoordinateAnchor(selected.anchor,selected.kind)?'coordinates':selected.kind;render();};
+    const renderStatus=()=>{status.replaceChildren(make('strong',L(lodgingCopy.current,lang)),make('span',selected.ready?(selected.kind==='recommend'?L(lodgingCopy.recommend,lang):selected.anchor):L(copy.notSet,lang)));if(selected.ready&&selected.kind!=='recommend'){const point=lodgingCoordinateAnchor(selected.anchor,selected.kind);status.append(make('small',L(point?lodgingCopy[point.precision==='approximate_area'?'approximate':'point']:lodgingCopy.unconfirmed,lang),'sj-note'));}const clear=make('button',L(lodgingCopy.clear,lang));clear.type='button';clear.onclick=()=>commit('');status.append(clear);};
+    for(const kind of ['recommend','hotel','area','address','coordinates']){const b=make('button',null,'sj-lodging__option');b.type='button';b.append(make('strong',L(lodgingCopy[kind],lang)),make('span',L(lodgingCopy[kind+'Hint'],lang)));b.onclick=()=>{if(kind==='recommend')commit(kind);else{editing=kind;render();editor.querySelector('input')?.focus();}};options.append(b);buttons.set(kind,b);}
+    function renderAreas(){areas.replaceChildren();if(['hotel','address','coordinates'].includes(editing))return;const city=getCity(stay.place,stay.countryCode);areas.append(make('h4',L(copy.stays,lang)));if(!city||!city.areas.length){areas.append(make('p',L(lodgingCopy.noAreas,lang),'sj-note'));return;}const grid=make('div',null,'sj-grid');for(const item of city.areas){const c=card(item,city,lang),b=make('button',L(lodgingCopy.choose,lang),'sj-studio__add');b.type='button';const chosen=selected.kind==='area'&&norm(selected.anchor)===norm(item.name);b.setAttribute('aria-pressed',String(chosen));b.setAttribute('aria-label',L(lodgingCopy.choose,lang)+': '+item.name);c.dataset.selected=String(chosen);if(!c.querySelector('figure'))c.prepend(make('div',L(studioCopy.noPhoto,lang),'sj-studio__no-photo'));b.onclick=()=>commit('area',item.name);c.append(b);grid.append(c);}areas.append(grid);}
+    function render(){renderStatus();for(const [kind,b] of buttons)b.setAttribute('aria-pressed',String(kind===editing));editor.replaceChildren();if(['hotel','area','address','coordinates'].includes(editing)){const input=make('input'),label=make('label',L(lodgingCopy[editing],lang)),save=make('button',L(lodgingCopy.save,lang),'sj-studio__add'),note=make('small',null,'sj-note');input.type='text';input.maxLength=2000;input.value=editing===selected.kind||(editing==='coordinates'&&lodgingCoordinateAnchor(selected.anchor,selected.kind))?selected.anchor:'';input.setAttribute('aria-label',L(lodgingCopy[editing],lang));if(editing==='coordinates')input.placeholder='41.9028, 12.4964';save.type='button';note.setAttribute('aria-live','polite');const validate=()=>{const v=parseLodgingLocation(input.value,editing);save.disabled=!v.kind;note.textContent=input.value.trim()?L(lodgingCopy[v.type==='coordinates'?v.precision:v.type==='unresolved'?'unresolved':v.type==='invalid'?'invalid':'unconfirmed'],lang):'';};input.oninput=validate;validate();save.onclick=()=>{const mode=editing==='coordinates'&&selected.kind==='area'&&input.value===selected.anchor?'area':editing;commit(mode,input.value);};input.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();if(!save.disabled)save.click();}});label.append(input,note);editor.append(label,save);}renderAreas();}
     if(otherStays.some(s=>!s.transitOnly&&stayIdentity(s)===identity))root.append(make('p',L(lodgingCopy.repeated,lang),'sj-note'));render();if(!getCity(stay.place,stay.countryCode))requestCity(stay).then(()=>{if(root.isConnected&&stayIdentity(stay)===identity&&!stay.transitOnly)renderAreas();});return true;
   }
   function studioSelections(stay){
@@ -1435,5 +1487,5 @@
     const render=()=>{list.replaceChildren();for(const item of stayAttractions(stay,city,lang,search.value,filter.value)){const c=card(item,city,lang);if(item.conditional)c.append(make('small',L(copy.conditional,lang),'sj-warning'));const label=make('label'),box=make('input');box.type='checkbox';box.checked=mustDo.value.split(/\n/).some(x=>norm(x)===norm(item.name));label.append(box,document.createTextNode(' '+L(copy.select,lang)+' '+item.name));box.onchange=()=>{const rows=mustDo.value.split(/\n/);if(box.checked){if(!rows.some(x=>norm(x)===norm(item.name)))mustDo.value=[mustDo.value.trim(),item.name].filter(Boolean).join('\n');}else mustDo.value=rows.filter(x=>norm(x)!==norm(item.name)).join('\n');mustDo.dispatchEvent(new Event('input',{bubbles:true}));};c.append(label);list.append(c);}};search.oninput=render;filter.onchange=render;render();panel.append(make('p',L(copy.manual,lang),'sj-note'));
     if(lodgingText&&lodgingChoice){panel.append(make('h4',L(copy.stays,lang)));const areas=make('div',null,'sj-grid');for(const item of city.areas){const c=card(item,city,lang),b=make('button',L(copy.select,lang));b.type='button';b.onclick=()=>{if(lodgingText.value.trim()&&lodgingText.value.trim()!==item.name)return; if(['hotel','address'].includes(lodgingChoice.value))return;lodgingChoice.value='area';lodgingText.value=item.name;lodgingText.dispatchEvent(new Event('input',{bubbles:true}));};c.append(b);areas.append(c);}panel.append(areas);}freeGuide(panel,city,lang);return true;
   }
-  return Object.freeze({mountJourneyStudio,mountLodgingStudio,lodgingSelection,lodgingDraftUpdate,studioSelections,studioItineraryDays,removeStudioPlace,installStudioWorkspace,LANGS,categoryIds,itemCategories,categoryOptions,cities,getCity,season,eligibleDays,reservationDates,visibleItems,stayAttractions,routeSelection,routeMustDo,workingNames,workingMatch,mountWorkingAttractions,routeDraft,routePreferenceSeed,mergeRoutePreferenceSeed,mountRouteDetails,attractionCapacity,mountRoutePreferences,mountExcursions,mountSavedCorridor,corridorSelection,corridorManifest,corridorVisitEstimate,corridorBudget,corridorDayWindow,corridorPreflight,corridorTimeline,corridorOptimize,corridorEvidenceRequest,corridorEvaluateEvidence,mountCorridorReview,mountPreferences,verifiedPhoto,photoManifest,catalogPhotoQueue,registerCity,L});
+  return Object.freeze({mountJourneyStudio,mountLodgingStudio,lodgingSelection,lodgingDraftUpdate,parseLodgingLocation,lodgingCoordinateAnchor,studioSelections,studioItineraryDays,removeStudioPlace,installStudioWorkspace,LANGS,categoryIds,itemCategories,categoryOptions,cities,getCity,season,eligibleDays,reservationDates,visibleItems,stayAttractions,routeSelection,routeMustDo,workingNames,workingMatch,mountWorkingAttractions,routeDraft,routePreferenceSeed,mergeRoutePreferenceSeed,mountRouteDetails,attractionCapacity,mountRoutePreferences,mountExcursions,mountSavedCorridor,corridorSelection,corridorManifest,corridorVisitEstimate,corridorBudget,corridorDayWindow,corridorPreflight,corridorTimeline,corridorOptimize,corridorEvidenceRequest,corridorEvaluateEvidence,mountCorridorReview,mountPreferences,verifiedPhoto,photoManifest,catalogPhotoQueue,registerCity,L});
 });

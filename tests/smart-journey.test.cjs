@@ -768,3 +768,27 @@ test('chosen lodging anchor reaches existing physical stay generator contract',(
  const out=build({place_preferences:{[s.place]:pref}},{physical_destination:s.place,physical_key:s.place.toLowerCase(),base_destination:s.place,unit_type:'BASE_STAY',days:[1],windows:[]});
  assert.equal(out.lodging_base,'Miðborg');assert.equal(out.place_preference.lodgingChoice,'area');
 });
+
+test('lodging coordinates canonicalize user points and retain approximate map centers',()=>{
+ const input=[
+ ['41.9028, 12.4964','address','41.9028, 12.4964'],
+ ['geo:41.9028,12.4964','address','41.9028, 12.4964'],
+ ['https://www.google.com/maps/search/?api=1&query=41.9028%2C12.4964','address','41.9028, 12.4964'],
+ ['https://www.google.com/maps/place/Hotel/@41.8,12.3,17z/data=!3d41.9028!4d12.4964','address','41.9028, 12.4964'],
+ ['https://www.google.com/maps/@41.9028,12.4964,17z','area','41.9028, 12.4964'],
+ ['https://www.openstreetmap.org/?mlat=41.9028&mlon=12.4964','address','41.9028, 12.4964'],
+ ['https://maps.apple.com/?ll=41.9028,12.4964','area','41.9028, 12.4964']
+ ];
+ for(const [raw,kind,text] of input){const p=engine.lodgingDraftUpdate(stay,'coordinates',raw);assert.equal(p.lodgingChoice,kind);assert.equal(p.lodgingText,text);assert.equal(engine.lodgingCoordinateAnchor(text,kind).precision,kind==='area'?'approximate_area':'user_supplied_point');}
+ assert.equal(engine.lodgingDraftUpdate(stay,'area','41.9028, 12.4964').lodgingChoice,'area');
+ assert.equal(engine.lodgingDraftUpdate(stay,'address','Via Roma 12').lodgingText,'Via Roma 12');
+});
+test('unresolved links, routes, conflicting pins and invalid degrees cannot become lodging',()=>{
+ for(const raw of ['91,12','41,181','https://maps.app.goo.gl/example','https://www.google.com/maps/dir/41,12/42,13','https://www.google.com.evil.example/maps/@41,12,17z','https://www.google.com/maps/place/a/data=!3d41!4d12!3d42!4d13','https://www.google.com/maps/place/NoPin'])assert.equal(engine.lodgingDraftUpdate(stay,'coordinates',raw),null,raw);
+ assert.equal(engine.lodgingDraftUpdate(stay,'address','https://maps.app.goo.gl/example'),null);
+});
+test('coordinate seed reaches actual physical contract with explicit precision',()=>{
+ const source=plannerSource.slice(plannerSource.indexOf('function _v3StayContract_('),plannerSource.indexOf('// An excursion can contain a lunch'));
+ const build=vm.runInNewContext('function _v3PhysicalKey_(s){return String(s||"").toLowerCase()};function _arePoiAliases_(a,b){return a===b};'+source+';_v3StayContract_', {ITBMOSmartJourney:engine});
+ for(const kind of ['address','area']){const s={...stay,routePreferences:engine.lodgingDraftUpdate(stay,kind,'64.1466, -21.9426')};const pref=engine.routePreferenceSeed([s],s.place);const out=build({place_preferences:{[s.place]:pref}},{physical_destination:s.place,physical_key:s.place.toLowerCase(),base_destination:s.place,days:[1],windows:[]});assert.equal(out.lodging_base,'64.1466, -21.9426');assert.equal(out.lodging_location.latitude,64.1466);assert.equal(out.lodging_location.longitude,-21.9426);assert.equal(out.lodging_location.precision,kind==='area'?'approximate_area':'user_supplied_point');assert.equal(out.lodging_location.verified,false);}
+});
