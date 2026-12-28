@@ -58,6 +58,14 @@ begin
  if not exists(select 1 from public.promo_codes where id=promo and active and discount_value=20)
  or not exists(select 1 from public.creator_partners where id=creator and status='active') then
  raise exception 'Publishing the agreement did not activate the code and partner'; end if;
+ -- Model the events emitted by each channel link; no provider call or live send.
+ insert into public.marketing_touchpoints(event_id,event_name,properties)
+ select ref||'-visit-'||channel,'planner_open',jsonb_build_object('source',channel,'channel',channel,'medium','creator','campaign_key','creator_partnership','creator',creator_code_value,'promotion_code',creator_code_value)
+ from unnest(array['youtube','instagram','tiktok']) channel;
+ result:=public.itbmo_creator_summary(partner_profile,'sandbox');
+ if (result#>>'{codes,0,visits}')::integer is distinct from 3
+ or (result#>>'{codes,0,sales}')::integer is distinct from 0
+ then raise exception 'Channel visits must not create sales: %',result; end if;
  insert into public.promo_redemptions(promo_code_id,user_id,trip_id,base_amount,discount_amount,final_amount,currency)
  values(promo,buyer,trip,11.99,2.40,9.59,'USD') returning id into redemption;
  if not exists(select 1 from public.promo_redemptions where id=redemption and (creator_net_terms->>'value')::numeric=30 and creator_commission_cents=0)

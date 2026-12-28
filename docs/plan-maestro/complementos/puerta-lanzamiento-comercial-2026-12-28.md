@@ -37,3 +37,5 @@ Observación QA de esta sesión: 1.417 destinos, 999 en revisión, 411 cola eleg
 - Gate de salida: pruebas y matriz de entorno aprobadas, respaldo reproducible, activación administrativa, plan de rollback, autorización explícita de Esteban. Mantener main intacto hasta ese punto.
 
 Preflight reproducible: `scripts/commercial-release-schema-preflight.sql` comprobó 22 objetos mínimos: QA 22/22 presentes, producción 5/22 presentes (17 ausentes). Las tres RPC de prueba de pagos QA existen en QA y no en producción, como corresponde. La presencia de objetos no valida firmas, permisos, comportamiento ni autoriza la salida.
+
+Prueba integrada QA repetida y ampliada: `tests/outreach-creator-sale-qa.sql` inserta tres touchpoints sintéticos diferenciados (YouTube/Instagram/TikTok), comprueba 3 visitas y 0 ventas antes de redención, y posteriormente continúa la prueba de atribución, conciliación y devolución. Resultado `prospect_to_attributed_sale_passed`, rollback completo. Es prueba DB, no envío, compra real ni prueba browser.
