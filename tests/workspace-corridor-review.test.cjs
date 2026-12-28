@@ -37,3 +37,31 @@ test('overview and day views call the same notice and snapshot preserves source 
  assert.match(source,/corridorReviewMarkup\(audit,uiLang\)\+html/);
  assert.match(fs.readFileSync(require('node:path').join(__dirname,'../public/planner.js'),'utf8'),/source_day:entry\.day,source_date:date/);
 });
+test('dates for non-consecutive physical visits remain exact across recovery and old cache',()=>{
+ const recovered=run('checkpointPhysicalWorkspace',checkpoint,null);
+ const site=recovered.itineraries.Site;
+ assert.equal(site.dateByDay[1],'15/06/2027');
+ assert.equal(site.dateByDay[2],'17/06/2027');
+ assert.equal(run('itineraryDateForDay',site,2).getDate(),17);
+ assert.equal(run('itineraryDateForDay',site,3),null);
+ assert.equal(run('itineraryDateForDay',{baseDate:'15/06/2027'},2).getDate(),16);
+ const oldSite={...site};delete oldSite.dateByDay;
+ const cached={trip_id:'qa',...recovered,itineraries:{...recovered.itineraries,Site:oldSite}};
+ const repaired=run('chooseRicherWorkspace',cached,{...recovered,trip_id:'qa'},'qa');
+ assert.equal(repaired.itineraries.Site.dateByDay[2],'17/06/2027');
+ assert.equal(cached.itineraries.Site.dateByDay,undefined);
+ const different={...oldSite,byDay:{...oldSite.byDay,2:[{activity:'different'},{activity:'different again'}]}};
+ const unrelated=run('chooseRicherWorkspace',{...cached,itineraries:{...cached.itineraries,Site:different}},{...recovered,trip_id:'qa'},'qa');
+ assert.equal(unrelated.itineraries.Site.dateByDay,undefined);
+});
+test('rental continuity uses actual dates and mapped missing days never invent dates',()=>{
+ const routeDate=source.slice(source.indexOf('function routeDate('),source.indexOf('function fmt('));
+ const dateFns=slice('workspaceDayDate','range');
+ vm.runInContext(routeDate+dateFns,ctx);
+ ctx.data={itineraries:{Site:{baseDate:'15/06/2027',dateByDay:{1:'15/06/2027',2:'17/06/2027',3:'18/06/2027'}}}};
+ assert.equal(run('workspaceDayISO','Site',2),'2027-06-17');
+ assert.equal(run('workspaceDayISO','Site',4),'');
+ assert.equal(run('workspaceDaysContiguous','Site',[1,2]),false);
+ assert.equal(run('workspaceDaysContiguous','Site',[2,3]),true);
+ assert.equal(run('workspaceDaysContiguous','Site',[3,4]),false);
+});

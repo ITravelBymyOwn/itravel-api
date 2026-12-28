@@ -200,6 +200,12 @@ function normalizeTripLanguage(value){
 }
 function parseDate(v){if(!v)return null;let m=String(v).match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);if(m)return new Date(+m[3],+m[2]-1,+m[1]);m=String(v).match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);if(m)return new Date(+m[1],+m[2]-1,+m[3]);return null}
 function addDays(d,n){const x=new Date(d);x.setDate(x.getDate()+n);return x}
+// Physical destination views can group multiple non-consecutive visits.
+function itineraryDateForDay(itinerary,day,fallbackBase=''){
+  const n=Number(day);if(!Number.isInteger(n)||n<1)return null;
+  if(itinerary?.dateByDay&&typeof itinerary.dateByDay==='object')return parseDate(itinerary.dateByDay[n]);
+  const start=parseDate(itinerary?.baseDate||fallbackBase);return start?addDays(start,n-1):null;
+}
 function routeDate(d){
   return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 }
@@ -221,7 +227,7 @@ function journeyTripDays(){
   [story?.start?.date,story?.start?.arrivalDate,story?.returnTrip?.departureDate,story?.returnTrip?.arrivalDate].forEach(value=>{const d=parseDate(value);if(d)dates.push(d)});
   if(dates.length){dates.sort((a,b)=>a-b);return Math.max(1,Math.round((dates.at(-1)-dates[0])/86400000)+1)}
   const itineraryDates=[];
-  Object.keys(data?.itineraries||{}).forEach(c=>days(c).forEach(d=>{const b=base(c);if(b)itineraryDates.push(addDays(b,d-1))}));
+  Object.keys(data?.itineraries||{}).forEach(c=>days(c).forEach(d=>{const date=workspaceDayDate(c,d);if(date)itineraryDates.push(date)}));
   if(!itineraryDates.length)return 0;
   itineraryDates.sort((a,b)=>a-b);
   return Math.max(1,Math.round((itineraryDates.at(-1)-itineraryDates[0])/86400000)+1);
@@ -230,8 +236,11 @@ function journeyRange(c){const visits=journeyVisits(c);if(!visits.length)return 
 function cities(){const ordered=(data?.destinations||[]).map(x=>x.city).filter(Boolean),extras=Object.keys(data?.itineraries||{}).filter(x=>!ordered.includes(x));return [...ordered,...extras,...journeyStays().map(st=>st?.place).filter(Boolean)].filter((c,i,a)=>a.findIndex(x=>normalizeWorkspaceEntity(x)===normalizeWorkspaceEntity(c))===i).filter(c=>journeyVisits(c).length||days(c).some(d=>(data?.itineraries?.[c]?.byDay?.[d]||[]).length))}
 function days(c){return Object.keys(data?.itineraries?.[c]?.byDay||{}).map(Number).filter(Number.isFinite).sort((a,b)=>a-b)}
 function base(c){return parseDate(data?.itineraries?.[c]?.baseDate||data?.city_meta?.[c]?.baseDate||'')}
-function range(c){const canonical=journeyRange(c);if(canonical)return canonical;const ds=days(c),b=base(c);if(!b||!ds.length)return'';const a=fmt(addDays(b,ds[0]-1)),z=fmt(addDays(b,ds.at(-1)-1));return a===z?a:`${a} – ${z}`}
-function dayDate(c,d){const b=base(c),n=Number(d);return b&&Number.isFinite(n)&&n>0?fmt(addDays(b,n-1)):''}
+function workspaceDayDate(c,d){return itineraryDateForDay(data?.itineraries?.[c],d,data?.city_meta?.[c]?.baseDate||'')}
+function workspaceDayISO(c,d){const date=workspaceDayDate(c,d);return date?routeDate(date):''}
+function workspaceDaysContiguous(c,ds){const dates=ds.map(d=>workspaceDayDate(c,d));return dates.length>0&&dates.every((date,i)=>date&&(i===0||routeDate(date)===routeDate(addDays(dates[i-1],1))))}
+function range(c){const canonical=journeyRange(c);if(canonical)return canonical;const ds=days(c);if(!ds.length)return'';const a=dayDate(c,ds[0]),z=dayDate(c,ds.at(-1));return !a||!z?'':a===z?a:`${a} – ${z}`}
+function dayDate(c,d){return fmt(workspaceDayDate(c,d))}
 function travelDateLabel(raw){const parsed=parseDate(raw);return parsed?fmt(parsed):String(raw||'').trim()}
 function encodeWorkspaceResolvedRoute(row){
   const rr=row?.commerce_context?.route_resolution;
@@ -260,7 +269,7 @@ function corridorReviewEntries(workspace){
   for(const [name,itinerary] of Object.entries(workspace?.itineraries||{})){
     for(const entry of itinerary?.audit?.corridor_coverage||[]){
       if(!entry?.report?.requiresReview||!Array.isArray(entry.report.selected))continue;
-      const date=entry.source_date||recoveryDateLabel(itinerary.baseDate,entry.day);
+      const date=entry.source_date||(itinerary.dateByDay?recoveryDateLabel(itinerary.dateByDay[entry.day],1):recoveryDateLabel(itinerary.baseDate,entry.day));
       const key=JSON.stringify([entry.unit_id||name,entry.excursion_id||'',entry.source_day||entry.day]);
       if(!entries.has(key))entries.set(key,{...entry,date,city:name});
     }
@@ -335,7 +344,7 @@ function visibleWorkspaceDuration(row={}){
 // attached to its generated activity; never paraphrase it through Context.
 function pdfActivityNote(row){return String(row?.notes??'').replace(/\r?\n/g,' ').replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]/g,'').replace(/[\u2010-\u2015\u2212]/g,'-').replace(/\s+/g,' ').trim()}
 
-function renderItinerary(){const rows=data?.itineraries?.[city]?.byDay?.[day]||[],b=base(city),date=b?fmt(addDays(b,day-1)):'',ds=days(city),idx=ds.indexOf(day);let html=`<div class="tw-day-header"><div><span class="tw-kicker">${esc(city)}</span><h2>${esc(t.dayLabel)} ${day}${date?` · ${esc(date)}`:''}</h2></div><span class="tw-day-count">${idx+1} / ${ds.length}</span></div><div class="tw-timeline">`;rows.forEach((r,i)=>{const activity=String(r.activity||'').replace(/^rev:\s*/i,''),notes=pdfActivityNote(r),route=[r.from,r.to].filter(Boolean).join(' → '),transport=typeof r.workspace_pdf_transport==='string'?r.workspace_pdf_transport:String(r.transport||''),duration=typeof r.workspace_pdf_duration==='string'?r.workspace_pdf_duration:visibleWorkspaceDuration(r);html+=`<article class="tw-stop"><div class="tw-time">${esc(r.start||'')}<small>${esc(r.end||'')}</small></div><div class="tw-node"></div><div class="tw-stop-card"><h3>${esc(activity)}</h3><div class="tw-pills">${transport?`<span class="tw-pill">${esc(transport)}</span>`:''}${duration?`<span class="tw-pill">${esc(duration)}</span>`:''}</div>${(route||notes)?`<button class="tw-details-btn" type="button" data-detail="${i}">${esc(t.details)} ＋</button><div class="tw-details" id="tw-detail-${i}" hidden>${route?`<div class="tw-detail"><small>${esc(t.route)}</small><b>${esc(route)}</b></div>`:''}${transport?`<div class="tw-detail"><small>${esc(t.transport)}</small><b>${esc(transport)}</b></div>`:''}${duration?`<div class="tw-detail"><small>${esc(t.duration)}</small><b>${esc(duration)}</b></div>`:''}${notes?`<div class="tw-detail"><small>${esc(t.notes)}</small><b>${esc(notes)}</b></div>`:''}</div>`:''}</div></article>`});html+='</div>';const audit=(data?.itineraries?.[city]?.audit?.corridor_coverage||[]).filter(entry=>Number(entry.day)===Number(day)&&entry.report?.requiresReview&&Array.isArray(entry.report.selected)).map(entry=>({...entry,date:entry.source_date||date}));$('#tw-content').innerHTML=corridorReviewMarkup(audit,uiLang)+html;document.querySelectorAll('[data-detail]').forEach(btn=>btn.onclick=()=>{const box=$(`#tw-detail-${btn.dataset.detail}`),open=!box.hidden;box.hidden=open;btn.textContent=(open?t.details:t.hide)+(open?' ＋':' −')})}
+function renderItinerary(){const rows=data?.itineraries?.[city]?.byDay?.[day]||[],date=dayDate(city,day),ds=days(city),idx=ds.indexOf(day);let html=`<div class="tw-day-header"><div><span class="tw-kicker">${esc(city)}</span><h2>${esc(t.dayLabel)} ${day}${date?` · ${esc(date)}`:''}</h2></div><span class="tw-day-count">${idx+1} / ${ds.length}</span></div><div class="tw-timeline">`;rows.forEach((r,i)=>{const activity=String(r.activity||'').replace(/^rev:\s*/i,''),notes=pdfActivityNote(r),route=[r.from,r.to].filter(Boolean).join(' → '),transport=typeof r.workspace_pdf_transport==='string'?r.workspace_pdf_transport:String(r.transport||''),duration=typeof r.workspace_pdf_duration==='string'?r.workspace_pdf_duration:visibleWorkspaceDuration(r);html+=`<article class="tw-stop"><div class="tw-time">${esc(r.start||'')}<small>${esc(r.end||'')}</small></div><div class="tw-node"></div><div class="tw-stop-card"><h3>${esc(activity)}</h3><div class="tw-pills">${transport?`<span class="tw-pill">${esc(transport)}</span>`:''}${duration?`<span class="tw-pill">${esc(duration)}</span>`:''}</div>${(route||notes)?`<button class="tw-details-btn" type="button" data-detail="${i}">${esc(t.details)} ＋</button><div class="tw-details" id="tw-detail-${i}" hidden>${route?`<div class="tw-detail"><small>${esc(t.route)}</small><b>${esc(route)}</b></div>`:''}${transport?`<div class="tw-detail"><small>${esc(t.transport)}</small><b>${esc(transport)}</b></div>`:''}${duration?`<div class="tw-detail"><small>${esc(t.duration)}</small><b>${esc(duration)}</b></div>`:''}${notes?`<div class="tw-detail"><small>${esc(t.notes)}</small><b>${esc(notes)}</b></div>`:''}</div>`:''}</div></article>`});html+='</div>';const audit=(data?.itineraries?.[city]?.audit?.corridor_coverage||[]).filter(entry=>Number(entry.day)===Number(day)&&entry.report?.requiresReview&&Array.isArray(entry.report.selected)).map(entry=>({...entry,date:entry.source_date||date}));$('#tw-content').innerHTML=corridorReviewMarkup(audit,uiLang)+html;document.querySelectorAll('[data-detail]').forEach(btn=>btn.onclick=()=>{const box=$(`#tw-detail-${btn.dataset.detail}`),open=!box.hidden;box.hidden=open;btn.textContent=(open?t.details:t.hide)+(open?' ＋':' −')})}
 function _v67CommercialIntercityEndpoints_(origin='',destination=''){
   const a=normalizeWorkspaceEntity(origin),b=normalizeWorkspaceEntity(destination);
   if(!a||!b||a===b)return false;
@@ -416,7 +425,7 @@ function tripRoutes(){
   Object.entries(data?.itineraries||{}).forEach(([viewCity,cityData])=>{
     const baseDate=parseDate(cityData?.baseDate||'');
     Object.keys(cityData?.byDay||{}).map(Number).filter(Number.isFinite).sort((a,b)=>a-b).forEach(dayNumber=>{
-      const date=baseDate?routeDate(addDays(baseDate,dayNumber-1)):'';
+      const date=workspaceDayISO(viewCity,dayNumber);
       (Array.isArray(cityData?.byDay?.[dayNumber])?cityData.byDay[dayNumber]:[]).forEach((row,index)=>{
         const activity=String(row?.activity||'');
         const semantic=String(row?.commerce_context?.semantic_type||'').toUpperCase();
@@ -841,12 +850,12 @@ function rentalPlanForCity(cityName){
   // optional rental. Preserve rentals actually selected by the traveler.
   const prefersPublicTransit=/\b(tren|train|ferrocarril|rail|transporte publico|public transport|public transit|autobus|autobus publico|bus publico|bus urbano|autobus urbano|urban bus|metro|subway)\b/i.test(normalizeWorkspaceEntity(metaTransport));
   if(!userSelected&&prefersPublicTransit)return null;
-  const wholeStay=explicitWholeStay||(userSelected&&scopeDays.length===cityDays.length);
   const startDay=scopeDays[0],endDay=scopeDays[scopeDays.length-1];
-  const contiguous=scopeDays.every((d,i)=>i===0||d===scopeDays[i-1]+1);
+  const contiguous=workspaceDaysContiguous(cityName,scopeDays);
+  const wholeStay=contiguous&&(explicitWholeStay||(userSelected&&scopeDays.length===cityDays.length));
   // Non-consecutive days must not be presented as one continuous paid rental.
   const scopeLabel=wholeStay?t.rentalAll:`${t.rentalDays} ${scopeDays.join(', ')}`;
-  const dateIso=day=>{const b=base(cityName);if(!b)return'';const d=addDays(b,day-1);return routeDate(d);};
+  const dateIso=day=>workspaceDayISO(cityName,day);
   const explanation=userSelected
     ? (workspaceLabel('rentalSelected','Respetamos tu elección de vehículo alquilado. Comprueba recogida, devolución y condiciones para los días indicados.','Your rental-car choice is respected. Check pickup, return and driving conditions for the indicated days.'))
     : (workspaceLabel('rentalSuggested','Tu ruta incluye varias conexiones regionales por carretera. Alquilar podría darte flexibilidad; compara también tours o transporte con conductor y verifica condiciones de conducción.','Your route includes several regional road connections. A rental could add flexibility; also compare guided tours or a driver and check driving conditions.'));
@@ -858,7 +867,7 @@ function rentalPlanForCity(cityName){
     transport:'vehículo alquilado',scope_label:scopeLabel,
     source_summary:userSelected?t.rentalSource:(workspaceLabel('rentalAlternative','Alternativa evaluada según tu recorrido regional','Alternative assessed from your regional itinerary')),
     rental_scope_days:scopeDays,rental_pickup_date:dateIso(startDay),
-    rental_dropoff_date:contiguous?dateIso(endDay+1):'',
+    rental_dropoff_date:contiguous?routeDate(addDays(workspaceDayDate(cityName,endDay),1)):'',
     rental_user_selected:userSelected,rental_contiguous:contiguous,
     derived_by:'workspace_rental_plan'
   };
@@ -1890,7 +1899,7 @@ function v192ExcursionMobilityNeeds(cityName,existing=[]){
     if(seen.has(key)||existingLegs.has(key))return;
     seen.add(key);
     out.push({id:`v193-explicit-journey:${cityName}:${day}:${index+1}`,category:'transport',need_type:'transport_arrangement',city:cityName,day,
-      travel_date:dateBase?routeDate(addDays(dateBase,day-1)):'',
+      travel_date:workspaceDayISO(cityName,day),
       entity_name:lang==='es'?`Transporte: ${endpoints.from} → ${endpoints.to}`:`Transport: ${endpoints.from} → ${endpoints.to}`,
       source_activity:activity,source_route:`${endpoints.from} → ${endpoints.to}`,transport:String(row?.transport||''),derived_by:'v192_explicit_excursion_mobility',
       user_message:workspaceLabel('publishedLegs','Compara únicamente los tramos publicados. Verifica estaciones, conexiones, horarios y acceso final; no se presupone una reserva.','Compare published legs only. Check stations, connections, timetables and final access; no booking is assumed.')});
@@ -1916,7 +1925,7 @@ function v187ProviderMobilityNeeds(cityName,existing=[]){
       const source=`${from} → ${to}`,key=normalizeWorkspaceEntity(source)+'|'+dayNo;
       if(seen.has(key))return;
       const candidate={category:'transport',need_type:'transport_arrangement',city:cityName,day:dayNo,
-        travel_date:baseDate?routeDate(addDays(baseDate,dayNo-1)):'',source_route:source};
+        travel_date:workspaceDayISO(cityName,dayNo),source_route:source};
       const candidateIdentity=v207JourneyIdentity(candidate);
       const alreadyCovered=(existing||[]).some(item=>{
         if(!v208TransportNeed(item))return false;
@@ -1926,7 +1935,7 @@ function v187ProviderMobilityNeeds(cityName,existing=[]){
       if(alreadyCovered)return;
       seen.add(key);
       out.push({id:`v187-mobility:${cityName}:${dayNo}:${index+1}`,category:'transport',need_type:'transport_arrangement',city:cityName,day:dayNo,
-        travel_date:baseDate?routeDate(addDays(baseDate,dayNo-1)):'',entity_name:source,source_activity:String(row?.activity||''),source_route:source,
+        travel_date:workspaceDayISO(cityName,dayNo),entity_name:source,source_activity:String(row?.activity||''),source_route:source,
         transport:String(row?.transport||''),derived_by:'v187_physical_itinerary',
         user_message:workspaceLabel('compareTransport','Compara alternativas para este desplazamiento; conserva el medio elegido si lo prefieres.','Compare alternatives for this journey; keep your chosen mode if preferred.')});
     });
@@ -2412,7 +2421,7 @@ function checkpointPhysicalWorkspace(checkpoint,journeyStory){
   Object.entries(sourceItineraries).forEach(([sourceCity,itinerary])=>{
     const baseDate=itinerary?.baseDate||checkpoint?.city_meta?.[sourceCity]?.baseDate||'';
     Object.keys(itinerary?.byDay||{}).map(Number).filter(Number.isFinite).sort((a,b)=>a-b).forEach(dayNumber=>{
-      const date=recoveryDateLabel(baseDate,dayNumber);
+      const date=itinerary?.dateByDay?recoveryDateLabel(itinerary.dateByDay[dayNumber],1):recoveryDateLabel(baseDate,dayNumber);
       (Array.isArray(itinerary?.byDay?.[dayNumber])?itinerary.byDay[dayNumber]:[]).forEach(row=>{
         const context=row?.commerce_context||{};
         const sealed=String(row?.physical_location||context?.physical_destination||'').trim();
@@ -2445,7 +2454,7 @@ function checkpointPhysicalWorkspace(checkpoint,journeyStory){
     const byDay={};dates.forEach((date,index)=>{byDay[index+1]=view.dates.get(date)||[]});
     destinations.push({city:view.city,country:view.country||'',days:dates.length,baseDate:dates[0]});
     const corridor_coverage=dates.flatMap((date,index)=>[...(view.reviews.get(date)?.values()||[])].map(entry=>({...entry,day:index+1})));
-    itineraries[view.city]={baseDate:dates[0],currentDay:1,byDay,...(corridor_coverage.length?{audit:{corridor_coverage}}:{})};
+    itineraries[view.city]={baseDate:dates[0],currentDay:1,byDay,dateByDay:Object.fromEntries(dates.map((date,index)=>[index+1,date])),...(corridor_coverage.length?{audit:{corridor_coverage}}:{})};
     sourceMap[view.city]=view.source||view.city;
   });
   return {destinations,itineraries,source_map:sourceMap};
@@ -2470,7 +2479,16 @@ function chooseRicherWorkspace(cached,recovered,tripId=''){
   if(workspaceCompleteness(cached)<workspaceCompleteness(recovered))return recovered;
   // A richer old cache must not erase a newly recovered review from its own trip.
   const recoveredReviews=corridorReviewEntries(recovered);
-  return recoveredReviews.length?{...cached,corridor_reviews:recoveredReviews}:cached;
+  // Backfill an old cache only when each day's ordered activity identity matches.
+  const updated={...(cached.itineraries||{})};
+  let changed=false;
+  const signature=it=>JSON.stringify(Object.entries(it?.byDay||{}).map(([day,rows])=>[day,(Array.isArray(rows)?rows:[]).map(row=>[row?.day,row?.stay_unit_id,row?.planning_window_id,row?.activity,row?.from,row?.to,row?.start,row?.end])]));
+  for(const [city,it] of Object.entries(updated)){
+    const fresh=recovered.itineraries?.[city];
+    if(it?.dateByDay||!fresh?.dateByDay||signature(it)!==signature(fresh))continue;
+    updated[city]={...it,dateByDay:{...fresh.dateByDay}};changed=true;
+  }
+  return changed||recoveredReviews.length?{...cached,...(changed?{itineraries:updated}:{}),...(recoveredReviews.length?{corridor_reviews:recoveredReviews}:{})}:cached;
 }
 
 function cacheWorkspaceSnapshot(workspace){

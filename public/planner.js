@@ -4341,7 +4341,7 @@ function syncImmersiveItineraryLauncher(){
   const workspace=_workspaceSnapshotViews_();
   const cities=_immersiveAvailableCities_();
   const uniqueDates=new Set();
-  (workspace?.destinations||[]).forEach(d=>{const base=parseDMY(String(d?.baseDate||''));for(let i=0;i<Number(d?.days||0);i++){if(base)uniqueDates.add(formatDMY(addDays(base,i)));}});
+  Object.values(workspace?.itineraries||{}).forEach(it=>Object.values(it.dateByDay||{}).forEach(date=>uniqueDates.add(date)));
   const fallbackCities=_immersiveAvailableCities_(),effectiveCities=cities.length?cities:fallbackCities,totalDays=uniqueDates.size||fallbackCities.reduce((sum,c)=>sum+_immersiveDaysForCity_(c).length,0),hasRows=effectiveCities.length>0&&totalDays>0;
   wrap.classList.toggle('is-ready',hasRows);wrap.setAttribute('aria-hidden',hasRows?'false':'true');btn.disabled=!hasRows;btn.setAttribute('aria-disabled',hasRows?'false':'true');
   qs('#planner-post-generation')?.classList.toggle('is-ready',hasRows);
@@ -4359,7 +4359,7 @@ function _immersiveRenderOverview_(){
   const copy=_immersiveViewerCopy_(),grid=qs('#itinerary-workspace-cities'),cities=_immersiveAvailableCities_(); if(!grid)return;
   qs('#itinerary-workspace-kicker').textContent=copy.overviewKicker;qs('#itinerary-workspace-title').textContent=copy.overviewTitle;qs('#itinerary-workspace-intro').textContent=copy.overviewIntro;
   qs('#itinerary-workspace-trip-tools-kicker').textContent=copy.wholeTrip;qs('#itinerary-workspace-trip-tools-title').textContent=copy.wholeTripTitle;qs('#itinerary-workspace-trip-tools-copy').textContent=copy.wholeTripCopy;qs('#itinerary-workspace-coming').textContent=copy.coming;
-  const snapshot=_workspaceSnapshotViews_(),dates=new Set();(snapshot.destinations||[]).forEach(d=>{const base=parseDMY(d.baseDate||'');if(base)for(let i=0;i<Number(d.days||0);i++)dates.add(formatDMY(addDays(base,i)));});const totalDays=dates.size||cities.reduce((s,c)=>s+_immersiveDaysForCity_(c).length,0),summary=qs('#itinerary-workspace-summary'); if(summary)summary.textContent=`${cities.length} ${cities.length===1?copy.citySingular:copy.cityPlural} · ${totalDays} ${totalDays===1?copy.daySingular:copy.dayPlural}`;
+  const snapshot=_workspaceSnapshotViews_(),dates=new Set();Object.values(snapshot.itineraries||{}).forEach(it=>Object.values(it.dateByDay||{}).forEach(date=>dates.add(date)));const totalDays=dates.size||cities.reduce((s,c)=>s+_immersiveDaysForCity_(c).length,0),summary=qs('#itinerary-workspace-summary'); if(summary)summary.textContent=`${cities.length} ${cities.length===1?copy.citySingular:copy.cityPlural} · ${totalDays} ${totalDays===1?copy.daySingular:copy.dayPlural}`;
   grid.innerHTML='';
   cities.forEach((city,index)=>{
     const days=_immersiveDaysForCity_(city),card=document.createElement('button');card.type='button';card.className='itinerary-workspace-city-card';
@@ -4500,7 +4500,7 @@ function _workspaceSnapshotViews_(){
       }
       return out;
     });
-    workspaceItineraries[view.city]={baseDate:dates[0],currentDay:1,byDay,...(corridor_coverage.length?{audit:{corridor_coverage}}:{})};
+    workspaceItineraries[view.city]={baseDate:dates[0],currentDay:1,byDay,dateByDay:Object.fromEntries(dates.map((date,index)=>[index+1,date])),...(corridor_coverage.length?{audit:{corridor_coverage}}:{})};
     sourceMap[view.city]=[...view.source_units][0]||view.city;
   });
   return {destinations,itineraries:workspaceItineraries,source_map:sourceMap};
