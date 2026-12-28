@@ -1321,7 +1321,7 @@
     current:localized('Base para tu recorrido','Base for your itinerary','Basis deiner Route','Base de votre itinéraire','Base do seu roteiro','Base del tuo itinerario'),
     unconfirmed:localized('Ubicación orientativa, no es una reserva ni una ubicación verificada.','Planning reference, not a reservation or verified exact location.','Planungsreferenz, keine Buchung oder verifizierte genaue Lage.','Repère de planification, pas une réservation ni un lieu exact vérifié.','Referência de planejamento, não é uma reserva nem localização exata verificada.','Riferimento di pianificazione, non una prenotazione né posizione esatta verificata.'),
     noAreas:localized('Todavía no hay zonas de alojamiento en el catálogo para este destino. Puedes continuar o indicar una ubicación.','Lodging areas are not yet in the catalog for this destination. Continue or enter a location.','Für dieses Ziel sind noch keine Viertel im Katalog. Fahre fort oder gib einen Standort ein.','Aucun quartier d’hébergement n’est encore au catalogue pour cette destination. Continuez ou indiquez un lieu.','Ainda não há áreas de hospedagem no catálogo deste destino. Continue ou indique uma localização.','Le zone di alloggio non sono ancora nel catalogo per questa destinazione. Continua o indica un luogo.'),
-    repeated:localized('Si vuelves a esta ciudad y eliges otra ubicación, revisaremos el hospedaje en la personalización final.','If you return to this city and choose another location, lodging must be reviewed in final personalization.','Wenn du in diese Stadt zurückkehrst und eine andere Lage wählst, prüfe die Unterkunft in der abschließenden Personalisierung.','Si vous revenez dans cette ville et choisissez un autre lieu, vérifiez l’hébergement lors de la personnalisation finale.','Se retornar a esta cidade e escolher outro local, revise a hospedagem na personalização final.','Se torni in questa città e scegli un altro luogo, verifica l’alloggio nella personalizzazione finale.')
+    repeated:localized('Puedes elegir un hospedaje distinto en cada estancia. Los confirmarás en la personalización final.','You can choose different lodging for each stay. Confirm it in final personalization.','Wenn du in diese Stadt zurückkehrst und eine andere Lage wählst, prüfe die Unterkunft in der abschließenden Personalisierung.','Si vous revenez dans cette ville et choisissez un autre lieu, vérifiez l’hébergement lors de la personnalisation finale.','Se retornar a esta cidade e escolher outro local, revise a hospedagem na personalização final.','Se torni in questa città e scegli un altro luogo, verifica l’alloggio nella personalizzazione finale.')
   };
   function lodgingSelection(stay){
     if(stay?.transitOnly)return {kind:'',anchor:'',ready:false};
@@ -1379,6 +1379,35 @@
     const parsed=kind&&kind!=='recommend'?parseLodgingLocation(text,kind):{kind,anchor:''};
     if(!parsed.kind&&kind&&kind!=='recommend')return null;
     return {...routeDraft(stay),identity:stayIdentity(stay),lodgingChoice:parsed.kind,lodgingText:parsed.anchor||''};
+  }
+  // The final lodging scope is a stay ID, not a city name. Repeated city
+  // visits can have different anchors; never copy one visit's lodging to another.
+  function repeatedLodgingStays(stays,place){
+    const live=(stays||[]).filter(s=>!s.transitOnly&&norm(s.place)===norm(place));
+    return live.length>1?live:[];
+  }
+  function confirmedStayLodging(stay){
+    if(stay?.routePreferences?.lodgingScope!=='stay')return null;
+    const value=lodgingSelection(stay);
+    return value.ready?{lodgingChoice:value.kind,lodgingText:value.anchor}:null;
+  }
+  function mountRepeatedLodging(host,stays,lang){
+    if(!host||!Array.isArray(stays)||stays.length<2)return null;
+    const group=make('section',null,'gj-form');group.append(make('h4',L(localized('Hospedaje por estancia','Lodging for each stay','Unterkunft je Aufenthalt','Hébergement par séjour','Hospedagem por estadia','Alloggio per soggiorno'),lang)));
+    const fields=[];
+    for(const stay of stays){
+      const section=make('div',null,'sj-lodging__status'),current=lodgingSelection(stay);
+      const date=windowDate(stay.startDate,0)?new Intl.DateTimeFormat(language(lang),{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}).format(new Date(stay.startDate+'T12:00:00Z')):stay.startDate||'';
+      section.append(make('strong',stay.place+' · '+date));
+      const choice=make('select'),input=make('input'),note=make('small',null,'sj-note');
+      const label=make('label',L(copy.lodgingChoice,lang));label.append(choice);
+      for(const kind of ['recommend','hotel','area','address','coordinates']){const opt=make('option',L(lodgingCopy[kind],lang));opt.value=kind;choice.append(opt);}
+      choice.value=current.ready?current.kind:'recommend';input.type='text';input.maxLength=2000;input.value=current.anchor||'';input.setAttribute('aria-label',L(lodgingCopy.current,lang)+' · '+date);
+      const validate=()=>{input.hidden=choice.value==='recommend';input.style.display=input.hidden?'none':'';const raw=input.value.trim();const result=choice.value==='recommend'?{type:'text'}:parseLodgingLocation(raw,choice.value);note.textContent=raw&&choice.value!=='recommend'?L(lodgingCopy[result.type==='coordinates'?result.precision:result.type==='unresolved'?'unresolved':result.type==='invalid'?'invalid':'unconfirmed'],lang):L(lodgingCopy[choice.value+'Hint'],lang);input.setCustomValidity('');};
+      choice.onchange=validate;input.oninput=validate;validate();section.append(label,input,note);group.append(section);fields.push({stay,choice,input});
+    }
+    host.prepend(group);
+    return {read(){const updates=[];for(const {stay,choice,input} of fields){const next=lodgingDraftUpdate(stay,choice.value,input.value);if(!next){input.setCustomValidity(L(lodgingCopy.invalid,lang));input.reportValidity();input.focus();return null;}updates.push({stay,details:{...next,lodgingScope:'stay'}});}return updates;}};
   }
   function mountLodgingStudio(host,{stay,lang,onChange,otherStays=[]}){
     if(!host||!stay||stay.transitOnly)return false;
@@ -1487,5 +1516,5 @@
     const render=()=>{list.replaceChildren();for(const item of stayAttractions(stay,city,lang,search.value,filter.value)){const c=card(item,city,lang);if(item.conditional)c.append(make('small',L(copy.conditional,lang),'sj-warning'));const label=make('label'),box=make('input');box.type='checkbox';box.checked=mustDo.value.split(/\n/).some(x=>norm(x)===norm(item.name));label.append(box,document.createTextNode(' '+L(copy.select,lang)+' '+item.name));box.onchange=()=>{const rows=mustDo.value.split(/\n/);if(box.checked){if(!rows.some(x=>norm(x)===norm(item.name)))mustDo.value=[mustDo.value.trim(),item.name].filter(Boolean).join('\n');}else mustDo.value=rows.filter(x=>norm(x)!==norm(item.name)).join('\n');mustDo.dispatchEvent(new Event('input',{bubbles:true}));};c.append(label);list.append(c);}};search.oninput=render;filter.onchange=render;render();panel.append(make('p',L(copy.manual,lang),'sj-note'));
     if(lodgingText&&lodgingChoice){panel.append(make('h4',L(copy.stays,lang)));const areas=make('div',null,'sj-grid');for(const item of city.areas){const c=card(item,city,lang),b=make('button',L(copy.select,lang));b.type='button';b.onclick=()=>{if(lodgingText.value.trim()&&lodgingText.value.trim()!==item.name)return; if(['hotel','address'].includes(lodgingChoice.value))return;lodgingChoice.value='area';lodgingText.value=item.name;lodgingText.dispatchEvent(new Event('input',{bubbles:true}));};c.append(b);areas.append(c);}panel.append(areas);}freeGuide(panel,city,lang);return true;
   }
-  return Object.freeze({mountJourneyStudio,mountLodgingStudio,lodgingSelection,lodgingDraftUpdate,parseLodgingLocation,lodgingCoordinateAnchor,studioSelections,studioItineraryDays,removeStudioPlace,installStudioWorkspace,LANGS,categoryIds,itemCategories,categoryOptions,cities,getCity,season,eligibleDays,reservationDates,visibleItems,stayAttractions,routeSelection,routeMustDo,workingNames,workingMatch,mountWorkingAttractions,routeDraft,routePreferenceSeed,mergeRoutePreferenceSeed,mountRouteDetails,attractionCapacity,mountRoutePreferences,mountExcursions,mountSavedCorridor,corridorSelection,corridorManifest,corridorVisitEstimate,corridorBudget,corridorDayWindow,corridorPreflight,corridorTimeline,corridorOptimize,corridorEvidenceRequest,corridorEvaluateEvidence,mountCorridorReview,mountPreferences,verifiedPhoto,photoManifest,catalogPhotoQueue,registerCity,L});
+  return Object.freeze({mountJourneyStudio,mountLodgingStudio,lodgingSelection,lodgingDraftUpdate,repeatedLodgingStays,confirmedStayLodging,mountRepeatedLodging,parseLodgingLocation,lodgingCoordinateAnchor,studioSelections,studioItineraryDays,removeStudioPlace,installStudioWorkspace,LANGS,categoryIds,itemCategories,categoryOptions,cities,getCity,season,eligibleDays,reservationDates,visibleItems,stayAttractions,routeSelection,routeMustDo,workingNames,workingMatch,mountWorkingAttractions,routeDraft,routePreferenceSeed,mergeRoutePreferenceSeed,mountRouteDetails,attractionCapacity,mountRoutePreferences,mountExcursions,mountSavedCorridor,corridorSelection,corridorManifest,corridorVisitEstimate,corridorBudget,corridorDayWindow,corridorPreflight,corridorTimeline,corridorOptimize,corridorEvidenceRequest,corridorEvaluateEvidence,mountCorridorReview,mountPreferences,verifiedPhoto,photoManifest,catalogPhotoQueue,registerCity,L});
 });

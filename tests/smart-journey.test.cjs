@@ -179,7 +179,7 @@ test('actual engine lodging default recommend does not mask a selected pre-check
 });
 
 test('physical stay contract inherits traveler mobility without importing base must-dos or reservations into excursions',()=>{
-  const source=plannerSource.slice(plannerSource.indexOf('function _v3StayContract_('),plannerSource.indexOf('// An excursion can contain a lunch'));
+  const source=plannerSource.slice(plannerSource.indexOf('function _stayScopedLodging_('),plannerSource.indexOf('function _tieStableRequest_('))+plannerSource.slice(plannerSource.indexOf('function _v3StayContract_('),plannerSource.indexOf('// An excursion can contain a lunch'));
   const build=vm.runInNewContext('function _v3PhysicalKey_(s){return String(s||"").toLowerCase()};function _arePoiAliases_(a,b){return a===b};'+source+';_v3StayContract_');
   const base={pace:'relaxed',localTransport:'public',avoid:'Steep hills',notes:'Prefer short walks',lodgingChoice:'area',lodgingText:'Eixample',mustDo:'Sagrada Família',reservations:'Feb 11 14:00'};
   const excursion={pace:'balanced',mustDo:'Cathedral'};
@@ -763,7 +763,7 @@ test('lodging seed never combines different anchor kinds or overrides confirmed 
 });
 test('chosen lodging anchor reaches existing physical stay generator contract',()=>{
  const s={...stay,routePreferences:engine.lodgingDraftUpdate(stay,'area','Miðborg')};
- const pref=engine.routePreferenceSeed([s],s.place);const source=plannerSource.slice(plannerSource.indexOf('function _v3StayContract_('),plannerSource.indexOf('// An excursion can contain a lunch'));
+ const pref=engine.routePreferenceSeed([s],s.place);const source=plannerSource.slice(plannerSource.indexOf('function _stayScopedLodging_('),plannerSource.indexOf('function _tieStableRequest_('))+plannerSource.slice(plannerSource.indexOf('function _v3StayContract_('),plannerSource.indexOf('// An excursion can contain a lunch'));
  const build=vm.runInNewContext('function _v3PhysicalKey_(s){return String(s||"").toLowerCase()};function _arePoiAliases_(a,b){return a===b};'+source+';_v3StayContract_');
  const out=build({place_preferences:{[s.place]:pref}},{physical_destination:s.place,physical_key:s.place.toLowerCase(),base_destination:s.place,unit_type:'BASE_STAY',days:[1],windows:[]});
  assert.equal(out.lodging_base,'Miðborg');assert.equal(out.place_preference.lodgingChoice,'area');
@@ -788,7 +788,34 @@ test('unresolved links, routes, conflicting pins and invalid degrees cannot beco
  assert.equal(engine.lodgingDraftUpdate(stay,'address','https://maps.app.goo.gl/example'),null);
 });
 test('coordinate seed reaches actual physical contract with explicit precision',()=>{
- const source=plannerSource.slice(plannerSource.indexOf('function _v3StayContract_('),plannerSource.indexOf('// An excursion can contain a lunch'));
+ const source=plannerSource.slice(plannerSource.indexOf('function _stayScopedLodging_('),plannerSource.indexOf('function _tieStableRequest_('))+plannerSource.slice(plannerSource.indexOf('function _v3StayContract_('),plannerSource.indexOf('// An excursion can contain a lunch'));
  const build=vm.runInNewContext('function _v3PhysicalKey_(s){return String(s||"").toLowerCase()};function _arePoiAliases_(a,b){return a===b};'+source+';_v3StayContract_', {ITBMOSmartJourney:engine});
  for(const kind of ['address','area']){const s={...stay,routePreferences:engine.lodgingDraftUpdate(stay,kind,'64.1466, -21.9426')};const pref=engine.routePreferenceSeed([s],s.place);const out=build({place_preferences:{[s.place]:pref}},{physical_destination:s.place,physical_key:s.place.toLowerCase(),base_destination:s.place,days:[1],windows:[]});assert.equal(out.lodging_base,'64.1466, -21.9426');assert.equal(out.lodging_location.latitude,64.1466);assert.equal(out.lodging_location.longitude,-21.9426);assert.equal(out.lodging_location.precision,kind==='area'?'approximate_area':'user_supplied_point');assert.equal(out.lodging_location.verified,false);}
+});
+
+test('repeated city captures independent confirmed lodging, not transit or another city',()=>{
+ const first={...stay,id:'rome-1',place:'Rome',countryCode:'IT',startDate:'2027-01-01'},second={...first,id:'rome-2',startDate:'2027-01-10'};
+ const a={...first,routePreferences:{...engine.lodgingDraftUpdate(first,'address','41.90, 12.49'),lodgingScope:'stay'}};
+ const b={...second,routePreferences:{...engine.lodgingDraftUpdate(second,'area','Trastevere'),lodgingScope:'stay'}};
+ assert.equal(engine.repeatedLodgingStays([a,b,{...b,transitOnly:true},{...b,place:'Paris'}],'Rome').length,2);
+ assert.equal(engine.confirmedStayLodging(a).lodgingText,'41.9, 12.49');
+ assert.equal(engine.confirmedStayLodging(b).lodgingText,'Trastevere');
+ assert.equal(engine.confirmedStayLodging({...a,transitOnly:true}),null);
+ assert.equal(engine.confirmedStayLodging({...a,place:'Paris'}),null);
+ assert.equal(engine.confirmedStayLodging({...a,routePreferences:{...a.routePreferences,lodgingScope:undefined}}),null);
+});
+test('repeated stay and excursion inherit their own lodging by parent stay ID, not shared city preference',()=>{
+ const scopedSource=plannerSource.slice(plannerSource.indexOf('function _stayScopedLodging_('),plannerSource.indexOf('function _tieStableRequest_('));
+ const physicalSource=plannerSource.slice(plannerSource.indexOf('function _v3StayContract_('),plannerSource.indexOf('// An excursion can contain a lunch'));
+ const tieSource=plannerSource.slice(plannerSource.indexOf('function _tieStableRequest_('),plannerSource.indexOf('function _tieValidateBrowser_('));
+ const builders=vm.runInNewContext('function _v3PhysicalKey_(s){return String(s||"").toLowerCase()};function _arePoiAliases_(a,b){return a===b};function _v3BuildPhysicalStayUnits_(){return []};'+scopedSource+physicalSource+tieSource+';({_v3StayContract_,_tieStableRequest_})',{ITBMOSmartJourney:engine});
+ const contract={itinerary_language:'es',place_preferences:{Rome:{lodgingChoice:'recommend',lodgingText:'',localTransport:'public'}},trip_story_stays:[{id:'one',place:'Rome',lodging_preference:{lodgingChoice:'address',lodgingText:'41.9, 12.49'}},{id:'two',place:'Rome',lodging_preference:{lodgingChoice:'area',lodgingText:'Trastevere'}},{id:'three',place:'Rome',lodging_preference:{lodgingChoice:'recommend',lodgingText:''}}]};
+ const make=(id,parent=id,physical='Rome')=>({id,parent_stay_id:parent,base_destination:'Rome',physical_destination:physical,physical_key:physical.toLowerCase(),days:[1],windows:[],unit_type:physical==='Rome'?'BASE_STAY':'DAY_TRIP'});
+ const one=builders._v3StayContract_(contract,make('one'));assert.equal(one.lodging_base,'41.9, 12.49');assert.equal(one.lodging_location.precision,'user_supplied_point');assert.equal(one.place_preference.lodgingChoice,'address');
+ const two=builders._v3StayContract_(contract,make('two'));assert.equal(two.lodging_base,'Trastevere');
+ const excursion=builders._v3StayContract_(contract,make('one-daytrip','one','Tivoli'));assert.equal(excursion.lodging_base,'41.9, 12.49');assert.equal(excursion.place_preference,null);
+ assert.equal(builders._v3StayContract_(contract,{...make('three'),tie_structure:{base_strategy:{anchor:'Recommended district'}}}).lodging_base,'Recommended district');
+ const req=builders._tieStableRequest_(contract,make('two'));assert.equal(req.lodging_authority.anchor,'Trastevere');assert.equal(req.traveler.place_preference.lodgingChoice,'area');
+ assert.equal(builders._tieStableRequest_(contract,make('one')).lodging_authority.coordinates.latitude,41.9);
+ assert.equal(builders._tieStableRequest_(contract,make('unknown')).lodging_authority.mode,'ITBMO_RECOMMEND');
 });

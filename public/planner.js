@@ -3508,6 +3508,11 @@ async function confirmPreferencesAndContinue(){
     model.trip_story=JSON.parse(JSON.stringify(liveStory));
     if(plannerState)plannerState.travelModelV2=model;
   }
+  if(engine && new URLSearchParams(location.search).get('smartjourney')==='1' && globalThis.ITBMOSmartJourney){
+    const stays=liveStory?.stays||model?.trip_story?.stays||[];
+    const unresolved=stays.some(st=>!st.transitOnly&&globalThis.ITBMOSmartJourney.repeatedLodgingStays(stays,st.place).length&&!globalThis.ITBMOSmartJourney.confirmedStayLodging(st));
+    if(unresolved){alert(routeCopy('Revisa el hospedaje de cada estancia en las ciudades que visitas más de una vez.','Review lodging for every stay in cities you visit more than once.'));return;}
+  }
   if(engine && !engine.allRequiredPreferencesComplete(savedDestinations,model)){
     alert(getLang()==='es'
       ? 'Completa hospedaje y transporte para cada destino o estancia antes de generar.'
@@ -3647,6 +3652,8 @@ function openGuidedPersonalizationJourney(){
   const shell=(eyebrow,title,copy,content,actions='')=>`<section class="gj-focus"><small class="gj-focus__eyebrow">${eyebrow}</small><h3>${title}</h3>${copy?`<p>${copy}</p>`:''}<div class="gj-focus__content">${content}</div><div class="gj-focus__actions">${step!=='global'?`<button type="button" class="gj-back" data-gp-back><span aria-hidden="true">←</span><span>${routeCopy('Atrás','Back')}</span></button>`:''}${actions}</div></section>`;
   const next=(label)=>`<button type="button" class="gj-primary" data-gp-next>${label}<span>→</span></button>`;
   const persist=()=>{
+    // Sync stay-specific edits before the checkpoint, including recovery payloads.
+    if(engine.state.tripStory?.stays?.length && plannerState.travelModelV2)plannerState.travelModelV2.trip_story=JSON.parse(JSON.stringify(engine.state.tripStory));
     plannerState.preferencesV2=engine.preferencesPayload();plannerState.itineraryLang=engine.state.itineraryLanguage;
     plannerState.specialConditions=engine.specialConditionsText();if($preferencesField)$preferencesField.value=plannerState.specialConditions;
     // V277: store every committed guided personalization step, even before the
@@ -3667,11 +3674,17 @@ function openGuidedPersonalizationJourney(){
     if(step==='place'){
       const place=places[index]; if(!place){step='language';render();return;} const pref=engine.state.preferences.places[place.key];
       active.innerHTML=shell(routeCopy('UNA PARADA A LA VEZ','ONE STOP AT A TIME'),routeMessage('Personalicemos {0}','Let’s personalize {0}',_tripStoryEsc_(place.name)),routeCopy('Cuéntanos sólo lo que ya sabes. Revisa cada opción y deja en manos de ITBMO lo que aún no hayas decidido.','Tell us only what you already know. Review each option and leave anything undecided to ITBMO.'),`<div class="gj-form"><label>${routeCopy('Hospedaje','Lodging')}<small class="gj-field-help">${routeCopy('Elige la opción que mejor describe lo que ya sabes sobre tu alojamiento.','Choose the option that best describes what you already know about your lodging.')}</small><select data-gpp="lodgingChoice"><option value="" disabled>${routeCopy('Selecciona una opción','Select an option')}</option><option value="recommend">${routeCopy('Aún no lo tengo · ITBMO elegirá una zona base conveniente','Not set yet · ITBMO will choose a convenient base area')}</option><option value="hotel">${routeCopy('Ya tengo hotel o alojamiento','I already have lodging')}</option><option value="area">${routeCopy('Ya sé la zona donde me alojaré','I know the area where I will stay')}</option><option value="address">${routeCopy('Ya tengo la dirección o ubicación','I have the address or location')}</option></select></label><label>${routeCopy('Nombre, zona o dirección (opcional)','Name, area or address (optional)')}<small class="gj-field-help">${routeCopy('Puedes indicar nombre, zona, dirección, coordenadas o un enlace completo de mapa.','Enter a name, area, address, coordinates or a full map link.')}</small><input data-gpp="lodgingText" value="${_tripStoryEsc_(pref.lodgingText||'')}"></label><label>${routeMessage('Cómo te moverás en {0}','How you will get around {0}',_tripStoryEsc_(place.name))}<small class="gj-field-help">${routeCopy('Indica tu forma principal de moverte dentro del destino; si no lo sabes, ITBMO puede recomendarla.','Choose your main way to move around the destination; if unsure, ITBMO can recommend it.')}</small><select data-gpp="localTransport"><option value="recommend">${routeCopy('Recomiéndame','Recommend')}</option><option value="walk">${routeCopy('A pie','Walking')}</option><option value="public">${routeCopy('Transporte público','Public transport')}</option><option value="car">${routeCopy('Automóvil','Car')}</option><option value="taxi">Taxi / Uber</option><option value="mixed">${routeCopy('Mixto','Mixed')}</option></select></label><label>${routeCopy('Ritmo','Pace')}<small class="gj-field-help">${routeCopy('Define cuánto quieres hacer en un día normal.','Choose how much you want to do on a typical day.')}</small><select data-gpp="pace"><option value="relaxed">${routeCopy('Relajado','Relaxed')}</option><option value="balanced">${routeCopy('Equilibrado','Balanced')}</option><option value="intense">${routeCopy('Intenso','Intense')}</option></select></label></div><div class="gj-pref-optional"><b>${routeCopy('Afinar esta parada · opcional','Fine-tune this stop · optional')}</b><small class="gj-section-help">${routeMessage('Añade sólo lo que realmente importe para {0}. Si dejas algo vacío, ITBMO decidirá por ti.','Add only what really matters for {0}. If you leave something blank, ITBMO will decide for you.',_tripStoryEsc_(place.name))}</small><label>${routeCopy('Imprescindibles','Must-do')}<small class="gj-field-help">${routeCopy('Lugares o experiencias que sí o sí quieres incluir.','Places or experiences you definitely want included.')}</small><textarea data-gpp="mustDo">${_tripStoryEsc_(pref.mustDo||'')}</textarea></label><label>${routeCopy('Reservas confirmadas','Confirmed reservations')}<small class="gj-field-help">${routeCopy('Entradas, restaurantes o tours ya reservados, idealmente con fecha y hora.','Tickets, restaurants or tours already booked, ideally with date and time.')}</small><textarea data-gpp="reservations">${_tripStoryEsc_(pref.reservations||'')}</textarea></label><label>${routeCopy('Quiero evitar','I want to avoid')}<small class="gj-field-help">${routeCopy('Actividades, lugares o condiciones que prefieres excluir.','Activities, places or conditions you prefer to exclude.')}</small><textarea data-gpp="avoid">${_tripStoryEsc_(pref.avoid||'')}</textarea></label><label>${routeCopy('Algo más','Anything else')}<small class="gj-field-help">${routeCopy('Cualquier detalle de esta parada que pueda mejorar tu itinerario.','Any detail about this stop that could improve your itinerary.')}</small><textarea data-gpp="notes">${_tripStoryEsc_(pref.notes||'')}</textarea></label></div>`,next(index===places.length-1?(routeCopy('Guardar y continuar','Save and continue')):(routeCopy('Guardar y siguiente destino','Save and next stop'))));
+      let repeatedLodgingEditor=null;
       if(window.ITBMOSmartJourney && new URLSearchParams(location.search).get('smartjourney')==='1'){
+        const repeated=window.ITBMOSmartJourney.repeatedLodgingStays(engine.state.tripStory?.stays||model?.trip_story?.stays||[],place.name);
+        if(repeated.length){
+          repeatedLodgingEditor=window.ITBMOSmartJourney.mountRepeatedLodging(active.querySelector('.gj-focus__content'),repeated,plannerUILanguage());
+          for(const k of ['lodgingChoice','lodgingText']){const field=active.querySelector('[data-gpp="'+k+'"]')?.closest('label');if(field){field.hidden=true;field.style.display='none';}}
+        }
         const matching=(engine.state.tripStory?.stays||model?.trip_story?.stays||[]).filter(s=>!s.transitOnly && String(s.place||'').trim().toLowerCase()===String(place.name||'').trim().toLowerCase());
         if(matching.length===1)window.ITBMOSmartJourney.mountPreferences(active.querySelector('.gj-focus__content'),{stay:matching[0],lang:plannerUILanguage(),mustDo:active.querySelector('[data-gpp="mustDo"]'),lodgingChoice:active.querySelector('[data-gpp="lodgingChoice"]'),lodgingText:active.querySelector('[data-gpp="lodgingText"]')});
       }
-      active.querySelectorAll('[data-gpp]').forEach(el=>{if(el.tagName==='SELECT')el.value=(el.dataset.gpp==='lodgingChoice' ? (pref.lodgingChoice||'') : (pref[el.dataset.gpp]||'recommend'));});active.querySelector('[data-gp-next]').onclick=()=>{const lodging=active.querySelector('[data-gpp="lodgingChoice"]');if(lodging&&!lodging.value){lodging.classList.add('is-invalid');lodging.focus();return;}const lodgingInput=active.querySelector('[data-gpp="lodgingText"]');let parsedLodging=null;if(new URLSearchParams(location.search).get('smartjourney')==='1'&&lodging?.value!=='recommend'&&lodgingInput?.value.trim()){parsedLodging=window.ITBMOSmartJourney?.parseLodgingLocation?.(lodgingInput.value,lodging.value);if(parsedLodging&&!parsedLodging.kind){lodgingInput.setCustomValidity(routeCopy('Abre el enlace y copia las coordenadas del lugar o escribe una dirección válida.','Open the link and copy the place coordinates or enter a valid address.'));lodgingInput.reportValidity();lodgingInput.oninput=()=>lodgingInput.setCustomValidity('');return;}}active.querySelectorAll('[data-gpp]').forEach(el=>pref[el.dataset.gpp]=el.value);if(parsedLodging?.kind){pref.lodgingChoice=parsedLodging.kind;pref.lodgingText=parsedLodging.anchor;}pref.saved=true;engine.state.preferences.places[place.key]=pref;persist();index+=1;step=index>=places.length?'language':'place';render();requestAnimationFrame(()=>active.scrollTo({top:0,behavior:'smooth'}));};return;
+      active.querySelectorAll('[data-gpp]').forEach(el=>{if(el.tagName==='SELECT')el.value=(el.dataset.gpp==='lodgingChoice' ? (pref.lodgingChoice||'') : (pref[el.dataset.gpp]||'recommend'));});active.querySelector('[data-gp-next]').onclick=()=>{const lodging=active.querySelector('[data-gpp="lodgingChoice"]');const updates=repeatedLodgingEditor?.read();if(repeatedLodgingEditor&&!updates)return;if(repeatedLodgingEditor){lodging.value='recommend';active.querySelector('[data-gpp="lodgingText"]').value='';}if(lodging&&!lodging.value){lodging.classList.add('is-invalid');lodging.focus();return;}const lodgingInput=active.querySelector('[data-gpp="lodgingText"]');let parsedLodging=null;if(new URLSearchParams(location.search).get('smartjourney')==='1'&&lodging?.value!=='recommend'&&lodgingInput?.value.trim()){parsedLodging=window.ITBMOSmartJourney?.parseLodgingLocation?.(lodgingInput.value,lodging.value);if(parsedLodging&&!parsedLodging.kind){lodgingInput.setCustomValidity(routeCopy('Abre el enlace y copia las coordenadas del lugar o escribe una dirección válida.','Open the link and copy the place coordinates or enter a valid address.'));lodgingInput.reportValidity();lodgingInput.oninput=()=>lodgingInput.setCustomValidity('');return;}}active.querySelectorAll('[data-gpp]').forEach(el=>pref[el.dataset.gpp]=el.value);if(parsedLodging?.kind){pref.lodgingChoice=parsedLodging.kind;pref.lodgingText=parsedLodging.anchor;}if(updates)for(const {stay,details} of updates)stay.routePreferences=details;pref.saved=true;engine.state.preferences.places[place.key]=pref;persist();index+=1;step=index>=places.length?'language':'place';render();requestAnimationFrame(()=>active.scrollTo({top:0,behavior:'smooth'}));};return;
     }
     if(step==='language'){
       const langs=['Español','English','Français','Italiano','Deutsch',plannerUILanguage()==='pt-BR'?'Português (Brasil)':'Português','Nederlands','Català','日本語','한국어','中文','Русский','العربية'];
@@ -8464,6 +8477,8 @@ function _v3CompactContract_(city,dest,perDay,baseDate,hotel,transport){
       });
   });
   const lodging=_normalizeLodgingInput_(hotel);
+  const storyStays=_currentTravelModelV2_()?.trip_story?.stays||[];
+  const journey=globalThis.ITBMOSmartJourney;
   return {
     version:'ITBMO_GENERATION_CONTRACT_V3',
     planning_unit:city,
@@ -8592,7 +8607,7 @@ function _v3CompactContract_(city,dest,perDay,baseDate,hotel,transport){
     calendar_dates:_calendarDatesForStay_(baseDate,Number(dest?.days||0)),
     // Canonical Trip Story stay cards define generation units. Day Trips belong
     // to their parent stay and must never become independent generation units.
-    trip_story_stays:((_currentTravelModelV2_()?.trip_story?.stays)||[]).map((st,index)=>({
+    trip_story_stays:storyStays.map((st,index)=>({
       id:st.id||`story-stay-${index+1}`,
       sequence:index+1,
       place:st.place||'',
@@ -8600,6 +8615,7 @@ function _v3CompactContract_(city,dest,perDay,baseDate,hotel,transport){
       startDate:st.startDate||'',
       days:Math.max(1,Number(st.days||1)),
       transitOnly:Boolean(st.transitOnly),
+      ...(journey?.repeatedLodgingStays?.(storyStays,st.place).length&&journey.confirmedStayLodging?.(st)?{lodging_preference:journey.confirmedStayLodging(st)}:{}),
       dayTrips:(st.dayTrips||[]).map(dt=>({
         id:dt.id||'',day:Math.max(1,Number(dt.day||1)),place:dt.place||'',country:dt.country||st.country||'',
         outbound:{...(dt.outbound||{})},return:{...(dt.return||{})},scheduleAdjustment:dt.scheduleAdjustment||null,
@@ -9495,6 +9511,18 @@ const ITBMO_TIE_ENABLED=true;
 const ITBMO_TIE_SCHEMA='ITBMO_TIE_STRUCTURE_V1';
 const _tieStructureCache_=new Map();
 
+function _stayScopedLodging_(contract={},unit={}){
+  const id=String(unit.parent_stay_id||unit.id||'');
+  if(!id)return null;
+  const matches=(contract.trip_story_stays||[]).filter(st=>!st.transitOnly&&String(st.id||'')===id&&_v3PhysicalKey_(st.place)===_v3PhysicalKey_(unit.base_destination||unit.physical_destination));
+  if(matches.length!==1)return null;
+  const pref=matches[0].lodging_preference;
+  if(!pref||!['recommend','hotel','area','address'].includes(pref.lodgingChoice))return null;
+  const anchor=String(pref.lodgingText||'').trim();
+  if(pref.lodgingChoice!=='recommend'&&!anchor)return null;
+  return {lodgingChoice:pref.lodgingChoice,lodgingText:pref.lodgingChoice==='recommend'?'':anchor};
+}
+
 function _tieStableRequest_(contract={},unit={}){
   const openDays=(unit.days||[]).map(day=>{
     const windows=(unit.windows||[]).filter(w=>Number(w.day)===Number(day)).map(w=>({day:Number(w.day),date:w.date||null,start:w.start||null,end:w.end||null,open_end:Boolean(w.open_end),minimum_useful_target:w.minimum_useful_target||null}));
@@ -9504,8 +9532,10 @@ function _tieStableRequest_(contract={},unit={}){
   const fixedUnits=allUnits.filter(u=>u.unit_type==='DAY_TRIP').map(u=>({type:'USER_FIXED_DAY_TRIP',days:u.days,base:u.base_destination,destination:u.physical_destination}));
   const neighboring=(contract.trip_story_stays||[]).map(st=>({place:st.place,startDate:st.startDate,days:st.days,transitOnly:Boolean(st.transitOnly),explicit_day_trips:(st.dayTrips||[]).map(dt=>({day:dt.day,place:dt.place}))}));
   const placePreference=Object.entries(contract.place_preferences||{}).find(([place])=>_v3PhysicalKey_(place)===unit.physical_key)?.[1]||null;
-  const lodgingChoice=String(placePreference?.lodgingChoice||'').trim();
-  const suppliedLodging=String(placePreference?.lodgingText||'').trim();
+  const scopedLodging=_stayScopedLodging_(contract,unit);
+  const lodgingPreference=scopedLodging||placePreference;
+  const lodgingChoice=String(lodgingPreference?.lodgingChoice||'').trim();
+  const suppliedLodging=String(lodgingPreference?.lodgingText||'').trim();
   const coordinateAnchor=globalThis.ITBMOSmartJourney?.lodgingCoordinateAnchor?.(suppliedLodging,lodgingChoice)||null;
   const lodgingAuthority=(lodgingChoice&&lodgingChoice!=='recommend')
     ? {mode:'USER_FIXED',kind:lodgingChoice,anchor:suppliedLodging||lodgingChoice,...(coordinateAnchor?{coordinates:coordinateAnchor}:{})}
@@ -9520,7 +9550,7 @@ function _tieStableRequest_(contract={},unit={}){
     lodging_authority:lodgingAuthority,
     open_days:openDays,
     immutable:{fixed_units:fixedUnits,fixed_movements:(contract.movement_ledger||[]),neighboring_stays:neighboring},
-    traveler:{transport_preference:contract.transport_preference||null,global_preferences:contract.global_preferences||null,special_conditions:contract.special_conditions||null,travelers:contract.travelers||null,traveler_profiles:contract.traveler_profiles||null,place_preference:placePreference},
+    traveler:{transport_preference:contract.transport_preference||null,global_preferences:contract.global_preferences||null,special_conditions:contract.special_conditions||null,travelers:contract.travelers||null,traveler_profiles:contract.traveler_profiles||null,place_preference:scopedLodging?{...(placePreference||{}),...scopedLodging}:placePreference},
     calendar_context:(contract.calendar_dates||[]).filter(x=>(unit.days||[]).includes(Number(x.day))).map(x=>{
       const iso=String(x.date||''); const md=iso.slice(5);
       const marker=md==='12-24'?'CHRISTMAS_EVE':md==='12-25'?'CHRISTMAS_DAY':md==='12-31'?'NEW_YEARS_EVE':md==='01-01'?'NEW_YEARS_DAY':null;
@@ -9954,7 +9984,8 @@ function _v3StayContract_(contract,unit){
     avoid:basePreference.avoid||null,notes:basePreference.notes||null
   }:null;
   const tieRecommendedBase=String(unit?.tie_structure?.base_strategy?.anchor||'').trim();
-  const lodgingPreference=basePreference||placePreference;
+  const scopedLodging=_stayScopedLodging_(contract,unit);
+  const lodgingPreference=scopedLodging||basePreference||placePreference;
   const unitLodging=lodgingPreference
     ? (lodgingPreference.lodgingChoice==='recommend' ? (tieRecommendedBase||'recommend me') : (lodgingPreference.lodgingText||lodgingPreference.lodgingChoice||null))
     : (_arePoiAliases_(unit.base_destination||unit.physical_destination,contract.planning_unit)?contract.lodging_base:null);
@@ -9976,7 +10007,7 @@ function _v3StayContract_(contract,unit){
     boundary_context:{previous_destination:unit.previous_destination,next_destination:unit.next_destination,inbound:unit.inbound_boundary,outbound:unit.outbound_boundary},
     lodging_base:unitLodging,
     lodging_location:globalThis.ITBMOSmartJourney?.lodgingCoordinateAnchor?.(unitLodging,lodgingPreference?.lodgingChoice)||null,
-    place_preference:placePreference,
+    place_preference:scopedLodging&&physicalKey===baseKey?{...(placePreference||{}),...scopedLodging}:placePreference,
     base_mobility_context:baseMobilityContext,
     preference_execution_policy:{
       scope:'Apply physical-place preferences first. For excursions inherit traveler-related mobility and pace from the base unless expressly overridden; never import base-city attractions, reservations or location-specific requirements.',
