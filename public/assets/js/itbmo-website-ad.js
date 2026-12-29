@@ -18,5 +18,18 @@
     const html='<iframe src="'+escapeAttr(ad.href)+'" title="ITBMO · '+escapeAttr(placement)+'" width="'+dim.width+'" height="'+dim.height+'" style="border:0;max-width:100%;display:block" loading="lazy" referrerpolicy="no-referrer" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"></iframe>';
     return {link:planner.href,ad:ad.href,html,format,placement};
   }
-  return Object.freeze({formats,languages,validCode,validPlacement,language,links});
+  // A deterministic, ready-to-forward installation kit. No communication is sent.
+  const kitText={
+    es:['ITBMO · Anuncio para tu web','Código de atribución','Ubicación','Vista previa','Enlace directo alternativo','Inserta este HTML en el bloque de código de tu web. No modifiques la dirección ni sus parámetros para conservar la atribución.','El anuncio se reproduce sin sonido. Tras insertar el HTML, comprueba la vista y el enlace.'],
+    en:['ITBMO · Ad for your website','Attribution code','Placement','Preview','Alternative direct link','Paste this HTML into your website’s custom HTML block. Keep the URL and its parameters unchanged to preserve attribution.','The ad loops silently. After embedding, verify the preview and link.'],
+    de:['ITBMO · Anzeige für deine Website','Zuordnungscode','Platzierung','Vorschau','Alternativer Direktlink','Füge dieses HTML in den HTML-Block deiner Website ein. Ändere die URL und ihre Parameter nicht, damit die Zuordnung erhalten bleibt.','Die Anzeige läuft ohne Ton in einer Schleife. Prüfe danach Darstellung und Link.'],
+    fr:['ITBMO · Annonce pour ton site','Code d’attribution','Emplacement','Aperçu','Lien direct alternatif','Insère ce HTML dans le bloc HTML de ton site. Ne modifie pas l’URL ni ses paramètres afin de conserver l’attribution.','L’annonce se répète sans son. Après intégration, vérifie son affichage et le lien.'],
+    'pt-BR':['ITBMO · Anúncio para seu site','Código de atribuição','Posição','Prévia','Link direto alternativo','Insira este HTML no bloco HTML do seu site. Não altere a URL nem seus parâmetros para preservar a atribuição.','O anúncio se repete sem som. Depois de inserir, verifique a exibição e o link.'],
+    it:['ITBMO · Annuncio per il tuo sito','Codice di attribuzione','Posizione','Anteprima','Link diretto alternativo','Inserisci questo HTML nel blocco HTML del tuo sito. Non modificare l’URL o i suoi parametri per mantenere l’attribuzione.','L’annuncio si ripete senza audio. Dopo averlo inserito, verifica la visualizzazione e il link.']
+  };
+  function installationKit(origin,code,lang,placement,format){
+    const result=links(origin,code,lang,placement,format),w=kitText[language(lang)],dim=formats[format];
+    return [w[0],w[1]+': '+code,w[2]+': '+placement+' · '+dim.width+' × '+dim.height,w[3]+': '+result.ad,w[4]+': '+result.link,'',w[5],result.html,'',w[6]].join('\n');
+  }
+  return Object.freeze({formats,languages,validCode,validPlacement,language,links,installationKit});
 });

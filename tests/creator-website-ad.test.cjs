@@ -41,3 +41,13 @@ test('banner-specific image payload is bounded and individually versioned for ca
  const files=['rome','santorini','skogafoss','logo'];const total=files.reduce((sum,name)=>sum+fs.statSync(path.join(__dirname,'../public/assets/img/creator-ad-v1',name+'.webp')).size,0);assert.ok(total<=160000,'Ad images '+total+' bytes');
  const conf=JSON.parse(read('vercel.json'));const rule=conf.routes.find(x=>x.src.includes('creator-ad-v1'));assert.match(rule.headers['Cache-Control'],/max-age=31536000, immutable/);
 });
+
+test('ready-to-forward website kit contains exact attribution, embed and audience locale without sending',()=>{
+ for(const lang of helper.languages)for(const format of Object.keys(helper.formats)){
+  const r=helper.links(origin,'BLOG_2026',lang,'site.home',format),kit=helper.installationKit(origin,'BLOG_2026',lang,'site.home',format);
+  for(const s of [r.ad,r.link,r.html,'BLOG_2026','site.home'])assert.ok(kit.includes(s));
+ }
+ assert.equal(new Set(helper.languages.map(l=>helper.installationKit(origin,'BLOG_2026',l,'site.home','rectangle').split('\n')[0])).size,6);
+ assert.throws(()=>helper.installationKit(origin,'BLOG_2026','es','<script>','rectangle'));
+ assert.match(read('public/assets/js/itbmo-creator-portal.js'),/kit:helper\.installationKit/);
+});

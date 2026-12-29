@@ -292,18 +292,20 @@
     for(const [label,control] of [[words[1],placement],[words[3],format],[words[4],audience]]){const field=document.createElement('label');field.append(label,control);settings.append(field)}
     panel.append(settings);
     const status=document.createElement('p');status.setAttribute('role','status');
+    const kitLabel={es:'Paquete listo para compartir',en:'Ready-to-share installation kit',de:'Installationspaket zum Teilen',fr:'Kit d’intégration à partager','pt-BR':'Kit de instalação para compartilhar',it:'Kit di installazione da condividere'}[administrative?'es':lang]||'Ready-to-share installation kit';
+    const makeResult=()=>({...helper.links(location.origin,code,audience.value,placement.value,format.value),kit:helper.installationKit(location.origin,code,audience.value,placement.value,format.value)});
     const outputs=[],preview=document.createElement('div');preview.className='website-ad-preview';
     let result=null,frame=null;
-    for(const [label,property] of [[words[5],'link'],[words[6],'ad'],[words[7],'html']]){
+    for(const [label,property] of [[words[5],'link'],[words[6],'ad'],[words[7],'html'],[kitLabel,'kit']]){
       const row=document.createElement('div');row.className='creator-share-row';
-      const field=document.createElement('label'),input=document.createElement(property==='html'?'textarea':'input');input.readOnly=true;
-      if(property==='html')input.rows=4;
+      const field=document.createElement('label'),input=document.createElement(['html','kit'].includes(property)?'textarea':'input');input.readOnly=true;
+      if(property==='html')input.rows=4;else if(property==='kit')input.rows=6;
       field.append(label,input);
       const button=copyButton(words[8],()=>result?.[property]||'',status);row.append(field,button);panel.append(row);outputs.push({input,button,property})
     }
     const previewLabel=document.createElement('h4');previewLabel.textContent=words[11];panel.append(status,previewLabel,preview);
     function refresh(){
-      try{result=helper.links(location.origin,code,audience.value,placement.value,format.value);status.textContent='';}
+      try{result=makeResult();status.textContent='';}
       catch(_){result=null;status.textContent=words[10];}
       for(const field of outputs){field.input.value=result?.[field.property]||'';field.button.disabled=!result;}
       if(!panel.open||!result){if(frame)frame.remove();frame=null;return;}
@@ -313,7 +315,7 @@
       frame.style.height=dimensions.height+'px';if(frame.getAttribute('src')!==result.ad)frame.src=result.ad;
     }
     // Text edits are cheap and local; only load an ad for an explicitly opened panel.
-    placement.addEventListener('change',refresh);placement.addEventListener('input',()=>{if(!helper.validPlacement(placement.value)){result=null;for(const field of outputs){field.input.value='';field.button.disabled=true;}status.textContent=words[10];if(frame)frame.remove();frame=null;}else {result=helper.links(location.origin,code,audience.value,placement.value,format.value);for(const field of outputs){field.input.value=result[field.property];field.button.disabled=false;}status.textContent='';}});
+    placement.addEventListener('change',refresh);placement.addEventListener('input',()=>{if(!helper.validPlacement(placement.value)){result=null;for(const field of outputs){field.input.value='';field.button.disabled=true;}status.textContent=words[10];if(frame)frame.remove();frame=null;}else {result=makeResult();for(const field of outputs){field.input.value=result[field.property];field.button.disabled=false;}status.textContent='';}});
     format.addEventListener('change',refresh);audience.addEventListener('change',refresh);panel.addEventListener('toggle',refresh);refresh();
     return panel;
   }
