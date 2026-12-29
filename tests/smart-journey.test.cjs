@@ -988,3 +988,32 @@ test('progressive discovery exposes source facts without requiring photo, hours 
  for(const draft of [{...d,operationalEvidence:{availability:'closure_evidence_requires_review'}},{...d,planningDraft:{...d.planningDraft,exclusionReasons:['destroyed_structure']}},{...d,quality:{location:'country_conflict'}}])assert.equal(workingCatalogCards({...payload,candidates:[{...candidate,cardDraft:draft}]}).length,0);
  const source=fs.readFileSync(require('node:path').join(__dirname,'../public/assets/js/itbmo-smart-journey.js'),'utf8');assert.match(source,/panels.get\('places'\).append\(workingHost\)/);
 });
+
+test('a later conflicting duplicate vetoes a provisional QID in either order',async()=>{
+ const {workingCatalogCards}=await import('../api/_lib/catalog-working-cards.mjs');
+ const source='https://www.wikidata.org/wiki/Q8';
+ const valid={qid:'Q8',source,labels:{en:'Museum'},cardDraft:{categories:['museum'],planningDraft:{identity:{qid:'Q8',source,namespace:'wikidata',cityQid:'Q1',countryQid:'Q2',locationStatus:'source_supported'}}}};
+ const payload={cityQid:'Q1',countryQid:'Q2'};
+ const closed=structuredClone(valid);closed.cardDraft.operationalEvidence={availability:'closure_evidence_requires_review'};
+ const displaced=structuredClone(valid);displaced.cardDraft.planningDraft.identity.cityQid='Q99';
+ for(const invalid of [closed,displaced])for(const candidates of [[valid,invalid],[invalid,valid]])assert.deepEqual(workingCatalogCards({...payload,candidates}),[]);
+ assert.equal(workingCatalogCards({...payload,candidates:[valid,valid]}).length,1);
+});
+
+test('catalog refresh replaces withdrawn cards without deleting saved user choices',async()=>{
+ const code=fs.readFileSync(require('node:path').join(__dirname,'../public/assets/js/itbmo-smart-journey.js'),'utf8');
+ // Use an isolated copy with a narrowly scoped test hook; no production API changes.
+ const hook=code.replace('return Object.freeze({mountJourneyStudio','return Object.freeze({requestCity,workingCatalog,mountJourneyStudio');
+ let clock=0,response;
+ const ctx={module:{exports:{}},Date:class extends Date{static now(){return clock;}},setTimeout,clearTimeout,AbortController,fetch:async()=>({ok:true,json:async()=>response})};
+ vm.runInNewContext(hook,ctx);
+ const api=ctx.module.exports,st={place:'RefreshTown',countryCode:'IT',workingAttractions:{identity:'IT:refreshtown',names:['Museum']}};
+ const item={id:'Q8',name:'Museum',source:'https://www.wikidata.org/wiki/Q8',status:'provisional',labels:{en:'Museum'},categories:['museum']};
+ response={ok:true,status:'review',workingCards:[item]};await api.requestCity(st);
+ const key='IT|refreshtown';assert.equal(api.workingCatalog.get(key).length,1);
+ clock+=61000;response={ok:true,status:'review',workingCards:[]};await api.requestCity(st);
+ assert.equal(api.workingCatalog.get(key).length,0);
+ assert.equal(api.workingNames(st)[0],'Museum');
+ clock+=61000;response={ok:true,status:'review',workingCards:[item]};await api.requestCity(st);
+ clock+=61000;response={ok:true,status:'queued'};await api.requestCity(st);assert.equal(api.workingCatalog.has(key),false);
+});

@@ -701,7 +701,12 @@
     const url='/api/destination-suggestions?catalog=1&countryCode='+encodeURIComponent(frozen.countryCode)+'&q='+encodeURIComponent(frozen.place);
     const task=catalogJson(url,{method:'POST',headers:{Accept:'application/json'}},4500).then(r=>{
       if(r?.ok!==true)return null;
-      if(r.status==='review')mergeWorking(key,safeWorkingCards(r.workingCards,30));
+      // The regular city response is the authoritative current discovery
+      // snapshot. Replace rather than append so withdrawn or conflicting
+      // cards disappear from the catalog even if no eligible cards remain.
+      // Saved traveler choices are independent and are not deleted.
+      if(r.status==='review'&&Array.isArray(r.workingCards))workingCatalog.set(key,safeWorkingCards(r.workingCards,30));
+      else if(['missing','queued','researching'].includes(r.status))workingCatalog.delete(key);
       // A structurally valid but unapproved city is still NOT published.
       const city=r.status==='published'&&r.city?registerCity(r.city,frozen):null;
       if(city){
