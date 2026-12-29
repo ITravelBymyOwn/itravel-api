@@ -157,7 +157,7 @@ async function smartCatalog(req,res){
   const id=country+"-"+slug;
   const headers={apikey:process.env.SUPABASE_SECRET_KEY,Authorization:"Bearer "+process.env.SUPABASE_SECRET_KEY,"Content-Type":"application/json"};
   try{
-    const path=qa+"/rest/v1/smart_catalog_cities?id=eq."+encodeURIComponent(id)+"&select=id,city_name,status,payload";
+    const path=qa+"/rest/v1/smart_catalog_cities?id=eq."+encodeURIComponent(id)+"&select=id,city_name,status,payload,updated_at";
     const lookup=await fetch(path,{headers,signal:AbortSignal.timeout(1800)});
     if(!lookup.ok)throw Error("lookup");
     const row=(await lookup.json())[0];
@@ -182,7 +182,7 @@ async function smartCatalog(req,res){
     if(row?.status==="published")return res.status(200).json({ok:true,status:"published",city:row.payload,demandEnabled:enabled});
     if(req.method==="GET")return res.status(200).json({ok:true,status:row?.status||"missing",demandEnabled:enabled});
     if(req.method!=="POST")return res.status(405).json({ok:false,status:"invalid"});
-    if(row&&row.status!=="queued")return res.status(200).json({ok:true,status:row.status,workingCards:row.status==="review"?await readProgressiveCatalogCards({baseUrl:qa,headers,cityId:id}):[],demandEnabled:enabled});
+    if(row&&row.status!=="queued")return res.status(200).json({ok:true,status:row.status,workingCards:row.status==="review"?await readProgressiveCatalogCards({baseUrl:qa,headers,cityId:id,cityPayload:row.payload,sourceUpdatedAt:row.updated_at}):[],demandEnabled:enabled});
     const enqueue=await fetch(qa+"/rest/v1/rpc/smart_catalog_enqueue",{method:"POST",headers,body:JSON.stringify({p_id:id,p_country:country,p_city:canonical}),signal:AbortSignal.timeout(1800)});
     if(!enqueue.ok)throw Error("enqueue");
     return res.status(200).json({ok:true,status:await enqueue.json(),demandEnabled:enabled});
@@ -216,3 +216,4 @@ export default async function handler(req, res) {
     suggestions: localSuggestions(countryCode, query, lang)
   });
 }
+

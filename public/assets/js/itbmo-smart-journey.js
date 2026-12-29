@@ -68,6 +68,7 @@
     selectDay:localized('Elige el día','Choose the day','Wähle den Tag','Choisissez le jour','Escolha o dia','Scegli il giorno'),
     add:localized('Añadir','Add','Hinzufügen','Ajouter','Adicionar','Aggiungi'),
     source:localized('Fuente','Source','Quelle','Source','Fonte','Fonte'),
+    sourceMap:localized('Ubicación de referencia','Reference location','Referenzstandort','Localisation indicative','Localização de referência','Posizione indicativa'),
     manual:localized('También puedes escribir cualquier lugar manualmente.','You can also enter any place manually.','Du kannst jeden Ort auch manuell eingeben.','Vous pouvez aussi saisir tout lieu manuellement.','Também pode inserir qualquer lugar manualmente.','Puoi anche inserire qualsiasi luogo manualmente.'),
     guide:localized('Guía rápida · sin consumir consultas IA','Quick guide · no AI queries used','Kurzhilfe · keine KI-Anfragen','Guide rapide · sans requête IA','Guia rápida · sem usar consultas IA','Guida rapida · senza consumare richieste IA'),
     transport:localized('Cómo moverte','Getting around','Mobilität','Se déplacer','Como se deslocar','Come spostarsi'),
@@ -677,13 +678,19 @@
       return await Promise.race([task,deadline]);
     }catch(_){return null;}finally{clearTimeout(timer);}
   }
+  function discoveryMapUrl(item){
+    const p=item?.coordinateReference;
+    if(item?.fieldStates?.coordinate!=='source_candidate'||!Number.isFinite(p?.lat)||!Number.isFinite(p?.lon)||Math.abs(p.lat)>90||Math.abs(p.lon)>180||(!p.lat&&!p.lon))return '';
+    const lat=p.lat.toFixed(7),lon=p.lon.toFixed(7);
+    return 'https://www.openstreetmap.org/?mlat='+lat+'&mlon='+lon+'#map=17/'+lat+'/'+lon;
+  }
   function safeWorkingCards(cards,limit){
     if(!Array.isArray(cards))return [];
     const seen=new Set(),out=[];
     const locales=value=>Object.fromEntries(Object.entries(value&&typeof value==='object'&&!Array.isArray(value)?value:{}).filter(([l,v])=>validLocale(l)&&validText(v)).slice(0,30));
     for(const c of cards){
       if(c?.status!=='provisional'||typeof c.id!=='string'||!/^Q[1-9][0-9]*$/.test(c.id)||seen.has(c.id)||!validText(c.name)||c.name.length>120||c.source!=='https://www.wikidata.org/wiki/'+c.id)continue;
-      seen.add(c.id);out.push({id:c.id,name:c.name,source:c.source,status:'provisional',labels:locales(c.labels),descriptions:locales(c.descriptions),categories:[...new Set(Array.isArray(c.categories)?c.categories.filter(k=>allowedCategories.has(k)):[])].slice(0,12)});
+      seen.add(c.id);out.push({id:c.id,name:c.name,source:c.source,status:'provisional',labels:locales(c.labels),descriptions:locales(c.descriptions),categories:[...new Set(Array.isArray(c.categories)?c.categories.filter(k=>allowedCategories.has(k)):[])].slice(0,12),mapUrl:discoveryMapUrl(c)});
       if(out.length>=limit)break;
     }
     return out;
@@ -1256,6 +1263,7 @@
       for(const item of candidates){const c=make('div',null,'sj-card'),select=make('button',L(copy.workingAdd,lang)),src=make('a',L(copy.source,lang));src.href=item.source;src.target='_blank';src.rel='noopener noreferrer';
         c.append(make('div',L(studioCopy.noPhoto,lang),'sj-studio__no-photo'),make('strong',L(item.labels,lang)||item.name));const locale=language(lang);const description=item.descriptions?.[locale]||item.descriptions?.[locale.split('-')[0]];if(description)c.append(make('p',description));
         const categories=(Array.isArray(item.categories)?item.categories:[]).filter(k=>allowedCategories.has(k)).map(k=>L(copy.categories[k],lang));if(categories.length)c.append(make('small',categories.join(' · ')));
+        if(item.mapUrl){const map=make('a',L(copy.sourceMap,lang));map.href=item.mapUrl;map.target='_blank';map.rel='noopener noreferrer';c.append(map);}
         select.type='button';select.disabled=names.length>=15||names.some(n=>norm(n)===norm(item.name));select.onclick=()=>insert(item.name,item.id);c.append(src,select);grid.append(c);}
       research.append(grid);
     };

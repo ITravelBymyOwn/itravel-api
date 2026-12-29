@@ -1017,3 +1017,13 @@ test('catalog refresh replaces withdrawn cards without deleting saved user choic
  clock+=61000;response={ok:true,status:'review',workingCards:[item]};await api.requestCity(st);
  clock+=61000;response={ok:true,status:'queued'};await api.requestCity(st);assert.equal(api.workingCatalog.has(key),false);
 });
+
+test('provisional source location creates only fixed-host map links in all six languages',()=>{
+ const code=fs.readFileSync(require('node:path').join(__dirname,'../public/assets/js/itbmo-smart-journey.js'),'utf8');
+ const hook=code.replace('return Object.freeze({mountJourneyStudio','return Object.freeze({discoveryMapUrl,safeWorkingCards,mountJourneyStudio');
+ const ctx={module:{exports:{}}};vm.runInNewContext(hook,ctx);
+ const api=ctx.module.exports,point={lat:43.77071,lon:11.25505},c={id:'Q42',source:'https://www.wikidata.org/wiki/Q42',status:'provisional',name:'Church',fieldStates:{coordinate:'source_candidate'},coordinateReference:point};
+ assert.match(api.safeWorkingCards([c],30)[0].mapUrl,/^https:\/\/www\.openstreetmap\.org\//);
+ for(const bad of [{...c,fieldStates:{}},{...c,coordinateReference:{lat:91,lon:12}},{...c,coordinateReference:{lat:'41',lon:12}},{...c,coordinateReference:{lat:0,lon:0}}])assert.equal(api.discoveryMapUrl(bad),'');
+ assert.match(code,/sourceMap:localized\('Ubicación de referencia','Reference location','Referenzstandort','Localisation indicative','Localização de referência','Posizione indicativa'\)/);
+});
