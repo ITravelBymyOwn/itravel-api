@@ -6,18 +6,27 @@
   const validCode=code=>typeof code==='string'&&/^[A-Z0-9][A-Z0-9_-]{2,39}$/.test(code);
   const validPlacement=value=>typeof value==='string'&&/^[a-z0-9][a-z0-9._-]{0,59}$/.test(value);
   const language=value=>value==='pt'||String(value).toLowerCase()==='pt-br'?'pt-BR':languages.includes(value)?value:'en';
-  const escapeAttr=value=>String(value).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-  function links(origin,code,lang,placement,format){
-    if(!validCode(code)||!validPlacement(placement)||!Object.hasOwn(formats,format))throw Error('invalid_ad_settings');
-    const base=new URL(origin);if(!['http:','https:'].includes(base.protocol)||base.username||base.password)throw Error('invalid_origin');
-    const locale=language(lang),dim=formats[format];
-    const planner=new URL('/planner.html',base.origin);
-    planner.search=new URLSearchParams({lang:locale,promo:code,creator:code,utm_source:'website',utm_medium:'creator',utm_campaign:'creator_partnership',utm_content:placement});
-    const ad=new URL('/creator-ad.html',base.origin);
-    ad.search=new URLSearchParams({creator:code,lang:locale,placement,format});
-    const html='<iframe src="'+escapeAttr(ad.href)+'" title="ITBMO · '+escapeAttr(placement)+'" width="'+dim.width+'" height="'+dim.height+'" style="border:0;max-width:100%;display:block" loading="lazy" referrerpolicy="no-referrer" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"></iframe>';
-    return {link:planner.href,ad:ad.href,html,format,placement};
+  const validPartner=value=>typeof value==='string'&&/^[a-z0-9][a-z0-9._-]{0,59}$/.test(value);
+  function audienceLanguage(value,preferences=[]){
+    if(value!=='auto')return language(value);
+    for(const entry of preferences){const base=String(entry).toLowerCase().split(/[-_]/)[0],match=base==='pt'?'pt-BR':base;if(languages.includes(match))return match;}
+    return 'en';
   }
+  const escapeAttr=value=>String(value).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  function buildLinks(origin,code,lang,placement,format,partner=false){
+    if(!(partner?validPartner(code):validCode(code))||!validPlacement(placement)||!Object.hasOwn(formats,format))throw Error('invalid_ad_settings');
+    const base=new URL(origin);if(!['http:','https:'].includes(base.protocol)||base.username||base.password)throw Error('invalid_origin');
+    const locale=lang==='auto'?'auto':language(lang),dim=formats[format];
+    const planner=new URL('/planner.html',base.origin);
+    planner.search=new URLSearchParams(partner?{lang:locale,utm_source:code,utm_medium:'referral',utm_campaign:'partner_referral',utm_content:placement}:{lang:locale,promo:code,creator:code,utm_source:'website',utm_medium:'creator',utm_campaign:'creator_partnership',utm_content:placement});
+    const ad=new URL('/creator-ad.html',base.origin);
+    ad.search=new URLSearchParams({[partner?'partner':'creator']:code,lang:locale,placement,format});
+    const direct=new URL(ad.href);direct.searchParams.set('view','link');
+    const html='<iframe src="'+escapeAttr(ad.href)+'" title="ITBMO · '+escapeAttr(placement)+'" width="'+dim.width+'" height="'+dim.height+'" style="border:0;max-width:100%;display:block" loading="lazy" referrerpolicy="no-referrer" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"></iframe>';
+    return {link:locale==='auto'?direct.href:planner.href,ad:ad.href,html,format,placement};
+  }
+  const links=(origin,code,lang,placement,format)=>buildLinks(origin,code,lang,placement,format,false);
+  const partnerLinks=(origin,code,lang,placement,format)=>buildLinks(origin,code,lang,placement,format,true);
   // A deterministic, ready-to-forward installation kit. No communication is sent.
   const kitText={
     es:['ITBMO · Anuncio para tu web','Código de atribución','Ubicación','Vista previa','Enlace directo alternativo','Inserta este HTML en el bloque de código de tu web. No modifiques la dirección ni sus parámetros para conservar la atribución.','El anuncio se reproduce sin sonido. Tras insertar el HTML, comprueba la vista y el enlace.'],
@@ -27,9 +36,9 @@
     'pt-BR':['ITBMO · Anúncio para seu site','Código de atribuição','Posição','Prévia','Link direto alternativo','Insira este HTML no bloco HTML do seu site. Não altere a URL nem seus parâmetros para preservar a atribuição.','O anúncio se repete sem som. Depois de inserir, verifique a exibição e o link.'],
     it:['ITBMO · Annuncio per il tuo sito','Codice di attribuzione','Posizione','Anteprima','Link diretto alternativo','Inserisci questo HTML nel blocco HTML del tuo sito. Non modificare l’URL o i suoi parametri per mantenere l’attribuzione.','L’annuncio si ripete senza audio. Dopo averlo inserito, verifica la visualizzazione e il link.']
   };
-  function installationKit(origin,code,lang,placement,format){
-    const result=links(origin,code,lang,placement,format),w=kitText[language(lang)],dim=formats[format];
+  function installationKit(origin,code,lang,placement,format,partner=false){
+    const result=(partner?partnerLinks:links)(origin,code,lang,placement,format),w=kitText[language(lang)],dim=formats[format];
     return [w[0],w[1]+': '+code,w[2]+': '+placement+' · '+dim.width+' × '+dim.height,w[3]+': '+result.ad,w[4]+': '+result.link,'',w[5],result.html,'',w[6]].join('\n');
   }
-  return Object.freeze({formats,languages,validCode,validPlacement,language,links,installationKit});
+  return Object.freeze({formats,languages,validCode,validPlacement,language,audienceLanguage,validPartner,links,partnerLinks,installationKit});
 });

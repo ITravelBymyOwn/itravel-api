@@ -1,6 +1,6 @@
 (() => {
   const helper=window.ITBMOWebAd,params=new URLSearchParams(location.search);
-  const code=params.get('creator'),placement=params.get('placement'),lang=helper.language(params.get('lang'));
+  const code=params.get('creator'),partner=params.get('partner'),placement=params.get('placement'),lang=helper.audienceLanguage(params.get('lang'),typeof navigator==='undefined'?[]:navigator.languages?.length?navigator.languages:[navigator.language]);
   const format=Object.hasOwn(helper.formats,params.get('format'))?params.get('format'):'rectangle';
   const translations={
     es:['Tu viaje empieza aquí.','Un itinerario hecho a tu medida.','Planifica tu viaje','Pausar animación','Reanudar animación'],
@@ -26,8 +26,10 @@
   document.getElementById('headline').textContent=words[0];
   document.getElementById('subline').textContent=words[1];
   document.getElementById('cta-text').textContent=words[2];
-  if(helper.validCode(code)&&helper.validPlacement(placement))cta.href=helper.links(location.origin,code,lang,placement,format).link;
+  if(helper.validPlacement(placement)&&!params.has('creator')&&helper.validPartner(partner))cta.href=helper.partnerLinks(location.origin,partner,lang,placement,format).link;
+  else if(!params.has('partner')&&helper.validCode(code)&&helper.validPlacement(placement))cta.href=helper.links(location.origin,code,lang,placement,format).link;
   else cta.href='/planner.html?'+new URLSearchParams({lang});
+  if(params.get('view')==='link'&&window.top===window.self&&helper.validPlacement(placement)&&((helper.validPartner(partner)&&!params.has('creator'))||(helper.validCode(code)&&!params.has('partner')))){location.replace(cta.href);return;}
   pause.hidden=false;pause.setAttribute('aria-label',words[3]);
   pause.addEventListener('click',()=>{const paused=ad.dataset.paused!=='true';ad.dataset.paused=String(paused);pause.setAttribute('aria-pressed',String(paused));pause.setAttribute('aria-label',words[paused?4:3]);pause.firstElementChild.textContent=paused?'▶':'Ⅱ';});
 })();

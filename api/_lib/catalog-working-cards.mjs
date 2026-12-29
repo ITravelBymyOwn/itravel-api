@@ -1,5 +1,6 @@
-// Research candidates are not published recommendations. Only expose source-backed
-// identity and source descriptions; never project operational estimates or photos.
+// Progressive discovery: display the available source-backed identity immediately.
+// This is not an approved operational recommendation. Missing photos, hours,
+// descriptions or translations do not prevent display. Known conflicts do.
 export function workingCatalogCards(payload){
   const qid=value=>typeof value==='string'&&/^Q[1-9][0-9]*$/.test(value);
   const clean=value=>typeof value==='string'?value.replace(/[\u0000-\u001f\u007f]+/g,' ').replace(/\s+/g,' ').trim().slice(0,240):'';
@@ -10,11 +11,15 @@ export function workingCatalogCards(payload){
     const id=candidate?.qid,draft=candidate?.cardDraft,identity=draft?.planningDraft?.identity;
     const source='https://www.wikidata.org/wiki/'+id;
     if(!qid(id)||seen.has(id)||candidate.source!==source||identity?.qid!==id||identity.source!==source||identity.namespace!=='wikidata'||identity.cityQid!==payload.cityQid||identity.countryQid!==payload.countryQid||identity.locationStatus!=='source_supported')continue;
+    const planning=draft.planningDraft,quality=draft.quality,op=draft.operationalEvidence;
+    // Do not market a known non-visit entity, disputed identity/location or a
+    // closure candidate as an activity. Unknown operational fields are fine.
+    if(planning.routeEligibility==='exclude_or_review'||(planning.exclusionReasons||[]).length||quality?.location==='country_conflict'||quality?.hardBlockers?.some(x=>['identity_name','location','non_visit_type'].includes(x))||op?.availability==='closure_evidence_requires_review'||op?.fields?.dissolutionOrDemolition?.claims?.length)continue;
     const labels=localized(candidate.labels),descriptions=localized(candidate.descriptions);
     const name=labels.en||labels.es||Object.values(labels)[0];
     const categories=Array.isArray(draft.categories)?draft.categories.filter(k=>typeof k==='string'&&/^[a-z_]{1,40}$/.test(k)).slice(0,12):[];
     if(!name||!categories.length)continue;
-    seen.add(id);out.push({id,name:name.slice(0,120),labels,descriptions,categories,source,status:'provisional'});
+    seen.add(id);out.push({id,name:name.slice(0,120),labels,descriptions,categories,source,status:'provisional',fieldStates:{identity:'source_supported',location:'source_supported',category:'source_type_hint',availability:'unverified',hours:'unverified',duration:'unverified',photo:'pending'}});
     if(out.length>=30)break;
   }
   return out;

@@ -980,3 +980,11 @@ test('circular mobility rejects synthetic region endpoints, missing return and c
  assert.ok(audit(rows.map((x,i)=>i===0?{...x,to:'Reykjanes / Blue Lagoon'}:x),unit).some(e=>e.reason==='synthetic_region_endpoint'));
  assert.ok(audit(rows,{...unit,circuit:{...unit.circuit,endFixed:true}}).some(e=>e.reason==='fixed_circuit_clock'));
 });
+
+test('progressive discovery exposes source facts without requiring photo, hours or six translations and rejects known closure or non-visit evidence',async()=>{
+ const {workingCatalogCards}=await import('../api/_lib/catalog-working-cards.mjs');
+ const d={categories:['museum'],planningDraft:{identity:{qid:'Q3',source:'https://www.wikidata.org/wiki/Q3',namespace:'wikidata',cityQid:'Q1',countryQid:'Q2',locationStatus:'source_supported'}}};const candidate={qid:'Q3',source:'https://www.wikidata.org/wiki/Q3',labels:{en:'Museum'},descriptions:{},cardDraft:d};const payload={cityQid:'Q1',countryQid:'Q2',candidates:[candidate]};
+ const [card]=workingCatalogCards(payload);assert.equal(card.name,'Museum');assert.equal(card.fieldStates.hours,'unverified');assert.deepEqual(card.descriptions,{});assert.equal(card.photo,undefined);
+ for(const draft of [{...d,operationalEvidence:{availability:'closure_evidence_requires_review'}},{...d,planningDraft:{...d.planningDraft,exclusionReasons:['destroyed_structure']}},{...d,quality:{location:'country_conflict'}}])assert.equal(workingCatalogCards({...payload,candidates:[{...candidate,cardDraft:draft}]}).length,0);
+ const source=fs.readFileSync(require('node:path').join(__dirname,'../public/assets/js/itbmo-smart-journey.js'),'utf8');assert.match(source,/panels.get\('places'\).append\(workingHost\)/);
+});

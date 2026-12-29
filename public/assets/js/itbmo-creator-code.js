@@ -12,12 +12,13 @@
   const validWebsite = source!=='website' || (typeof websitePlacement==='string' && /^[a-z0-9][a-z0-9._-]{0,59}$/.test(websitePlacement));
   const explicit = validWebsite && validCreator(direct) && direct === creator &&
     medium === 'creator' && params.get('utm_campaign') === 'creator_partnership';
+  const nonCommissionReferral=medium==='referral'&&params.get('utm_campaign')==='partner_referral'&&/^[a-z0-9][a-z0-9._-]{0,59}$/.test(sourceParam||'')&&/^[a-z0-9][a-z0-9._-]{0,59}$/.test(websitePlacement||'')&&!params.has('promo')&&!params.has('creator');
   const key = 'itbmo_creator_link_v1';
   const lifetime = 24 * 60 * 60 * 1000;
   let remembered = null;
   try {
     if (explicit) sessionStorage.setItem(key,JSON.stringify({code:direct,expires:Date.now()+lifetime}));
-    else if (params.has('promo') || params.has('creator')) sessionStorage.removeItem(key);
+    else if (nonCommissionReferral || params.has('promo') || params.has('creator')) sessionStorage.removeItem(key);
     else {
       const entry = JSON.parse(sessionStorage.getItem(key) || 'null');
       if (validCreator(entry?.code) && Number.isFinite(entry.expires) &&
