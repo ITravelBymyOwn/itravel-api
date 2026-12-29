@@ -1058,3 +1058,12 @@ test('visual planner entry is anonymous, registration gates only validated check
  assert.match(plannerSource,/stayStep=1;persist\(\);render\(\)/);
  assert.match(plannerSource,/toggle\(date,stayStep===2\);toggle\(purpose,stayStep===1\);toggle\(days,stayStep===3\)/);
 });
+
+test('Barcelona immediate discovery keeps city catalogue priority and source-backed tour stops',()=>{
+ const bar={place:'Barcelona',countryCode:'ES',days:5,startDate:'2027-06-15',dayTrips:[]};
+ const city=engine.getCity('Barcelona','ES');
+ assert.deepEqual(engine.stayAttractions(bar,city,'es','','imperdibles').map(x=>x.id),['sagrada','park-guell','casa-batllo']);
+ for(const id of ['montserrat','girona']){const item=city.excursions.find(x=>x.id===id);assert.ok(item.corridor.stops.some(s=>s.priority==='core'));assert.ok(item.corridor.stops.some(s=>s.priority==='optional'));assert.ok(item.corridor.stops.every(s=>s.categories.length&&s.source.startsWith('https://')));const selection=engine.corridorSelection(bar,id,item.corridor.stops.filter(s=>s.priority==='core').map(s=>s.id));assert.ok(selection);assert.ok(engine.corridorManifest(bar,{place:item.name,corridorSelection:selection}));}
+ assert.match(plannerSource,/stayStep===1&&!st.transitOnly\)engine.mountDestinationDiscovery/);
+ assert.match(plannerSource,/onExcursionDraft:\(id,draft\)=>/);
+});
