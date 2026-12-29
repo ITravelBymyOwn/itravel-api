@@ -4,7 +4,7 @@ import { readProgressiveCatalogCards } from "./_lib/catalog-progressive-read.mjs
 import { demandEnabled, handlePublicDemand, parsePublicSearch } from "./_lib/catalog-demand-http.mjs";
 
 /*
-  ITBMO Destinations V2 — bilingual global autocomplete.
+  ITBMO Destinations V2 — global autocomplete with localized country names.
   Base source: GeoNames cities500 + alternateNamesV2 (CC BY 4.0), built offline.
   No external request is made by this endpoint.
 */
@@ -60,7 +60,10 @@ for (const [countryCode, rows] of Object.entries(DATA)) {
 }
 
 function countryLabel(code, lang="en") {
-  try { return new Intl.DisplayNames([String(lang).startsWith("es") ? "es" : "en"], { type:"region" }).of(code) || code; }
+  // GeoNames city identity remains canonical ES/EN; country names use the UI locale.
+  const base = String(lang || "en").trim().toLowerCase().split(/[-_]/)[0];
+  const locale = /^[a-z]{2,3}$/.test(base) && Intl.DisplayNames.supportedLocalesOf([base]).length ? base : "en";
+  try { return new Intl.DisplayNames([locale], { type:"region" }).of(code) || code; }
   catch (_) { return code; }
 }
 
@@ -71,7 +74,7 @@ function rankedRows(countryCode, query, lang = "en") {
   return rows.map(row=>({
     city:String(row?.[displayLang] || row?.en || row?.es || "").trim(),
     countryCode,
-    country:countryLabel(countryCode,displayLang),
+    country:countryLabel(countryCode,lang),
     region:String(row?.r?.[displayLang]||row?.r?.en||row?.r?.es||"").trim(),
     rank:matchRank(row,needle),
     tourismExtra:Number(row?.x||0),
@@ -87,7 +90,7 @@ function globalSuggestions(query, lang="en") {
   const candidates=GLOBAL_PREFIX.get(needle.slice(0,3))||[];
   for(const {countryCode,row} of candidates){
     const rank=matchRank(row,needle);if(rank>5)continue;
-    ranked.push({city:String(row?.[displayLang]||row?.en||row?.es||"").trim(),countryCode,country:countryLabel(countryCode,displayLang),region:String(row?.r?.[displayLang]||row?.r?.en||row?.r?.es||"").trim(),rank,tourismExtra:Number(row?.x||0),relevance:Number(row?.q||0),population:Number(row?.p||0)});
+    ranked.push({city:String(row?.[displayLang]||row?.en||row?.es||"").trim(),countryCode,country:countryLabel(countryCode,lang),region:String(row?.r?.[displayLang]||row?.r?.en||row?.r?.es||"").trim(),rank,tourismExtra:Number(row?.x||0),relevance:Number(row?.q||0),population:Number(row?.p||0)});
   }
   ranked.sort((a,b)=>a.rank-b.rank||((b.relevance+b.tourismExtra*90)-(a.relevance+a.tourismExtra*90))||b.population-a.population||a.city.localeCompare(b.city,displayLang,{sensitivity:"base"}));
   const seen=new Set(),results=[];
