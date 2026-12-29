@@ -1241,7 +1241,53 @@
     const matches=city.attractions.filter(item=>qid?item.source==='https://www.wikidata.org/wiki/'+qid:[item.name,...Object.values(item.labelByLanguage||{})].some(label=>norm(label)===norm(name)));
     return matches.length===1?{city,item:matches[0]}:null;
   }
-  function mountWorkingAttractions(host,{stay,lang,onChange}){
+  // Discovery before logistics: only catalog-backed destinations and genuine photos.
+  const discoveryCopy={
+    destinations:localized('Elige un destino','Choose a destination','Wähle ein Reiseziel','Choisissez une destination','Escolha um destino','Scegli una destinazione'),
+    more:localized('O busca cualquier otra ciudad','Or search for any other city','Oder suche eine andere Stadt','Ou recherchez une autre ville','Ou pesquise outra cidade','Oppure cerca un’altra città'),
+    preview:localized('Ideas para tu estancia','Ideas for your stay','Ideen für deinen Aufenthalt','Idées pour votre séjour','Ideias para a sua estadia','Idee per il tuo soggiorno'),
+    hint:localized('Después de elegir las fechas podrás añadir lugares y excursiones a tu recorrido.','Choose your dates to add places and day trips to your journey.','Wähle deine Daten, um Orte und Ausflüge hinzuzufügen.','Choisissez vos dates pour ajouter des lieux et excursions.','Escolha as datas para adicionar locais e excursões.','Scegli le date per aggiungere luoghi ed escursioni.')
+  };
+  const displayCityNames={'IS-reykjavik':'Reykjavík','ES-barcelona':'Barcelona','FI-rovaniemi':'Rovaniemi','FR-paris':'Paris','JP-kyoto':'Kyoto','PE-cusco':'Cusco'};
+  function mountDestinationCards(host,{countryCode,lang,onPick}={}){
+    if(!host||typeof onPick!=='function')return false;
+    const items=cities.filter(c=>!countryCode||c.countryCode===countryCode).slice(0,6);
+    host.replaceChildren();if(!items.length)return false;
+    const root=make('section',null,'sj-destination-picker'),grid=make('div',null,'sj-destination-grid');
+    root.append(make('h4',L(discoveryCopy.destinations,lang)),grid);
+    for(const city of items){
+      const place=displayCityNames[city.id]||city.aliases[0],entry=make('article',null,'sj-destination-card');
+      const photoItem=city.attractions.find(i=>verifiedPhoto(city,i));if(photoItem){const figure=photoFigure(city,photoItem);if(figure)entry.append(figure);}
+      let country=city.countryCode;try{country=new Intl.DisplayNames([language(lang)],{type:'region'}).of(city.countryCode)||country;}catch{}
+      const button=make('button',place+' · '+country);button.type='button';button.onclick=()=>onPick({place,countryCode:city.countryCode});
+      entry.append(button);grid.append(entry);
+    }
+    root.append(make('p',L(discoveryCopy.more,lang),'sj-note'));host.append(root);return true;
+  }
+  function mountStayDiscoveryPreview(host,{stay,lang}={}){
+    if(!host||!stay?.place||!stay.countryCode||stay.transitOnly)return false;
+    const identity=stayIdentity(stay),root=make('section',null,'sj-stay-preview'),grid=make('div',null,'sj-stay-preview-grid'),note=make('p',L(discoveryCopy.hint,lang),'sj-note');
+    root.append(make('h4',L(discoveryCopy.preview,lang)),grid,note);host.replaceChildren(root);
+    const render=()=>{
+      if(!root.isConnected||stayIdentity(stay)!==identity||stay.transitOnly)return;
+      grid.replaceChildren();
+      const city=getCity(stay.place,stay.countryCode);
+      if(city){
+        for(const item of stayAttractions(stay,city,lang).slice(0,3)){
+          const c=card(item,city,lang);if(!c.querySelector('figure'))c.prepend(make('div',L(studioCopy.noPhoto,lang),'sj-studio__no-photo'));grid.append(c);
+        }
+      }else{
+        for(const item of (workingCatalog.get(requestKey(stay))||[]).slice(0,3)){
+          const c=make('div',null,'sj-card');c.append(make('div',L(studioCopy.noPhoto,lang),'sj-studio__no-photo'),make('strong',L(item.labels,lang)||item.name));
+          const loc=language(lang),description=item.descriptions?.[loc]||item.descriptions?.[loc.split('-')[0]];
+          if(description)c.append(make('p',description));c.append(make('small',L(copy.workingCaution,lang),'sj-warning'));grid.append(c);
+        }
+      }
+      root.hidden=grid.children.length===0;
+    };
+    render();requestCity(stay).then(render);return true;
+  }
+  function mountWorkingAttractions(host,{stay,lang,onChange,studio=false}){
     if(!host||!stay||stay.transitOnly)return false;
     const identity=stayIdentity(stay),names=workingNames(stay),panel=make('details',null,'sj-panel');
     const sourceIds=new Map(Object.entries(stay.workingAttractions?.identity===identity?stay.workingAttractions?.sourceIds||{}:{}).filter(([name,id])=>names.some(n=>norm(n)===name)&&typeof id==='string'&&/^Q[1-9][0-9]*$/.test(id)));
@@ -1252,7 +1298,7 @@
     add.type='button';const count=make('p',null,'sj-note');count.setAttribute('aria-live','polite');
     const publicControls=make('div'),publicSearch=make('button',L(copy.workingPublicSearch,lang)),publicHint=make('p',L(copy.workingPublicHint,lang),'sj-note'),publicStatus=make('p',null,'sj-note');
     publicControls.hidden=true;publicSearch.type='button';publicStatus.setAttribute('role','status');publicStatus.setAttribute('aria-live','polite');publicControls.append(publicHint,publicSearch,publicStatus);
-    panel.append(input,add,publicControls,count,list,research);host.append(panel);
+    panel.append(input,add,publicControls,count,list);if(studio){research.className="sj-progressive-research";host.append(research,panel);}else{panel.append(research);host.append(panel);}
     const render=()=>{
       list.replaceChildren();count.textContent=names.length+'/15 · '+L(copy.workingLimit,lang);add.disabled=names.length>=15;
       for(const name of names){const match=workingMatch(stay,name,sourceIds.get(norm(name))),c=match?card(match.item,match.city,lang):make('div',null,'sj-card'),remove=make('button',L(copy.workingRemove,lang));remove.type='button';remove.onclick=()=>{names.splice(names.indexOf(name),1);sourceIds.delete(norm(name));save();};if(!match)c.append(make('strong',name));c.append(make('p',L(match?copy.workingUpdated:copy.workingSaved,lang),'sj-note'),remove);list.append(c);}
@@ -1277,7 +1323,7 @@
       if(!active())return;publicSearch.disabled=false;publicStatus.textContent=L(cards.length?copy.workingPublicFound:copy.workingPublicUnavailable,lang);render();
     };
     render();
-    const refresh=()=>{if(!getCity(stay.place,stay.countryCode))requestCity({place:stay.place,countryCode:stay.countryCode}).then(()=>{if(active())render();});if(panel.open)capability();};refresh();panel.addEventListener('toggle',()=>{if(panel.open)refresh();});
+    const refresh=()=>{requestCity({place:stay.place,countryCode:stay.countryCode}).then(()=>{if(active())render();});if(panel.open)capability();};refresh();panel.addEventListener('toggle',()=>{if(panel.open)refresh();});
     return true;
   }
   const routeTextFields=['mustDo','lodgingText','reservations','avoid','notes'];
@@ -1594,7 +1640,7 @@
     mountRoutePreferences(panels.get('places'),{stay,lang,studio:true,onChange:selection=>{onAttractions?.(selection);updateTray();}});
     mountExcursions(panels.get('trips'),{stay,nextStay,otherStays,lang,onSelect:onExcursion});
     const manual=make('button',L(studioCopy.manualTrip,lang));manual.type='button';manual.className='sj-studio__add';manual.disabled=new Set((stay.dayTrips||[]).map(t=>Number(t.day))).size>=Number(stay.days);manual.onclick=onManualExcursion;panels.get('trips').append(manual);
-    panels.get('places').append(workingHost);mountWorkingAttractions(workingHost,{stay,lang,onChange:selection=>{onWorking?.(selection);updateTray();}});
+    panels.get('places').append(workingHost);mountWorkingAttractions(workingHost,{stay,lang,studio:true,onChange:selection=>{onWorking?.(selection);updateTray();}});
     mountLodgingStudio(panels.get('lodging'),{stay,lang,otherStays,onChange:details=>{onPreferences?.(details);updateTray();}});
     mountRouteDetails(panels.get('preferences'),{stay,lang,includeLodging:false,onChange:onPreferences});
     for(const panel of [panels.get('custom'),panels.get('preferences')]){const details=panel.querySelector('details');if(details)details.open=true;}
@@ -1607,5 +1653,5 @@
     const render=()=>{list.replaceChildren();for(const item of stayAttractions(stay,city,lang,search.value,filter.value)){const c=card(item,city,lang);if(item.conditional)c.append(make('small',L(copy.conditional,lang),'sj-warning'));const label=make('label'),box=make('input');box.type='checkbox';box.checked=mustDo.value.split(/\n/).some(x=>norm(x)===norm(item.name));label.append(box,document.createTextNode(' '+L(copy.select,lang)+' '+item.name));box.onchange=()=>{const rows=mustDo.value.split(/\n/);if(box.checked){if(!rows.some(x=>norm(x)===norm(item.name)))mustDo.value=[mustDo.value.trim(),item.name].filter(Boolean).join('\n');}else mustDo.value=rows.filter(x=>norm(x)!==norm(item.name)).join('\n');mustDo.dispatchEvent(new Event('input',{bubbles:true}));};c.append(label);list.append(c);}};search.oninput=render;filter.onchange=render;render();panel.append(make('p',L(copy.manual,lang),'sj-note'));
     if(lodgingText&&lodgingChoice){panel.append(make('h4',L(copy.stays,lang)));const areas=make('div',null,'sj-grid');for(const item of city.areas){const c=card(item,city,lang),b=make('button',L(copy.select,lang));b.type='button';b.onclick=()=>{if(lodgingText.value.trim()&&lodgingText.value.trim()!==item.name)return; if(['hotel','address'].includes(lodgingChoice.value))return;lodgingChoice.value='area';lodgingText.value=item.name;lodgingText.dispatchEvent(new Event('input',{bubbles:true}));};c.append(b);areas.append(c);}panel.append(areas);}freeGuide(panel,city,lang);return true;
   }
-  return Object.freeze({mountJourneyStudio,mountLodgingStudio,lodgingSelection,lodgingDraftUpdate,repeatedLodgingStays,confirmedStayLodging,mountRepeatedLodging,parseLodgingLocation,lodgingCoordinateAnchor,studioSelections,studioItineraryDays,removeStudioPlace,installStudioWorkspace,LANGS,categoryIds,itemCategories,categoryOptions,cities,getCity,season,eligibleDays,reservationDates,visibleItems,stayAttractions,routeSelection,routeMustDo,workingNames,workingMatch,mountWorkingAttractions,routeDraft,routePreferenceSeed,mergeRoutePreferenceSeed,mountRouteDetails,attractionCapacity,mountRoutePreferences,mountExcursions,mountSavedCorridor,corridorSelection,corridorManifest,corridorCoverage,corridorVisitEstimate,corridorVisitBudget,corridorBudget,corridorDayWindow,corridorReviewMessage,corridorExecutionPlan,corridorPreflight,corridorTimeline,corridorOptimize,corridorEvidenceRequest,corridorEvaluateEvidence,mountCorridorReview,mountPreferences,verifiedPhoto,photoManifest,catalogPhotoQueue,registerCity,L});
+  return Object.freeze({mountJourneyStudio,mountDestinationCards,mountStayDiscoveryPreview,mountLodgingStudio,lodgingSelection,lodgingDraftUpdate,repeatedLodgingStays,confirmedStayLodging,mountRepeatedLodging,parseLodgingLocation,lodgingCoordinateAnchor,studioSelections,studioItineraryDays,removeStudioPlace,installStudioWorkspace,LANGS,categoryIds,itemCategories,categoryOptions,cities,getCity,season,eligibleDays,reservationDates,visibleItems,stayAttractions,routeSelection,routeMustDo,workingNames,workingMatch,mountWorkingAttractions,routeDraft,routePreferenceSeed,mergeRoutePreferenceSeed,mountRouteDetails,attractionCapacity,mountRoutePreferences,mountExcursions,mountSavedCorridor,corridorSelection,corridorManifest,corridorCoverage,corridorVisitEstimate,corridorVisitBudget,corridorBudget,corridorDayWindow,corridorReviewMessage,corridorExecutionPlan,corridorPreflight,corridorTimeline,corridorOptimize,corridorEvidenceRequest,corridorEvaluateEvidence,mountCorridorReview,mountPreferences,verifiedPhoto,photoManifest,catalogPhotoQueue,registerCity,L});
 });

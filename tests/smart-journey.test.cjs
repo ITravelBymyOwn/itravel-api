@@ -1027,3 +1027,24 @@ test('provisional source location creates only fixed-host map links in all six l
  for(const bad of [{...c,fieldStates:{}},{...c,coordinateReference:{lat:91,lon:12}},{...c,coordinateReference:{lat:'41',lon:12}},{...c,coordinateReference:{lat:0,lon:0}}])assert.equal(api.discoveryMapUrl(bad),'');
  assert.match(code,/sourceMap:localized\('Ubicación de referencia','Reference location','Referenzstandort','Localisation indicative','Localização de referência','Posizione indicativa'\)/);
 });
+
+test('destination discovery offers real country-scoped cards and returns exact identity on selection',()=>{
+ const old=global.document;
+ class El {constructor(tag){this.tag=tag;this.children=[];this.textContent='';}append(...xs){this.children.push(...xs);}replaceChildren(...xs){this.children=xs;}setAttribute(){}}
+ global.document={createElement:t=>new El(t),createTextNode:t=>t};
+ const walk=(e,tag)=>[...(e.tag===tag?[e]:[]),...e.children.flatMap(x=>x&&typeof x==='object'?walk(x,tag):[])];
+ try {
+   const host=new El('div'),choices=[];
+   assert.equal(engine.mountDestinationCards(host,{countryCode:'IS',lang:'es',onPick:x=>choices.push(x)}),true);
+   assert.equal(walk(host,'button').length,1);assert.match(walk(host,'button')[0].textContent,/Reykjavík/);
+   walk(host,'button')[0].onclick();assert.deepEqual(choices,[{place:'Reykjavík',countryCode:'IS'}]);
+   assert.equal(engine.mountDestinationCards(host,{countryCode:'ZZ',lang:'es',onPick(){}}),false);
+   assert.equal(host.children.length,0);
+ }finally{global.document=old;}
+});
+test('arrival uses a single native date field; boundary-only cards stay separate from sightseeing',()=>{
+ assert.match(plannerSource,/const dateField=.*<input type="date"/);
+ assert.doesNotMatch(plannerSource,/class="gj-date__label"/);
+ assert.match(plannerSource,/data-stay-destinations/);assert.match(plannerSource,/data-stay-preview/);
+ assert.match(plannerSource,/data-return-home/);assert.match(plannerSource,/gj-boundary-endpoints/);
+});

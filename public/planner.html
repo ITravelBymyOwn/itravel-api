@@ -50,23 +50,52 @@
   </style>
 <link rel="stylesheet" href="/assets/css/itbmo-price-display.css?v=1">
   <link rel="stylesheet" href="/assets/css/itbmo-admin.css?v=1">
-<style>
-  .gj-date { position: relative; display: block; min-width: 0; }
-  .gj-date input { width: 100%; }
-  .gj-date input:not(:focus)::-webkit-datetime-edit { opacity: 0; }
-  .gj-date__label {
-    position: absolute;
-    inset-inline: 14px 42px;
-    top: 50%;
-    transform: translateY(-50%);
-    pointer-events: none;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .gj-date:focus-within .gj-date__label { visibility: hidden; }
-  @supports not selector(input::-webkit-datetime-edit) {
-    .gj-date__label { display: none; }
+<style id="itbmo-stay-discovery">
+  /* Native date control: no overlay text competing with the mobile picker. */
+  .guided-journey .gj-focus .gj-form { align-items:start; }
+  .guided-journey .gj-focus .gj-form > label { align-content:start; min-width:0; }
+  .guided-journey .gj-focus input[type="date"] { width:100%; min-width:0; color:inherit; }
+  .guided-journey .gj-focus input[type="date"]::-webkit-datetime-edit { opacity:1; }
+  .guided-journey .gj-stay-discovery-form > [role="group"],
+  .guided-journey .gj-stay-discovery-form > [data-stay-destinations],
+  .guided-journey .gj-stay-discovery-form > [data-stay-preview] { grid-column:1/-1; min-width:0; }
+  .gj-stay-discovery-form [role="group"] .gj-choice-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+  .guided-journey .gj-stay-discovery-form [role="group"] .gj-choice { display:flex; flex-direction:column; align-items:flex-start; text-align:left; justify-content:flex-start; gap:4px; min-height:92px; padding:14px; }
+  .guided-journey .gj-stay-discovery-form [role="group"] .gj-choice b,
+  .guided-journey .gj-stay-discovery-form [role="group"] .gj-choice small { width:100%; line-height:1.35; }
+  .guided-journey .gj-stay-logistics { grid-column:1/-1; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; align-items:start; }
+  .guided-journey .gj-stay-logistics[hidden],.guided-journey [data-gj-next][hidden] { display:none!important; }
+  .guided-journey .gj-stay-logistics > label { align-content:start; min-width:0; }
+  .guided-journey .gj-stay-logistics > [role="group"] { grid-column:1/-1; }
+  .gj-duration-picks { display:flex; flex-wrap:wrap; gap:6px; margin:4px 0; }
+  .gj-duration-picks button { min-width:42px; min-height:42px; border-radius:11px; border:1px solid #c5dbe4; background:white; color:#104b64; font-weight:800; }
+  .gj-duration-picks button[aria-pressed="true"] { background:#126581; color:white; border-color:#126581; }
+  .sj-destination-picker,.sj-stay-preview { margin:0 0 8px; }
+  .sj-destination-picker h4,.sj-stay-preview h4 { margin:0 0 9px; font-size:1.04rem; color:#0d3449; }
+  .sj-destination-grid,.sj-stay-preview-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; }
+  .sj-destination-card,.sj-stay-preview-grid .sj-card { display:flex; flex-direction:column; min-width:0; gap:6px; background:#fff; border:1px solid #d5e4eb; border-radius:15px; padding:9px; overflow:hidden; }
+  .sj-destination-card figure,.sj-stay-preview-grid figure { margin:0; }
+  .sj-destination-card img,.sj-stay-preview-grid img { width:100%; aspect-ratio:16/10; object-fit:cover; border-radius:10px; }
+  .sj-destination-card figcaption,.sj-stay-preview-grid figcaption { font-size:.65rem; line-height:1.2; overflow-wrap:anywhere; }
+  .sj-destination-card button { width:100%; text-align:left; border:0; border-radius:10px; padding:10px 8px; background:#e9f5f7; color:#104b64; font-weight:800; min-height:44px; cursor:pointer; }
+  .sj-stay-preview-grid .sj-card p { margin:0; font-size:.82rem; }
+  .sj-stay-preview-grid .sj-card strong { font-size:.9rem; }
+  .sj-stay-preview-grid .sj-card small { font-size:.72rem; }
+  .sj-stay-preview-grid .sj-studio__no-photo { background:#e8f0f3; color:#496678; padding:12px; border-radius:10px; min-height:48px; display:grid; place-items:center; font-size:.78rem; }
+  .sj-progressive-research { display:block; margin-top:14px; }
+  .sj-progressive-research:empty { display:none; }
+  .guided-journey .gj-boundary-choices .gj-choice { display:flex; flex-direction:column; align-items:flex-start; text-align:left; justify-content:center; min-height:76px; gap:5px; }
+  .guided-journey .gj-boundary-card { border:1px solid #b7d7e4; background:#edf7fa; }
+  .guided-journey .gj-boundary-endpoints { display:flex; flex-wrap:wrap; align-items:center; gap:5px; margin:5px 0; }
+  .guided-journey .gj-boundary-endpoints strong { padding:5px 7px; border-radius:7px; background:#fff; border:1px solid #c6e0e8; font-size:.8rem; color:#104b64; overflow-wrap:anywhere; }
+  @media(max-width:600px){
+    .guided-journey .gj-stay-discovery-form,.guided-journey .gj-stay-logistics { grid-template-columns:minmax(0,1fr); gap:13px; }
+    .sj-destination-grid,.sj-stay-preview-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; }
+    .sj-stay-preview-grid { grid-template-columns:repeat(3,minmax(156px,1fr)); overflow-x:auto; scroll-snap-type:x proximity; padding-bottom:6px; }
+    .sj-stay-preview-grid .sj-card { scroll-snap-align:start; }
+    .guided-journey .gj-stay-discovery-form [role="group"] .gj-choice { min-height:88px; padding:11px; }
+    .guided-journey .gj-stay-discovery-form [role="group"] .gj-choice small { font-size:.78rem; }
+    .guided-journey .gj-focus input[type="date"] { max-width:100%; }
   }
 </style>
 </head>
@@ -1262,8 +1291,8 @@
 <script src="/assets/js/itbmo-public-price.js?v=6"></script>
 <script src="./assets/js/itbmo-creator-code.js?v=5"></script>
 <link rel="stylesheet" href="/assets/css/itbmo-smart-journey.css?v=1">
-<script src="/assets/js/itbmo-smart-journey.js?v=14"></script>
-<script src="./planner.js?v=375"></script>
+<script src="/assets/js/itbmo-smart-journey.js?v=15"></script>
+<script src="./planner.js?v=376"></script>
 <script src="./planner-v298.js?v=300"></script>
 <script src="./assets/js/itbmo-platform.js?v=333"></script>
  
