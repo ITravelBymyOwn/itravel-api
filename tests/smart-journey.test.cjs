@@ -726,8 +726,8 @@ test('studio removal handles unknown researched city with saved identity and man
  const s={place:'Example town',countryCode:'IS',smartJourney:{cityId:'IS-example-town',attractionIds:['a','b'],attractionNames:[{id:'a',name:'Museum'},{id:'b',name:'Park'}]},workingAttractions:{identity:'IS:example town',names:['Museum']}};
  const p=engine.removeStudioPlace(s,'Museum');assert.deepEqual(p.smartJourney.attractionIds,['b']);assert.equal(engine.studioSelections({...s,...p}).places[0].name,'Park');
 });
-test('studio layout, quick destination access and selected itinerary tools are preview opt-in',()=>{
- assert.match(plannerSource,/const studioEnabled=new URLSearchParams\(location.search\).get\('smartjourney'\)==='1'/);
+test('studio layout, quick destination access and selected itinerary tools are enabled by default',()=>{
+ assert.match(plannerSource,/const studioEnabled=new URLSearchParams\(location.search\).get\('smartjourney'\)!=='0'/);
  assert.match(plannerSource,/if\(studioEnabled\)window.ITBMOSmartJourney.installStudioWorkspace\(overlay\)/);
  assert.match(plannerSource,/studioEnabled&&!st.transitOnly&&st.startDate&&st.countryCode&&\['decision','review'\]\.includes\(phase\)\?'data-story-open':'data-story-edit'/);
  assert.match(plannerSource,/excursionControls:studioEnabled\?studioHost.querySelector\('\.gj-existing'\):null/);
@@ -1036,7 +1036,7 @@ test('destination discovery offers real country-scoped cards and returns exact i
  try {
    const host=new El('div'),choices=[];
    assert.equal(engine.mountDestinationCards(host,{countryCode:'IS',lang:'es',onPick:x=>choices.push(x)}),true);
-   assert.equal(walk(host,'button').length,1);assert.match(walk(host,'button')[0].textContent,/Reykjavík/);
+   assert.equal(walk(host,'button').length,1);assert.match(walk(walk(host,'button')[0],'strong')[0].textContent,/Reykjavík/);
    walk(host,'button')[0].onclick();assert.deepEqual(choices,[{place:'Reykjavík',countryCode:'IS'}]);
    assert.equal(engine.mountDestinationCards(host,{countryCode:'ZZ',lang:'es',onPick(){}}),false);
    assert.equal(host.children.length,0);
@@ -1047,4 +1047,14 @@ test('arrival uses a single native date field; boundary-only cards stay separate
  assert.doesNotMatch(plannerSource,/class="gj-date__label"/);
  assert.match(plannerSource,/data-stay-destinations/);assert.match(plannerSource,/data-stay-preview/);
  assert.match(plannerSource,/data-return-home/);assert.match(plannerSource,/gj-boundary-endpoints/);
+});
+
+test('visual planner entry is anonymous, registration gates only validated checkout review',()=>{
+ const launch=plannerSource.slice(plannerSource.lastIndexOf("qs('#build-guided-journey')?.addEventListener"));
+ assert.match(launch,/openTripStoryBuilder\(\)/);assert.doesNotMatch(launch.slice(0,200),/openAccountDialog/);
+ assert.match(plannerSource,/saveBuilderSession\(\);_rememberJourneyCheckoutAuth_\(\);minimize\(\)/);
+ assert.match(plannerSource,/_resumeJourneyAfterCheckoutAuth_\(\)\) return/);
+ assert.match(plannerSource,/if\(!currentUser\?\.is_registered\|\|currentUser.registration_pending\|\|!getStoredSessionToken\(\)\)/);
+ assert.match(plannerSource,/stayStep=1;persist\(\);render\(\)/);
+ assert.match(plannerSource,/toggle\(date,stayStep===2\);toggle\(purpose,stayStep===1\);toggle\(days,stayStep===3\)/);
 });

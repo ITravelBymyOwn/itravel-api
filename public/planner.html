@@ -97,6 +97,33 @@
     .guided-journey .gj-stay-discovery-form [role="group"] .gj-choice small { font-size:.78rem; }
     .guided-journey .gj-focus input[type="date"] { max-width:100%; }
   }
+
+  /* Journey atelier: visual-first, one decision per screen, responsive. */
+  .itbmo-route-studio [hidden],#account-guest-toggle[hidden]{display:none!important}
+  .itbmo-route-studio .guided-journey__active{background:radial-gradient(ellipse at 10% 0%,#e0f1f3 0%,transparent 55%),#f7fafb!important}
+  .itbmo-route-studio .gj-focus{max-width:980px!important}
+  .itbmo-route-studio .gj-focus h3{font-size:clamp(29px,4vw,47px)!important;letter-spacing:-.045em;line-height:1.04!important;color:#0b3148!important}
+  .itbmo-route-studio .gj-focus__eyebrow{letter-spacing:.13em;color:#087b8c!important;font-size:11px!important}
+  .itbmo-route-studio .gj-mini-progress{display:flex;gap:5px;margin:12px 0 17px;max-width:190px;height:4px}
+  .itbmo-route-studio .gj-mini-progress span{flex:1;background:#d3e2e8;border-radius:4px}.itbmo-route-studio .gj-mini-progress .done{background:#087d8e}
+  .itbmo-route-studio .gj-world-search{grid-column:1/-1;display:grid;gap:8px;min-width:0}
+  .itbmo-route-studio .gj-world-search input{width:100%;min-height:56px!important;border-radius:18px!important;background:white!important;border:1px solid #9dbecb!important;padding:14px 18px!important;font-size:16px!important;box-shadow:0 6px 22px #0f395510}
+  .itbmo-route-studio .gj-world-results{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.itbmo-route-studio .gj-world-results:empty{display:none}
+  .itbmo-route-studio .gj-world-result{display:flex;flex-direction:column;text-align:left;gap:4px;border:1px solid #c5dce3;padding:16px;border-radius:14px;background:white;color:#0d354b;cursor:pointer;min-height:58px}.itbmo-route-studio .gj-world-result small{color:#52717c}
+  .itbmo-route-studio .gj-manual-link{border:0;background:none;color:#14677d;text-align:left;padding:5px 0;font-weight:600;cursor:pointer}
+  .itbmo-route-studio .sj-destination-grid{gap:14px}.itbmo-route-studio .sj-destination-card{position:relative;padding:0!important;border-radius:19px!important;border:0!important;box-shadow:0 7px 22px #133e5520;background:#fff!important;gap:0;min-height:178px}
+  .itbmo-route-studio .sj-destination-card img,.itbmo-route-studio .sj-destination-art{aspect-ratio:16/10;width:100%;min-height:105px;object-fit:cover;border-radius:0!important;display:grid;place-items:center;background:linear-gradient(145deg,#173e54,#177d8c);color:#e4f6f7;font-size:46px}
+  .itbmo-route-studio .sj-destination-card figcaption{padding:4px 8px;max-height:30px;overflow:auto;color:#496675}
+  .itbmo-route-studio .sj-destination-card .sj-destination-select{position:relative;display:grid;gap:2px;background:#fff!important;border-radius:0!important;padding:12px 35px 13px 13px!important;min-height:66px;flex:1;color:#0a3449!important}.itbmo-route-studio .sj-destination-select strong{font-size:clamp(16px,2.4vw,23px);line-height:1.1}.itbmo-route-studio .sj-destination-select small{font-weight:500;color:#597482}.itbmo-route-studio .sj-destination-arrow{position:absolute;right:13px;top:17px;font-size:19px;color:#0a7d8c}
+  .itbmo-route-studio .gj-destination-context{grid-column:1/-1;color:#134c62;border-radius:14px;background:#dfeff2;border:1px solid #c7dfe4;padding:13px 15px;font-weight:700}
+  .itbmo-route-studio .gj-stay-logistics{grid-template-columns:1fr!important}.itbmo-route-studio .gj-stay-logistics>label{max-width:640px;width:100%;padding:20px;background:#fff;border-radius:19px;border:1px solid #d5e5ea;box-shadow:0 7px 25px #123e5010}
+  .itbmo-route-studio .gj-stay-logistics select,.itbmo-route-studio .gj-stay-logistics input{min-height:54px!important;font-size:16px!important}
+  .itbmo-route-studio .gj-choice{border-radius:19px!important;border:1px solid #c9dee6!important;box-shadow:0 6px 20px #143f5110;background:#fff!important;color:#143c52!important;min-height:96px!important;padding:18px!important;transition:box-shadow .15s,transform .15s}
+  .itbmo-route-studio .gj-choice:hover{border-color:#0a8290!important;box-shadow:0 9px 24px #117c8c20}.itbmo-route-studio .gj-choice.is-selected,.itbmo-route-studio .gj-choice[aria-pressed=true]{border:2px solid #0b8491!important;background:#e7f6f7!important}
+  .itbmo-route-studio .gj-choice[data-tr-mode]::before,.itbmo-route-studio .gj-choice[data-stay-purpose]::before,.itbmo-route-studio .gj-boundary-choices .gj-choice::before{display:block;color:#0b8291;font-size:24px;line-height:1.1;margin-bottom:7px;content:'✦'}
+  .itbmo-route-studio .gj-choice[data-tr-mode=group]::before{content:'◎'}.itbmo-route-studio .gj-choice[data-stay-purpose=transit]::before{content:'⇢'}.itbmo-route-studio .gj-choice[data-stay-purpose=sleep_only]::before{content:'☾'}.itbmo-route-studio .gj-choice[data-stay-purpose=short_visit]::before{content:'◷'}
+  .itbmo-route-studio .gj-focus__actions{margin-top:20px!important}.itbmo-route-studio .gj-primary{border-radius:14px!important;min-height:51px!important;background:linear-gradient(110deg,#0b6587,#0899ad)!important;box-shadow:0 8px 20px #087c9b30!important}
+  @media(max-width:800px){.itbmo-route-studio .guided-journey__active{padding:18px 16px 26px!important}.itbmo-route-studio .guided-journey__top{padding:10px 16px!important}.itbmo-route-studio .guided-journey__progress{padding:8px 16px!important}.itbmo-route-studio .gj-world-results{grid-template-columns:1fr}.itbmo-route-studio .sj-destination-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.itbmo-route-studio .sj-destination-card{min-height:155px}.itbmo-route-studio .gj-focus__actions{position:sticky;bottom:-1px;z-index:5;background:#f7fafbf5;padding:10px 0 4px;box-shadow:0 -8px 15px #f7fafb}.itbmo-route-studio .gj-choice{padding:14px!important;min-height:100px!important}.itbmo-route-studio .gj-focus__content{gap:12px!important}.itbmo-route-studio .gj-choice-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
 </style>
 </head>
 <body>
@@ -1291,8 +1318,8 @@
 <script src="/assets/js/itbmo-public-price.js?v=6"></script>
 <script src="./assets/js/itbmo-creator-code.js?v=5"></script>
 <link rel="stylesheet" href="/assets/css/itbmo-smart-journey.css?v=1">
-<script src="/assets/js/itbmo-smart-journey.js?v=15"></script>
-<script src="./planner.js?v=376"></script>
+<script src="/assets/js/itbmo-smart-journey.js?v=16"></script>
+<script src="./planner.js?v=377"></script>
 <script src="./planner-v298.js?v=300"></script>
 <script src="./assets/js/itbmo-platform.js?v=333"></script>
  

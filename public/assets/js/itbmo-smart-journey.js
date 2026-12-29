@@ -1257,9 +1257,10 @@
     root.append(make('h4',L(discoveryCopy.destinations,lang)),grid);
     for(const city of items){
       const place=displayCityNames[city.id]||city.aliases[0],entry=make('article',null,'sj-destination-card');
-      const photoItem=city.attractions.find(i=>verifiedPhoto(city,i));if(photoItem){const figure=photoFigure(city,photoItem);if(figure)entry.append(figure);}
+      const photoItem=city.attractions.find(i=>verifiedPhoto(city,i)),figure=photoItem?photoFigure(city,photoItem):null;if(figure)entry.append(figure);
       let country=city.countryCode;try{country=new Intl.DisplayNames([language(lang)],{type:'region'}).of(city.countryCode)||country;}catch{}
-      const button=make('button',place+' · '+country);button.type='button';button.onclick=()=>onPick({place,countryCode:city.countryCode});
+      const button=make('button',null,'sj-destination-select');button.type='button';button.append(make('strong',place),make('small',country),make('span','↗','sj-destination-arrow'));button.onclick=()=>onPick({place,countryCode:city.countryCode});
+      if(!figure){const fallback=make('div',null,'sj-destination-art');fallback.setAttribute('aria-hidden','true');fallback.append(make('span','✦'));entry.append(fallback);}
       entry.append(button);grid.append(entry);
     }
     root.append(make('p',L(discoveryCopy.more,lang),'sj-note'));host.append(root);return true;
