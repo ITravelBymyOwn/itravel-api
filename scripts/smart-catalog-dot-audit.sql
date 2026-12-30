@@ -100,11 +100,25 @@ published_language_gaps as (
  or exists(select 1 from unnest(array['transport','season','lodging']) g where nullif(payload->'guidance'->g->>lang,'') is null))
  group by lang
 ),
+expected_jobs(jobname,schedule,max_age) as (values
+ ('itbmo-smart-catalog-qa-v2','*/5 * * * *',interval '15 minutes'),
+ ('itbmo-smart-catalog-language-qa','12,42 * * * *',interval '75 minutes'),
+ ('itbmo-smart-catalog-operational-qa','8,38 * * * *',interval '75 minutes'),
+ ('itbmo-smart-catalog-photo-prepare-qa','2,17,32,47 * * * *',interval '45 minutes'),
+ ('itbmo-smart-catalog-official-source-qa','23 3 * * *',interval '26 hours'),
+ ('itbmo-smart-catalog-structured-profile-qa','23 4 * * *',interval '26 hours')
+),
 jobs as (
- select j.jobname,j.active,j.schedule,
+ select coalesce(e.jobname,j.jobname) jobname,coalesce(j.active,false) active,j.schedule,e.schedule expected_schedule,e.max_age,
+ (select count(*) from cron.job_run_details d where d.jobid=j.jobid and d.start_time>now()-interval '24 hours' and d.status='succeeded') successful_dispatches_24h,
  (select max(d.start_time) from cron.job_run_details d where d.jobid=j.jobid and d.status='succeeded') last_dispatch_success,
  (select count(*) from cron.job_run_details d where d.jobid=j.jobid and d.start_time>now()-interval '24 hours' and d.status='failed') failed_dispatches_24h
- from cron.job j where j.jobname like 'itbmo-smart-catalog%'
+ from expected_jobs e full join cron.job j using(jobname) where e.jobname is not null or j.jobname like 'itbmo-smart-catalog%'
+),
+projection as (
+ select count(*) cards,count(distinct city_id) cities,count(*)-count(distinct (city_id,source_qid)) duplicates,
+ count(*) filter(where jsonb_typeof(card->'photo')='object') cards_with_photo
+ from public.smart_catalog_progressive_cards_v1
 ),
 storage_usage as (select count(*) objects,coalesce(sum((metadata->>'size')::bigint),0) bytes from storage.objects where bucket_id='itbmo-smart-catalog-photo-qa')
 select jsonb_build_object(
@@ -134,7 +148,8 @@ select jsonb_build_object(
  'photo_statuses',(select jsonb_object_agg(status,n) from photo_counts),
  'draft_photo_evidence',(select jsonb_build_object('candidates_with_filename',count(*) filter(where nullif(item->>'photoCandidate','') is not null),'with_photo_metadata',count(*) filter(where jsonb_typeof(item->'photoEvidence')='object'),'license_and_author_signals',count(*) filter(where nullif(item->'photoEvidence'->>'licenseUrl','') is not null and nullif(item->'photoEvidence'->>'authorMetadata','') is not null),'ready',count(*) filter(where item->'photoEvidence'->>'status'='ready')) from review_photo_candidates),
  'control',(select to_jsonb(control) from control),
- 'cron_dispatch',(select jsonb_agg(to_jsonb(jobs)) from jobs),
+ 'cron_dispatch',(select jsonb_agg(to_jsonb(jobs) order by jobname) from jobs),
+ 'progressive_projection',(select to_jsonb(projection) from projection),
  'language_coverage',(select jsonb_agg(to_jsonb(language_coverage) order by lang) from language_coverage),
  'published_language_gaps',(select coalesce(jsonb_agg(to_jsonb(published_language_gaps)),'[]'::jsonb) from published_language_gaps),
  'languages_pending_refresh',(select count(*) from review,control where not(to_jsonb(catalog_languages) <@ coalesce(nullif(payload->'requestedLanguages','null'::jsonb),'[]'::jsonb))),
@@ -213,10 +228,17 @@ select jsonb_build_object(
  'alerts',jsonb_build_object(
   'refill_queue',(select eligible<300 from queue_coverage),
   'below_operating_target',(select eligible<450 from queue_coverage),
-  'missing_or_disabled_cron',(select count(*) from jobs where active)<6 or exists(select 1 from jobs where not active),
+  'missing_or_disabled_cron',(select count(*) from jobs where expected_schedule is not null and active)<6,
+  'cron_unexpected_job',exists(select 1 from jobs where expected_schedule is null),
+  'cron_schedule_mismatch',exists(select 1 from jobs where expected_schedule is not null and schedule is distinct from expected_schedule),
+  'cron_dispatch_stale',exists(select 1 from jobs where max_age is not null and (last_dispatch_success is null or last_dispatch_success<now()-max_age)),
+  'projection_duplicate_cards',(select duplicates>0 from projection),
+  'photos_not_reaching_projection',(select cards>0 and cards_with_photo=0 from projection),
+  'photo_review_backlog',(select coalesce((select n from photo_counts where status='quality_review'),0)>coalesce((select n from photo_counts where status='ready'),0)),
   'cron_dispatch_failures',(select coalesce(sum(failed_dispatches_24h),0) from jobs)>0,
-  'city_claim_stale',coalesce((select budget_day=current_date and attempts_today<effective_city_daily_limit and (last_city_claim_at is null or last_city_claim_at<now()-interval '60 minutes') from control),false),
+  'city_claim_stale',coalesce((select budget_day=(now() at time zone 'UTC')::date and attempts_today<effective_city_daily_limit and (last_city_claim_at is null or last_city_claim_at<now()-interval '60 minutes') from control),false),
   'photo_research_no_pending_jobs',not exists(select 1 from public.smart_catalog_photo_queue where status='pending' and attempts<3),
   'photo_preparation_no_ready_work',not exists(select 1 from public.smart_catalog_photo_queue q left join public.smart_catalog_photo_prepared p using(city_id,item_id) where q.status='ready' and p.state is distinct from 'prepared'),
-  'photo_storage_over_internal_64MiB',(select bytes>=64*1024*1024 from storage_usage))
+  'photo_storage_over_internal_64MiB',(select bytes>=64*1024*1024 from storage_usage),
+  'photo_storage_over_configured_limit',coalesce((select bytes>=max_storage_bytes from storage_usage cross join public.smart_catalog_photo_prepare_control where id),false))
 ) audit;
