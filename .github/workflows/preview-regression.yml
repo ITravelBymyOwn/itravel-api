@@ -25,6 +25,11 @@ jobs:
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '24'
+      - name: Install pinned image-test dependency
+        run: |
+          python -m venv "$RUNNER_TEMP/itbmo-test-python"
+          "$RUNNER_TEMP/itbmo-test-python/bin/python" -m pip install --only-binary=:all: Pillow==13.0.0
+          echo "$RUNNER_TEMP/itbmo-test-python/bin" >> "$GITHUB_PATH"
       - name: Offline regression suite
         run: >-
           node --test
