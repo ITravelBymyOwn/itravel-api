@@ -4,6 +4,7 @@ import { creatorPortal, isCreatorPreview, isCreatorSandbox } from './_lib/creato
 import { canOperateCreatorPayouts, creatorPayoutAction, runSandboxCreatorSettlement } from './_lib/creator-payouts.js';
 import { getPromotionReservation, consumePromotion, findConsumedPromoEntitlement, promoCodeForRedemption, commercePricing } from './_lib/promo-engine.js';
 import crypto from "crypto";
+import { checkoutMarketingSnapshot } from './_lib/checkout-attribution.mjs';
 import { paypalId, verificationPayload, refundCaptureId, verifiedOrderCapture, adjustmentPatch, canCapturePayPal } from "./_lib/paypal-webhook.mjs";
 import { CREEM_BRANCH, checkoutMatches, confirmCreemTransaction, creemConfig, creemId,
   creemRequest, creemTransactionId, hostedCheckout, matchesProduct, verifyCreemSignature } from './_lib/creem-checkout.mjs';
@@ -314,9 +315,11 @@ async function createPaymentRow({
   offer,
   providerOrderId = null,
   status = "pending",
-  checkoutMetadata = {}
+  checkoutMetadata = {},
+  attributionInput = {}
 }) {
   const id = uuid();
+  const marketingAttribution = await checkoutMarketingSnapshot(supabaseFetch,session,attributionInput);
 
   const rows = await supabaseFetch("/payments", {
     method: "POST",
@@ -335,6 +338,7 @@ async function createPaymentRow({
       promotion_code: offer.promotionCode,
       metadata: {
         ...checkoutMetadata,
+        marketing_attribution: marketingAttribution,
         source: "planner",
         product: "itbmo_premium_journey",
         paypal_env: provider === "paypal" ? PAYPAL_ENV : null,
@@ -630,7 +634,7 @@ async function handleCreemCheckout(res, body, session, action) {
   if (!matchesProduct(product, productId, cents, configuredCreem.mode)) return checkoutConflict(res, 'CREEM_OFFER_UNAVAILABLE');
 
   const payment = await createPaymentRow({
-    session, trip, provider:'creem', offer,
+    session, trip, provider:'creem', offer, attributionInput:body,
     checkoutMetadata:{ checkout_managed:true, provider_environment:configuredCreem.environment,
       billing_country:country, creem_product_id:productId }
   });
@@ -802,7 +806,7 @@ async function handlePaddleCheckout(res, body, session, action) {
     }
   }
   const payment = await createPaymentRow({
-    session, trip, provider: 'paddle', offer,
+    session, trip, provider: 'paddle', offer, attributionInput:body,
     checkoutMetadata: { checkout_managed: true, provider_environment: 'sandbox', billing_country: country }
   });
   // A timed-out create may have succeeded. Keep the attempt reserved for reconciliation.
@@ -957,6 +961,7 @@ async function handlePayPalCreateOrder(res, body, session) {
     trip,
     provider: "paypal",
     offer,
+    attributionInput:body,
     checkoutMetadata: (managedCheckout || creemManagedRouting) ? {
       checkout_managed: true, billing_country: "CR",
       ...(domesticTax ? { tax_country:"CR", tax_rate:domesticTax.rate, tax_inclusive:true,

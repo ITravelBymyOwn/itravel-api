@@ -15990,6 +15990,20 @@ function closeCheckoutModal(){
 }
 
 async function paymentApi(payload){
+  // Freeze only an authenticated, server-synchronized marketing identifier
+  // on a new payment attempt; never send browser-provided commission data.
+  if(['paypal_create_order','creem_create','paddle_create'].includes(payload?.action)){
+    const foundation=window.ITBMOFoundation;
+    const before=foundation?.getAttribution?.();
+    if(before?.first_touch||before?.last_touch){
+      let timer;
+      try{await Promise.race([foundation.syncAttribution(),new Promise(resolve=>{timer=setTimeout(resolve,1500);})]);}
+      catch(_){}finally{clearTimeout(timer);}
+      if(getStoredSessionToken()!==payload.session_token || currentTripId!==payload.trip_id)throw new Error('CHECKOUT_TRIP_CHANGED');
+      const current=foundation.getAttribution();
+      if(current.first_touch||current.last_touch)payload={...payload,attribution_id:current.attribution_id,anonymous_id:current.anonymous_id};
+    }
+  }
   const response = await fetch(PAYMENT_API_URL,{
     method:'POST',
     headers:{'Content-Type':'application/json'},
