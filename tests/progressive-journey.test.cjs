@@ -172,3 +172,31 @@ test('transfer summary preserves selected modes when schedules are delegated, in
  assert.match(source,/story\.start\.scheduleDelegated=!mode\.value\|\|check\.checked/);
  assert.match(source,/story\.returnTrip\.transportMode=mode\.value;persist\(\);renderStory\(\)/);
 });
+
+test('country headings use current UI locale instead of the language in which a stay was saved',()=>{
+ const expected={es:'Islandia',en:'Iceland',de:'Island',fr:'Islande',pt:'Islândia',it:'Islanda'};
+ for(const lang of engine.LANGS)assert.equal(engine.localizedCountryName('IS',lang,'Iceland'),expected[lang]);
+ assert.equal(engine.localizedCountryName('invalid','es','Valor manual'),'Valor manual');
+});
+test('saved excursions match the exact corridor or same-country name, not unrelated stays',()=>{
+ const ice=engine.getCity('Reykjavík','IS'),gold=ice.excursions.find(x=>x.name==='Golden Circle'),corr=ice.excursions.find(x=>x.corridor);
+ const simple={id:'a',place:gold.name,day:2,countryCode:'IS'};
+ const route={id:'b',place:corr.corridor.routeName,day:3,countryCode:'IS',corridorSelection:{cityId:ice.id,excursionId:corr.id}};
+ const s={dayTrips:[simple,route]};
+ assert.equal(engine.progressiveSavedExcursion(s,gold,ice),simple);
+ assert.equal(engine.progressiveSavedExcursion(s,corr,ice),route);
+ assert.equal(engine.progressiveSavedExcursion({dayTrips:[{...simple,countryCode:'FR'}]},gold,ice),null);
+ assert.equal(engine.progressiveSavedExcursion({...s,transitOnly:true},gold,ice),null);
+});
+test('saved booked-tour cards expose date slot and fixed tour hours in six languages without exposing operator details',()=>{
+ const labels={es:'Tour contratado',en:'Booked tour',de:'Gebuchte Tour',fr:'Excursion réservée',pt:'Excursão contratada',it:'Tour prenotato'};
+ const dt={day:2,contractedTour:{details:'PRIVATE EXAMPLE',start:'09:00',end:'17:00'}};
+ for(const lang of engine.LANGS){
+  const summary=engine.progressiveExcursionSummary(dt,lang);
+  assert.match(summary,/2/);assert.ok(summary.includes(labels[lang]));assert.match(summary,/09:00–17:00/);assert.doesNotMatch(summary,/PRIVATE/);
+  assert.ok(!engine.progressiveExcursionSummary({...dt,contractedTour:{...dt.contractedTour,end:'08:00'}},lang).includes(labels[lang]));
+ }
+ const source=fs.readFileSync(path.join(__dirname,'../public/assets/js/itbmo-smart-journey.js'),'utf8');
+ assert.match(source,/if\(savedTrip\)\{c\.dataset\.selected='true';c\.append\(make\('strong',progressiveExcursionSummary\(savedTrip,lang\)/);
+ assert.match(source,/mountExcursions\(tours,\{stay,lang,early:true,progressive,/);
+});
