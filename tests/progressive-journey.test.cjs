@@ -66,7 +66,7 @@ test('inserting an intermediate flight stop preserves destination identity, pref
  insert(story,1);assert.equal(story.stays.length,4);assert.equal(story.stays[1].flightStopover,true);assert.equal(story.stays[2],b);assert.equal(b.routePreferences.lodgingText,'Hotel B');assert.equal(b.dayTrips[0].id,'tour');assert.equal(b.departureTime,'');assert.equal(b._itbmo_user_departure_time,undefined);assert.equal(c.departureTime,'15:00');assert.equal(story.ended,false);
 });
 
-function overnightHarness(stays){
+function overnightHarness(stays,profile={}){
  const vm=require('node:vm');const window={ITBMOSmartJourney:engine};
  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../public/travel-model-v2.js'),'utf8'),{window});
  const story={progressiveJourney:{},stays}; const model={trip_story:story};
@@ -76,7 +76,7 @@ function overnightHarness(stays){
  const minutes=v=>typeof v==='string'&&/^\d\d:\d\d$/.test(v)?Number(v.slice(0,2))*60+Number(v.slice(3)):null;
  const globals={_currentTravelModelV2_:()=>model,_routeV2ContextForCity_:()=>route,_routeV2PlacePreference_:()=>null,_normalizeLodgingInput_:()=>({normalized:null}),
   parseDMY:v=>new Date(v+'T00:00:00Z'),parsePlannerDate:v=>new Date(v+'T00:00:00Z'),_v3PhysicalKey_:v=>String(v||'').toLowerCase(),_tripStoryAddDays_:(v,n)=>new Date(Date.parse(v)+n*86400000).toISOString().slice(0,10),_tripStoryStayEnd_:st=>new Date(Date.parse(st.startDate)+(st.days-1)*86400000).toISOString().slice(0,10),
-  getLang:()=>'es',plannerState:{itineraryLang:'es'},qs:()=>null,_calendarDatesForStay_:()=>[],_hhmmToMinutes_:minutes,_arePoiAliases_:(a,b)=>a===b,
+  getLang:()=>'es',plannerState:{itineraryLang:'es',...profile},qs:()=>null,_calendarDatesForStay_:()=>[],_hhmmToMinutes_:minutes,_arePoiAliases_:(a,b)=>a===b,
   _minutesToHHMM_:v=>String(Math.floor(v/60)).padStart(2,'0')+':'+String(v%60).padStart(2,'0'),console:{warn(){},info(){}},ITBMOSmartJourney:engine,
   window:{},_plannerOutputLang_:()=>'es',_fixedTransferActivityLabel_:(a,b)=>a+' → '+b,_dedupeRows_:x=>x,_v114LogicalRowCompare_:(a,b)=>a.day-b.day||a.start.localeCompare(b.start),_isPureTransportRow_:r=>r.kind==='transport',
   _v266CanonicalTransport_:x=>x
@@ -305,4 +305,108 @@ test('booked tour fixed-block gate detects missing commercial protection instead
  assert.equal(audit([row],contract,1).errors.length,0);
  assert.ok(audit([{...row,commerce_context:{booked_tour:true,commercial_eligible:true}}],contract,1).errors.some(x=>x.code==='MISSING_USER_FIXED_TRANSFER'));
  assert.ok(audit([row,{...row,start:'11:00',end:'12:00',commerce_context:{}}],contract,1).errors.some(x=>x.code==='ACTIVITY_OVERLAPS_USER_FIXED_TRANSFER'));
+});
+
+// One combined acceptance fixture (not a provider or AI invocation): complex
+// family trip, two cities in one day, overnight flight, transit-only stop,
+// contracted tour, circular car excursion and repeated city with new lodging.
+test('master route fixture preserves physical, booking and calendar authority in one complex trip',()=>{
+ const days=(n,start='09:00',end='20:00')=>Array.from({length:n},()=>({start,end}));
+ const stay=(id,place,countryCode,startDate,n,extra={})=>({id,place,countryCode,startDate,days:n,perDay:days(n),dayTrips:[],routePreferences:{lodgingChoice:'recommend',lodgingScope:'stay',pace:'relaxed',localTransport:'public'},...extra});
+ const move=(departureDate,departureTime,arrivalDate,arrivalTime,transportMode)=>({departureDate,departureTime,arrivalDate,arrivalTime,transportMode,timeStatus:'user_fixed'});
+ const a=stay('bcn-first','Barcelona','ES','2027-01-11',2,{perDay:[...days(1),{start:'09:00',end:'11:00'}],routePreferences:{lodgingChoice:'hotel',lodgingText:'QA Hotel A',lodgingScope:'stay',pace:'relaxed',localTransport:'public'},smartJourney:{cityId:city.id,attractionIds:['sagrada']}});
+ const b=stay('mad','Madrid','ES','2027-01-12',2,{...move('2027-01-12','13:00','2027-01-12','16:00','train'),perDay:[{start:'17:00',end:'20:00'},{start:'09:00',end:'16:00'}]});
+ const transit=stay('par-connection','Paris','FR','2027-01-14',1,{...move('2027-01-13','22:00','2027-01-14','01:00','plane'),transitOnly:true,perDay:[]});
+ const ice=stay('ice','Reykjavík','IS','2027-01-14',6,{...move('2027-01-14','08:00','2027-01-14','12:00','plane'),perDay:[{start:'14:00',end:'18:00'},...days(5,'08:00','22:00')],firstDayReadyTime:'14:00'});
+ ice.smartJourney={cityId:engine.getCity('Reykjavík','IS').id,attractionIds:['hallgrimskirkja','aurora']};
+ ice.dayTrips=[{id:'booked-gold',day:2,place:'Golden Circle',contractedTour:{details:'Fictitious QA operator; hotel collection',start:'09:00',end:'17:00'}},{id:'free-circuit',day:4,place:'Reykjanes / Blue Lagoon',countryCode:'IS',corridorSelection:engine.corridorSelection(ice,'reykjanes',['gunnuhver','kleifarvatn']),outbound:{transportMode:'car',departureTime:'08:00'},return:{transportMode:'car',arrivalTime:'18:00'}}];
+ const final=stay('bcn-return','Barcelona','ES','2027-01-20',2,{...move('2027-01-20','08:00','2027-01-20','14:00','plane'),perDay:[{start:'16:00',end:'20:00'},...days(1)],routePreferences:{...a.routePreferences,lodgingText:'QA Hotel B'}});
+ a.routePreferences={...a.routePreferences,...engine.lodgingDraftUpdate(a,'hotel','QA Hotel A'),lodgingScope:'stay'};
+ final.routePreferences={...final.routePreferences,...engine.lodgingDraftUpdate(final,'hotel','QA Hotel B'),lodgingScope:'stay'};
+ const stays=[a,b,transit,ice,final],before=JSON.stringify(stays);
+ const travelers=[{ageBand:'adult'},{ageBand:'adult'},{ageBand:'teen'},{ageBand:'child'}];
+ const {route,contract,source,vm,globals}=overnightHarness(stays,{travelers:4,travelerProfiles:travelers});
+ assert.equal(contract.travelers,4);assert.deepEqual(Array.from(contract.traveler_profiles),travelers);
+ const day=date=>route.day_contexts.find(x=>x.date===date);
+ assert.equal(route.day_contexts.length,11);
+ assert.equal(new Set(route.day_contexts.map(x=>x.date)).size,11);
+ assert.deepEqual(Array.from(day('2027-01-12').location_windows.filter(w=>w.type==='plannable').map(w=>w.ownerStayId)),['bcn-first','mad']);
+ assert.equal(day('2027-01-12').overnight_base,'Madrid');
+ assert.equal(day('2027-01-13').overnight_in_transit,true);
+ assert.equal(day('2027-01-13').overnight_base,null);
+ assert.equal(day('2027-01-13').fixed_transfers[0].arrival_date,'2027-01-14');
+ assert.equal(day('2027-01-14').location_windows.some(w=>w.type==='plannable'&&w.location==='Paris'),false);
+ assert.equal(day('2027-01-14').location_windows.find(w=>w.type==='plannable').start,'14:00');
+ assert.equal(day('2027-01-14').overnight_base,'Reykjavík');
+ assert.equal(day('2027-01-15').fixed_transfers[0].direction,'booked_tour');
+ assert.equal(day('2027-01-15').location_windows.filter(w=>w.type==='plannable').length,0);
+ const circuit=day('2027-01-17').location_windows.find(w=>w.circuit);
+ assert.ok(circuit,'selected circuit must survive as a physical window');
+ assert.equal(circuit.circuit.mode,'car');
+ assert.equal(day('2027-01-17').overnight_base,'Reykjavík');
+ assert.equal(day('2027-01-17').fixed_transfers.length,0);
+ assert.equal(contract.trip_story_stays.find(x=>x.id==='bcn-first').lodging_preference.lodgingText,'QA Hotel A');
+ assert.equal(contract.trip_story_stays.find(x=>x.id==='bcn-return').lodging_preference.lodgingText,'QA Hotel B');
+ const start=source.indexOf('function _minutesToHuman_('),end=source.indexOf('function _v3SyntheticMaster_(',start);
+ const enforce=vm.runInNewContext(source.slice(start,end)+';_v3EnforceHardRouteFacts_',globals);
+ const badRows=[
+   {day:3,start:'22:30',end:'23:30',from:'Madrid',to:'Madrid',activity:'Impossible night visit',kind:'activity'},
+   {day:4,start:'03:00',end:'04:00',from:'Paris',to:'Paris',activity:'Impossible transit visit',kind:'activity'},
+   {day:5,start:'10:00',end:'11:00',from:'Reykjavík',to:'Reykjavík',activity:'Impossible booked-tour overlap',kind:'activity'}
+ ];
+ // The generator first stamps each result against its physical unit. The
+ // hard-fact inserter is not a standalone check for arbitrary unowned rows.
+ const hs=source.indexOf('function _v285EffectiveStoryDayTrips_('),he=source.indexOf('function _v3CanonicalUserFixedTransfers_(',hs);
+ const bs=source.indexOf('function _v290EffectiveBaseWindow_('),be=source.indexOf('function _v3StayContract_(',bs);
+ const build=vm.runInNewContext(source.slice(hs,he)+source.slice(bs,be)+';_v3BuildPhysicalStayUnits_',{
+   ...globals,_v3IsFullTransitDay_:()=>false
+ });
+ const units=build(contract);
+ assert.equal(units.some(u=>u.parent_stay_id==='par-connection'),false);
+ assert.equal(units.filter(u=>u.parent_stay_id==='bcn-first'||u.parent_stay_id==='bcn-return').length,2);
+ assert.equal(units.filter(u=>u.circuit).length,1);
+ const ss=source.indexOf('function _v3StampStayRows_('),se=source.indexOf('function _v3AnnotatePhysicalRows_(',ss);
+ const stamp=vm.runInNewContext(source.slice(ss,se)+';_v3StampStayRows_',{
+   ...globals,_v287NightTrace_:()=>{},_v295NightCommitmentMatch_:()=>false,_v81ProtectTicketedMealContinuity_:r=>r
+ });
+ const invalid=units.flatMap(u=>stamp(badRows,u));
+ assert.equal(invalid.length,0);
+ const rows=enforce(invalid,contract);
+ // Generate controlled candidate rows for each permitted ordinary window
+ // and a continuous self-drive circuit. This is a mock of the model output,
+ // not evidence that an actual AI generation produces these same activities.
+ const mk=(d,start,end,where,activity)=>({day:d,start,end,from:where,to:where,activity,kind:'activity'});
+ const results=units.map(u=>{
+   const candidate=u.circuit?[
+     {day:7,start:'08:00',end:'09:00',from:'Reykjavík',to:'Gunnuhver',kind:'transport',transport:'Car'},
+     mk(7,'09:00','09:40','Gunnuhver','Gunnuhver'),
+     {day:7,start:'09:50',end:'10:30',from:'Gunnuhver',to:'Lake Kleifarvatn',kind:'transport',transport:'Car'},
+     mk(7,'10:30','11:10','Lake Kleifarvatn','Lake Kleifarvatn'),
+     {day:7,start:'11:20',end:'12:30',from:'Lake Kleifarvatn',to:'Reykjavík',kind:'transport',transport:'Car'}
+   ]:u.windows.flatMap(w=>{
+     const start=w.start||'09:00',end=w.end||'18:00';
+     const limit=globals._hhmmToMinutes_(end),first=globals._hhmmToMinutes_(start);
+     return limit-first>=45?[mk(w.day,start,globals._minutesToHHMM_(first+45),w.location,'QA candidate '+w.location+' '+w.day)]:[];
+   });
+   const stamped=stamp(candidate,u);
+   assert.equal(stamped.length,candidate.length,u.id+' candidate rows fit their own windows');
+   return {unit:u,rows:stamped};
+ });
+ const mergeStart=source.indexOf('function _v70AdditivePhysicalMerge_('),mergeEnd=source.indexOf('// V288:',mergeStart);
+ const merge=vm.runInNewContext(source.slice(mergeStart,mergeEnd)+';({merge:_v70AdditivePhysicalMerge_,conserve:_v70ExactPhysicalUnitConservation_})',{
+   ...globals,_v3EnforceHardRouteFacts_:enforce,_v3DedupeMergedStayRows_:x=>x
+ });
+ const merged=merge.merge(results,contract);
+ assert.equal(merge.conserve(merged,results).length,0);
+ assert.equal(new Set(merged.map(r=>r.day)).size,11);
+ assert.equal(merged.filter(r=>r.commerce_context?.booked_tour).length,1);
+ assert.equal(merged.filter(r=>r.commerce_context?.crosses_midnight).length,1);
+ assert.equal(merged.filter(r=>r.kind!=='transport'&&r.physical_location==='Paris').length,0);
+ assert.equal(merged.filter(r=>r.day===2&&r.kind!=='transport').length,2);
+ assert.equal(merged.filter(r=>r.day===7&&r.kind==='transport').length,3);
+ assert.equal(rows.some(r=>r.activity?.startsWith('Impossible')),false);
+ const booked=rows.filter(r=>r.commerce_context?.booked_tour);
+ assert.equal(booked.length,1);assert.equal(booked[0].commerce_context.commercial_eligible,false);
+ assert.equal(booked[0].start,'09:00');assert.equal(booked[0].end,'17:00');
+ assert.equal(JSON.stringify(stays),before);
 });
