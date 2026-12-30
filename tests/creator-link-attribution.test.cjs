@@ -61,3 +61,16 @@ test('legacy links remain compatible and never trigger commercial redemption',()
  assert.equal(legacy.input,'OLD_123');assert.equal(legacy.events[0].props.promotion_code,'OLD_123');
  assert.doesNotMatch(script,/consume_free|promotionApi|\.click\(|fetch\(/);
 });
+
+test('noncommission referrals immediately capture and synchronize their attribution in every public language, without restoring a creator promo',()=>{
+ for(const lang of ['es','en','de','fr','pt-BR','it']){
+  const first=visit(makeLink('instagram',lang));
+  const result=visit('https://preview.example.test/planner.html?lang='+lang+'&utm_source=qa-partner&utm_medium=referral&utm_campaign=partner_referral&utm_content=website',{storage:first.storage});
+  assert.equal(result.input,'');assert.equal(result.storage.has('itbmo_creator_link_v1'),false);
+  assert.equal(result.touches.length,1);assert.equal(result.touches[0].source,'qa-partner');
+  assert.equal(result.touches[0].medium,'referral');assert.equal(result.touches[0].campaign,'partner_referral');
+  assert.equal(result.touches[0].content,'website');assert.equal(result.touches[0].creator,undefined);
+  assert.equal(result.synced,1);assert.equal(result.events.length,1);
+  assert.equal(result.events[0].props.promotion_code,undefined);
+ }
+});

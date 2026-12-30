@@ -26,9 +26,17 @@
       else sessionStorage.removeItem(key);
     }
   } catch (_) { /* URL continues to work when storage is disabled. */ }
+  const foundation = window.ITBMOFoundation;
+  if (nonCommissionReferral) {
+    // A referral is a marketing touch, never a discount or commission entitlement.
+    const touch={source:sourceParam,medium:'referral',campaign:'partner_referral',content:websitePlacement,landing_page:location.pathname};
+    foundation?.captureAttribution?.(touch);
+    foundation?.track?.('planner_open',{...touch,campaign_key:touch.campaign,channel:'website',placement:websitePlacement});
+    void foundation?.syncAttribution?.();
+    return;
+  }
   const code = validPromo(direct) ? direct : (!params.has('promo') && !params.has('creator') ? remembered : '');
   if (!code) return;
-  const foundation = window.ITBMOFoundation;
   if (explicit) {
     // Capture marketing context separately from commercial attribution, which
     // remains dependent on server-validated promotion redemption and payment.
