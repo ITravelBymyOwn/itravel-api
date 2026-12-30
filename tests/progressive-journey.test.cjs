@@ -149,3 +149,10 @@ test('same-day terminal destination remains plannable and ownership survives the
  const windows=day.location_windows.filter(w=>w.type==='plannable');
  assert.equal(windows.length,2);assert.equal(windows[0].ownerStayId,'a');assert.equal(windows[1].ownerStayId,'b');
 });
+test('progressive mode selectors clear inherited disabled accessibility state and open manual fields when chosen',()=>{
+ const source=fs.readFileSync(path.join(__dirname,'../public/planner.js'),'utf8');
+ assert.equal((source.match(/mode\.disabled=false;mode\.removeAttribute\('aria-disabled'\)/g)||[]).length,2);
+ assert.match(source,/mode\.onchange=\(\)=>\{delegate\.checked=!mode\.value;update\(\);showStopover\(\);\}/);
+ assert.match(source,/mode\.onchange=\(\)=>\{delegate\.checked=!mode\.value;update\(\);\};delegate\.onchange=update;check\.onchange/);
+ assert.match(source,/outboundLabel\.firstChild\.textContent=isBooked\?guidedChoiceText\('Hora de inicio del tour'/);
+});
