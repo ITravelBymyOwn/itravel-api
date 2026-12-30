@@ -40,6 +40,32 @@ WITH inserted AS (
  ON CONFLICT(id) DO NOTHING RETURNING id
 ) SELECT count(*) inserted FROM inserted;
 
+-- Existing destination contents may differ. Do not equate ON CONFLICT DO NOTHING
+-- with integrity. Deliberately change one target row inside a subtransaction;
+-- exact comparison must detect the collision and abort without touching source.
+CREATE TEMP TABLE transfer_city_collision_result (rejected boolean NOT NULL, differing_rows integer NOT NULL) ON COMMIT DROP;
+DO $collision$
+DECLARE picked text; differing integer := 0; rejected boolean := false;
+BEGIN
+ SELECT id INTO STRICT picked FROM pg_temp.transfer_city_envelope ORDER BY id LIMIT 1;
+ BEGIN
+  UPDATE pg_temp.transfer_city_target SET city_name=city_name||' [synthetic destination mismatch]' WHERE id=picked;
+  SELECT count(*) INTO differing
+  FROM pg_temp.transfer_city_envelope e JOIN pg_temp.transfer_city_target t USING(id)
+  WHERE e.record IS DISTINCT FROM jsonb_build_object(
+   'id',t.id,'country_code',t.country_code,'city_name',t.city_name,'status',t.status,
+   'payload',t.payload,'research_evidence',t.research_evidence,'priority',t.priority,
+   'seed_qid',t.seed_qid,'created_at',t.created_at,'updated_at',t.updated_at);
+  IF differing<>1 THEN RAISE EXCEPTION 'Expected exactly one synthetic destination mismatch'; END IF;
+  RAISE EXCEPTION USING ERRCODE='P7001',MESSAGE='IMPORT_DIVERGENT_ID_REQUIRES_RECONCILIATION';
+ EXCEPTION WHEN SQLSTATE 'P7001' THEN
+  rejected:=true;
+ END;
+ -- The exception rolls the synthetic update back. The normal row/card check below
+ -- independently verifies that the target is again identical to the envelope.
+ INSERT INTO pg_temp.transfer_city_collision_result VALUES(rejected,differing);
+END $collision$;
+
 -- Rebuild the live view against the clone. Fail closed if its SQL dependency
 -- changes. Using the source's actual view definition avoids a second algorithm.
 DO $$
@@ -74,6 +100,8 @@ SELECT (SELECT count(*) FROM pg_temp.transfer_city_envelope) source_cities,
  (SELECT mismatches FROM card_check) card_mismatches,
  (SELECT count(*)-count(DISTINCT(city_id,source_qid)) FROM target_cards) duplicate_cards,
  (SELECT inserted FROM pg_temp.transfer_city_retry) reimport_inserts,
+ (SELECT rejected FROM pg_temp.transfer_city_collision_result) divergent_collision_rejected,
+ (SELECT differing_rows FROM pg_temp.transfer_city_collision_result) divergent_collision_rows,
  (SELECT count(*) FROM pg_temp.transfer_city_target WHERE lease_id IS NOT NULL OR lease_until IS NOT NULL OR retry_after IS NOT NULL OR attempt_count<>0) copied_operational_state,
  (SELECT relrowsecurity FROM pg_class WHERE oid='pg_temp.transfer_city_target'::regclass) clone_rls,
  (SELECT count(*) FROM (VALUES('anon'),('authenticated')) u(role_name) CROSS JOIN (VALUES('SELECT'),('INSERT'),('UPDATE'),('DELETE')) p(privilege) WHERE has_table_privilege(u.role_name,'pg_temp.transfer_city_target',p.privilege) OR has_table_privilege(u.role_name,'pg_temp.transfer_city_projection',p.privilege)) client_grants;
@@ -82,7 +110,7 @@ DO $$
 DECLARE r record;
 BEGIN
  SELECT * INTO r FROM pg_temp.transfer_city_result;
- IF r.source_cities=0 OR r.source_cards=0 OR r.source_cities<>r.target_cities OR r.source_cards<>r.target_cards OR r.row_mismatches<>0 OR r.card_mismatches<>0 OR r.duplicate_cards<>0 OR r.reimport_inserts<>0 OR r.copied_operational_state<>0 OR NOT r.clone_rls OR r.client_grants<>0 THEN
+ IF r.source_cities=0 OR r.source_cards=0 OR r.source_cities<>r.target_cities OR r.source_cards<>r.target_cards OR r.row_mismatches<>0 OR r.card_mismatches<>0 OR r.duplicate_cards<>0 OR r.reimport_inserts<>0 OR NOT r.divergent_collision_rejected OR r.divergent_collision_rows<>1 OR r.copied_operational_state<>0 OR NOT r.clone_rls OR r.client_grants<>0 THEN
   RAISE EXCEPTION 'Catalogue city projection rehearsal failed: %',row_to_json(r);
  END IF;
 END $$;
