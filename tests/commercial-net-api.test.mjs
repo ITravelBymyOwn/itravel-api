@@ -58,6 +58,7 @@ test('personal creator pass hard cap is one; only administrators may pause or en
   role='admin';
   process.env.VERCEL_ENV='preview';
   process.env.VERCEL_GIT_COMMIT_REF='preview/astra';
+  Object.assign(process.env,{ITBMO_ASTRA_ENABLED:'1',PAYPAL_ENV:'sandbox',ITBMO_PREVIEW_PAYMENT_BYPASS:'false',ITBMO_ADMIN_TEST_BYPASS:'false',ITBMO_CAMPAIGN_SHARED_DATABASE:'false',ITBMO_CREEM_LIVE_ENABLED:'false'});
   for(const limit of [-1,2,5,1.5,'1',null]){
     calls=[];const bad=await call('creator_pass_configure',{code:'TEST',limit});
     assert.equal(bad.code,400);assert.equal(bad.body.code,'INVALID_CREATOR_PASS_LIMIT');
