@@ -200,3 +200,11 @@ test('saved booked-tour cards expose date slot and fixed tour hours in six langu
  assert.match(source,/if\(savedTrip\)\{c\.dataset\.selected='true';c\.append\(make\('strong',progressiveExcursionSummary\(savedTrip,lang\)/);
  assert.match(source,/mountExcursions\(tours,\{stay,lang,early:true,progressive,/);
 });
+
+test('progressive city search and saved city shortcut localize display without mutating canonical country values',()=>{
+ const source=fs.readFileSync(path.join(__dirname,'../public/planner.js'),'utf8');
+ assert.match(source,/const displayCountry=\(code,fallback\)=>progressiveEnabled\?\(window\.ITBMOSmartJourney\?\.localizedCountryName/);
+ assert.match(source,/region\.textContent=displayCountry\(item\.countryCode,/);
+ assert.match(source,/existing\.textContent=st\.place\+' · '\+displayCountry\(st\.countryCode,st\.country\)/);
+ assert.match(source,/st\.country=c\.label;st\.countryCode=c\.code/);
+});
