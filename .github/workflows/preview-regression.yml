@@ -48,3 +48,31 @@ jobs:
           tests/smart-catalog-demand-merge.test.mjs
           tests/smart-catalog-photo-prepare.test.mjs
           tests/smart-catalog-research.test.mjs
+      - name: Commercial, localization and safety regression (fixtures only)
+        run: >-
+          node --test
+          tests/velyra-workflow.test.mjs
+          tests/astra-assessment.test.mjs
+          tests/astra-campaign-store.test.mjs
+          tests/astra-contact-permission.test.mjs
+          tests/astra-contact-planning.test.mjs
+          tests/astra-dispatch-contract.test.mjs
+          tests/astra-dispatch-rehearsal.test.mjs
+          tests/astra-policy.test.mjs
+          tests/astra-supervised-replies.test.mjs
+          tests/astra-supervised-send.test.mjs
+          tests/commercial-net.test.mjs
+          tests/commercial-net-api.test.mjs
+          tests/creator-journal-api.test.mjs
+          tests/creator-payout-policy.test.mjs
+          tests/creator-payout-provider.test.mjs
+          tests/creator-payout-review.test.mjs
+          tests/creem-environment.test.mjs
+          tests/paypal-webhook.test.mjs
+          tests/pricing-scenarios.test.mjs
+          tests/planner-preview-locales.test.mjs
+          tests/destination-sample-locales.test.mjs
+          tests/home-locales.test.mjs
+          tests/support-policy-locales.test.mjs
+          tests/itinerary-mail.test.mjs
+          tests/smart-catalog-concurrent-locales.test.cjs
