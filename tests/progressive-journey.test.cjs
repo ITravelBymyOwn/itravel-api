@@ -156,3 +156,19 @@ test('progressive mode selectors clear inherited disabled accessibility state an
  assert.match(source,/mode\.onchange=\(\)=>\{delegate\.checked=!mode\.value;update\(\);\};delegate\.onchange=update;check\.onchange/);
  assert.match(source,/outboundLabel\.firstChild\.textContent=isBooked\?guidedChoiceText\('Hora de inicio del tour'/);
 });
+test('transfer summary preserves selected modes when schedules are delegated, in all six languages',()=>{
+ const source=fs.readFileSync(path.join(__dirname,'../public/planner.js'),'utf8');
+ const start=source.indexOf('function _tripStoryTransferSummary_('),end=source.indexOf('function _tripStoryTransportOptions_(',start);
+ const summary=require('node:vm').runInNewContext(source.slice(start,end)+';_tripStoryTransferSummary_');
+ const expected={es:'Tren',en:'Train',de:'Zug',fr:'Train',pt:'Comboio/trem',it:'Treno'};
+ for(const lang of engine.LANGS){
+  const delegated=summary({transportMode:'train',transportStatus:'route_to_resolve'},lang);
+  const manual=summary({transportMode:'train',transportStatus:'user_defined',transportBooking:'SECRET'},lang);
+  assert.ok(delegated.startsWith(expected[lang]+' · '));assert.ok(manual.startsWith(expected[lang]+' · '));
+  assert.notEqual(delegated,manual);assert.match(delegated,/ITBMO/);assert.doesNotMatch(manual,/SECRET/);
+  assert.match(summary({},lang),/ITBMO/);assert.equal(summary({transportMode:'train',scheduleDelegated:true},lang,'start'),delegated);
+  assert.equal(summary({transportMode:'train',timeStatus:'confirmed'},lang,'return'),manual);
+ }
+ assert.match(source,/story\.start\.scheduleDelegated=!mode\.value\|\|check\.checked/);
+ assert.match(source,/story\.returnTrip\.transportMode=mode\.value;persist\(\);renderStory\(\)/);
+});
