@@ -5423,6 +5423,7 @@ function _durationTotalBounds_(duration,row={}){
 }
 
 function _reconcileRowTimeline_(row={}){
+  if(row.commerce_context?.crosses_midnight&&row.commerce_context?.arrival_date)return row;
   const startMin=_hhmmToMinutes_(row.start);
   let endMin=_hhmmToMinutes_(row.end);
   const total=_durationTotalBounds_(row.duration,row);
@@ -5597,7 +5598,7 @@ function normalizeRow(r = {}, fallbackDay = 1){
   if(startMin!=null && endMin!=null){
     let span=endMin-startMin;
     if(span<=0) span+=24*60;
-    if(span<15) endMin=startMin+30;
+    if(span<15&&!(commerceContext?.crosses_midnight&&commerceContext?.arrival_date)) endMin=startMin+30;
   }
 
   start = startMin==null ? '' : _minutesToHHMM_(startMin);
@@ -6949,6 +6950,10 @@ function _v116CrossesMidnightRow_(row={}){
   return s!=null&&e!=null&&e<=s;
 }
 function _v117DayOffset_(row={},edge='start'){
+  if(edge==='end'&&row?.commerce_context?.crosses_midnight&&row.commerce_context.arrival_date){
+    const c=row.commerce_context,from=Date.parse(c.departure_date||''),to=Date.parse(c.arrival_date);
+    return Number.isFinite(from)&&Number.isFinite(to)&&to>from?Math.round((to-from)/86400000):1;
+  }
   const explicit=Number(row?._itbmo_day_offset||row?.commerce_context?._itbmo_day_offset||0);
   if(Number.isFinite(explicit)&&explicit>0)return Math.floor(explicit);
   if(edge==='end'&&_v116CrossesMidnightRow_(row)){
@@ -6972,7 +6977,7 @@ function _v114LogicalStartMinutes_(row={}){
 function _v114LogicalEndMinutes_(row={}){
   const start=_v114LogicalStartMinutes_(row),rawStart=_hhmmToMinutes_(row?.start),rawEnd=_hhmmToMinutes_(row?.end);
   if(start==null||rawStart==null||rawEnd==null)return null;
-  let span=rawEnd-rawStart;if(span<=0)span+=1440;
+  let span=rawEnd-rawStart;const cross=row?.commerce_context?.crosses_midnight&&row.commerce_context.arrival_date;if(cross)span+=1440*_v117DayOffset_(row,'end');else if(span<=0)span+=1440;
   return start+span;
 }
 function _v114LogicalRowCompare_(a={},b={}){
@@ -8493,7 +8498,7 @@ function _v3CanonicalUserFixedTransfers_(baseDate){
   const ledger=[];
   const push=(x)=>{
     if(!x?.origin||!x?.destination||!x?.departure||!x?.arrival||!Number.isFinite(Number(x.day)))return;
-    const key=[x.day,x.origin,x.destination,x.departure,x.arrival].map(v=>String(v).trim().toLowerCase()).join('|');
+    const key=[x.day,x.origin,x.destination,x.departure,x.arrival,...(x.arrival_date?[x.arrival_date]:[])].map(v=>String(v).trim().toLowerCase()).join('|');
     if(ledger.some(y=>y._key===key))return;
     const source=String(x.source||'USER_FIXED').toUpperCase();
     ledger.push({...x,_key:key,user_fixed:source==='USER_FIXED',route_estimated:source==='ROUTE_ESTIMATED',source});
@@ -8501,7 +8506,7 @@ function _v3CanonicalUserFixedTransfers_(baseDate){
   for(let i=1;i<stays.length;i++){
     const st=stays[i],prev=stays[i-1];
     const date=st.departureDate||st.startDate;
-    push({transfer_id:`story-main-${st.id||i}`,day:dayForDate(date),date,origin:prev.place,destination:st.place,departure:st.departureTime||'',arrival:st.arrivalTime||'',mode:st.transportMode||'other',direction:'main',source:(st.departureTime&&st.arrivalTime&&String(st.timeStatus||'').toLowerCase()!=='estimated'&&!st.arrival_route_estimated?'USER_FIXED':'ROUTE_ESTIMATED'),departure_user_fixed:Boolean(st._itbmo_user_departure_time||st.departureTime),arrival_user_fixed:Boolean(st.arrivalTime&&String(st.timeStatus||'').toLowerCase()!=='estimated'&&!st.arrival_route_estimated),arrival_route_estimated:Boolean(st.arrival_route_estimated||String(st.timeStatus||'').toLowerCase()==='estimated'||st.transportStatus==='route_estimated'),tourism_ready_time:st.transitOnly?'':(st.arrivalTime||''),tourism_ready_source:st._itbmo_user_arrival_time?'USER':'ITBMO_OR_UNCONFIRMED',transport_arrival_is_tourism_ready:!st.transitOnly&&Boolean(st.arrivalTime),mode_user_fixed:st.transportStatus==='user_defined'&&Boolean(st.transportMode),route_resolution:st.routeResolution||null});
+    push({transfer_id:`story-main-${st.id||i}`,day:dayForDate(date),date,...(story.progressiveJourney?{arrival_date:st.arrivalDate||st.startDate||date,crosses_midnight:Boolean((st.arrivalDate||st.startDate)>date),origin_stay_id:prev.id||null,arrival_stay_id:st.id||null}:{}),origin:prev.place,destination:st.place,departure:st.departureTime||'',arrival:st.arrivalTime||'',mode:st.transportMode||'other',direction:'main',source:(st.departureTime&&st.arrivalTime&&String(st.timeStatus||'').toLowerCase()!=='estimated'&&!st.arrival_route_estimated?'USER_FIXED':'ROUTE_ESTIMATED'),departure_user_fixed:Boolean(st._itbmo_user_departure_time||st.departureTime),arrival_user_fixed:Boolean(st.arrivalTime&&String(st.timeStatus||'').toLowerCase()!=='estimated'&&!st.arrival_route_estimated),arrival_route_estimated:Boolean(st.arrival_route_estimated||String(st.timeStatus||'').toLowerCase()==='estimated'||st.transportStatus==='route_estimated'),tourism_ready_time:st.transitOnly?'':(st.arrivalTime||''),tourism_ready_source:st._itbmo_user_arrival_time?'USER':'ITBMO_OR_UNCONFIRMED',transport_arrival_is_tourism_ready:!st.transitOnly&&Boolean(st.arrivalTime),mode_user_fixed:st.transportStatus==='user_defined'&&Boolean(st.transportMode),route_resolution:st.routeResolution||null});
   }
   stays.forEach((st,si)=>_v285EffectiveStoryDayTrips_(st,stays).forEach((dt,di)=>{
     if(dt.corridorSelection)return;
@@ -8592,7 +8597,7 @@ function _v3CompactContract_(city,dest,perDay,baseDate,hotel,transport){
         .slice().sort((a,b)=>_hhmmToMinutes_(a.departure)-_hhmmToMinutes_(b.departure));
       for(let j=0;j<chronological.length-1;j++){
         const current=chronological[j],next=chronological[j+1];
-        if(!transitIds.has(String(current.transfer_id||'')) || current.direction!=='main')continue;
+        if(!transitIds.has(String(current.transfer_id||'')) || current.direction!=='main'||current.crosses_midnight)continue;
         if(next.direction!=='main'||!_arePoiAliases_(current.destination,next.origin))continue;
         const original=storyStays.find(st=>`story-main-${st.id}`===String(current.transfer_id));
         if(original?._itbmo_user_arrival_time || original?.arrivalTimeStatus==='user_fixed')continue;
@@ -8614,7 +8619,7 @@ function _v3CompactContract_(city,dest,perDay,baseDate,hotel,transport){
         });
       }
       const inferredTerminalTransfer=isFinalDay
-        ? fixedTransfers.find(t=>t?.destination && !_arePoiAliases_(t.destination,city) && !fixedTransfers.some(later=>later!==t && later?.origin && later?.destination && _arePoiAliases_(later.origin,t.destination) && _arePoiAliases_(later.destination,city)))
+        ? fixedTransfers.find(t=>!t.arrival_stay_id && t?.destination && !_arePoiAliases_(t.destination,city) && !fixedTransfers.some(later=>later!==t && later?.origin && later?.destination && _arePoiAliases_(later.origin,t.destination) && _arePoiAliases_(later.destination,city)))
         : null;
       const terminalDestination=day.terminal_destination||inferredTerminalTransfer?.destination||null;
       const terminalOnly=Boolean(day.terminal_arrival_only||day.end_destination_block||day.terminal_transfer||inferredTerminalTransfer);
@@ -8633,12 +8638,14 @@ function _v3CompactContract_(city,dest,perDay,baseDate,hotel,transport){
         date:day.date||null,
         start_location:day.start_location||city,
         end_location:terminalOnly?(terminalDestination||day.end_location||day.start_location||city):(day.end_location||day.start_location||city),
-        overnight_base:terminalOnly?city:(day.overnight_base||day.end_location||city),
+        overnight_base:day.overnight_in_transit?null:(terminalOnly?city:(day.overnight_base||day.end_location||city)),
+        ...(day.overnight_in_transit?{overnight_in_transit:true}:{}),
+        ...(day.overnight_arrival?{overnight_arrival:day.overnight_arrival}:{}),
         terminal_arrival_only:terminalOnly,
         terminal_destination:terminalDestination,
         location_windows:(day.location_windows||[]).map((w,windowIndex)=>{
           const beginning=_hhmmToMinutes_(w.start);
-          const protect=canProtectMorning && !morningProtected && w.type!=='fixed_transfer' &&
+          const protect=canProtectMorning && !morningProtected && !w.ownerStayId && w.type!=='fixed_transfer' &&
             _arePoiAliases_(w.location,day.start_location) && beginning!=null && beginning>10*60+30 && beginning<firstDeparture;
           if(protect) morningProtected=true;
           return {
@@ -8649,6 +8656,8 @@ function _v3CompactContract_(city,dest,perDay,baseDate,hotel,transport){
           type:w.type||'plannable',
           open_end:Boolean(w.open_end),
           ...(w.circuit?{circuit:w.circuit}:{}),
+          ...(w.ownerStayId?{ownerStayId:w.ownerStayId}:{}),
+          ...(w.crosses_midnight?{crosses_midnight:true,arrival_date:w.arrival_date||null}:{}),
           terminal_arrival:Boolean(w.terminal_arrival||Boolean(inferredTerminalTransfer && w.type==='fixed_transfer' && _arePoiAliases_(w.location,`${inferredTerminalTransfer.origin} → ${inferredTerminalTransfer.destination}`)))
         };}),
         fixed_transfers:fixedTransfers.map(t=>({
@@ -8656,6 +8665,7 @@ function _v3CompactContract_(city,dest,perDay,baseDate,hotel,transport){
           destination:t.destination||null,
           departure:t.departure||null,
           arrival:t.arrival||null,
+          ...(t.arrival_date?{arrival_date:t.arrival_date,crosses_midnight:Boolean(t.crosses_midnight),origin_stay_id:t.origin_stay_id||null,arrival_stay_id:t.arrival_stay_id||null}:{}),
           transfer_id:t.transfer_id||null,
           direction:t.direction||null,
           user_fixed:Boolean(t.departure_user_fixed ?? t.user_fixed ?? (String(t.source||'USER_FIXED').toUpperCase()==='USER_FIXED')),
@@ -8732,6 +8742,18 @@ function _localizedFixedTransferNotes_(transfer, fallback){
   const copy=window.ITBMODocumentCopy;
   const lang=_plannerOutputLang_();
   const {arrival,departure,origin,destination}=transfer;
+  if(transfer.crosses_midnight&&transfer.arrival_date){
+    const date=transfer.arrival_date;
+    const notes={
+      es:`El traslado continúa hasta el ${date} a las ${arrival} (hora local o inicio de disponibilidad). Confirma los horarios reales; no se ha inferido una duración a partir de los relojes locales.`,
+      en:`The transfer continues until ${date} at ${arrival} (local time or sightseeing readiness). Confirm actual schedules; duration has not been inferred from local clocks.`,
+      de:`Die Fahrt dauert bis ${date} um ${arrival} (Ortszeit oder Beginn der Besichtigungszeit). Bitte bestätige die tatsächlichen Zeiten; aus lokalen Uhrzeiten wurde keine Reisedauer abgeleitet.`,
+      fr:`Le trajet se poursuit jusqu’au ${date} à ${arrival} (heure locale ou début de disponibilité pour les visites). Confirme les horaires réels ; aucune durée n’a été déduite des heures locales.`,
+      pt:`A viagem continua até ${date} às ${arrival} (hora local ou início da disponibilidade para visitas). Confirma os horários reais; a duração não foi deduzida das horas locais.`,
+      it:`Il trasferimento continua fino al ${date} alle ${arrival} (ora locale o inizio della disponibilità per le visite). Conferma gli orari reali; la durata non è stata dedotta dagli orari locali.`
+    };
+    return notes[lang]||notes.en;
+  }
   const dayTripReturn=transfer.direction==='daytrip_return'||/^story-daytrip-.+-return$/.test(String(transfer.transfer_id||''));
   const estimatedReturn=dayTripReturn&&(transfer.route_estimated||Boolean(transfer.route_resolution?.summary));
   const values={arrival,departure,origin,destination,estimated:transfer.resolver_estimated_arrival||copy?.text(lang,'routeUnconfirmed')};
@@ -8755,6 +8777,13 @@ function _v3EnforceHardRouteFacts_(rows=[],contract={}){
   (contract.route_days||[]).forEach(day=>{
     const dayNum=Number(day.day);
     const transfers=(day.fixed_transfers||[]).filter(t=>t.departure&&t.arrival);
+    if(day.overnight_in_transit&&!transfers.length)out=out.filter(r=>Number(r.day)!==dayNum);
+    if(day.overnight_arrival){
+      const ready=_hhmmToMinutes_(day.overnight_arrival.ready_time);
+      out=out.filter(r=>Number(r.day)!==dayNum||
+        transfers.some(t=>r.start===t.departure&&r.end===t.arrival&&_arePoiAliases_(r.from,t.origin)&&_arePoiAliases_(r.to,t.destination))||
+        (ready!=null&&(_hhmmToMinutes_(r.start)??-1)>=ready));
+    }
     transfers.forEach(t=>{
       const dep=_hhmmToMinutes_(t.departure),arr=_hhmmToMinutes_(t.arrival);
       if(dep==null||arr==null)return;
@@ -8770,7 +8799,7 @@ function _v3EnforceHardRouteFacts_(rows=[],contract={}){
         const rs=_hhmmToMinutes_(r.start),re=_hhmmToMinutes_(r.end);
         if(rs==null||re==null) return true;
         const exact=rs===dep&&re===arr&&_arePoiAliases_(r.from,t.origin)&&_arePoiAliases_(r.to,t.destination);
-        const overlaps=Math.max(rs,dep)<Math.min(re,arr);
+        const overlaps=Math.max(rs,dep)<Math.min(re,t.crosses_midnight?1440:arr);
         // V240: never erase another authoritative movement in the same day.
         // Conflicting fixed movements must remain visible to the hard audit,
         // rather than silently disappearing and triggering futile Stay retries.
@@ -8781,9 +8810,10 @@ function _v3EnforceHardRouteFacts_(rows=[],contract={}){
         return exact || otherFixed || !overlaps;
       });
       let idx=out.findIndex(r=>Number(r.day)===dayNum&&_hhmmToMinutes_(r.start)===dep&&_hhmmToMinutes_(r.end)===arr&&_arePoiAliases_(r.from,t.origin)&&_arePoiAliases_(r.to,t.destination));
-      const ambiguousTransitDuration=Boolean(t.transit_connection_boundary||t.transport_arrival_is_tourism_ready);
+      const ambiguousTransitDuration=Boolean(t.transit_connection_boundary||t.transport_arrival_is_tourism_ready||t.crosses_midnight);
       const fixedRow={
         day:dayNum,start:t.departure,end:t.arrival,
+        ...(t.crosses_midnight?{crosses_midnight:true,arrival_date:t.arrival_date}:{}),
         activity:_fixedTransferActivityLabel_(t.origin,t.destination),
         from:t.origin,to:t.destination,
         transport:[_v3TransportLabel_(t.mode),...(ambiguousTransitDuration?[]:[`~${_minutesToHuman_(duration)}`])].filter(Boolean).join(' · '),
@@ -8798,7 +8828,7 @@ function _v3EnforceHardRouteFacts_(rows=[],contract={}){
             ? (es?`Llegada prevista a ${t.destination} a las ${t.arrival}. Este traslado cierra esta etapa del viaje; para planificar ${t.destination}, agrégalo como un destino principal.`:`Expected arrival in ${t.destination} at ${t.arrival}. This transfer closes this trip stage; add ${t.destination} as a main destination to plan it.`)
             : (es?`Llegada prevista a ${t.destination} a las ${t.arrival}. La planificación continúa desde ${t.destination} según el tiempo disponible.`:`Expected arrival in ${t.destination} at ${t.arrival}. Planning continues from ${t.destination} according to the available time.`))),
         kind:'transport',
-        commerce_context:{semantic_type:'TRANSPORT',origin:t.origin,destination:t.destination,mode:t.mode||null,departure:t.departure,arrival:t.arrival,transfer_id:t.transfer_id||null,user_fixed:Boolean(t.user_fixed ?? (String(t.source||'USER_FIXED').toUpperCase()==='USER_FIXED')),route_estimated:Boolean(t.route_estimated ?? (String(t.source||'').toUpperCase()==='ROUTE_ESTIMATED')),route_resolution:t.route_resolution||null,tourism_ready_time:t.tourism_ready_time||null,tourism_ready_source:t.tourism_ready_source||null,mode_user_fixed:Boolean(t.mode_user_fixed),duration_is_planning_window:ambiguousTransitDuration,source:String(t.source||'USER_FIXED').toUpperCase(),booking_need:'compare_options'}
+        commerce_context:{semantic_type:'TRANSPORT',origin:t.origin,destination:t.destination,mode:t.mode||null,departure:t.departure,arrival:t.arrival,...(t.arrival_date?{departure_date:day.date||t.date||null,arrival_date:t.arrival_date,crosses_midnight:Boolean(t.crosses_midnight)}:{}),transfer_id:t.transfer_id||null,user_fixed:Boolean(t.user_fixed ?? (String(t.source||'USER_FIXED').toUpperCase()==='USER_FIXED')),route_estimated:Boolean(t.route_estimated ?? (String(t.source||'').toUpperCase()==='ROUTE_ESTIMATED')),route_resolution:t.route_resolution||null,tourism_ready_time:t.tourism_ready_time||null,tourism_ready_source:t.tourism_ready_source||null,mode_user_fixed:Boolean(t.mode_user_fixed),duration_is_planning_window:ambiguousTransitDuration,source:String(t.source||'USER_FIXED').toUpperCase(),booking_need:'compare_options'}
       };
       if(idx>=0) out[idx]={...out[idx],...fixedRow};
       else out.push(fixedRow);
@@ -8809,7 +8839,7 @@ function _v3EnforceHardRouteFacts_(rows=[],contract={}){
       // the terminal arrival. The final hard audit remains authoritative.
       const fixedChain=(day.fixed_transfers||[]).filter(x=>x?.departure&&x?.arrival);
       const lastArrival=Math.max(...fixedChain.map(x=>_hhmmToMinutes_(x.arrival)).filter(x=>x!=null));
-      if((t.terminal_arrival||day.terminal_arrival_only) && arr===lastArrival){
+      if(!t.crosses_midnight&&(t.terminal_arrival||day.terminal_arrival_only) && arr===lastArrival){
         out=out.filter(r=>{
           if(Number(r.day)!==dayNum)return true;
           const rs=_hhmmToMinutes_(r.start);
@@ -8832,7 +8862,7 @@ function _v3EnforceHardRouteFacts_(rows=[],contract={}){
     const transfers=(day.fixed_transfers||[]).filter(t=>t.departure&&t.arrival)
       .slice().sort((a,b)=>String(a.arrival).localeCompare(String(b.arrival)));
     transfers.forEach((t,index)=>{
-      const arr=_hhmmToMinutes_(t.arrival); if(arr==null)return;
+      const arr=_hhmmToMinutes_(t.arrival); if(arr==null||t.crosses_midnight)return;
       const nextTransferDep=index+1<transfers.length?_hhmmToMinutes_(transfers[index+1].departure):null;
       const next=out.find(r=>Number(r.day)===dayNum && String(r.kind||'activity').toLowerCase()!=='transport' && (_hhmmToMinutes_(r.start)??-1)>=arr && (nextTransferDep==null || (_hhmmToMinutes_(r.start)??99999)<nextTransferDep));
       if(next) next.from=t.destination;
@@ -9146,13 +9176,18 @@ function _v3MergedHardPhysicalAudit_(rows=[],contract={},totalDays=1){
       });
       // A fixed transfer crossing midnight is valid when its authoritative
       // departure/arrival clocks match the Route Compiler movement ledger.
-      const overnightFixedTransfer=isTransport&&start!=null&&end!=null&&end<start&&
-        transfers.some(t=>_hhmmToMinutes_(t.departure)===start&&_hhmmToMinutes_(t.arrival)===end&&
+      const overnightFixedTransfer=isTransport&&start!=null&&end!=null&&
+        transfers.some(t=>(t.crosses_midnight||end<start)&&_hhmmToMinutes_(t.departure)===start&&_hhmmToMinutes_(t.arrival)===end&&
           _arePoiAliases_(row.from,t.origin)&&_arePoiAliases_(row.to,t.destination));
-      const absoluteEnd=(matchingNightWindow||overnightFixedTransfer)&&end!=null&&start!=null&&end<=start?end+1440:end;
+      const absoluteEnd=(overnightFixedTransfer||(matchingNightWindow&&end<=start))&&end!=null&&start!=null?end+1440:end;
       if(start==null||absoluteEnd==null||absoluteEnd<=start){
         errors.push({code:'INVALID_TIME',day,row:index+1,start:row.start,end:row.end,activity:row.activity||null,kind:row.kind||null,from:row.from||null,to:row.to||null,stay_unit_id:row.stay_unit_id||null});
         return;
+      }
+      if(routeDay.overnight_in_transit&&!transfers.length){errors.push({code:'ACTIVITY_OUTSIDE_ROUTE_LOCATION_WINDOW',day,row:index+1,stay_unit_id:row.stay_unit_id||null});return;}
+      if(routeDay.overnight_arrival){
+        const ready=_hhmmToMinutes_(routeDay.overnight_arrival.ready_time);
+        if(ready==null||start<ready)errors.push({code:'ACTIVITY_OUTSIDE_ROUTE_LOCATION_WINDOW',day,row:index+1,stay_unit_id:row.stay_unit_id||null});
       }
       if(isTransport) return;
 
@@ -9176,7 +9211,7 @@ function _v3MergedHardPhysicalAudit_(rows=[],contract={},totalDays=1){
     // They must exist exactly once and no generated activity may occupy them.
     transfers.forEach(t=>{
       const dep=_hhmmToMinutes_(t.departure),arr=_hhmmToMinutes_(t.arrival);
-      if(dep==null||arr==null||arr<=dep) return;
+      if(dep==null||arr==null||(!t.crosses_midnight&&arr<=dep)) return;
       const exact=dayRows.filter(r=>_hhmmToMinutes_(r.start)===dep&&_hhmmToMinutes_(r.end)===arr&&_arePoiAliases_(r.from,t.origin)&&_arePoiAliases_(r.to,t.destination));
       if(exact.length!==1){
         errors.push({code:'MISSING_USER_FIXED_TRANSFER',day,origin:t.origin,destination:t.destination,required_window:`${t.departure}-${t.arrival}`,count:exact.length});
@@ -9185,7 +9220,7 @@ function _v3MergedHardPhysicalAudit_(rows=[],contract={},totalDays=1){
         const rs=_hhmmToMinutes_(r.start),re=_hhmmToMinutes_(r.end);
         if(rs==null||re==null||re<=rs) return;
         const isExact=rs===dep&&re===arr&&_arePoiAliases_(r.from,t.origin)&&_arePoiAliases_(r.to,t.destination);
-        if(!isExact && Math.max(rs,dep)<Math.min(re,arr)){
+        if(!isExact && Math.max(rs,dep)<Math.min(re,t.crosses_midnight?1440:arr)){
           errors.push({code:'ACTIVITY_OVERLAPS_USER_FIXED_TRANSFER',day,row:index+1,required_window:`${t.departure}-${t.arrival}`});
         }
       });
@@ -9361,6 +9396,7 @@ function _v3ConcretePlace_(row={}){
 }
 
 function _v3FitDurationToInterval_(row={}){
+  if(row.commerce_context?.crosses_midnight&&row.commerce_context?.arrival_date&&_isPureTransportRow_(row))return {...row,duration:''};
   const start=_hhmmToMinutes_(row.start), end=_hhmmToMinutes_(row.end);
   if(start==null||end==null) return row;
   let span=end-start; if(span<=0) span+=1440;
@@ -9947,7 +9983,7 @@ async function _tieEnrichPhysicalUnits_(contract,units){
 function _v290EffectiveBaseWindow_(w={},date='',descriptor={}){
   const start=_hhmmToMinutes_(w.start);
   const end=w.open_end?null:_hhmmToMinutes_(w.end);
-  const inbound=descriptor.inbound&&String(descriptor.inbound.date||'')===date
+  const inbound=descriptor.inbound&&String(descriptor.inbound.arrival_date||descriptor.inbound.date||'')===date
     ?_hhmmToMinutes_(descriptor.inbound.arrival):null;
   const outbound=descriptor.outbound&&String(descriptor.outbound.date||'')===date
     ?_hhmmToMinutes_(descriptor.outbound.departure):null;
@@ -9976,10 +10012,10 @@ function _v3BuildPhysicalStayUnits_(contract={}){
   const storyStays=allStoryStays.filter(st=>!st.transitOnly);
   const independentPlaces=new Set(allStoryStays.map(st=>_v3PhysicalKey_(st.place)).filter(Boolean));
   const transfers=routeDays.flatMap(d=>(d.fixed_transfers||[]).map((t,transferIndex)=>({...t,transfer_id:t.transfer_id||`day-${Number(d.day)}-transfer-${transferIndex+1}`,day:Number(d.day),date:d.date||null})));
-  const findBoundaryTransfer=(origin,destination,targetDate)=>{
-    const candidates=transfers.filter(t=>_arePoiAliases_(t.origin,origin)&&_arePoiAliases_(t.destination,destination));
+  const findBoundaryTransfer=(origin,destination,targetDate,originId,arrivalId)=>{
+    const candidates=transfers.filter(t=>_arePoiAliases_(t.origin,origin)&&_arePoiAliases_(t.destination,destination)&&(!t.origin_stay_id||String(t.origin_stay_id)===String(originId))&&(!t.arrival_stay_id||String(t.arrival_stay_id)===String(arrivalId)));
     candidates.sort((a,b)=>{
-      const as=String(a.date||'')===String(targetDate||'')?1:0,bs=String(b.date||'')===String(targetDate||'')?1:0;
+      const as=String(a.arrival_date||a.date||'')===String(targetDate||'')?1:0,bs=String(b.arrival_date||b.date||'')===String(targetDate||'')?1:0;
       return bs-as||String(b.date||'').localeCompare(String(a.date||''))||String(b.departure||'').localeCompare(String(a.departure||''));
     });
     return candidates[0]||null;
@@ -10004,8 +10040,8 @@ function _v3BuildPhysicalStayUnits_(contract={}){
       const next=allIndex>=0?allStoryStays[allIndex+1]||null:null;
       // Prefer the shared transition date. This prevents an earlier Day Trip to
       // the next city from being mistaken for the actual inter-stay boundary.
-      const inbound=previous?findBoundaryTransfer(previous.place,st.place,startISO):null;
-      const outbound=next?findBoundaryTransfer(st.place,next.place,String(next.startDate||'')):null;
+      const inbound=previous?findBoundaryTransfer(previous.place,st.place,startISO,previous.id,st.id):null;
+      const outbound=next?findBoundaryTransfer(st.place,next.place,String(next.startDate||''),st.id,next.id):null;
       return {st,index,dates,dayTrips,inbound,outbound};
     });
 
@@ -10058,7 +10094,7 @@ function _v3BuildPhysicalStayUnits_(contract={}){
         });
         candidates.sort((a,b)=>b.score-a.score||a.descriptor.index-b.descriptor.index);
         let owner=candidates[0];
-        if(!owner&&!w.circuit){
+        if(!owner&&!w.circuit&&!w.ownerStayId){
           // A physical window must not disappear merely because its surface label
           // differs from the Stay/Day-Trip label. When date + boundary times leave
           // exactly one eligible Stay, ownership is deterministic and safe.
@@ -18727,6 +18763,10 @@ async function _resolveTripStoryRoutesBeforeGeneration_({allowReallocation=true}
       const second=await _resolveTripStoryRoutesBeforeGeneration_({allowReallocation:false});
       return {ok:true,resolved:resolved+Number(second?.resolved||0),adjustments};
     }
+  }
+  if(story.progressiveJourney){
+    const dateConflict=story.stays.slice(1).find(st=>st.arrivalDate&&st.startDate&&st.arrivalDate>st.startDate);
+    if(dateConflict){const error=new Error('ITBMO_RESOLVED_ARRIVAL_AFTER_STAY_START');error.code='ITBMO_RESOLVED_ARRIVAL_AFTER_STAY_START';throw error;}
   }
   engine.setTripStory?.(JSON.parse(JSON.stringify(story)));applyTripStoryToCompatibility(story);renderTripStorySummary();
   if(plannerState)plannerState.travelModelV2=_currentTravelModelV2_();

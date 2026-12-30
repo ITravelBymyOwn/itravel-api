@@ -65,3 +65,87 @@ test('inserting an intermediate flight stop preserves destination identity, pref
  const story={stays:[a,b,c],ended:true};
  insert(story,1);assert.equal(story.stays.length,4);assert.equal(story.stays[1].flightStopover,true);assert.equal(story.stays[2],b);assert.equal(b.routePreferences.lodgingText,'Hotel B');assert.equal(b.dayTrips[0].id,'tour');assert.equal(b.departureTime,'');assert.equal(b._itbmo_user_departure_time,undefined);assert.equal(c.departureTime,'15:00');assert.equal(story.ended,false);
 });
+
+function overnightHarness(stays){
+ const vm=require('node:vm');const window={ITBMOSmartJourney:engine};
+ vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../public/travel-model-v2.js'),'utf8'),{window});
+ const story={progressiveJourney:{},stays}; const model={trip_story:story};
+ const route=window.ITBMOTravelV2.compileForDestination({city:stays[0].place,days:2},model);
+ const source=fs.readFileSync(path.join(__dirname,'../public/planner.js'),'utf8');
+ const start=source.indexOf('function _v3CanonicalUserFixedTransfers_('),end=source.indexOf('function _minutesToHuman_(',start);
+ const minutes=v=>typeof v==='string'&&/^\d\d:\d\d$/.test(v)?Number(v.slice(0,2))*60+Number(v.slice(3)):null;
+ const globals={_currentTravelModelV2_:()=>model,_routeV2ContextForCity_:()=>route,_routeV2PlacePreference_:()=>null,_normalizeLodgingInput_:()=>({normalized:null}),
+  parseDMY:v=>new Date(v+'T00:00:00Z'),parsePlannerDate:v=>new Date(v+'T00:00:00Z'),_v285EffectiveStoryDayTrips_:()=>[],
+  getLang:()=>'es',plannerState:{itineraryLang:'es'},qs:()=>null,_calendarDatesForStay_:()=>[],_hhmmToMinutes_:minutes,_arePoiAliases_:(a,b)=>a===b,
+  _minutesToHHMM_:v=>String(Math.floor(v/60)).padStart(2,'0')+':'+String(v%60).padStart(2,'0'),console:{warn(){},info(){}},ITBMOSmartJourney:engine,
+  window:{},_plannerOutputLang_:()=>'es',_fixedTransferActivityLabel_:(a,b)=>a+' → '+b,_dedupeRows_:x=>x,_v114LogicalRowCompare_:(a,b)=>a.day-b.day||a.start.localeCompare(b.start),_isPureTransportRow_:r=>r.kind==='transport',
+  _v266CanonicalTransport_:x=>x
+ };
+ const compact=vm.runInNewContext(source.slice(start,end)+';_v3CompactContract_',globals);
+ return {route,contract:compact(stays[0].place,{days:route.day_contexts.length},[],stays[0].startDate,'',''),source,globals,vm};
+}
+const nightA={id:'a',place:'Barcelona',countryCode:'ES',startDate:'2027-01-11',days:1,perDay:[{start:'09:00',end:'16:00'}],dayTrips:[]};
+const nightB={id:'b',place:'Panama City',countryCode:'PA',startDate:'2027-01-12',days:1,departureDate:'2027-01-11',departureTime:'21:00',arrivalDate:'2027-01-12',arrivalTime:'08:00',timeStatus:'user_fixed',transportMode:'plane',perDay:[{start:'11:00',end:'20:00'}],dayTrips:[]};
+
+test('overnight main movement owns one departure event, protects origin morning and starts destination on actual arrival date',()=>{
+ const {route,contract}=overnightHarness([nightA,nightB]);
+ const [first,second]=route.day_contexts;
+ assert.equal(first.overnight_in_transit,true);assert.equal(first.overnight_base,null);
+ assert.equal(first.location_windows.filter(w=>w.type==='plannable').length,1);
+ assert.equal(first.location_windows[0].ownerStayId,'a');assert.equal(first.location_windows[0].end,'16:00');
+ assert.equal(first.fixed_transfers.length,1);assert.equal(first.fixed_transfers[0].arrival_date,'2027-01-12');
+ assert.equal(second.fixed_transfers.length,0);assert.equal(second.overnight_base,'Panama City');assert.equal(second.location_windows[0].start,'11:00');
+ assert.equal(second.location_windows[0].ownerStayId,'b');
+ assert.equal(contract.route_days[0].overnight_base,null);assert.equal(contract.route_days[0].fixed_transfers.length,1);
+ assert.equal(contract.route_days[0].fixed_transfers[0].crosses_midnight,true);assert.equal(contract.movement_ledger[0].arrival_date,'2027-01-12');
+ assert.equal(contract.route_days[1].overnight_arrival.ready_time,'08:00');
+ assert.equal(contract.route_days[1].location_windows[0].ownerStayId,'b');
+});
+
+test('overnight arrival followed by a same-day flight connection never exposes tourism at a transit-only stop',()=>{
+ const b={...nightB,transitOnly:true,perDay:[]};
+ const c={id:'c',place:'San José',countryCode:'CR',startDate:'2027-01-12',days:1,departureDate:'2027-01-12',departureTime:'13:00',arrivalDate:'2027-01-12',arrivalTime:'16:00',transportMode:'plane',timeStatus:'user_fixed',perDay:[{start:'17:00',end:'21:00'}],dayTrips:[]};
+ const {route,contract}=overnightHarness([nightA,b,c]);const day=route.day_contexts[1];
+ assert.equal(day.fixed_transfers.length,1);assert.equal(day.overnight_base,'San José');
+ assert.equal(day.location_windows.filter(w=>w.type==='plannable').length,1);
+ assert.equal(day.location_windows.at(-1).ownerStayId,'c');assert.equal(day.location_windows.at(-1).start,'17:00');
+ assert.equal(contract.route_days[1].terminal_arrival_only,false);assert.equal(contract.route_days[1].overnight_base,'San José');
+});
+
+test('an intermediate calendar date wholly in transit cannot acquire a fabricated sightseeing or lodging window',()=>{
+ const b={...nightB,arrivalDate:'2027-01-13',startDate:'2027-01-13'};
+ const {route,contract}=overnightHarness([nightA,b]);
+ assert.equal(route.day_contexts.length,3);assert.equal(route.day_contexts[1].overnight_in_transit,true);
+ assert.equal(route.day_contexts[1].overnight_base,null);assert.equal(route.day_contexts[1].location_windows.length,0);
+ assert.equal(contract.route_days[1].overnight_base,null);assert.equal(contract.route_days[2].overnight_arrival.ready_time,'08:00');
+});
+
+test('fixed overnight movement does not re-anchor prior morning or infer duration from local clocks',()=>{
+ const {contract,source,vm,globals}=overnightHarness([nightA,nightB]);
+ const start=source.indexOf('function _minutesToHuman_('),end=source.indexOf('function _v3SyntheticMaster_(',start);
+ const enforce=vm.runInNewContext(source.slice(start,end)+';_v3EnforceHardRouteFacts_',globals);
+ const rows=enforce([
+  {day:1,start:'09:00',end:'10:00',from:'Barcelona',to:'Barcelona',activity:'Morning',kind:'activity'},
+  {day:1,start:'21:30',end:'22:30',from:'Barcelona',to:'Barcelona',activity:'False night',kind:'activity'},
+  {day:2,start:'06:00',end:'07:00',from:'Panama City',to:'Panama City',activity:'Premature tourism',kind:'activity'},
+  {day:2,start:'07:00',end:'07:30',from:'Panama City',to:'Hotel Example',activity:'Premature taxi',kind:'transport'}
+ ],contract);
+ assert.equal(rows.length,2);assert.equal(rows[0].from,'Barcelona');
+ const transfer=rows[1];assert.equal(transfer.day,1);assert.equal(transfer.end,'08:00');assert.equal(transfer.commerce_context.arrival_date,'2027-01-12');
+ assert.equal(transfer.commerce_context.departure_date,'2027-01-11');assert.equal(transfer.commerce_context.crosses_midnight,true);
+ assert.equal(transfer.transport,'Avión');assert.match(transfer.notes,/2027-01-12/);
+ const durationStart=source.indexOf('function _v3FitDurationToInterval_('),durationEnd=source.indexOf('// V275',durationStart);
+ const fit=vm.runInNewContext(source.slice(durationStart,durationEnd)+';_v3FitDurationToInterval_',globals);
+ assert.equal(fit(transfer).transport,'Avión');
+ const offsetStart=source.indexOf('function _v117DayOffset_('),offsetEnd=source.indexOf('function _v117VisibleClock_(',offsetStart);
+ const offset=vm.runInNewContext(source.slice(offsetStart,offsetEnd)+';_v117DayOffset_',globals);
+ assert.equal(offset(transfer,'end'),1);assert.equal(offset(transfer,'start'),0);
+});
+
+test('same-day terminal destination remains plannable and ownership survives the compact generation contract',()=>{
+ const b={...nightB,place:'Madrid',countryCode:'ES',startDate:'2027-01-11',arrivalDate:'2027-01-11',departureTime:'13:00',arrivalTime:'16:00',transportMode:'train',perDay:[{start:'17:00',end:'21:00'}]};
+ const {contract}=overnightHarness([nightA,b]);const day=contract.route_days[0];
+ assert.equal(day.terminal_arrival_only,false);assert.equal(day.overnight_base,'Madrid');
+ const windows=day.location_windows.filter(w=>w.type==='plannable');
+ assert.equal(windows.length,2);assert.equal(windows[0].ownerStayId,'a');assert.equal(windows[1].ownerStayId,'b');
+});
