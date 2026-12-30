@@ -72,10 +72,10 @@ function overnightHarness(stays){
  const story={progressiveJourney:{},stays}; const model={trip_story:story};
  const route=window.ITBMOTravelV2.compileForDestination({city:stays[0].place,days:2},model);
  const source=fs.readFileSync(path.join(__dirname,'../public/planner.js'),'utf8');
- const start=source.indexOf('function _v3CanonicalUserFixedTransfers_('),end=source.indexOf('function _minutesToHuman_(',start);
+ const start=source.indexOf('function _v285EffectiveStoryDayTrips_('),end=source.indexOf('function _minutesToHuman_(',start);
  const minutes=v=>typeof v==='string'&&/^\d\d:\d\d$/.test(v)?Number(v.slice(0,2))*60+Number(v.slice(3)):null;
  const globals={_currentTravelModelV2_:()=>model,_routeV2ContextForCity_:()=>route,_routeV2PlacePreference_:()=>null,_normalizeLodgingInput_:()=>({normalized:null}),
-  parseDMY:v=>new Date(v+'T00:00:00Z'),parsePlannerDate:v=>new Date(v+'T00:00:00Z'),_v285EffectiveStoryDayTrips_:()=>[],
+  parseDMY:v=>new Date(v+'T00:00:00Z'),parsePlannerDate:v=>new Date(v+'T00:00:00Z'),_v3PhysicalKey_:v=>String(v||'').toLowerCase(),_tripStoryAddDays_:(v,n)=>new Date(Date.parse(v)+n*86400000).toISOString().slice(0,10),_tripStoryStayEnd_:st=>new Date(Date.parse(st.startDate)+(st.days-1)*86400000).toISOString().slice(0,10),
   getLang:()=>'es',plannerState:{itineraryLang:'es'},qs:()=>null,_calendarDatesForStay_:()=>[],_hhmmToMinutes_:minutes,_arePoiAliases_:(a,b)=>a===b,
   _minutesToHHMM_:v=>String(Math.floor(v/60)).padStart(2,'0')+':'+String(v%60).padStart(2,'0'),console:{warn(){},info(){}},ITBMOSmartJourney:engine,
   window:{},_plannerOutputLang_:()=>'es',_fixedTransferActivityLabel_:(a,b)=>a+' → '+b,_dedupeRows_:x=>x,_v114LogicalRowCompare_:(a,b)=>a.day-b.day||a.start.localeCompare(b.start),_isPureTransportRow_:r=>r.kind==='transport',
@@ -207,4 +207,102 @@ test('progressive city search and saved city shortcut localize display without m
  assert.match(source,/region\.textContent=displayCountry\(item\.countryCode,/);
  assert.match(source,/existing\.textContent=st\.place\+' · '\+displayCountry\(st\.countryCode,st\.country\)/);
  assert.match(source,/st\.country=c\.label;st\.countryCode=c\.code/);
+});
+
+const bookedStay={id:'ice-booked',place:'Reykjavík',countryCode:'IS',startDate:'2027-06-15',days:3,firstDayReadyTime:'09:00',perDay:Array.from({length:3},()=>({start:'08:00',end:'20:00'})),dayTrips:[{id:'booked-gold',day:2,place:'Golden Circle',contractedTour:{details:'QA operator; hotel collection; requires ticket',start:'09:00',end:'17:00'}}]};
+test('booked tour validates six-language actionable feedback and rejects invalid day, conflicting hours or changing cities',()=>{
+ const dt=bookedStay.dayTrips[0],before=JSON.stringify(bookedStay);
+ assert.equal(engine.bookedTourPlan(bookedStay,dt).state,'booked_window');
+ assert.equal(engine.bookedTourPlan(bookedStay,dt,{transitionDay:true}).reason,'inter_stay_transition_day');
+ const early={...dt,day:1,contractedTour:{...dt.contractedTour,start:'08:00'}};
+ assert.equal(engine.bookedTourPlan(bookedStay,early).reason,'day_window_conflict');
+ assert.equal(engine.bookedTourPlan(bookedStay,{...dt,day:4}).reason,'invalid_day');
+ assert.equal(engine.bookedTourPlan({...bookedStay,purpose:'sleep_only'},dt).reason,'invalid_day');
+ assert.equal(engine.bookedTourPlan(bookedStay,{...dt,contractedTour:{...dt.contractedTour,end:'08:00'}}).reason,'invalid_booking');
+ for(const l of engine.LANGS) {
+  const plan=engine.bookedTourPlan(bookedStay,dt),copy=engine.bookedTourRowCopy(plan,l);
+  assert.match(copy.activity,/Golden Circle/);assert.match(copy.notes,/QA operator/);assert.ok(copy.durationLabel);
+  assert.ok(engine.bookedTourReviewMessage('day_window_conflict',l));
+ }
+ assert.equal(JSON.stringify(bookedStay),before);
+});
+test('real compiler and compact contract reserve one booked activity with no synthetic excursion movements and preserve normal days',()=>{
+ const {route,contract,source,vm,globals}=overnightHarness([bookedStay]);
+ assert.equal(route.segments.length,0);
+ const day=route.day_contexts[1];assert.equal(day.fixed_transfers.length,1);
+ assert.equal(day.fixed_transfers[0].direction,'booked_tour');assert.equal(day.location_windows.length,1);
+ assert.equal(day.location_windows[0].type,'fixed_transfer');assert.equal(day.overnight_base,'Reykjavík');
+ assert.equal(route.day_contexts[0].location_windows[0].type,'plannable');
+ assert.equal(route.day_contexts[2].location_windows[0].type,'plannable');
+ assert.equal(contract.movement_ledger.length,1);assert.equal(contract.route_days[1].fixed_transfers[0].booked_tour.place,'Golden Circle');
+ const start=source.indexOf('function _minutesToHuman_('),end=source.indexOf('function _v3SyntheticMaster_(',start);
+ const enforce=vm.runInNewContext(source.slice(start,end)+';_v3EnforceHardRouteFacts_',globals);
+ const overlap={day:2,start:'10:00',end:'11:00',activity:'Invented transport',kind:'transport',from:'Reykjavík',to:'Golden Circle'};
+ const exact={day:2,start:'09:00',end:'17:00',activity:'Invented replacement',kind:'transport',from:'Reykjavík',to:'Reykjavík'};
+ const rows=enforce([overlap,exact],contract);assert.equal(rows.length,1);
+ const r=rows[0];assert.equal(r.kind,'activity');assert.match(r.activity,/Tour contratado.*Golden Circle/);assert.equal(r.start,'09:00');assert.equal(r.end,'17:00');assert.equal(r.transport,'');
+ assert.equal(r.commerce_context.booked_tour,true);assert.equal(r.commerce_context.commercial_eligible,false);assert.equal(r.commerce_context.booking_need,'none');
+ assert.equal(enforce(rows,contract).length,1);
+ const mergeStart=source.indexOf('function _v70AdditivePhysicalMerge_('),mergeEnd=source.indexOf('function _v70ExactPhysicalUnitConservation_(',mergeStart);
+ const merge=vm.runInNewContext(source.slice(mergeStart,mergeEnd)+';_v70AdditivePhysicalMerge_',{...globals,_v3EnforceHardRouteFacts_:enforce,_v3DedupeMergedStayRows_:x=>x});
+ assert.equal(merge([],contract)[0].commerce_context.booked_tour,true);
+});
+test('booked circular tour preserves selected stops as operator confirmation notes, not invented visits or circuit planning units',()=>{
+ const dt={id:'booked-reykjanes',day:2,place:'Reykjanes / Blue Lagoon',countryCode:'IS',corridorSelection:engine.corridorSelection(bookedStay,'reykjanes',['gunnuhver','kleifarvatn']),contractedTour:{details:'Fictitious QA operator',start:'09:00',end:'17:00'}};
+ const {route,contract}=overnightHarness([{...bookedStay,dayTrips:[dt]}]);
+ const t=route.day_contexts[1].fixed_transfers[0].booked_tour;assert.ok(t.selected_stops.includes('Gunnuhver'));assert.ok(t.selected_stops.includes('Kleifarvatn'));
+ assert.equal(contract.trip_story_stays[0].dayTrips[0].corridor,null);
+ assert.equal(engine.bookedTourRowCopy(t,'en').notes.includes('confirm with operator'),true);
+ assert.equal(route.day_contexts[1].location_windows.some(w=>w.circuit),false);
+});
+test('resolver bypasses booked non-circular and circular tours and keeps user clock authority even with stale legs',async()=>{
+ const source=fs.readFileSync(path.join(__dirname,'../public/planner.js'),'utf8'),vm=require('node:vm');
+ const booked=structuredClone(bookedStay);booked.dayTrips[0].routeResolution={legs:[{mode:'bus'}]};
+ const story={progressiveJourney:{},stays:[booked]};
+ const start=source.indexOf('async function _resolveTripStoryRoutesBeforeGeneration_('),end=source.indexOf('function applyTripStoryToCompatibility(',start);
+ const helperStart=source.indexOf('function _tripStoryBookedTourPlan_('),helperEnd=source.indexOf('function _v3CanonicalUserFixedTransfers_(',helperStart);
+ let resolverCalls=0, saved;
+ const resolve=vm.runInNewContext(source.slice(helperStart,helperEnd)+source.slice(start,end)+';_resolveTripStoryRoutesBeforeGeneration_',{
+  ITBMOSmartJourney:engine,_travelV2:()=>({state:{tripStory:story},setTripStory:x=>saved=x}),_v71CaptureTravelerClockAuthority_:()=>{},_v71FetchRouteResolver_:()=>{resolverCalls++;throw Error('must not fetch')},_v71MainTransitionDates_:()=>new Set(),_tripStoryAddDays_:(v,n)=>new Date(Date.parse(v)+n*86400000).toISOString().slice(0,10),applyTripStoryToCompatibility(){},renderTripStorySummary(){},plannerState:{},_currentTravelModelV2_:()=>({}),console:{info(){}}
+ });
+ const result=await resolve({allowReallocation:false});assert.equal(result.ok,true);assert.equal(resolverCalls,0);
+ const dt=saved.stays[0].dayTrips[0];assert.equal(dt.routeResolution,null);assert.equal(dt.outbound.transportMode,'tour');assert.equal(dt.outbound.departureTime,'09:00');assert.equal(dt.return.arrivalTime,'17:00');assert.equal(dt.return.departureTime,'');
+});
+test('workspace blocks local guided alternatives and bound server ticket/tour/transport suggestions on the operator-owned day',()=>{
+ const source=fs.readFileSync(path.join(__dirname,'../public/trip-workspace.js'),'utf8'),vm=require('node:vm');
+ const row={activity:'Tour contratado · Golden Circle',commerce_context:{booked_tour:true,commercial_eligible:false,semantic_type:'TOUR_EXPERIENCE'}};
+ const first=source.slice(source.indexOf('function isTourAlternativeEligible('),source.indexOf('function isPhysicalTouristDestination('));
+ const second=source.slice(source.indexOf('function needBelongsToBookedTour('),source.indexOf('function contextualNeedsForCity('));
+ const f=vm.runInNewContext(first+second+';({isTourAlternativeEligible,needBelongsToBookedTour})',{workspaceRowsMatchingNeed:item=>item.entity_name==='Golden Circle'?[{row,day:2}]:[],workspaceRowsForCity:()=>[{row,day:2}],contextPresentationForNeed:item=>({day:item.day})});
+ assert.equal(f.isTourAlternativeEligible(row),false);
+ for(const type of ['ticket_required','reservation_recommended','guided_tour_optional','transport_arrangement','intercity_transport'])assert.equal(f.needBelongsToBookedTour({entity_name:'Golden Circle',need_type:type},'Reykjavík'),true);
+ assert.equal(f.needBelongsToBookedTour({entity_name:'Unrelated transport',need_type:'transport_arrangement',day:2},'Reykjavík'),true);
+ assert.equal(f.needBelongsToBookedTour({entity_name:'City overview',need_type:'guided_tour_optional'},'Reykjavík'),false);
+});
+test('a trip composed entirely of one booked excursion has no AI physical unit but still has its protected required day',()=>{
+ const single={...bookedStay,days:1,dayTrips:[{...bookedStay.dayTrips[0],day:1}]};
+ const {route,contract,source,vm,globals}=overnightHarness([single]);
+ const start=source.indexOf('function _v3BuildPhysicalStayUnits_('),end=source.indexOf('function _v3StayContract_(',start);
+ const build=vm.runInNewContext(source.slice(start,end)+';_v3BuildPhysicalStayUnits_',{
+  ...globals,_v3IsFullTransitDay_:()=>false,_v285EffectiveStoryDayTrips_:x=>x.dayTrips||[],_v290EffectiveBaseWindow_:w=>w
+ });
+ assert.equal(route.day_contexts.length,1);assert.equal(build(contract).length,0);
+ const requiredStart=source.indexOf('function _v291RequiredCalendarDays_('),requiredEnd=source.indexOf('function _v291Coverage_(',requiredStart);
+ const required=vm.runInNewContext(source.slice(requiredStart,requiredEnd)+';_v291RequiredCalendarDays_',{
+  _v3BuildPhysicalStayUnits_:build
+ });
+ assert.deepEqual(Array.from(required(contract,1)),[1]);
+ assert.match(source,/if\(!units.length&&![\s\S]{0,130}t\.booked_tour/);
+});
+test('booked tour fixed-block gate detects missing commercial protection instead of silently publishing',()=>{
+ const {contract,source,vm,globals}=overnightHarness([{...bookedStay,days:1,dayTrips:[{...bookedStay.dayTrips[0],day:1}]}]);
+ const start=source.indexOf('function _v3MergedHardPhysicalAudit_('),end=source.indexOf('// V266 — Cross-stay',start);
+ const audit=vm.runInNewContext(source.slice(start,end)+';_v3MergedHardPhysicalAudit_',{
+  ...globals,_rowsByDayObject_:rows=>({1:rows}),_v291Coverage_:()=>({missing:[]}),_v3BuildPhysicalStayUnits_:()=>[],
+  _v3MissingSelectedCorridorUnits_:()=>[],_v3PhysicalWindowCoverage_:()=>({missing:[]}),_v127NightOwnerDayLeakErrors_:()=>[]
+ });
+ const row={day:1,start:'09:00',end:'17:00',from:'Reykjavík',to:'Reykjavík',kind:'activity',commerce_context:{booked_tour:true,commercial_eligible:false}};
+ assert.equal(audit([row],contract,1).errors.length,0);
+ assert.ok(audit([{...row,commerce_context:{booked_tour:true,commercial_eligible:true}}],contract,1).errors.some(x=>x.code==='MISSING_USER_FIXED_TRANSFER'));
+ assert.ok(audit([row,{...row,start:'11:00',end:'12:00',commerce_context:{}}],contract,1).errors.some(x=>x.code==='ACTIVITY_OVERLAPS_USER_FIXED_TRANSFER'));
 });

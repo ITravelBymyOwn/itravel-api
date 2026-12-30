@@ -708,6 +708,7 @@ function dedupeContextualNeeds(items=[]){
   return v207ConsolidateJourneyNeeds(out);
 }
 function isTourAlternativeEligible(row){
+  if(row?.commerce_context?.booked_tour===true)return false;
   const activity=String(row?.activity||'').replace(/^rev:\s*/i,'').trim();
   if(!activity) return false;
   const key=normalizeWorkspaceEntity(activity);
@@ -749,6 +750,7 @@ function cityOverviewTourForCity(cityName,existingNeeds=[]){
   });
   if(overviewAlreadyExists)return null;
   const cityRows=workspaceRowsForCity(cityName);
+  if(cityRows.length&&cityRows.every(({row})=>row?.commerce_context?.booked_tour===true))return null;
   const first=cityRows.find(({row})=>isTourAlternativeEligible(row))||cityRows[0];
   return {
     id:`workspace-city-overview:${cityKey}`,
@@ -1014,7 +1016,7 @@ function contextualCommerceNeedIsSane(item,cityName){
 
   // Guided experiences may attach to real sights, but never to rows whose only
   // semantic purpose is logistics/transport.
-  return matches.some(({row})=>!globalThis.itbmoAdmission.blocksStandaloneTour(row,item,cityName)&&
+  return matches.some(({row})=>row?.commerce_context?.booked_tour!==true&&!globalThis.itbmoAdmission.blocksStandaloneTour(row,item,cityName)&&
     !['LOGISTICS','TRANSPORT','RESTAURANT','NONE'].includes(String(row?.commerce_context?.semantic_type||'').toUpperCase()));
 }
 function regionalTourAlternativeForCity(cityName,existingNeeds=[]){
@@ -1244,6 +1246,17 @@ function v235FilterMobilityNeeds(needs=[]){
   return needs.filter(v235CommercialMobilityNeed);
 }
 
+function needBelongsToBookedTour(item,cityName){
+  if(!['ticket_required','reservation_recommended','guided_tour_optional','intercity_transport','transport_arrangement'].includes(item?.need_type))return false;
+  const matches=workspaceRowsMatchingNeed(item,cityName);
+  if(matches.length&&matches.every(({row})=>row?.commerce_context?.booked_tour===true))return true;
+  // Suppress even unnamed server suggestions scoped to a day occupied by a
+  // booked excursion, but preserve destination-wide and independent route needs.
+  if(!item?.travel_date&&!item?.day)return false;
+  const localDay=Number(contextPresentationForNeed(item,cityName).day);
+  const dayRows=workspaceRowsForCity(cityName).filter(x=>Number(x.day)===localDay);
+  return dayRows.length>0&&dayRows.every(({row})=>row?.commerce_context?.booked_tour===true);
+}
 function contextualNeedsForCity(cityName,needs){
   if(journeyTransitOnly(cityName))return v235FilterMobilityNeeds(dedupeContextualNeeds(tripRoutes().filter(route=>
     normalizeWorkspaceEntity(route.origin)===normalizeWorkspaceEntity(cityName)||
@@ -1251,7 +1264,7 @@ function contextualNeedsForCity(cityName,needs){
   // Server context for a main planning unit can contain rows that physically
   // belong to a subdestination. Keep only needs that belong to this physical
   // workspace slice; transport is re-derived from the authoritative route.
-  const source=(Array.isArray(needs)?needs:[]).filter(item=>contextualNeedBelongsToCitySlice(item,cityName)).filter(item=>transportNeedBelongsToOriginWorkspace(item,cityName)).filter(item=>contextualCommerceNeedIsSane(item,cityName)).filter(item=>{
+  const source=(Array.isArray(needs)?needs:[]).filter(item=>contextualNeedBelongsToCitySlice(item,cityName)).filter(item=>transportNeedBelongsToOriginWorkspace(item,cityName)).filter(item=>!needBelongsToBookedTour(item,cityName)).filter(item=>contextualCommerceNeedIsSane(item,cityName)).filter(item=>{
     const text=normalizeWorkspaceEntity(`${item?.entity_name||''} ${item?.source_activity||''}`);
     if(/\b(hotel|alojamiento|accommodation|check in|check out|desayuno|almuerzo|cena|breakfast|lunch|dinner|airport|aeropuerto|station|estacion|terminal)\b/i.test(text) && ['ticket_required','reservation_recommended','guided_tour_optional'].includes(item?.need_type))return false;
     // City Tour is transversal: Context may discover one on a particular day,
@@ -1886,6 +1899,7 @@ function v192ExcursionMobilityNeeds(cityName,existing=[]){
   const dateBase=parseDate(base.baseDate||'');
   const existingLegs=new Set((existing||[]).flatMap(need=>v190NeedLegs(need).map(leg=>`${need.day||''}|${leg.from}|${leg.to}`)));
   workspaceRowsForCity(cityName).forEach(({day,index,row})=>{
+    if(row?.commerce_context?.booked_tour===true)return;
     const activity=String(row?.activity||'');
     const narrative=normalizeWorkspaceEntity(`${activity} ${row?.notes||''} ${row?.transport||''}`);
     const mobilityEvidence=/\b(tren|train|ferrocarril|railway|railroad|ferry|ferri|barco|boat|bus interurbano|intercity bus|bus turistico|tourist bus|traslado regional|regional transfer|servicio bimodal|bimodal|traslado|transfer|regreso|retorno|shuttle)\b/.test(narrative);

@@ -518,7 +518,7 @@
   function effectiveStoryDayTrips(st,stays){
     const key=x=>norm(x||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();
     const independent=new Set((stays||[]).map(s=>key(s?.place)).filter(Boolean));
-    return (st?.dayTrips||[]).filter(dt=>dt?.corridorSelection||!independent.has(key(dt?.place)));
+    return (st?.dayTrips||[]).filter(dt=>dt?.corridorSelection||dt?.contractedTour||!independent.has(key(dt?.place)));
   }
 
   function compileTripStoryContinuous(destination,story,model){
@@ -554,8 +554,15 @@
       const arrivalUserFixed=Boolean(st.arrivalTime && String(st.timeStatus||'').toLowerCase()!=='estimated' && !st.arrival_route_estimated);
       movements.push({id:`story_move_${st.id||i}`,...(progressive?{originStayId:prev.id,arrivalStayId:st.id}:{}),origin:prev.place,destination:st.place,departureDate:st.departureDate||st.startDate,arrivalDate:st.arrivalDate||st.startDate,departureTime:st.departureTime||'',arrivalTime:st.arrivalTime||'',transportMode:st.transportMode||'other',timePrecision:(st.departureTime&&st.arrivalTime)?(arrivalUserFixed?'exact':'estimated'):'unknown',source:departureUserFixed?(arrivalUserFixed?'USER_FIXED':'MIXED_AUTHORITY'):'ROUTE_ESTIMATED',departure_source:departureUserFixed?'USER_FIXED':'ROUTE_ESTIMATED',arrival_source:arrivalUserFixed?'USER_FIXED':'ROUTE_ESTIMATED',transport_source:st.transportStatus==='route_estimated'?'ROUTE_ESTIMATED':'USER_FIXED',departure_user_fixed:departureUserFixed,arrival_user_fixed:arrivalUserFixed,routeResolution:st.routeResolution||null,disposition:'continue',nights:Number(st.days||1)});
     }
-    const circuits=[];
+    const circuits=[],bookedTours=[];
     stays.forEach((st,si)=>effectiveStoryDayTrips(st,stays).forEach((dt,j)=>{if(!norm(dt.place))return;
+      if(progressive&&dt.contractedTour){
+        const date=addDays(st.startDate,Math.max(0,Number(dt.day||1)-1));
+        const transitionDay=movements.some(m=>m.departureDate===date||m.arrivalDate===date)||(si===stays.length-1&&story.returnTrip?.enabled&&(story.returnTrip.departureDate||endOf(st))===date);
+        const plan=window.ITBMOSmartJourney?.bookedTourPlan?.(st,dt,{transitionDay});
+        if(plan?.state!=='booked_window'){const error=new Error('ITBMO_BOOKED_TOUR_REVIEW_REQUIRED');error.code='ITBMO_BOOKED_TOUR_REVIEW_REQUIRED';error.reason=plan?.reason||'invalid_day';throw error;}
+        bookedTours.push(plan);return;
+      }
       if(dt.corridorSelection){
         const date=addDays(st.startDate,Math.max(0,Number(dt.day||1)-1));
         const transitionDay=movements.some(m=>m.departureDate===date||m.arrivalDate===date);
@@ -623,10 +630,23 @@
       });
       if(!dayMoves.length&&!ctx.flexible_movement&&(!ctx.overnight_arrival||cursor&&(!ctx._dayEnd||cursor<ctx._dayEnd))){ctx.location_windows.push({location:ctx.start_location,start:ctx._dayStart,end:ctx._dayEnd,type:'plannable',...ownership(),flexible_start:!ctx._dayStart,flexible_end:!ctx._dayEnd,open_end:!ctx._dayEnd});}
       else if(cursor&&!ctx.flexible_movement&&!ctx.overnight_in_transit&&(!ctx._dayEnd||cursor<ctx._dayEnd)){ctx.location_windows.push({location,start:cursor,end:ctx._dayEnd||null,type:'plannable',...ownership(),flexible_end:!ctx._dayEnd,open_end:!ctx._dayEnd});}
+      // The operator owns the whole booked excursion day. Do not have the
+      // generator or mobility resolver invent stops, transport or extra tourism.
+      const booked=bookedTours.filter(t=>t.date===ctx.date);
+      if(booked.length){
+        const t=booked[0];
+        if(booked.length!==1||dayMoves.length||ctx.overnight_in_transit||ctx.overnight_arrival||String(ctx._owner?.id)!==String(t.stay_id)){
+          const error=new Error('ITBMO_BOOKED_TOUR_REVIEW_REQUIRED');error.code='ITBMO_BOOKED_TOUR_REVIEW_REQUIRED';throw error;
+        }
+        ctx.location_windows=[{type:'fixed_transfer',location:t.base,start:t.start,end:t.end,ownerStayId:t.stay_id,user_fixed:true,transfer_id:'booked-tour-'+t.tour_id}];
+        ctx.fixed_transfers.push({transfer_id:'booked-tour-'+t.tour_id,direction:'booked_tour',origin:t.base,destination:t.base,departure:t.start,arrival:t.end,date:t.date,mode:'tour',source:'USER_FIXED',user_fixed:true,departure_user_fixed:true,arrival_user_fixed:true,booked_tour:t});
+        ctx.hard_route_constraints.push('USER_DECLARED_BOOKED_TOUR: '+t.place+' '+t.start+'–'+t.end);
+        ctx.end_location=t.base;ctx.overnight_base=t.base;
+      }
       // A circular excursion owns a single planning window, including all
       // movement from/to its lodging base. Never generate synthetic city legs.
       const selectedCircuits=circuits.filter(c=>c.date===ctx.date);
-      if(selectedCircuits.length===1&&!dayMoves.length&&!ctx.overnight_arrival&&!ctx.overnight_in_transit){
+      if(!booked.length&&selectedCircuits.length===1&&!dayMoves.length&&!ctx.overnight_arrival&&!ctx.overnight_in_transit){
         const c=selectedCircuits[0],plan=c.plan;
         if(plan?.state==='planning_window'&&norm(ctx.start_location)===norm(c.stay.place)){
           ctx.location_windows=[{window_id:'circuit-'+plan.parentStayId+'-'+plan.dayTripId+'-'+ctx.date,location:plan.routeName,start:plan.start,end:plan.end,type:'plannable',day_trip:true,circuit:plan}];
