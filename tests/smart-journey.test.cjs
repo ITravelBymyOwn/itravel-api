@@ -727,7 +727,8 @@ test('studio removal handles unknown researched city with saved identity and man
  const p=engine.removeStudioPlace(s,'Museum');assert.deepEqual(p.smartJourney.attractionIds,['b']);assert.equal(engine.studioSelections({...s,...p}).places[0].name,'Park');
 });
 test('studio layout, quick destination access and selected itinerary tools are enabled by default',()=>{
- assert.match(plannerSource,/const studioEnabled=new URLSearchParams\(location.search\).get\('smartjourney'\)!=='0'/);
+ assert.match(plannerSource,/const journeyMode=new URLSearchParams\(location.search\).get\('smartjourney'\)/);
+ assert.match(plannerSource,/const studioEnabled=journeyMode!=='0'/);
  assert.match(plannerSource,/if\(studioEnabled\)window.ITBMOSmartJourney.installStudioWorkspace\(overlay\)/);
  assert.match(plannerSource,/studioEnabled&&!st.transitOnly&&st.startDate&&st.countryCode&&\['decision','review'\]\.includes\(phase\)\?'data-story-open':'data-story-edit'/);
  assert.match(plannerSource,/excursionControls:studioEnabled\?studioHost.querySelector\('\.gj-existing'\):null/);

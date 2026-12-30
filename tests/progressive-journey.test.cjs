@@ -39,7 +39,7 @@ test('return stopover with an independent lodging base and repeated-city housing
 test('translation coverage and no unsupported changes to legacy mode',()=>{
   for(const key of Object.keys(engine.progressiveCopy))for(const lang of engine.LANGS)assert.ok(engine.progressiveCopy[key][lang]);
   const source=fs.readFileSync(path.join(__dirname,'../public/planner.js'),'utf8');
-  assert.match(source,/get\('smartjourney'\)==='2'/);
+  assert.match(source,/progressiveJourneyEnabled\(journeyMode,story,resumeUI\)/);
   assert.match(source,/if\(!progressiveEnabled\)st\.transportMode=''/);
   assert.match(source,/ITBMO_SELECTED_TRANSPORT_MODE_CONFLICT/);
   assert.match(source,/ITBMO_SELECTED_EXCURSION_MODE_CONFLICT/);
@@ -409,4 +409,20 @@ test('master route fixture preserves physical, booking and calendar authority in
  assert.equal(booked.length,1);assert.equal(booked[0].commerce_context.commercial_eligible,false);
  assert.equal(booked[0].start,'09:00');assert.equal(booked[0].end,'17:00');
  assert.equal(JSON.stringify(stays),before);
+});
+
+test('discovery is the default for new journeys, with explicit fallback and legacy draft preservation',()=>{
+ const empty={stays:[{id:'empty',place:''}]};
+ assert.equal(engine.progressiveJourneyEnabled(null,empty),true);
+ assert.equal(engine.progressiveJourneyEnabled('0',empty),false);
+ assert.equal(engine.progressiveJourneyEnabled('1',empty),false);
+ assert.equal(engine.progressiveJourneyEnabled(null,{stays:[{place:'Rome'}]}),false);
+ assert.equal(engine.progressiveJourneyEnabled(null,empty,{phase:'stay'}),false);
+ assert.equal(engine.progressiveJourneyEnabled('2',{stays:[{place:'Rome'}]}),true);
+ assert.equal(engine.progressiveJourneyEnabled(null,{stays:[{place:'Rome'}],progressiveJourney:{}}),true);
+ assert.equal(engine.progressiveJourneyEnabled('1',{progressiveJourney:{}}),true);
+ const source=fs.readFileSync(path.join(__dirname,'../public/planner.js'),'utf8');
+ assert.match(source,/progressiveEnabled&&!travelerDraft.mode/);
+ assert.match(source,/progressiveEnabled&&travelerDraft.mode/);
+ assert.match(source,/data-mobility-choice/);
 });
