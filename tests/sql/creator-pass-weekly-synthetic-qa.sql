@@ -51,6 +51,15 @@ begin
     perform public.itbmo_creator_pass(gen_random_uuid(),partner_code,5);
     raise exception 'unauthorized quota update';
   exception when others then if sqlerrm<>'ADMIN_ACCESS_REQUIRED' then raise; end if; end;
+  begin
+    perform public.itbmo_creator_pass(admin_id,partner_code,2);
+    raise exception 'MAX_ONE_WEEKLY_NOT_ENFORCED';
+  exception when others then if sqlerrm<>'INVALID_CREATOR_PASS_LIMIT' then raise; end if; end;
+  begin
+    update public.creator_passes set weekly_limit=2 where profile_id=owner_id;
+    raise exception 'MAX_ONE_WEEKLY_CONSTRAINT_MISSING';
+  exception when check_violation then null; end;
+  if (public.itbmo_creator_pass(owner_id)->>'limit')::int<>1 then raise exception 'limit drift'; end if;
   perform public.itbmo_creator_pass(admin_id,partner_code,0);
   begin
     perform public.itbmo_reserve_creator_pass(marker,owner_id,a,null);
@@ -61,4 +70,4 @@ begin
   if (public.itbmo_creator_pass(owner_id)->>'available')::int<>1 then raise exception 'week reset failed'; end if;
 end $$;
 rollback;
-select 'PASS (synthetic profiles; rollback): quota, ownership, generic isolation, expiry, idempotency, commission, admin, reset' as result;
+select 'PASS (synthetic profiles; rollback): strict max one in RPC and table, quota, ownership, generic isolation, expiry, idempotency, commission, admin, reset' as result;

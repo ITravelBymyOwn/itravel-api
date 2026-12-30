@@ -1,5 +1,5 @@
 # Creator Pass · Preview/astra
-- One free itinerary per active collaborator per calendar week, Monday 00:00 Costa Rica time, no rollover. Admin can set 0 (pause) through 5. These are pilot defaults, not public terms.
+- One free itinerary per active collaborator per calendar week, Monday 00:00 Costa Rica time, no rollover. Admin can set 0 (pause) or 1 (active). One per calendar week is a hard maximum in database, RPC, API and UI.
 - Private code is generated when an active linked collaborator opens the portal or an admin opens the directory. It is bound to a verified account. No transfer, no public discount, no commission, no payment provider.
 - The separate code is an inactive ordinary promo, usable only by the dedicated guarded Preview RPC. Reservation holds a slot for at most 15 minutes, never past weekly reset. Cancellation/expiry releases it. Existing consumed trip remains entitled. Consuming a reserved pass rechecks active status, owner, quota and expiration in PostgreSQL. No generic promo can reserve it.
 - Existing portal and planner are reused; no modification of main, production database, gateway settings, or commercial agreements. Do not launch or send external offers before browser QA and explicit production approval.

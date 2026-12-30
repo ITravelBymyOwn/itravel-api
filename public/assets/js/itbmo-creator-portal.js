@@ -898,7 +898,7 @@
       pass.className='creator-share';
       const label=document.createElement('label'), select=document.createElement('select');
       label.textContent='Creator Pass · itinerarios por semana';
-      for(let i=0;i<=5;i++){const option=document.createElement('option');option.value=String(i);option.textContent=i===0?'Pausado':String(i);select.append(option);}
+      for(let i=0;i<=1;i++){const option=document.createElement('option');option.value=String(i);option.textContent=i===0?'Pausado':String(i);select.append(option);}
       select.value=String(row.creator_pass.limit);label.append(select);
       const status=document.createElement('p');status.setAttribute('role','status');
       const describe=p=>'Disponibles: '+p.available+' · Usados: '+p.used+' · Reservados: '+p.reserved;

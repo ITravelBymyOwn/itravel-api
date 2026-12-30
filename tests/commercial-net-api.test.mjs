@@ -7,10 +7,10 @@ process.env.SUPABASE_URL='https://gpfoqnnznncqisunmrlc.supabase.co';
 process.env.SUPABASE_SECRET_KEY='fixture-not-a-secret';
 let role='admin', calls=[];
 globalThis.fetch=async (url,options={})=>{
-  calls.push([String(url),options.method||'GET']);
+  calls.push([String(url),options.method||'GET',options.body]);
   const payload=String(url).includes('/user_sessions?')
     ? role==='none'?[]:[{id:'fixture',user_id:'fixture',auth_level:role==='guest'?'guest':'supabase_auth'}]
-    : String(url).endsWith('/rpc/itbmo_accounting_admin') ? role==='admin' : String(url).includes('/creator_net_review_queue?') ? [{payment_id:'00000000-0000-4000-8000-000000000001',code:'TEST',review_state:'fee_pending'}] : String(url).endsWith('/rpc/itbmo_reconcile_creator_net') ? {status:'fee_pending'} : (()=>{throw Error('Unexpected network call')})();
+    : String(url).endsWith('/rpc/itbmo_accounting_admin') ? role==='admin' : String(url).includes('/creator_net_review_queue?') ? [{payment_id:'00000000-0000-4000-8000-000000000001',code:'TEST',review_state:'fee_pending'}] : String(url).endsWith('/rpc/itbmo_creator_pass') ? {limit:JSON.parse(options.body).p_limit} : String(url).endsWith('/rpc/itbmo_reconcile_creator_net') ? {status:'fee_pending'} : (()=>{throw Error('Unexpected network call')})();
   return new Response(JSON.stringify(payload),{status:200});
 };
 const {creatorPortal}=await import('../api/_lib/creator-portal.js');
@@ -52,4 +52,29 @@ test('reconciliation requires UUID and explicit boolean, then calls only server-
   calls=[];assert.equal((await call('creator_net_reconcile',{payment_id:'00000000-0000-4000-8000-000000000001'})).code,400);assert.equal(calls.length,2);
   calls=[];const res=await call('creator_net_reconcile',{payment_id:'00000000-0000-4000-8000-000000000001',confirm:false});
   assert.equal(res.body.result.status,'fee_pending');assert.equal(calls[2][1],'POST');assert.ok(calls[2][0].endsWith('/rpc/itbmo_reconcile_creator_net'));
+});
+
+test('personal creator pass hard cap is one; only administrators may pause or enable',async()=>{
+  role='admin';
+  process.env.VERCEL_ENV='preview';
+  process.env.VERCEL_GIT_COMMIT_REF='preview/astra';
+  for(const limit of [-1,2,5,1.5,'1',null]){
+    calls=[];const bad=await call('creator_pass_configure',{code:'TEST',limit});
+    assert.equal(bad.code,400);assert.equal(bad.body.code,'INVALID_CREATOR_PASS_LIMIT');
+    assert.equal(calls.some(([url])=>url.endsWith('/rpc/itbmo_creator_pass')),false);
+  }
+  role='creator';calls=[];assert.equal((await call('creator_pass_configure',{code:'TEST',limit:1})).code,403);
+  assert.equal(calls.some(([url])=>url.endsWith('/rpc/itbmo_creator_pass')),false);
+  role='admin';
+  for(const limit of [0,1]){
+    calls=[];const ok=await call('creator_pass_configure',{code:'TEST',limit});
+    assert.equal(ok.code,200);assert.equal(ok.body.pass.limit,limit);
+    const [url,method,body]=calls.at(-1);
+    assert.ok(url.endsWith('/rpc/itbmo_creator_pass'));assert.equal(method,'POST');
+    assert.equal(JSON.parse(body).p_limit,limit);
+  }
+  process.env.VERCEL_ENV='production';calls=[];
+  assert.equal((await call('creator_pass_configure',{code:'TEST',limit:1})).code,404);
+  assert.equal(calls.length,0);
+  process.env.VERCEL_ENV='preview';process.env.VERCEL_GIT_COMMIT_REF='preview/creator-affiliates';
 });

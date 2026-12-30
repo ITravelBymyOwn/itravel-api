@@ -192,7 +192,7 @@ export async function creatorPortal(req, res, body) {
   if (body.action === 'creator_pass_configure') {
     if (!astraPreview(process.env)) return res.status(404).json({ ok:false, code:'CREATOR_PORTAL_UNAVAILABLE' });
     if (typeof body.code !== 'string' || !codePattern.test(body.code) ||
-        !Number.isInteger(body.limit) || body.limit < 0 || body.limit > 5) {
+        !Number.isInteger(body.limit) || body.limit < 0 || body.limit > 1) {
       return res.status(400).json({ ok:false, code:'INVALID_CREATOR_PASS_LIMIT' });
     }
     const pass = await supabaseFetch('/rpc/itbmo_creator_pass', {
