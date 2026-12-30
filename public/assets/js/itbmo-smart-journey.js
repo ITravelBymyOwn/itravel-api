@@ -1713,15 +1713,17 @@
     lodgingRequired:localized('Elige una base de hospedaje o deja que ITBMO recomiende una antes de continuar.','Choose a lodging base or let ITBMO recommend one before continuing.','Wähle eine Unterkunftsbasis oder lass ITBMO eine empfehlen.','Choisis une base d’hébergement ou laisse ITBMO en recommander une.','Escolhe uma base de alojamento ou deixa o ITBMO recomendar uma.','Scegli una base di alloggio o lascia che ITBMO ne consigli una.'),
     final:localized('Revisa tus decisiones antes de generar. El itinerario generado no se podrá modificar.','Review your decisions before generation. The generated itinerary cannot be edited.','Prüfe deine Entscheidungen vor der Erstellung. Die erstellte Route kann nicht bearbeitet werden.','Vérifie tes choix avant la génération. L’itinéraire généré ne pourra pas être modifié.','Revê as tuas decisões antes de gerar. O roteiro gerado não poderá ser alterado.','Controlla le scelte prima di generare. L’itinerario generato non sarà modificabile.'),
     noLodging:localized('Hospedaje pendiente','Lodging pending','Unterkunft offen','Hébergement en attente','Alojamento pendente','Alloggio da definire'),
+    shortVisit:localized('Visita sin pernoctar','Visit without an overnight stay','Besuch ohne Übernachtung','Visite sans nuitée','Visita sem pernoita','Visita senza pernottamento'),
     local:localized('Cómo te moverás y a qué ritmo','Getting around and your pace','Mobilität und Tempo','Déplacements et rythme','Mobilidade e ritmo','Mobilità e ritmo'),
     auto:localized('Que ITBMO se encargue','Let ITBMO decide','ITBMO entscheidet','Laisser ITBMO décider','Deixar o ITBMO decidir','Lascia decidere ITBMO')
   };
   function progressiveStayReady(stay){
     if(stay?.transitOnly)return true;
-    return lodgingSelection(stay).ready && !Object.values(stay?.discoveryExcursions||{}).some(x=>x.interested);
+    return (stay?.purpose==='short_visit'||lodgingSelection(stay).ready) && !Object.values(stay?.discoveryExcursions||{}).some(x=>x.interested);
   }
   function progressiveStaySummary(stay,lang){
     if(stay?.transitOnly)return '';
+    if(stay?.purpose==='short_visit')return L(progressiveCopy.shortVisit,lang);
     const lodging=lodgingSelection(stay);
     return lodging.ready?(lodging.kind==='recommend'?L(lodgingCopy.recommend,lang):lodging.anchor):L(progressiveCopy.noLodging,lang);
   }
@@ -1738,7 +1740,7 @@
         if(new Set(drafts.map(d=>d[field]||(field==='pace'?'balanced':'recommend'))).size>1)return null;
       }
       const seed=routePreferenceSeed(matches,p.name);
-      const lodging=matches.length===1?lodgingSelection(matches[0]):{kind:'recommend',anchor:''};
+      const lodging=matches.length===1&&matches[0].purpose!=='short_visit'?lodgingSelection(matches[0]):{kind:'recommend',anchor:''};
       result[p.key]={...defaults(),...seed,arrivalTransport:p.routeArrivalTransport||'recommend',localTransport:seed.localTransport||'recommend',pace:seed.pace||'balanced',lodgingChoice:lodging.kind,lodgingText:lodging.anchor,saved:true};
     }
     return result;
@@ -1765,7 +1767,7 @@
     if(pending.length){const review=make('div',null,'sj-lodging__status');review.append(make('strong',L(localized('Excursiones pendientes de fecha','Day trips waiting for a date','Ausflüge ohne Datum','Excursions sans date','Excursões sem data','Escursioni senza data'),lang)));for(const [id,draft] of pending){const item=city?.excursions.find(x=>x.id===id);const line=make('div');line.append(make('span',item?(L(item.labelByLanguage,lang)||item.name):id));const remove=make('button',L(studioCopy.remove,lang));remove.type='button';remove.onclick=()=>{onExcursionDraft?.(id,{...draft,interested:false});line.remove();if(!Object.values(stay.discoveryExcursions||{}).some(x=>x.interested))review.remove();refresh();};line.append(remove);review.append(line);}trips.prepend(review);}
 
     more.append(make('h4',L(progressiveCopy.more,lang)));mountWorkingAttractions(more,{stay,lang,studio:true,onChange:x=>{onWorking?.(x);refresh();}});
-    lodging.dataset.progressiveLodging='';mountLodgingStudio(lodging,{stay,lang,otherStays:[],onChange:details=>save({...details,lodgingScope:'stay'}),requireDecision:true});
+    lodging.dataset.progressiveLodging='';if(stay.purpose==='short_visit'){lodging.hidden=true;}else mountLodgingStudio(lodging,{stay,lang,otherStays:[],onChange:details=>save({...details,lodgingScope:'stay'}),requireDecision:true});
     local.append(make('h4',L(progressiveCopy.local,lang)));
     const form=make('div',null,'gj-form');
     for(const [key,values] of [['localTransport',{recommend:progressiveCopy.auto,...copy.transportValues,bike:localized('Bicicleta','Bicycle','Fahrrad','Vélo','Bicicleta','Bicicletta')}],['pace',copy.paceValues]]){

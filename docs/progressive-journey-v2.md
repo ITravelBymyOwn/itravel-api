@@ -13,3 +13,8 @@ Activate explicitly with `?smartjourney=2` on a preview planner. The canonical T
 
 ## Tests and remaining gates
 The 114 preexisting smart-journey/circuit tests and 4 new progressive tests pass locally. Syntax checks pass. Browser runtime binary is unavailable in this executor, so responsive UI, six-locale visual review, checkout/recovery and end-to-end paid sandbox generation remain required. Verify origin, stopover, overnight travel, non-tourism connections, one-day city, repeated stay and contracted tour with actual generator output, including no synthetic tickets for a booked tour. The current departure date/time requirement and city-level preferences are deliberate compatibility constraints; never claim all timetable work can be delegated until the model supports it. No main promotion.
+
+## Any-flight stopover and shared calendar date
+- Insert a physical stopover on the first flight or any intermediate flight; the return can already be split. Revalidate only the replaced flight edge and preserve the original destination and selections. A short visit needs no overnight lodging; a true connection offers no sightseeing.
+- Same-date physical stays compile distinct owner-stay windows around their fixed movement, use each stay’s own optional daily hours and preserve one shared calendar day. The last physical stay supplies the overnight base.
+- Added deterministic tests for both windows and preservation of destination data during flight splitting. Cross-midnight and timezone-crossing movement still require full generator verification; do not treat these tests as a live end-to-end validation.

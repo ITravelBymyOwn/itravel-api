@@ -10,6 +10,8 @@ const defaults=()=>({saved:false,lodgingChoice:'',lodgingText:'',arrivalTranspor
 test('lodging must be decided before continuation; transit has no lodging requirement',()=>{
   assert.equal(engine.progressiveStayReady(stay),false);
   assert.equal(engine.progressiveStayReady({...stay,transitOnly:true}),true);
+  assert.equal(engine.progressiveStayReady({...stay,purpose:'short_visit'}),true);
+  assert.equal(engine.progressiveStayReady({...stay,purpose:'short_visit',discoveryExcursions:{a:{interested:true}}}),false);
   assert.equal(engine.progressiveStayReady(base),true);
   assert.equal(engine.progressiveStayReady({...base,discoveryExcursions:{montserrat:{interested:true}}}),false);
   assert.equal(engine.progressiveStayReady({...stay,routePreferences:engine.lodgingDraftUpdate(stay,'recommend')}),true);
@@ -43,4 +45,23 @@ test('translation coverage and no unsupported changes to legacy mode',()=>{
   assert.match(source,/ITBMO_SELECTED_EXCURSION_MODE_CONFLICT/);
   assert.match(source,/Agregar una escala o stopover antes del regreso/);
   assert.match(source,/Do not infer physical ability or fatigue from gender/);
+});
+test('a same-day morning and afternoon stay compiles into separate physical windows on one itinerary date',()=>{
+ const vm=require('node:vm');const window={ITBMOSmartJourney:engine};vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../public/travel-model-v2.js'),'utf8'),{window});
+ const a={id:'a',place:'Barcelona',countryCode:'ES',startDate:'2027-01-11',days:1,perDay:[{start:'09:00',end:'11:00'}],dayTrips:[]};
+ const b={id:'b',place:'Madrid',countryCode:'ES',startDate:'2027-01-11',days:1,departureDate:'2027-01-11',departureTime:'13:00',arrivalDate:'2027-01-11',arrivalTime:'16:00',transportMode:'train',timeStatus:'user_fixed',perDay:[{start:'17:00',end:'21:00'}],dayTrips:[]};
+ const c=window.ITBMOTravelV2.compileForDestination({city:'Barcelona',days:1},{trip_story:{progressiveJourney:{},stays:[a,b]}});
+ assert.equal(c.day_contexts.length,1);const d=c.day_contexts[0],windows=d.location_windows.filter(w=>w.type==='plannable');
+ assert.equal(windows.length,2);assert.equal(windows[0].ownerStayId,'a');assert.equal(windows[0].start,'09:00');assert.equal(windows[0].end,'11:00');
+ assert.equal(windows[1].ownerStayId,'b');assert.equal(windows[1].start,'17:00');assert.equal(windows[1].end,'21:00');assert.equal(d.fixed_transfers.length,1);assert.equal(d.overnight_base,'Madrid');
+});
+test('inserting an intermediate flight stop preserves destination identity, preferences and unrelated edges',()=>{
+ const vm=require('node:vm');const source=fs.readFileSync(path.join(__dirname,'../public/planner.js'),'utf8');
+ const start=source.indexOf('function _tripStoryInsertFlightStopover_('),end=source.indexOf('function _tripStoryMoveStay_(',start);
+ const insert=vm.runInNewContext(source.slice(start,end)+';_tripStoryInsertFlightStopover_',{
+  _tripStoryEnsureStay_:x=>({id:'stop',...x}),_tripStoryResetInboundMovement_:x=>{x.transportMode='';x.routeResolution=null;delete x.transportBooking;}
+ });
+ const a={id:'a',place:'Barcelona',startDate:'2027-01-11'},b={id:'b',place:'Rome',startDate:'2027-01-11',transportMode:'plane',departureTime:'13:00',arrivalTime:'17:00',routePreferences:{lodgingText:'Hotel B'},dayTrips:[{id:'tour'}],_itbmo_user_departure_time:'13:00'},c={id:'c',place:'Paris',transportMode:'train',departureTime:'15:00'};
+ const story={stays:[a,b,c],ended:true};
+ insert(story,1);assert.equal(story.stays.length,4);assert.equal(story.stays[1].flightStopover,true);assert.equal(story.stays[2],b);assert.equal(b.routePreferences.lodgingText,'Hotel B');assert.equal(b.dayTrips[0].id,'tour');assert.equal(b.departureTime,'');assert.equal(b._itbmo_user_departure_time,undefined);assert.equal(c.departureTime,'15:00');assert.equal(story.ended,false);
 });

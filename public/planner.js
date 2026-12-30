@@ -10025,6 +10025,7 @@ function _v3BuildPhysicalStayUnits_(contract={}){
         const candidates=[];
         descriptors.forEach(d=>{
           if(!d.dates.has(date)) return;
+          if(w.ownerStayId&&String(w.ownerStayId)!==String(d.st.id))return;
           const ws=_hhmmToMinutes_(w.start),we=w.open_end?null:_hhmmToMinutes_(w.end);
           // V68 · an exact Day Trip identity (physical place + expected calendar
           // date) owns its tourism window before Stay-boundary heuristics run.
@@ -17798,6 +17799,23 @@ function _tripStorySyncBoundaryAfterStayEdit_(story,index,{identityChanged=false
     else{story.returnTrip.origin={label:st.place||'',type:'city'};story.returnTrip.routeResolution=null;}
   }
 }
+function _tripStoryInsertFlightStopover_(story,index){
+  if(!Array.isArray(story?.stays)||!Number.isInteger(index)||index<0||index>=story.stays.length)return null;
+  const destination=story.stays[index];
+  const stop=_tripStoryEnsureStay_({days:1,flightStopover:true,transportMode:index>0?'plane':''});
+  stop._progressiveSplitCheckpoint={destination:JSON.parse(JSON.stringify(destination)),start:index===0?JSON.parse(JSON.stringify(story.start||{})):null,ended:story.ended};
+  // Split only the replaced edge; preserve all destination data and other edges.
+  if(index>0){
+    _tripStoryResetInboundMovement_(destination);
+    Object.assign(destination,{transportMode:'plane',departureDate:'',departureTime:'',arrivalDate:destination.startDate||'',arrivalTime:'',timeStatus:'estimated'});
+    for(const key of ['_itbmo_user_departure_date','_itbmo_user_departure_time','_itbmo_user_arrival_date','_itbmo_user_arrival_time','arrival_route_estimated','arrivalTimeStatus','departureTimeStatus'])delete destination[key];
+  }else if(story.start?.enabled){
+    story.start.arrival={label:'',type:'city'};story.start.arrivalDate='';story.start.arrivalTime='';story.start.routeResolution=null;
+    delete story.start.bookingDetails;
+    Object.assign(destination,{transportMode:'plane',departureDate:'',departureTime:'',arrivalDate:destination.startDate||'',arrivalTime:''});
+  }
+  story.stays.splice(index,0,stop);story.ended=false;return stop;
+}
 function _tripStoryMoveStay_(story,from,to){
   if(!story||!Array.isArray(story.stays)||from<0||to<0||from>=story.stays.length||to>=story.stays.length||from===to)return false;
   const oldFirst=story.stays[0]?.id||'',oldLast=story.stays.at(-1)?.id||'';
@@ -18006,7 +18024,8 @@ function openTripStoryBuilder(){
     else if(phase==='stay'){
       if(studioEnabled&&stayStep>0){stayStep=progressiveEnabled?0:stayStep-1;render();return;}
       const st=story.stays[activeStay];
-      if(pendingNextStay && st===pendingNextStay){story.stays.splice(activeStay,1);pendingNextStay=null;activeStay=Math.max(0,activeStay-1);phase='decision';}
+      if(progressiveEnabled&&st?._progressiveSplitCheckpoint){const checkpoint=st._progressiveSplitCheckpoint;story.stays.splice(activeStay,2,checkpoint.destination);if(checkpoint.start)story.start=checkpoint.start;story.ended=checkpoint.ended;pendingNextStay=null;phase=activeStay===0?'start':'movement';}
+      else if(pendingNextStay && st===pendingNextStay){story.stays.splice(activeStay,1);pendingNextStay=null;activeStay=Math.max(0,activeStay-1);phase='decision';}
       else phase=activeStay===0?'start':'decision';
     }else if(phase==='daytrip'){dayTripDraft=null;dayTripEditIndex=null;phase='decision';}
     else if(phase==='movement'){phase='stay';}
@@ -18055,6 +18074,8 @@ function openTripStoryBuilder(){
 
       if(progressiveEnabled&&story.start.enabled){
         const mode=active.querySelector('[data-start="transportMode"]'),form=active.querySelector('.gj-form');
+        const stopover=document.createElement('button');stopover.type='button';stopover.className='sj-progressive-stopover gj-full';stopover.textContent=guidedChoiceText('Mi primer vuelo incluye una escala o stopover','My first flight includes a connection or stopover','Mein erster Flug hat einen Zwischenstopp','Mon premier vol comprend une escale','O primeiro voo inclui uma escala','Il primo volo include uno scalo');form.append(stopover);stopover.hidden=mode.value!=='plane';mode.addEventListener('change',()=>stopover.hidden=mode.value!=='plane');stopover.onclick=()=>{if(!story.start.origin?.label)return;if(story.stays[0]?.place)_tripStoryInsertFlightStopover_(story,0);else story.stays[0].flightStopover=true;activeStay=0;stayStep=0;phase='stay';persist();render();};
+
         const label=document.createElement('label');label.className='gj-full';label.textContent=guidedChoiceText('Datos del transporte (operador, servicio o punto de salida; opcional)','Transport details (operator, service or departure point; optional)','Transportdetails (Anbieter, Verbindung oder Abfahrtsort; optional)','Détails du transport (opérateur, service ou départ ; facultatif)','Dados do transporte (operador, serviço ou partida; opcional)','Dati del trasporto (operatore, servizio o partenza; facoltativo)');const field=document.createElement('textarea');field.maxLength=1000;field.value=story.start.bookingDetails||'';label.append(field);form.append(label);field.oninput=()=>{story.start.bookingDetails=field.value;persist();};const update=()=>{label.hidden=!mode.value;if(!mode.value){field.value='';story.start.bookingDetails='';}persist();};mode.addEventListener('change',update);update();
       }
       active.querySelector('[data-start-add]').onclick=()=>{story.start.enabled=true;render();};active.querySelector('[data-start-skip]').onclick=()=>{story.start.enabled=false;phase='stay';activeStay=0;render();};active.querySelectorAll('[data-start]').forEach(el=>el.onchange=()=>{const k=el.dataset.start;if(k==='origin')story.start.origin={label:el.value,type:'city'};else story.start[k]=el.value;persist();});active.querySelector('[data-gj-next]')?.addEventListener('click',()=>{stayStep=0;phase='stay';render();});return;
@@ -18098,7 +18119,7 @@ function openTripStoryBuilder(){
             active.querySelector('[data-stay-start]')?.classList.add('is-invalid');return;
           }
         }
-        phase=editReturnPhase?'decision':(activeStay>0?'movement':'decision');stayStep=0;render();
+        delete st._progressiveSplitCheckpoint;phase=editReturnPhase?'decision':(activeStay>0?'movement':'decision');stayStep=0;render();
       };
       if(studioEnabled){
         const title=active.querySelector('.gj-focus h3'),intro=active.querySelector('.gj-focus>p'),eyebrow=active.querySelector('.gj-focus__eyebrow');
@@ -18126,6 +18147,11 @@ function openTripStoryBuilder(){
         if(progressiveEnabled){toggle(date,stayStep>0);toggle(purpose,stayStep===1);toggle(days,stayStep>0);toggle(ready,stayStep>0);}else{toggle(date,stayStep===2);toggle(purpose,stayStep===1);toggle(days,stayStep===3);toggle(ready,stayStep===4);}
         if(stayStep===1&&!progressiveEnabled){const disclosure=document.createElement('details');disclosure.className='gj-purpose-disclosure';const summary=document.createElement('summary');summary.textContent=guidedChoiceText('¿Solo estarás de paso o unas horas?','Only in transit or visiting for a few hours?','Nur auf der Durchreise oder für ein paar Stunden?','Seulement de passage ou pour quelques heures ?','Só de passagem ou por algumas horas?','Solo di passaggio o per poche ore?');form.querySelector('[data-stay-preview]').before(disclosure);disclosure.append(summary,purpose);}
 
+
+        if(progressiveEnabled&&stayStep>0&&activeStay>0){
+          const prev=story.stays[activeStay-1],prevEnd=_tripStoryStayEnd_(prev),dateFieldControl=active.querySelector('[data-stay-start]');
+          if(prevEnd&&dateFieldControl){const choices=document.createElement('div');choices.className='gj-duration-picks sj-same-day-picks';for(const [value,text] of [[prevEnd,guidedChoiceText('El mismo día','Same day','Am selben Tag','Le même jour','No mesmo dia','Lo stesso giorno')],[_tripStoryAddDays_(prevEnd,1),guidedChoiceText('Al día siguiente','Next day','Am nächsten Tag','Le lendemain','No dia seguinte','Il giorno seguente')]]){const b=document.createElement('button');b.type='button';b.textContent=text;b.setAttribute('aria-pressed',String(st.startDate===value));b.onclick=()=>{dateFieldControl.value=value;dateFieldControl.dispatchEvent(new Event('change',{bubbles:true}));render();};choices.append(b);}dateFieldControl.after(choices);}
+        }
         if(stayStep>0){const context=document.createElement('div');context.className='gj-destination-context';context.textContent=st.place+' · '+st.country;form.prepend(context);}
         const progress=document.createElement('div');progress.className='gj-mini-progress';for(let i=0;i<5;i++){const dot=document.createElement('span');dot.className=i<=stayStep?'done':'';progress.append(dot);}title?.after(progress);
         const next=active.querySelector('[data-gj-next]'),finish=next.onclick;
@@ -18175,6 +18201,11 @@ function openTripStoryBuilder(){
       }
 
 
+
+      if(progressiveEnabled&&story.stays[activeStay+1]?.place&&!editReturnPhase){
+        const next=active.querySelector('[data-add-next]');if(next){next.querySelector('b').textContent=routeMessage('Continuar a {0}','Continue to {0}',story.stays[activeStay+1].place);next.querySelector('small')?.remove();}
+        const finish=active.querySelector('[data-finish]');if(finish)finish.hidden=true;
+      }
       if(progressiveEnabled&&!st.transitOnly){
         const hours=document.createElement('details');hours.className='sj-progressive-block sj-progressive-hours';
         const title=document.createElement('summary');title.textContent=guidedChoiceText('Horarios disponibles por día (opcional)','Daily available hours (optional)','Verfügbare Tageszeiten (optional)','Horaires disponibles par jour (facultatif)','Horários disponíveis por dia (opcional)','Orari disponibili per giorno (facoltativo)');hours.append(title);
@@ -18194,7 +18225,7 @@ function openTripStoryBuilder(){
         };
         for(const btn of active.querySelectorAll('[data-add-next],[data-finish],[data-finish-edit]'))btn.addEventListener('click',e=>{if(!validateStay()){e.preventDefault();e.stopImmediatePropagation();}},true);
       }
-      active.querySelector('[data-add-daytrip]')?.addEventListener('click',()=>{const free=_tripStoryAvailableDayTrips_(st);if(!free.length)return;dayTripEditIndex=null;dayTripDraft=_tripStoryEnsureDayTrip_({day:free[0],countryCode:st.countryCode,country:st.country,place:'',outbound:{},return:{}});phase='daytrip';render();});active.querySelectorAll('[data-edit-daytrip]').forEach(b=>b.onclick=()=>{dayTripEditIndex=Number(b.dataset.editDaytrip);dayTripDraft=_tripStoryEnsureDayTrip_(JSON.parse(JSON.stringify(st.dayTrips[dayTripEditIndex]||{})));phase='daytrip';render();});active.querySelectorAll('[data-remove-daytrip]').forEach(b=>b.onclick=()=>{const i=Number(b.dataset.removeDaytrip),name=st.dayTrips[i]?.place||'';if(!confirm(es?`¿Eliminar la excursión${name?` a ${name}`:''}?`:`Delete the day trip${name?` to ${name}`:''}?`))return;st.dayTrips.splice(i,1);persist();render();});active.querySelectorAll('[data-move-daytrip]').forEach(x=>x.onchange=()=>{const i=Number(x.dataset.moveDaytrip),d=st.dayTrips[i],day=Number(x.value);if(!_tripStoryAvailableDayTrips_(st,i).includes(day)){x.value=String(d.day);return;}d.day=day;d.outbound.routeResolution=null;d.return.routeResolution=null;d.routeResolution=null;d.scheduleAdjustment=null;persist();render();});active.querySelector('[data-edit-inbound]')?.addEventListener('click',()=>{phase='movement';render();});active.querySelector('[data-add-next]')?.addEventListener('click',()=>{pendingNextStay=_tripStoryEnsureStay_({days:1});story.stays.push(pendingNextStay);activeStay=story.stays.length-1;stayStep=0;phase='stay';render();});active.querySelector('[data-finish]')?.addEventListener('click',()=>{const pending=story.stays.some(s=>Object.values(s.discoveryExcursions||{}).some(x=>x.interested));if(pending&&!confirm(guidedChoiceText('Hay excursiones elegidas sin un día asignado. ¿Continuar sin incluirlas?','Some chosen day trips have no assigned day. Continue without them?','Einige gewählte Tagesausflüge haben keinen Tag. Ohne sie fortfahren?','Certaines excursions choisies n’ont pas de jour. Continuer sans elles ?','Algumas excursões escolhidas não têm dia. Continuar sem elas?','Alcune escursioni scelte non hanno un giorno. Continuare senza di esse?')))return;story.ended=true;phase='return';render();});active.querySelector('[data-finish-edit]')?.addEventListener('click',()=>{const back=editReturnPhase||'review',backStay=editReturnStay;editReturnPhase=null;editReturnStay=null;persist();if(Number.isInteger(backStay))activeStay=backStay;phase=back;render();});return;
+      active.querySelector('[data-add-daytrip]')?.addEventListener('click',()=>{const free=_tripStoryAvailableDayTrips_(st);if(!free.length)return;dayTripEditIndex=null;dayTripDraft=_tripStoryEnsureDayTrip_({day:free[0],countryCode:st.countryCode,country:st.country,place:'',outbound:{},return:{}});phase='daytrip';render();});active.querySelectorAll('[data-edit-daytrip]').forEach(b=>b.onclick=()=>{dayTripEditIndex=Number(b.dataset.editDaytrip);dayTripDraft=_tripStoryEnsureDayTrip_(JSON.parse(JSON.stringify(st.dayTrips[dayTripEditIndex]||{})));phase='daytrip';render();});active.querySelectorAll('[data-remove-daytrip]').forEach(b=>b.onclick=()=>{const i=Number(b.dataset.removeDaytrip),name=st.dayTrips[i]?.place||'';if(!confirm(es?`¿Eliminar la excursión${name?` a ${name}`:''}?`:`Delete the day trip${name?` to ${name}`:''}?`))return;st.dayTrips.splice(i,1);persist();render();});active.querySelectorAll('[data-move-daytrip]').forEach(x=>x.onchange=()=>{const i=Number(x.dataset.moveDaytrip),d=st.dayTrips[i],day=Number(x.value);if(!_tripStoryAvailableDayTrips_(st,i).includes(day)){x.value=String(d.day);return;}d.day=day;d.outbound.routeResolution=null;d.return.routeResolution=null;d.routeResolution=null;d.scheduleAdjustment=null;persist();render();});active.querySelector('[data-edit-inbound]')?.addEventListener('click',()=>{phase='movement';render();});active.querySelector('[data-add-next]')?.addEventListener('click',()=>{if(progressiveEnabled&&story.stays[activeStay+1]?.place){activeStay++;pendingNextStay=null;phase='movement';render();return;}pendingNextStay=_tripStoryEnsureStay_({days:1});story.stays.push(pendingNextStay);activeStay=story.stays.length-1;stayStep=0;phase='stay';render();});active.querySelector('[data-finish]')?.addEventListener('click',()=>{const pending=story.stays.some(s=>Object.values(s.discoveryExcursions||{}).some(x=>x.interested));if(pending&&!confirm(guidedChoiceText('Hay excursiones elegidas sin un día asignado. ¿Continuar sin incluirlas?','Some chosen day trips have no assigned day. Continue without them?','Einige gewählte Tagesausflüge haben keinen Tag. Ohne sie fortfahren?','Certaines excursions choisies n’ont pas de jour. Continuer sans elles ?','Algumas excursões escolhidas não têm dia. Continuar sem elas?','Alcune escursioni scelte non hanno un giorno. Continuare senza di esse?')))return;story.ended=true;phase='return';render();});active.querySelector('[data-finish-edit]')?.addEventListener('click',()=>{const back=editReturnPhase||'review',backStay=editReturnStay;editReturnPhase=null;editReturnStay=null;persist();if(Number.isInteger(backStay))activeStay=backStay;phase=back;render();});return;
     }
     if(phase==='daytrip'){
       const st=story.stays[activeStay];
@@ -18268,8 +18299,13 @@ function openTripStoryBuilder(){
         const booking=document.createElement('label');booking.className='gj-full';booking.textContent=guidedChoiceText('Datos de la reserva (operador, servicio, estaciones o puntos de salida/llegada)','Booking details (operator, service, stations or departure/arrival points)','Buchungsdetails (Anbieter, Verbindung, Stationen oder Start/Ziel)','Détails de réservation (opérateur, service, gares ou départ/arrivée)','Dados da reserva (operador, serviço, estações ou pontos de partida/chegada)','Dati della prenotazione (operatore, servizio, stazioni o partenza/arrivo)');const field=document.createElement('textarea');field.id='sj-move-booking';field.maxLength=1000;field.value=st.transportBooking||'';booking.append(field);details.append(booking);
         delegate.checked=st.transportStatus!=='user_defined';
         const update=()=>{st.transportMode=mode.value;st.transportStatus=mode.value&&!delegate.checked?'user_defined':'route_to_resolve';const known=st.transportStatus==='user_defined';choice.hidden=!mode.value;details.hidden=!known;details.classList.toggle('is-itbmo-resolved',!known);details.querySelectorAll('input,select,textarea').forEach(x=>x.disabled=!known);if(!known){st.arrivalTime='';st.arrivalDate=st.startDate||'';st.transportBooking='';field.value='';st._itbmo_user_arrival_time='';st._itbmo_user_arrival_date='';}st.routeResolution=null;saveBuilderSession();};
-        mode.onchange=()=>{delegate.checked=true;update();};delegate.onchange=update;field.oninput=()=>{st.transportBooking=field.value;saveBuilderSession();};
-        update();
+
+        const stopover=document.createElement('button');stopover.type='button';stopover.className='sj-progressive-stopover gj-full';stopover.textContent=guidedChoiceText('Agregar una escala o stopover en este vuelo','Add a connection or stopover on this flight','Zwischenstopp auf diesem Flug hinzufügen','Ajouter une escale sur ce vol','Adicionar uma escala neste voo','Aggiungere uno scalo su questo volo');choice.after(stopover);
+        const showStopover=()=>stopover.hidden=mode.value!=='plane';
+        mode.onchange=()=>{delegate.checked=true;update();showStopover();};delegate.onchange=update;field.oninput=()=>{st.transportBooking=field.value;saveBuilderSession();};
+        stopover.onclick=()=>{if((st.transportBooking||st.arrivalTime||st.departureTime)&&!confirm(guidedChoiceText('La escala divide este vuelo en dos tramos. Confirma los horarios de cada tramo; conservamos tus destinos y elecciones.','The stopover splits this flight into two legs. Confirm each leg’s times; your destinations and choices are kept.','Der Zwischenstopp teilt diesen Flug in zwei Abschnitte. Bestätige die Zeiten; Ziele und Auswahl bleiben erhalten.','L’escale divise ce vol en deux segments. Confirme les horaires ; tes destinations et choix sont conservés.','A escala divide este voo em dois segmentos. Confirma os horários; mantemos os destinos e escolhas.','Lo scalo divide il volo in due tratte. Conferma gli orari; manteniamo destinazioni e scelte.')))return;const stop=_tripStoryInsertFlightStopover_(story,activeStay);if(!stop)return;pendingNextStay=null;editReturnPhase=null;editReturnStay=null;stayStep=0;phase='stay';persist();render();};
+        update();showStopover();
+
       }
       return;
     }
