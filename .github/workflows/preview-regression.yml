@@ -1,0 +1,45 @@
+name: ITBMO Preview regression
+on:
+  push:
+    branches:
+      - preview/astra
+  pull_request:
+    branches:
+      - preview/astra
+      - main
+permissions:
+  contents: read
+concurrency:
+  group: itbmo-preview-regression-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  deterministic-regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout tested revision
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Node 24
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Offline regression suite
+        run: >-
+          node --test
+          tests/progressive-journey.test.cjs
+          tests/smart-journey.test.cjs
+          tests/creator-website-ad.test.cjs
+          tests/creator-link-attribution.test.cjs
+          tests/circuit-mobility-chain.test.cjs
+          tests/workspace-corridor-review.test.cjs
+          tests/export-corridor-review.test.cjs
+          tests/smart-catalog-route-matrix.test.cjs
+          tests/smart-catalog-route-evidence.test.cjs
+          tests/catalog-progressive-read.test.mjs
+          tests/corridor-mobility-store.test.mjs
+          tests/corridor-road-provider.test.mjs
+          tests/smart-catalog-demand-merge.test.mjs
+          tests/smart-catalog-photo-prepare.test.mjs
+          tests/smart-catalog-research.test.mjs
