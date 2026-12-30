@@ -1066,6 +1066,9 @@ function storeSessionToken(token, persistent=true, {broadcast=true}={}){
   }catch(_){}
 }
 function clearSessionToken({broadcast=true}={}){
+  // The account boundary must also clear campaign data on shared devices.
+  // Non-broadcast calls are other tabs observing the same logout.
+  window.ITBMOFoundation?.resetAttribution?.({adoptOnly:!broadcast});
   try{ localStorage.removeItem(ITBMO_SESSION_KEY); }catch(_){}
   try{ sessionStorage.removeItem(ITBMO_GUEST_SESSION_KEY); }catch(_){}
   try{ localStorage.removeItem(ITBMO_AUTH_OWNER_KEY); }catch(_){}

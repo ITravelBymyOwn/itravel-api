@@ -125,7 +125,39 @@
   let firstTouch=jsonGet(KEYS.first);
   let lastTouch=jsonGet(KEYS.last);
 
+  // A shared browser may change accounts. Adopt the latest boundary before
+  // emitting anything, including when another tab performed the logout.
+  function adoptAttributionContext(){
+    const shared=storageGet(KEYS.attribution);
+    if(shared && shared!==attributionId){
+      attributionId=shared;
+      anonymousId=storageGet(KEYS.anonymous)||uuid();
+      firstTouch=jsonGet(KEYS.first);
+      lastTouch=jsonGet(KEYS.last);
+      return true;
+    }
+    return false;
+  }
+  function resetAttribution({adoptOnly=false}={}){
+    // Clear this tab's remembered creator code and old referral URL; reload
+    // must not silently restore the departed account's campaign.
+    try{sessionStorage.removeItem('itbmo_creator_link_v1');}catch(_){}
+    try{
+      const url=new URL(location.href);
+      for(const key of [...ATTR_KEYS,'promo'])url.searchParams.delete(key);
+      if(url.href!==location.href)history.replaceState(history.state,'',url.href);
+    }catch(_){}
+    if(adoptAttributionContext()||adoptOnly) return;
+    anonymousId=uuid();
+    attributionId=uuid();
+    firstTouch=null;lastTouch=null;
+    storageSet(KEYS.anonymous,anonymousId);
+    jsonSet(KEYS.first,null);jsonSet(KEYS.last,null);
+    // Write the boundary last so other tabs read the completed reset.
+    storageSet(KEYS.attribution,attributionId);
+  }
   function capture(raw, {meaningful=true}={}){
+    adoptAttributionContext();
     const touch=normalizeTouch(raw);
     if(!Object.keys(touch).length) return;
     if(!firstTouch && hasCampaignSignal(touch)){firstTouch={...touch,captured_at:new Date().toISOString()};jsonSet(KEYS.first,firstTouch);}
@@ -161,7 +193,7 @@
     relayAttribution(incoming);
   });
 
-  const initialRelay=()=>relayAttribution(lastTouch || firstTouch || queryTouch());
+  const initialRelay=()=>{adoptAttributionContext();if(lastTouch||firstTouch)relayAttribution(lastTouch||firstTouch);};
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',initialRelay,{once:true});
   else initialRelay();
   setTimeout(initialRelay,700);
@@ -209,6 +241,7 @@
   }
 
   function track(eventName,parameters={}){
+    adoptAttributionContext();
     const name=String(eventName||'').trim();
     if(!SAFE_EVENT_NAMES.has(name)) return '';
     const eventId=uuid();
@@ -227,23 +260,34 @@
   }
 
   async function syncAttribution(){
+    adoptAttributionContext();
     if(!firstTouch && !lastTouch) return;
+    const sentId=attributionId;
+    const sentToken=sessionToken();
     try{
-      await fetch('/api/attribution',{
+      const response=await fetch('/api/attribution',{
         method:'POST',headers:{'Content-Type':'application/json'},keepalive:true,
         body:JSON.stringify({
           attribution_id:attributionId,
           anonymous_id:anonymousId,
-          session_token:sessionToken()||null,
+          session_token:sentToken||null,
           first_touch:firstTouch||null,
           last_touch:lastTouch||firstTouch||null
         })
       });
+      if(response.status===409 && sentToken && sessionToken()===sentToken &&
+          !adoptAttributionContext() && attributionId===sentId){
+        const result=await response.json().catch(()=>null);
+        // Do not transfer a prior account's campaign to the next account.
+        // A subsequent real referral can start a fresh attribution.
+        if(result?.code==='ATTRIBUTION_OWNERSHIP_CONFLICT' &&
+            sessionToken()===sentToken && !adoptAttributionContext() && attributionId===sentId)resetAttribution();
+      }
     }catch(_){ }
   }
 
   window.ITBMOFoundation={
-    track,captureAttribution:capture,syncAttribution,
-    getAttribution:()=>({anonymous_id:anonymousId,attribution_id:attributionId,first_touch:firstTouch,last_touch:lastTouch})
+    track,captureAttribution:capture,syncAttribution,resetAttribution,
+    getAttribution:()=>{adoptAttributionContext();return {anonymous_id:anonymousId,attribution_id:attributionId,first_touch:firstTouch,last_touch:lastTouch};}
   };
 })();
