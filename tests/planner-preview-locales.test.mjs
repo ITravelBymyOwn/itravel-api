@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import test from 'node:test';
 import {runInNewContext} from 'node:vm';
-import publicPage from '../api/_lib/public-page.js';
 import locales from '../public/assets/js/itbmo-locale.js';
 import documentCopy from '../public/assets/js/itbmo-document-copy.js';
 
@@ -19,6 +18,7 @@ async function render(page, lang) {
     send(html){result.html=html;},
     end(){}
   };
+  const {default:publicPage}=await import('../api/_lib/public-page.js?qa-env='+process.env.VERCEL_ENV);
   await publicPage({method:'GET',query:{page,lang}},res);
   return result;
 }
@@ -156,7 +156,8 @@ test('preferences use the Planner language for a new trip and preserve restored 
 test('Excel export writes localized sheets, headers, status cells and matching dropdowns', async () => {
   const source=await readFile(new URL('../public/planner.js',import.meta.url),'utf8');
   const start=source.indexOf('async function exportItineraryToXLSX(');
-  const code=source.slice(start,source.indexOf('async function _itbmoPdfLogoDataUrl_',start));
+  const review=source.slice(source.indexOf('function _corridorExportReviewCopy_('),source.indexOf('function _appendCorridorReviewPdf_('));
+  const code=review+source.slice(start,source.indexOf('async function _itbmoPdfLogoDataUrl_',start));
   class Row {
     constructor(values=[]){this.values=values;this.cells=new Map();}
     getCell(col){if(!this.cells.has(col)) this.cells.set(col,{});return this.cells.get(col);}
@@ -187,6 +188,7 @@ test('Excel export writes localized sheets, headers, status cells and matching d
     const invoke=runInNewContext(code+';exportItineraryToXLSX',{
       window:{ExcelJS:{Workbook},ITBMODocumentCopy:documentCopy},
       document:{createElement:()=>({getContext:()=>null})},Blob,alert(){},
+      itineraries:{},getDayDateLabel:()=>'',
       _exportPhysicalDestinationBlocks_:()=>[{destination:'Reykjavík',days:[{globalDay:1,date:'06/09/2027',rows:[{start:'09:00',end:'09:20',activity:'Test'}]}]}],
       _plannerOutputLang_:()=>language,_itbmoEnsureExcelExport_:async()=>{},_appendReturnJourneyToExportBlocks_:()=>{},
       _exportBlockType_:(_,base)=>base==='es'?'Traslado':'Transfer',
@@ -243,7 +245,7 @@ test('guided route headings and route options follow the Preview language withou
 test('guided route validation preserves language-independent navigation to the affected field', async () => {
   const code=await readFile(new URL('../public/planner.js',import.meta.url),'utf8');
   const helper=code.slice(code.indexOf('function routeCopy('),code.indexOf('function defaultTripLanguage('));
-  const validation=code.slice(code.indexOf('function _tripStoryValidate_('),code.indexOf('function _tripStoryShowIssues_('));
+  const validation=code.slice(code.indexOf('function _tripStoryDurationChangeCheck_('),code.indexOf('function _tripStoryShowIssues_('));
   const countries=[
     ['es','Selecciona un país válido de la lista.','Indica a partir de qué hora puedes salir.'],
     ['en','Select a valid country from the list.','Tell us from what time you can leave.'],
@@ -420,6 +422,7 @@ test('Planner support and email controls, labels and delivery feedback follow th
   const source=await readFile(new URL('../public/planner.js',import.meta.url),'utf8');
   const functions=[
     ['function _commerceCopy_()','function openSupportModal()'],
+    ['function renderDomesticTaxNote()','function renderCheckoutProvider()'],
     ['const emailSendCopy=','function setEmailDeliveryStatus(']
   ].map(([start,end])=>source.slice(source.indexOf(start),source.indexOf(end))).join('\n');
   for(const lang of languages){

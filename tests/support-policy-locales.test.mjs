@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import publicPage from '../api/_lib/public-page.js';
 
 const localized = {
   de: ['Hilfe und Kontakt', 'Erstattungsrichtlinie', 'Verbraucherrechte und Hilfe'],
@@ -23,6 +22,7 @@ async function readPage(page, lang, method = 'GET') {
     send(body) { this.body = body; return this; },
     end() { return this; }
   };
+  const {default:publicPage}=await import('../api/_lib/public-page.js?qa-env='+process.env.VERCEL_ENV);
   await publicPage({ method, query: { page, lang } }, response);
   return response;
 }

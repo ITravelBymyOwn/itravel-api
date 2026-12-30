@@ -67,13 +67,13 @@ test('three public surfaces use localized tutorials and preserve destination and
 });
 
 test('all ten destination details have a complete localized guide, FAQ and stable route in all four additional languages', async () => {
-  const {default:publicPage}=await import('../api/_lib/public-page.js');
   const slugs=['paris','rome','santorini','iceland','istanbul','rio-de-janeiro','bariloche','egypt','tromso','patagonia'];
   const expected={de:['Häufig gestellte Fragen','Empfohlener Aufenthalt'],fr:['Questions fréquentes','Durée conseillée'],'pt-BR':['Perguntas frequentes','Estadia sugerida'],it:['Domande frequenti','Soggiorno consigliato']};
   for(const slug of slugs) {
     const template=await readFile(new URL(`../public/destination-${slug}.html`,import.meta.url),'utf8');
     const response=async(lang,environment,destination=slug)=>{
       process.env.VERCEL_ENV=environment;
+      const {default:publicPage}=await import('../api/_lib/public-page.js?qa-env='+environment);
       const res={headers:{},setHeader(k,v){this.headers[k]=v},status(c){this.code=c;return this},send(b){this.body=b;return this},end(){return this}};
       return (await publicPage({method:'GET',query:{page:'destination-detail',destination,lang}},res),res);
     };

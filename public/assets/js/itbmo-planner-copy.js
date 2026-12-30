@@ -174,6 +174,13 @@
     return value?.replace(/\{(\d+)\}/g, (token, index) => args[index] ?? token);
   }
   const routeRows = {
+    "places selected": ["ausgewählte Orte","lieux sélectionnés","lugares selecionados","luoghi selezionati"],
+    "Design my stay": ["Meinen Aufenthalt planen","Organiser mon séjour","Planejar minha estadia","Pianifica il mio soggiorno"],
+    "Start time": ["Startzeit","Heure de début","Horário de início","Ora di inizio"],
+    "End time": ["Endzeit","Heure de fin","Horário de término","Ora di fine"],
+    "Start time must be before end time.": ["Die Startzeit muss vor der Endzeit liegen.","L’heure de début doit précéder l’heure de fin.","O horário de início deve ser anterior ao de término.","L’ora di inizio deve precedere quella di fine."],
+    "Arrival time": ["Ankunftszeit","Heure d’arrivée","Horário de chegada","Ora di arrivo"],
+    "Continue to checkout": ["Weiter zur Zahlung","Passer au paiement","Continuar para o pagamento","Vai al pagamento"],
     "SECURE PAYMENT": ["SICHERE ZAHLUNG", "PAIEMENT SÉCURISÉ", "PAGAMENTO SEGURO", "PAGAMENTO SICURO"],
     "Preparing your payment": ["Deine Zahlung wird vorbereitet", "Préparation de votre paiement", "Preparando seu pagamento", "Preparazione del pagamento"],
     "We are getting everything ready so you can continue securely. This will only take a few seconds.": ["Wir bereiten alles vor, damit du sicher fortfahren kannst. Das dauert nur wenige Sekunden.", "Nous préparons tout pour que vous puissiez continuer en toute sécurité. Cela ne prendra que quelques secondes.", "Estamos preparando tudo para que você possa continuar com segurança. Isso levará apenas alguns segundos.", "Stiamo preparando tutto per consentirti di continuare in sicurezza. Ci vorranno solo pochi secondi."],
