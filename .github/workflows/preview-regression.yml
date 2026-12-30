@@ -37,6 +37,7 @@ jobs:
           tests/smart-journey.test.cjs
           tests/creator-website-ad.test.cjs
           tests/creator-link-attribution.test.cjs
+          tests/attribution-ownership.test.mjs
           tests/circuit-mobility-chain.test.cjs
           tests/workspace-corridor-review.test.cjs
           tests/export-corridor-review.test.cjs

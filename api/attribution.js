@@ -24,27 +24,52 @@ export default async function handler(req, res) {
       return res.status(400).json({ ok:false, code:'ATTRIBUTION_EMPTY' });
     }
 
-    const session = await resolveSession(body.session_token).catch(()=>null);
-    const attributionId = String(body.attribution_id || newEventId()).slice(0,80);
-    const anonymousId = body.anonymous_id ? String(body.anonymous_id).slice(0,80) : null;
+    const session = await resolveSession(body.session_token);
+    if (body.session_token && !session) return res.status(401).json({ ok:false, code:'ATTRIBUTION_SESSION_INVALID' });
+    const attributionId = String(body.attribution_id || newEventId());
+    const anonymousId = String(body.anonymous_id || '');
+    if (!/^[a-zA-Z0-9_-]{1,80}$/.test(attributionId) || !/^[a-zA-Z0-9_-]{1,80}$/.test(anonymousId))
+      return res.status(400).json({ ok:false, code:'ATTRIBUTION_IDENTIFIER_INVALID' });
 
     try {
-      await supabaseFetch('/attributions?on_conflict=attribution_id', {
+      // Insert without replacing an earlier browser or authenticated touch.
+      const inserted = await supabaseFetch('/attributions?on_conflict=attribution_id', {
         method:'POST',
-        headers:{ Prefer:'resolution=merge-duplicates,return=minimal' },
+        headers:{ Prefer:'resolution=ignore-duplicates,return=representation' },
         body:JSON.stringify({
           attribution_id:attributionId,
           anonymous_id:anonymousId,
           user_id:session?.user_id || null,
           session_id:session?.id || null,
-          first_touch:firstTouch,
-          last_meaningful_touch:lastTouch,
+          first_touch:Object.keys(firstTouch).length ? firstTouch : lastTouch,
+          last_meaningful_touch:Object.keys(lastTouch).length ? lastTouch : firstTouch,
           updated_at:new Date().toISOString()
         })
       });
-      return res.status(201).json({ ok:true, attribution_id:attributionId, persisted:true });
-    } catch (_) {
-      /* Existing profile UTM capture remains untouched. Dedicated attribution begins after migration. */
+      if (inserted?.length) return res.status(201).json({ ok:true, attribution_id:attributionId, persisted:true });
+      // Only the same anonymous browser may claim an unowned touch. An
+      // authenticated owner may update last touch, but never first touch.
+      // Compare-and-set guards against stale anonymous requests and races.
+      const path='/attributions?attribution_id=eq.'+encodeURIComponent(attributionId)+
+        '&anonymous_id=eq.'+encodeURIComponent(anonymousId)+
+        (session?.user_id
+          ? '&or=(user_id.is.null,user_id.eq.'+encodeURIComponent(session.user_id)+')'
+          : '&user_id=is.null');
+      const updated=await supabaseFetch(path,{
+        method:'PATCH',
+        headers:{ Prefer:'return=representation' },
+        body:JSON.stringify({
+          ...(session?.user_id ? {user_id:session.user_id,session_id:session.id} : {}),
+          ...(Object.keys(lastTouch).length ? {last_meaningful_touch:lastTouch} : {}),
+          updated_at:new Date().toISOString()
+        })
+      });
+      if (!updated?.length) return res.status(409).json({ ok:false, code:'ATTRIBUTION_OWNERSHIP_CONFLICT', persisted:false });
+      return res.status(200).json({ ok:true, attribution_id:attributionId, persisted:true });
+    } catch (error) {
+      // Only a missing relation is a migration issue; never disguise a
+      // network, permission or integrity failure as a successful write.
+      if (error?.status !== 404 || !/PGRST205|42P01/.test(String(error?.data || ''))) throw error;
       return res.status(202).json({
         ok:true,
         attribution_id:attributionId,
