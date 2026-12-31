@@ -12440,11 +12440,28 @@ function _journeyTripMeta_(trip){
   if(days) parts.push(`${days} ${getLang()==='es'?(days===1?'día':'días'):(days===1?routeCopy('día','day'):routeCopy('días','days'))}`);
   return parts.join(' · ');
 }
+function _journeyPendingCopy_(key){
+  const copy={
+    resume:['Retomar viaje','Resume trip','Reise fortsetzen','Reprendre le voyage','Retomar viagem','Riprendi viaggio'],
+    status:['Pendiente de generar','Awaiting generation','Noch nicht erstellt','En attente de génération','A gerar','Da generare'],
+    error:['No pudimos retomar este viaje de forma segura. Inténtalo nuevamente.','We could not safely resume this trip. Please try again.','Diese Reise konnte nicht sicher fortgesetzt werden. Bitte versuche es erneut.','Impossible de reprendre ce voyage en toute sécurité. Réessaie.','Não foi possível retomar esta viagem com segurança. Tenta novamente.','Impossibile riprendere il viaggio in sicurezza. Riprova.'],
+    intro:['Retoma tus viajes pendientes o abre y descarga tus itinerarios generados.','Resume pending trips or open and download your generated itineraries.','Setze offene Reisen fort oder öffne und lade deine erstellten Reisepläne herunter.','Reprends tes voyages en attente ou ouvre et télécharge tes itinéraires générés.','Retoma viagens pendentes ou abre e descarrega os teus itinerários gerados.','Riprendi i viaggi in sospeso o apri e scarica gli itinerari generati.']
+  };
+  return copy[key]?.[Math.max(0,['es','en','de','fr','pt','it'].indexOf(plannerUILanguage().split('-')[0]))]||copy[key]?.[1]||'';
+}
+function _journeyCanResumeSaved_(trip){
+  const checkpoint=trip?.itinerary_data||{};
+  return Boolean(trip?.id && trip.status==='saved' && !trip.generated_at &&
+    !checkpoint.archived_at && !checkpoint.completed_at && !checkpoint.completed &&
+    !checkpoint.generation_completed && !['archived','generated','completed'].includes(String(checkpoint.run_status||'').toLowerCase()) &&
+    Number(trip.generation_count||0)===0 &&
+    Array.isArray(trip.destinations) && trip.destinations.some(d=>String(d?.city||'').trim()));
+}
 function _journeyCopy_(){
   return {
     eyebrow:routeCopy('TU VIAJE SIGUE AQUÍ','YOUR TRIP IS STILL HERE'),
     title:routeCopy('¿Qué quieres hacer hoy?','What would you like to do today?'),
-    copy:routeCopy('Continúa donde lo dejaste o empieza una nueva aventura. Aquí puedes volver a tus 30 itinerarios generados más recientes, abrirlos y descargar nuevamente su PDF o Excel editable.','Continue where you left off or start a new adventure. Return to your 30 most recent generated itineraries, open them, and download their PDF or editable Excel again.'),
+    copy:_journeyPendingCopy_('intro'),
     resumeKicker:routeCopy('ÚLTIMO VIAJE','LATEST TRIP'),
     resumeTitle:routeCopy('Continuar con mi último viaje','Continue my latest trip'),
     resumeAction:routeCopy('Abrir Trip Workspace','Open Trip Workspace'),
@@ -12485,12 +12502,14 @@ async function _journeyLoadHistory_(){
     const page=Array.isArray(data?.trips)?data.trips:[];
     const seen=new Set();
     for(const trip of page){
-      if(trip?.status==='generated'&&trip?.id&&!seen.has(trip.id)){
+      if(trip?.id&&(trip.status==='generated'||_journeyCanResumeSaved_(trip))&&!seen.has(trip.id)){
         seen.add(trip.id);collected.push(trip);
       }
     }
+    if(getStoredSessionToken()!==token)return [];
     journeyHistoryTrips=collected;
   }catch(err){
+    if(getStoredSessionToken()!==token)return [];
     console.warn('[JOURNEY HISTORY]',err);
     journeyHistoryTrips=collected.length?collected:(journeyHomeLatestTrip?[journeyHomeLatestTrip]:[]);
   }
@@ -12506,6 +12525,13 @@ function _journeyRenderHistory_(){
   trips.forEach((trip,index)=>{
     const card=document.createElement('article');
     card.className='journey-trip-card';card.dataset.tripId=trip.id;
+    const pending=_journeyCanResumeSaved_(trip);
+    if(pending){
+      card.innerHTML=`<span class="journey-trip-card__number">${String(index+1).padStart(2,'0')}</span><strong>${_journeyEsc_(_journeyTripLabel_(trip))}</strong><small>${_journeyEsc_(_journeyTripMeta_(trip))} · ${_journeyEsc_(_journeyPendingCopy_('status'))}</small><div class="journey-trip-card__actions"><button type="button" class="journey-trip-card__open" data-journey-open>${_journeyEsc_(_journeyPendingCopy_('resume'))} →</button></div>`;
+      card.querySelector('[data-journey-open]')?.addEventListener('click',()=>_journeyOpenTrip_(trip.id));
+      grid.appendChild(card);
+      return;
+    }
     card.innerHTML=`<span class="journey-trip-card__number">${String(index+1).padStart(2,'0')}</span><strong>${_journeyEsc_(_journeyTripLabel_(trip))}</strong><small>${_journeyEsc_(_journeyTripMeta_(trip))}</small><div class="journey-trip-card__actions"><button type="button" class="journey-trip-card__open" data-journey-open>${_journeyEsc_(c.open)} →</button><button type="button" data-journey-info>${_journeyEsc_(routeCopy('Abrir Info Chat','Open Info Chat'))}</button><button type="button" data-journey-download="pdf" aria-label="${_journeyEsc_(c.pdf)}">↓ ${_journeyEsc_(c.pdf)}</button><button type="button" data-journey-download="xlsx" aria-label="${_journeyEsc_(c.excel)}">↓ ${_journeyEsc_(c.excel)}</button></div>`;
     card.querySelector('[data-journey-open]')?.addEventListener('click',()=>_journeyOpenTrip_(trip.id));
     card.querySelector('[data-journey-info]')?.addEventListener('click',()=>_journeyOpenTrip_(trip.id,{infoChat:true}));
@@ -12521,7 +12547,7 @@ async function _journeyDownloadTrip_(tripId,kind,button){
     const token=getStoredSessionToken();
     const data=await tripApi({action:'get',session_token:token,trip_id:tripId});
     const trip=data?.trip;
-    if(!trip||!_hydrateGenerationTrip_(trip))throw new Error('TRIP_NOT_AVAILABLE');
+    if(trip?.status!=='generated'||!_hydrateGenerationTrip_(trip))throw new Error('TRIP_NOT_AVAILABLE');
     journeyHomeLatestTrip=trip;
     if(kind==='xlsx')await exportItineraryToXLSX();
     else await exportItineraryToPDF();
@@ -12536,6 +12562,10 @@ async function showJourneyReturnGate(trip){
   if(!trip?.id)return;
   journeyHomeLatestTrip=trip;
   _journeyApplyCopy_();
+  if(_journeyCanResumeSaved_(trip)){
+    const action=qs('#journey-home-resume-action');
+    if(action)action.textContent=_journeyPendingCopy_('resume')+' →';
+  }
   const gate=qs('#journey-home');
   if(!gate)return;
   const meta=qs('#journey-home-resume-meta');if(meta)meta.textContent=`${_journeyTripLabel_(trip)}${_journeyTripMeta_(trip)?' · '+_journeyTripMeta_(trip):''}`;
@@ -12547,6 +12577,64 @@ function hideJourneyReturnGate(){
   const gate=qs('#journey-home');if(gate){gate.hidden=true;gate.setAttribute('aria-hidden','true');}
   document.body.classList.remove('journey-home-open');
 }
+// Explicit history selection only; automatic startup recovery remains unchanged.
+async function _journeyResumeSavedTrip_(trip,token){
+  if(!_journeyCanResumeSaved_(trip)||!token||paidGenerationRunning||generationResetInProgress)throw new Error('TRIP_NOT_AVAILABLE');
+  const status=await paymentApi({action:'status',session_token:token,trip_id:trip.id});
+  if(getStoredSessionToken()!==token||paidGenerationRunning||generationResetInProgress||
+    typeof status?.paid!=='boolean'||typeof status?.admin_bypass!=='boolean')throw new Error('PAYMENT_STATUS_UNAVAILABLE');
+  const authorized=status.paid||status.admin_bypass;
+  if(!authorized&&status.info_chat_authorized)throw new Error('ENTITLEMENT_CONFLICT');
+  const input=trip.planner_input||{};
+  // Reset trip-specific state before hydration, never copy another trip's profiles or promo.
+  closeCheckoutModal();closeImmersiveItinerary();hidePreferencesStage({reset:true});
+  activePromoReservation=null;if($checkoutPromoInput)$checkoutPromoInput.value='';setPromoMessage();
+  paymentGateSatisfiedTripId=null;paymentWarningAcceptedTripId=null;
+  plannerState={destinations:[],specialConditions:input.special_conditions||trip.special_conditions||'',
+    travelers:input.traveler_counts||{adults:1,young:0,children:0,infants:0,seniors:0},
+    travelerProfiles:{mode:input.traveler_mode||'',primary:input.primary_traveler||null,companions:input.companion_profiles||[]},
+    budget:'',currency:'USD',travelModelV2:null,preferencesV2:null,lang:plannerState.lang};
+  const engine=_travelV2();
+  if(engine?.state){engine.state.routes={};engine.state.preferences={global:{},places:{}};engine.state.itineraryLanguage='';engine.setTripStory?.(null);}
+  if(!_hydrateGenerationTrip_(trip))throw new Error('TRIP_NOT_AVAILABLE');
+  resetTravelersUI();
+  if($travelerMode){
+    $travelerMode.value=plannerState.travelerProfiles.mode;
+    $travelerMode.dispatchEvent(new Event('change',{bubbles:true}));
+    if($travelerProfiles && plannerState.travelerProfiles.mode==='group'){
+      $travelerProfiles.innerHTML='';
+      plannerState.travelerProfiles.companions.forEach((profile,index)=>{
+        const card=createTravelerProfileCard(index+1);$travelerProfiles.appendChild(card);
+        qs('.traveler-gender',card).value=profile.gender||'';
+        qs('.traveler-age-range',card).value=profile.age_range||'';
+      });
+      renumberTravelerProfiles();setTravelerButtonsState();
+    }
+  }
+  writeLegacyTravelerCounts(plannerState.travelers);
+  renderTripStorySummary();
+  journeyHomeLatestTrip=trip;
+  applyInfoChatStatus(status);
+  setPostPaymentTripConfigurationLocked(authorized);
+  hideJourneyReturnGate();
+  if(authorized){
+    paymentGateSatisfiedTripId=trip.id;
+    // A prior paid checkpoint may have newer preferences than the initial save.
+    const progress=_latestPostPaymentProgress_(trip);
+    if(progress?.travel_model_v2){
+      plannerState.travelModelV2=progress.travel_model_v2;
+      engine?.restore?.(progress.travel_model_v2,qsa('.city-row',$cityList));
+    }
+    if(progress?.preferences_v2){
+      plannerState.preferencesV2=progress.preferences_v2;
+      if(engine?.state){engine.state.preferences=JSON.parse(JSON.stringify(progress.preferences_v2));engine.state.itineraryLanguage=progress.itinerary_lang||progress.preferences_v2.itinerary_language||'';}
+    }
+    // Never automatically start generation, even for an old paid checkpoint.
+    showPreferencesStage();
+  }else{
+    openCheckoutModal();
+  }
+}
 async function _journeyOpenTrip_(tripId,{infoChat=false}={}){
   if(journeyHomeBusy||!tripId)return;
   journeyHomeBusy=true;
@@ -12554,7 +12642,9 @@ async function _journeyOpenTrip_(tripId,{infoChat=false}={}){
     const token=getStoredSessionToken();
     const data=await tripApi({action:'get',session_token:token,trip_id:tripId});
     const trip=data?.trip;
-    if(!trip||!_hydrateGenerationTrip_(trip))throw new Error('TRIP_NOT_AVAILABLE');
+    if(!trip||getStoredSessionToken()!==token||trip.id!==tripId)throw new Error('TRIP_NOT_AVAILABLE');
+    if(_journeyCanResumeSaved_(trip)&&!infoChat){await _journeyResumeSavedTrip_(trip,token);return;}
+    if(trip.status!=='generated'||!_hydrateGenerationTrip_(trip))throw new Error('TRIP_NOT_AVAILABLE');
     let paymentStatus=null;
     try{paymentStatus=await paymentApi({action:'status',session_token:token,trip_id:currentTripId});applyInfoChatStatus(paymentStatus);}catch(_){}
     if(infoChat){
@@ -12574,6 +12664,7 @@ async function _journeyOpenTrip_(tripId,{infoChat=false}={}){
   }catch(err){
     console.warn('[JOURNEY OPEN]',err);
     if(infoChat) alert(routeCopy('No pudimos validar esta consulta','We could not validate this query'));
+    else alert(_journeyPendingCopy_('error'));
   }
   finally{journeyHomeBusy=false;}
 }

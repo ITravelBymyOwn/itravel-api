@@ -528,3 +528,40 @@ assert.equal(route.day_contexts.find(x=>x.date==='2027-02-15').location_windows.
 assert.equal(route.day_contexts.find(x=>x.date==='2027-02-12').overnight_in_transit,true);
 assert.equal(units.find(u=>u.parent_stay_id==='qa-stay-3').windows[0].end,'19:00');
 });
+
+test('saved history recovery is explicit, guarded, and localized in six languages',async()=>{
+  const vm=require('node:vm');
+  const source=fs.readFileSync(path.join(__dirname,'../public/planner.js'),'utf8');
+  const funcs=source.slice(source.indexOf('function _journeyPendingCopy_'),source.indexOf('function _journeyCopy_'));
+  const load=source.slice(source.indexOf('async function _journeyLoadHistory_'),source.indexOf('function _journeyRenderHistory_'));
+  const resume=source.slice(source.indexOf('async function _journeyResumeSavedTrip_'),source.indexOf('async function _journeyOpenTrip_'));
+  let language='es', token='account-A', status={paid:false,admin_bypass:false}, calls=[];
+  const saved={id:'saved',status:'saved',destinations:[{city:'Barcelona'}],planner_input:{traveler_mode:'group',traveler_counts:{adults:2,young:1,children:1},primary_traveler:{age_range:'45-54'},companion_profiles:[{age_range:'13-17'}],travel_model_v2:{trip_story:{stays:[{id:'one'}]}}}};
+  const generated={...saved,id:'generated',status:'generated'};
+  const complete={...saved,id:'complete',itinerary_data:{completed_at:'2026-12-30'}};
+  const ctx=vm.createContext({plannerUILanguage:()=>language,getStoredSessionToken:()=>token,
+    tripApi:async()=>({trips:[saved,generated,saved,complete]}),journeyHistoryTrips:[],journeyHomeLatestTrip:null,
+    paidGenerationRunning:false,generationResetInProgress:false,paymentApi:async()=>{calls.push('status');return status;},
+    closeCheckoutModal:()=>{},closeImmersiveItinerary:()=>{},hidePreferencesStage:()=>{},activePromoReservation:{old:true},$checkoutPromoInput:null,setPromoMessage:()=>{},
+    paymentGateSatisfiedTripId:'old-trip',paymentWarningAcceptedTripId:'old-trip',plannerState:{lang:'es',travelModelV2:{stale:true}},
+    _travelV2:()=>null,_hydrateGenerationTrip_:trip=>{calls.push('hydrate:'+trip.id);return true;},resetTravelersUI:()=>{},$travelerMode:null,
+    writeLegacyTravelerCounts:()=>{},renderTripStorySummary:()=>{},applyInfoChatStatus:()=>{},setPostPaymentTripConfigurationLocked:b=>calls.push('lock:'+b),
+    hideJourneyReturnGate:()=>{},_latestPostPaymentProgress_:()=>null,showPreferencesStage:()=>calls.push('preferences'),openCheckoutModal:()=>calls.push('checkout')});
+  vm.runInContext(funcs+load+resume,ctx);
+  const history=await ctx._journeyLoadHistory_();
+  assert.deepEqual(Array.from(history,t=>t.id),['saved','generated']);
+  for(const lang of ['es','en','de','fr','pt-BR','it']){language=lang;assert.ok(ctx._journeyPendingCopy_('resume'));assert.ok(ctx._journeyPendingCopy_('error'));}
+  assert.equal(ctx._journeyCanResumeSaved_(complete),false);
+  assert.equal(ctx._journeyCanResumeSaved_({...saved,generation_count:1}),false);
+  await ctx._journeyResumeSavedTrip_(saved,token);
+  assert.deepEqual(calls,['status','hydrate:saved','lock:false','checkout']);
+  assert.equal(ctx.activePromoReservation,null);assert.equal(ctx.paymentGateSatisfiedTripId,null);
+  assert.equal(ctx.plannerState.travelers.children,1);assert.equal(ctx.plannerState.travelerProfiles.mode,'group');
+  calls=[];status={paid:true,admin_bypass:true};
+  await ctx._journeyResumeSavedTrip_(saved,token);
+  assert.deepEqual(calls,['status','hydrate:saved','lock:true','preferences']);
+  assert.equal(ctx.paymentGateSatisfiedTripId,'saved');
+  calls=[];status={};
+  await assert.rejects(ctx._journeyResumeSavedTrip_(saved,token),/PAYMENT_STATUS_UNAVAILABLE/);
+  assert.deepEqual(calls,['status']);
+});
