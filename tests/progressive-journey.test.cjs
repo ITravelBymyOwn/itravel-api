@@ -426,3 +426,14 @@ test('discovery is the default for new journeys, with explicit fallback and lega
  assert.match(source,/progressiveEnabled&&travelerDraft.mode/);
  assert.match(source,/data-mobility-choice/);
 });
+
+test('circuit window correction targets the actual selected day, not the generic stay; invalid day cannot become a selector',()=>{
+ const vm=require('node:vm');const source=fs.readFileSync(path.join(__dirname,'../public/planner.js'),'utf8');
+ const a=source.indexOf('function _v277IssueTarget_('),b=source.indexOf('function _tripStoryShowIssues_',a);
+ const target=vm.runInNewContext(source.slice(a,b)+';_v277IssueTarget_');
+ const issue={code:'DAYTRIP_CIRCUIT_REVIEW',reason:'day_window_conflict',stayIndex:2,day:5};
+ assert.equal(target(issue).phase,'decision');assert.equal(target(issue).index,2);assert.equal(target(issue).selector,'[data-sj-day-start="5"]');
+ for(const day of [0,31,'5',undefined])assert.equal(target({...issue,day}).selector,undefined);
+ assert.equal(target({...issue,reason:'unsupported_mode_requires_review'}).selector,undefined);
+ assert.match(source,/reason:plan\?\.reason/);assert.match(source,/if\(missingCircuitDays\.size\)\{hours\.open=true/);assert.match(source,/if\(disclosure\)disclosure\.open=true/);
+});
