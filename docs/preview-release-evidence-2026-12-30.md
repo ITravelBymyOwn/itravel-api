@@ -34,3 +34,14 @@ Se verificó en la URL de rama `preview/astra`, resuelta por Vercel al despliegu
 - VELYRA: agenda real cargó seis borradores pendientes, una campaña activa, cero seguimientos vencidos/hoy. Centro de comunicaciones mostró los seis borradores de QA (asunto/cuerpo localizados ES/EN/DE/FR/PT-BR/IT) y envíos desactivados. En un borrador, botón Aprobar deshabilitado inicialmente; al marcar confirmación explícita de revisión se habilitó, al desmarcarla volvió a deshabilitarse. No se pulsó Aprobar, no se guardó ni se enviaron correos. Se verificó el gate de interfaz, no el registro persistente de aprobación ni el despacho real.
 
 Pendiente: experiencia móvil de Planner/checkout/Workspaces (viewport real), atribución de sesión a compra y devolución de sandbox, concurrencia real de canje, migración de catálogo y activación productiva. **NO-GO**. No se cambia producción.
+
+
+## Concurrencia real del pase personal en Supabase QA — 31/12/2026
+
+Ensayo controlado a las 07:19 UTC: se creó un perfil de prueba aislado con correo `.invalid`, colaborador ficticio activo, marcador privado `free_trip` inactivo para promociones generales, pase de límite 1 y tres viajes sintéticos. Se insertaron exclusivamente fixtures propios sin pasar por el flujo de alta comercial: no se generaron tareas/alertas de convenio ni se contactó a nadie. No se usaron colaboradores existentes, checkout externo, IA ni producción.
+
+- Dos solicitudes concurrentes desde conexiones del conector para viajes distintos: una reserva por USD 0.00; la segunda recibió `PROMO_USER_LIMIT`. La primera toma de `pg_stat_activity` observó únicamente la sesión ganadora, por lo que este intento aislado no prueba solapamiento.
+- Segundo ensayo: reintento idempotente del viaje ganador mantuvo el bloqueo de la fila durante 18 segundos; mientras estaba abierto se presentó otro viaje. Observación independiente: **2 sesiones activas, 1 esperando lock, 1 en PgSleep, bloqueador confirmado por `pg_blocking_pids`**. El reintento retornó exactamente el mismo ID de canje y el competidor recibió `PROMO_USER_LIMIT` al liberarse el bloqueo.
+- Comprobación antes de limpiar: 1 sola redención reservada, importe 0, 0 pagos, 0 comisiones, 0 alertas/tareas de convenio, 0 generaciones. Limpieza acotada por UUID y correo sintético, con preflight de dependencias y transacción; consulta independiente posterior: 0 perfiles, auth.users, partners, passes, promos, trips y redemptions de este ensayo.
+
+Esto complementa el ensayo transaccional de canje/consumo, expiración y reinicio anterior y acredita la serialización bajo concurrencia observada de reserva/reintento (no una prueba de concurrencia de consumo ni una prueba de UI o de proveedor de pago). No acredita por sí solo la operación comercial en producción. La puerta de lanzamiento integral continúa abierta.
