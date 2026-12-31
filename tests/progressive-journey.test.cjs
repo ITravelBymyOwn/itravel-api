@@ -74,7 +74,7 @@ function overnightHarness(stays,profile={}){
  const source=fs.readFileSync(path.join(__dirname,'../public/planner.js'),'utf8');
  const start=source.indexOf('function _v285EffectiveStoryDayTrips_('),end=source.indexOf('function _minutesToHuman_(',start);
  const minutes=v=>typeof v==='string'&&/^\d\d:\d\d$/.test(v)?Number(v.slice(0,2))*60+Number(v.slice(3)):null;
- const globals={_currentTravelModelV2_:()=>model,_routeV2ContextForCity_:()=>route,_routeV2PlacePreference_:()=>null,_normalizeLodgingInput_:()=>({normalized:null}),
+ const globals={_currentTravelModelV2_:()=>model,_routeV2ContextForCity_:()=>route,_routeV2PlacePreference_:place=>profile.placePreferences?.[place]||null,_normalizeLodgingInput_:()=>({normalized:null}),
   parseDMY:v=>new Date(v+'T00:00:00Z'),parsePlannerDate:v=>new Date(v+'T00:00:00Z'),_v3PhysicalKey_:v=>String(v||'').toLowerCase(),_tripStoryAddDays_:(v,n)=>new Date(Date.parse(v)+n*86400000).toISOString().slice(0,10),_tripStoryStayEnd_:st=>new Date(Date.parse(st.startDate)+(st.days-1)*86400000).toISOString().slice(0,10),
   getLang:()=>'es',plannerState:{itineraryLang:'es',...profile},qs:()=>null,_calendarDatesForStay_:()=>[],_hhmmToMinutes_:minutes,_arePoiAliases_:(a,b)=>a===b,
   _minutesToHHMM_:v=>String(Math.floor(v/60)).padStart(2,'0')+':'+String(v%60).padStart(2,'0'),console:{warn(){},info(){}},ITBMOSmartJourney:engine,
@@ -436,4 +436,60 @@ test('circuit window correction targets the actual selected day, not the generic
  for(const day of [0,31,'5',undefined])assert.equal(target({...issue,day}).selector,undefined);
  assert.equal(target({...issue,reason:'unsupported_mode_requires_review'}).selector,undefined);
  assert.match(source,/reason:plan\?\.reason/);assert.match(source,/if\(missingCircuitDays\.size\)\{hours\.open=true/);assert.match(source,/if\(disclosure\)disclosure\.open=true/);
+});
+
+
+test('repeated discovery visits send only their own selections and reservations to the actual strategy and generation contracts',async()=>{
+ const make=(st,id,attraction,booking)=>({...st,id,smartJourney:{cityId:city.id,attractionIds:[attraction]},routePreferences:{
+   ...engine.lodgingDraftUpdate(st,'hotel','QA Hotel '+id),lodgingScope:'stay',
+   reservations:booking,avoid:'Avoid '+id,notes:'Note '+id
+ }});
+ const first=make(nightA,'first','sagrada','QA reservation first 10:00');
+ const last=make({...nightA,startDate:'2027-01-13',departureDate:'2027-01-12',departureTime:'22:00',arrivalDate:'2027-01-13',arrivalTime:'08:00',timeStatus:'user_fixed',transportMode:'plane'},'last','boqueria','QA reservation last 17:00');
+ const middle={...nightB,place:'Paris',countryCode:'FR'};
+ const stays=[first,middle,last];
+ const seed=engine.routePreferenceSeed(stays,'Barcelona');
+ assert.match(seed.mustDo,/Sagrada Família/);assert.match(seed.mustDo,/La Boqueria/);
+ // A manual paid summary addition is retained; an explicit deleted line is
+ // not resurrected. Keep the aggregate preference itself unchanged.
+ const paid={...seed,mustDo:seed.mustDo+'\nQA city-wide addition',avoid:'Avoid first'};
+ const {contract,source,vm,globals}=overnightHarness(stays,{placePreferences:{Barcelona:paid}});
+ assert.equal(contract.place_preferences.Barcelona.mustDo,paid.mustDo);
+ const a=contract.trip_story_stays.find(x=>x.id==='first').stay_preference;
+ const b=contract.trip_story_stays.find(x=>x.id==='last').stay_preference;
+ assert.match(a.mustDo,/Sagrada Família/);assert.doesNotMatch(a.mustDo,/La Boqueria/);
+ assert.match(b.mustDo,/La Boqueria/);assert.doesNotMatch(b.mustDo,/Sagrada Família/);
+ assert.match(a.mustDo,/QA city-wide addition/);assert.match(b.mustDo,/QA city-wide addition/);
+ assert.equal(a.reservations,'QA reservation first 10:00');assert.equal(b.reservations,'QA reservation last 17:00');
+ assert.equal(a.avoid,'Avoid first');assert.equal(b.avoid,'');
+ assert.equal(a.notes,'Note first');assert.equal(b.notes,'Note last');
+ const scoped=source.slice(source.indexOf('function _stayScopedLodging_('),source.indexOf('function _tieValidateBrowser_('));
+ const physical=source.slice(source.indexOf('function _v3StayContract_('),source.indexOf('// An excursion can contain a lunch'));
+ const generation=source.slice(source.indexOf('function _v288NightCommitments_('),source.indexOf('async function _v3AuditAndRepairPhysicalStay_('));
+ const captures=[];
+ const builders=vm.runInNewContext(scoped+physical+generation+';({_v3StayContract_,_tieStableRequest_,_v3GeneratePhysicalStay_})',{
+   ...globals,_v3BuildPhysicalStayUnits_:()=>[],
+   _v3Call_:async(prompt,task)=>{
+     assert.equal(task,'generate');
+     const c=JSON.parse(prompt.split('authoritative JSON:\n')[1].split('\n')[0]);captures.push(c);
+     return JSON.stringify({rows:[{day:c.planning_windows[0].day,start:'10:00',end:'11:00',activity:c.place_preference.mustDo.split('\n')[0]}]});
+   },parseJSON:JSON.parse,_v3ExtractPlanningUnitRows_:x=>x.rows,_v3StampStayRows_:(rows)=>rows
+ });
+ const unit=(id,day,physical='Barcelona')=>({id,parent_stay_id:id,physical_destination:physical,base_destination:'Barcelona',physical_key:physical.toLowerCase(),unit_type:physical==='Barcelona'?'BASE_STAY':'DAY_TRIP',days:[day],windows:[{day,date:'2027-01-1'+day,start:'09:00',end:'18:00'}]});
+ const u1=unit('first',1),u2=unit('last',3);
+ for(const [u,expected,notExpected] of [[u1,'Sagrada Família','La Boqueria'],[u2,'La Boqueria','Sagrada Família']]){
+   const strategy=builders._tieStableRequest_(contract,u).traveler.place_preference;
+   assert.ok(strategy.mustDo.includes(expected));assert.ok(!strategy.mustDo.includes(notExpected));
+   const generated=await builders._v3GeneratePhysicalStay_(contract,u,3);
+   assert.equal(generated[0].activity,expected);
+ }
+ assert.equal(captures.length,2);
+ assert.equal(captures[0].place_preference.reservations,'QA reservation first 10:00');
+ assert.equal(captures[1].place_preference.reservations,'QA reservation last 17:00');
+ const excursion=builders._v3StayContract_(contract,unit('last',3,'Girona'));
+ assert.equal(excursion.place_preference,null);
+ assert.equal(excursion.base_mobility_context.notes,'Note last');
+ assert.equal(excursion.base_mobility_context.avoid,null);
+ assert.equal(excursion.lodging_base,'QA Hotel last');
+ assert.equal(paid.mustDo,seed.mustDo+'\nQA city-wide addition');
 });

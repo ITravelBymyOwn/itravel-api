@@ -8578,8 +8578,31 @@ function _v3CompactContract_(city,dest,perDay,baseDate,hotel,transport){
       });
   });
   const lodging=_normalizeLodgingInput_(hotel);
-  const storyStays=_currentTravelModelV2_()?.trip_story?.stays||[];
+  const story=_currentTravelModelV2_()?.trip_story;
+  const storyStays=story?.stays||[];
   const journey=globalThis.ITBMOSmartJourney;
+  // Discovery choices belong to a visit, not to the shared city preference.
+  // Keep the paid city preference as the user's editable summary; remove only
+  // unchanged lines belonging exclusively to another visit. New/edited lines
+  // remain city-wide since the legacy paid editor cannot assign them to a stay.
+  const scopedPreference=st=>{
+    if(!story?.progressiveJourney||st.transitOnly||!journey?.routePreferenceSeed)return null;
+    const matches=journey.repeatedLodgingStays?.(storyStays,st.place)||[];
+    if(matches.length<2||new Set(matches.map(x=>String(x.countryCode||'').toUpperCase())).size!==1)return null;
+    const shared=journey.routePreferenceSeed(matches,st.place);
+    const own=journey.routePreferenceSeed([st],st.place);
+    const current=placePreferences[st.place]||_routeV2PlacePreference_(st.place);
+    const lines=v=>String(v||'').split(/\n/).map(x=>x.trim()).filter(Boolean);
+    const key=v=>v.replace(/\s+/g,' ').toLowerCase();
+    const result={};
+    for(const field of ['mustDo','reservations','avoid','notes']){
+      const sharedKeys=new Set(lines(shared[field]).map(key));
+      const ownKeys=new Set(lines(own[field]).map(key));
+      const input=current&&typeof current[field]==='string'?current[field]:own[field];
+      result[field]=lines(input).filter(line=>!sharedKeys.has(key(line))||ownKeys.has(key(line))).join('\n');
+    }
+    return result;
+  };
   return {
     version:'ITBMO_GENERATION_CONTRACT_V3',
     planning_unit:city,
@@ -8715,7 +8738,9 @@ function _v3CompactContract_(city,dest,perDay,baseDate,hotel,transport){
     calendar_dates:_calendarDatesForStay_(baseDate,Number(dest?.days||0)),
     // Canonical Trip Story stay cards define generation units. Day Trips belong
     // to their parent stay and must never become independent generation units.
-    trip_story_stays:storyStays.map((st,index)=>({
+    trip_story_stays:storyStays.map((st,index)=>{
+      const scoped=scopedPreference(st);
+      return {
       id:st.id||`story-stay-${index+1}`,
       sequence:index+1,
       place:st.place||'',
@@ -8723,13 +8748,14 @@ function _v3CompactContract_(city,dest,perDay,baseDate,hotel,transport){
       startDate:st.startDate||'',
       days:Math.max(1,Number(st.days||1)),
       transitOnly:Boolean(st.transitOnly),
+      ...(scoped?{stay_preference:scoped}:{}),
       ...(journey?.repeatedLodgingStays?.(storyStays,st.place).length&&journey.confirmedStayLodging?.(st)?{lodging_preference:journey.confirmedStayLodging(st)}:{}),
       dayTrips:(st.dayTrips||[]).map(dt=>({
         id:dt.id||'',day:Math.max(1,Number(dt.day||1)),place:dt.place||'',country:dt.country||st.country||'',
         outbound:{...(dt.outbound||{})},return:{...(dt.return||{})},scheduleAdjustment:dt.scheduleAdjustment||null,
         ...(dt.contractedTour&&_currentTravelModelV2_()?.trip_story?.progressiveJourney?{contractedTour:dt.contractedTour,corridor:null}:{corridor:globalThis.ITBMOSmartJourney?.corridorManifest?.(st,dt)||null})
       }))
-    })),
+    };}),
     hard_policies:{
       fixed_movements_are_immutable:true,
       location_windows_are_physical_bounds:true,
@@ -9797,6 +9823,15 @@ function _stayScopedLodging_(contract={},unit={}){
   return {lodgingChoice:pref.lodgingChoice,lodgingText:pref.lodgingChoice==='recommend'?'':anchor};
 }
 
+function _stayScopedPreference_(contract={},unit={}){
+  const id=String(unit.parent_stay_id||unit.id||'');
+  if(!id)return null;
+  const matches=(contract.trip_story_stays||[]).filter(st=>!st.transitOnly&&String(st.id||'')===id&&_v3PhysicalKey_(st.place)===_v3PhysicalKey_(unit.base_destination||unit.physical_destination));
+  if(matches.length!==1||!matches[0].stay_preference)return null;
+  const source=matches[0].stay_preference;
+  return Object.fromEntries(['mustDo','reservations','avoid','notes'].filter(k=>typeof source[k]==='string').map(k=>[k,source[k]]));
+}
+
 function _tieStableRequest_(contract={},unit={}){
   const openDays=(unit.days||[]).map(day=>{
     const windows=(unit.windows||[]).filter(w=>Number(w.day)===Number(day)).map(w=>({day:Number(w.day),date:w.date||null,start:w.start||null,end:w.end||null,open_end:Boolean(w.open_end),minimum_useful_target:w.minimum_useful_target||null}));
@@ -9805,7 +9840,10 @@ function _tieStableRequest_(contract={},unit={}){
   const allUnits=_v3BuildPhysicalStayUnits_({...contract,tie_physical_units:null,_tie_bypass:true});
   const fixedUnits=allUnits.filter(u=>u.unit_type==='DAY_TRIP').map(u=>({type:'USER_FIXED_DAY_TRIP',days:u.days,base:u.base_destination,destination:u.physical_destination}));
   const neighboring=(contract.trip_story_stays||[]).map(st=>({place:st.place,startDate:st.startDate,days:st.days,transitOnly:Boolean(st.transitOnly),explicit_day_trips:(st.dayTrips||[]).map(dt=>({day:dt.day,place:dt.place}))}));
-  const placePreference=Object.entries(contract.place_preferences||{}).find(([place])=>_v3PhysicalKey_(place)===unit.physical_key)?.[1]||null;
+  const cityPreference=Object.entries(contract.place_preferences||{}).find(([place])=>_v3PhysicalKey_(place)===unit.physical_key)?.[1]||null;
+  const scoped=_stayScopedPreference_(contract,unit);
+  const scopeApplies=scoped&&unit.unit_type!=='DAY_TRIP'&&_v3PhysicalKey_(unit.physical_destination)===_v3PhysicalKey_(unit.base_destination||unit.physical_destination);
+  const placePreference=scopeApplies?{...(cityPreference||{}),...scoped}:cityPreference;
   const scopedLodging=_stayScopedLodging_(contract,unit);
   const lodgingPreference=scopedLodging||placePreference;
   const lodgingChoice=String(lodgingPreference?.lodgingChoice||'').trim();
@@ -10259,11 +10297,14 @@ function _v3StayContract_(contract,unit){
   const baseKey=_v3PhysicalKey_(unit.base_destination||unit.physical_destination);
   const exactPreference=entries.find(([place])=>_v3PhysicalKey_(place)===physicalKey)?.[1]||null;
   const basePreference=entries.find(([place])=>_v3PhysicalKey_(place)===baseKey)?.[1]||null;
-  const placePreference=exactPreference||(physicalKey===baseKey?basePreference:null);
+  const scoped=_stayScopedPreference_(contract,unit);
+  const cityPreference=exactPreference||(physicalKey===baseKey?basePreference:null);
+  const placePreference=scoped&&physicalKey===baseKey&&unit.unit_type!=='DAY_TRIP'?{...(cityPreference||{}),...scoped}:cityPreference;
   // Excursions inherit traveler mobility context, never the base's POIs or reservations.
-  const baseMobilityContext=baseKey!==physicalKey&&basePreference?{
-    pace:basePreference.pace||null,localTransport:basePreference.localTransport||null,
-    avoid:basePreference.avoid||null,notes:basePreference.notes||null
+  const scopedBase=scoped?{...(basePreference||{}),...scoped}:basePreference;
+  const baseMobilityContext=baseKey!==physicalKey&&scopedBase?{
+    pace:scopedBase.pace||null,localTransport:scopedBase.localTransport||null,
+    avoid:scopedBase.avoid||null,notes:scopedBase.notes||null
   }:null;
   const tieRecommendedBase=String(unit?.tie_structure?.base_strategy?.anchor||'').trim();
   const scopedLodging=_stayScopedLodging_(contract,unit);
