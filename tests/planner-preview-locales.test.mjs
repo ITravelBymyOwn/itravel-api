@@ -281,7 +281,7 @@ test('guided route validation preserves language-independent navigation to the a
 test('signed-in trip labels and saved preferences follow the interface locale', async () => {
   const planner = await readFile(new URL('../public/planner.js', import.meta.url), 'utf8');
   const model = await readFile(new URL('../public/travel-model-v2.js', import.meta.url), 'utf8');
-  const journey = planner.slice(planner.indexOf('function _journeyCopy_()'), planner.indexOf('function _journeyApplyCopy_()'));
+  const journey = planner.slice(planner.indexOf('function _journeyPendingCopy_('), planner.indexOf('function _journeyApplyCopy_()'));
   const expected = {
     es:['Mis viajes','Naturaleza','Guardar preferencias'],
     en:['My trips','Nature','Save preferences'],
@@ -293,8 +293,10 @@ test('signed-in trip labels and saved preferences follow the interface locale', 
   for(const [lang,[myTrips,interest,save]] of Object.entries(expected)){
     const routeMessage=(es,en,...args)=>window.ITBMOPlannerCopy.routeText(lang,en,args)
       ?? (lang==='es'?es:en).replace(/\{(\d+)\}/g,(_,index)=>args[index]);
-    const copy=runInNewContext(journey+'; _journeyCopy_()', {routeCopy:routeMessage,routeMessage});
+    const copy=runInNewContext(journey+'; _journeyCopy_()', {routeCopy:routeMessage,routeMessage,plannerUILanguage:()=>lang});
     assert.equal(copy.myTrips,myTrips);
+    assert.ok(copy.copy.length>20);
+    if(lang!=='en')assert.notEqual(copy.copy,'Resume pending trips or open and download your generated itineraries.');
     assert.match(copy.tripCount(2), /2/);
     assert.equal(routeMessage('Guardar preferencias','Save preferences'),save);
     const modelWindow={ITBMOPlannerCopy:window.ITBMOPlannerCopy};
