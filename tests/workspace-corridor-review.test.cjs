@@ -4,7 +4,8 @@ const fs=require('node:fs'),vm=require('node:vm');
 const source=fs.readFileSync(require('node:path').join(__dirname,'../public/trip-workspace.js'),'utf8');
 const slice=(a,b)=>source.slice(source.indexOf('function '+a+'('),source.indexOf('function '+b+'('));
 const helpers=slice('parseDate','routeDate')+slice('corridorReviewEntries','refreshOverviewCorridorReview')+slice('recoveryDateLabel','cacheWorkspaceSnapshot');
-const ctx=vm.createContext({normalizeWorkspaceEntity:x=>String(x||'').toLowerCase(),esc:x=>String(x??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')});
+const identity=require('../public/assets/js/itbmo-workspace-identity.js');
+const ctx=vm.createContext({ITBMOWorkspaceIdentity:identity,normalizeWorkspaceEntity:x=>String(x||'').toLowerCase(),esc:x=>String(x??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')});
 vm.runInContext(helpers,ctx);
 const run=(fn,...args)=>ctx[fn](...args);
 const report={requiresReview:true,selected:[{id:'a',name:'<Lake>',labels:{pt:'Lago'},state:'not_found_in_generated_rows'},{id:'b',name:'Placed',state:'placed'}],excludedVisited:[],ambiguous:[]};
@@ -64,4 +65,37 @@ test('rental continuity uses actual dates and mapped missing days never invent d
  assert.equal(run('workspaceDaysContiguous','Site',[1,2]),false);
  assert.equal(run('workspaceDaysContiguous','Site',[2,3]),true);
  assert.equal(run('workspaceDaysContiguous','Site',[3,4]),false);
+});
+const story={stays:[{id:'cr',place:'San José',countryCode:'CR',country:'Costa Rica'},{id:'us',place:'San Jose',countryCode:'US',country:'United States'}]};
+const rows=[{activity:'Costa Rica museum',physical_location:'San José',stay_unit_id:'cr-visit'},{activity:'California museum',physical_location:'San Jose',physical_country_code:'US'},{activity:'Unknown museum',physical_location:'San José'}];
+const homonymCheckpoint={journey_story:story,itineraries:{Base:{baseDate:'15/06/2027',byDay:{1:[rows[0]],2:[rows[1]],3:[rows[2]]}}}};
+test('homonymous places remain separate when recovering the paid itinerary; legacy uncertain rows remain visible but isolated',()=>{
+ const recovered=run('checkpointPhysicalWorkspace',homonymCheckpoint,story);
+ assert.equal(recovered.destinations.length,3);
+ assert.equal(recovered.itineraries['San José (CR)'].byDay[1][0].activity,rows[0].activity);
+ assert.equal(recovered.itineraries['San Jose (US)'].dateByDay[1],'16/06/2027');
+ assert.equal(recovered.itineraries['San José (?)'].byDay[1][0].activity,rows[2].activity);
+ const cache={trip_id:'qa',destinations:[{city:'San José'},{city:'Base'},{city:'Other'},{city:'Extra'}],itineraries:{'San José':{byDay:{1:rows}}}};
+ assert.equal(run('chooseRicherWorkspace',cache,{...recovered,trip_id:'qa'},'qa').destinations.length,3);
+ const single=identity.identity({stays:[{id:'fr',place:'Paris',countryCode:'FR'},{id:'fr2',place:'París',countryCode:'FR'}]});
+ assert.equal(single.resolve('Paris').key,single.resolve('París').key);
+ assert.notEqual(identity.normalize('東京'),identity.normalize('大阪'));
+});
+test('planner snapshot and recovery agree on country isolation',()=>{
+ const planner=fs.readFileSync(require('node:path').join(__dirname,'../public/planner.js'),'utf8');
+ const fragment=planner.slice(planner.indexOf('function _workspaceSnapshotViews_('),planner.indexOf('function openImmersiveItinerary('));
+ const sandbox=vm.createContext({ITBMOWorkspaceIdentity:identity,_canonicalTripStory_:()=>story,_chronologicalExportDays_:()=>rows.map((row,i)=>({rows:[row],date:(15+i)+'/06/2027',sourceUnit:'Base'})),_authoritativePhysicalLocationForRow_:r=>({place:r.physical_location}),_v40VisibleTransportForRow_:()=>'',_v39VisibleDuration_:()=>'',_normalizePoiKey_:identity.normalize,_arePoiAliases_:(a,b)=>a===b,plannerState:{travelModelV2:{}},savedDestinations:[],itineraries:{},parseDMY:s=>new Date(2027,5,Number(s.split('/')[0]))});
+ vm.runInContext(fragment,sandbox);
+ const snapshot=sandbox._workspaceSnapshotViews_(),recovery=run('checkpointPhysicalWorkspace',homonymCheckpoint,story);
+ assert.deepEqual(JSON.parse(JSON.stringify(snapshot.destinations)),JSON.parse(JSON.stringify(recovery.destinations)));
+});
+test('Context Intelligence selects only rows belonging to the requested country and rejects unknown homonyms',()=>{
+ const api=fs.readFileSync(require('node:path').join(__dirname,'../api/context.js'),'utf8');
+ const fragment=api.slice(api.indexOf('function rowPhysicalDestination('),api.indexOf('function systemPrompt('));
+ const sandbox=vm.createContext({workspaceIdentity:identity,plain:v=>v&&typeof v==='object'?v:{},clean:(v,n)=>String(v||'').trim().slice(0,n),normalizeEntityKey:identity.normalize,cityNames:()=>[],isLowValueRow:()=>false,normalizeActivity:v=>v,detectTransportArrangement:()=>({}),isGenericTransferActivity:()=>false,accessEvidence:()=>({}),admissionSourceBlocked:()=>false,explicitTourHint:()=>false,MAX_CANDIDATES:120});
+ vm.runInContext(fragment,sandbox);
+ const candidates=city=>sandbox.buildCandidates({itinerary_data:homonymCheckpoint},city).candidates;
+ assert.equal(candidates('San José (CR)').length,1);assert.equal(candidates('San José (CR)')[0].physical_country_code,'CR');
+ assert.equal(candidates('San Jose (US)').length,1);assert.equal(candidates('San Jose (US)')[0].activity,rows[1].activity);
+ assert.equal(candidates('San José').length,0);assert.equal(candidates('San José (?)').length,0);
 });

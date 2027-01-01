@@ -4489,17 +4489,18 @@ function _authoritativePhysicalLocationForRow_(row,ctx={},fallback=''){
 
 function _workspaceSnapshotViews_(){
   const views=new Map();
-  const ensure=(name,country='')=>{
+  const identity=globalThis.ITBMOWorkspaceIdentity.identity(_canonicalTripStory_());
+  const ensure=(name,country='',row={})=>{
     const display=String(name||'').trim();
     if(!display)return null;
     // Workspace identity is accent/case insensitive. The route may contain
     // "Paris" and "París" in different generated rows; those are one
     // physical destination and must never become duplicate cards.
-    const key=_normalizePoiKey_(display)||display.toLowerCase();
-    if(!views.has(key))views.set(key,{city:display,country,dates:new Map(),source_units:new Set(),aliases:new Set([display])});
+    const resolved=identity.resolve(display,row),key=resolved.key||_normalizePoiKey_(display)||display.toLowerCase();
+    if(!views.has(key))views.set(key,{city:resolved.city,physical_city:display,country:resolved.country||(!resolved.ambiguous?country:''),countryCode:resolved.countryCode,dates:new Map(),source_units:new Set(),aliases:new Set([display])});
     const view=views.get(key);
     view.aliases?.add(display);
-    if(!view.country&&country)view.country=country;
+    if(!view.country&&country&&!resolved.ambiguous)view.country=country;
     return view;
   };
   const placeCountry=(place,sourceUnit)=>{
@@ -4514,10 +4515,10 @@ function _workspaceSnapshotViews_(){
     return (savedDestinations||[]).find(d=>_arePoiAliases_(d?.city,sourceUnit))?.country||'';
   };
   const addRow=(place,date,row,sourceUnit)=>{
-    const view=ensure(place,placeCountry(place,sourceUnit));
+    const view=ensure(place,placeCountry(place,sourceUnit),row);
     if(!view||!date)return;
     if(!view.dates.has(date))view.dates.set(date,[]);
-    view.dates.get(date).push({...row,workspace_source_unit:sourceUnit,
+    view.dates.get(date).push({...row,physical_country_code:view.countryCode||row.physical_country_code||null,workspace_source_unit:sourceUnit,
       workspace_pdf_transport:_v40VisibleTransportForRow_(row),
       workspace_pdf_duration:_v39VisibleDuration_(row)});
     view.source_units.add(sourceUnit);
@@ -4542,7 +4543,7 @@ function _workspaceSnapshotViews_(){
     if(!dates.length)return;
     const byDay={};
     dates.forEach((date,index)=>{byDay[index+1]=view.dates.get(date)||[];});
-    destinations.push({city:view.city,country:view.country||'',days:dates.length,baseDate:dates[0]});
+    destinations.push({city:view.city,physical_city:view.physical_city,country:view.country||'',countryCode:view.countryCode||'',days:dates.length,baseDate:dates[0]});
     const corridor_coverage=dates.flatMap((date,index)=>{
       const dayRows=view.dates.get(date)||[],seen=new Set(),out=[];
       for(const row of dayRows){
@@ -4578,7 +4579,7 @@ function openImmersiveItinerary(){
     trip_language:_plannerTripLanguage_(),
     trip_id:currentTripId || null,
     destinations:(workspaceViews.destinations||[]).map(d=>({
-      city:d?.city||'',country:d?.country||'',countryCode:d?.countryCode||_countryMatch_(d?.country||'')?.code||'',days:Number(d?.days||0)||0,baseDate:d?.baseDate||null
+      city:d?.city||'',physical_city:d?.physical_city||d?.city||'',country:d?.country||'',countryCode:d?.countryCode||_countryMatch_(d?.country||'')?.code||'',days:Number(d?.days||0)||0,baseDate:d?.baseDate||null
     })).filter(d=>d.city),
     // V71 · Workspace route continuity: the compatibility layer may expose the
     // whole Continuous Trip Story as one saved planning unit. The canonical Stay
@@ -5671,6 +5672,7 @@ function normalizeRow(r = {}, fallbackDay = 1){
     notes:safeNotes,
     kind,
     physical_location:String(r.physical_location ?? r.physicalLocation ?? commerceContext?.physical_destination ?? '').trim() || null,
+    physical_country_code:String(r.physical_country_code ?? commerceContext?.physical_country_code ?? '').trim().toUpperCase() || null,
     stay_unit_id:String(r.stay_unit_id ?? r.stayUnitId ?? '').trim() || null,
     planning_window_id:String(r.planning_window_id ?? r.planningWindowId ?? '').trim() || null,
     // V107 · Preserve strategic TIE metadata across every normalize/push/merge cycle.
@@ -8532,13 +8534,13 @@ function _v3CanonicalUserFixedTransfers_(baseDate){
   for(let i=1;i<stays.length;i++){
     const st=stays[i],prev=stays[i-1];
     const date=st.departureDate||st.startDate;
-    push({transfer_id:`story-main-${st.id||i}`,day:dayForDate(date),date,...(story.progressiveJourney?{arrival_date:st.arrivalDate||st.startDate||date,crosses_midnight:Boolean((st.arrivalDate||st.startDate)>date),origin_stay_id:prev.id||null,arrival_stay_id:st.id||null}:{}),origin:prev.place,destination:st.place,departure:st.departureTime||'',arrival:st.arrivalTime||'',mode:st.transportMode||'other',direction:'main',source:(st.departureTime&&st.arrivalTime&&String(st.timeStatus||'').toLowerCase()!=='estimated'&&!st.arrival_route_estimated?'USER_FIXED':'ROUTE_ESTIMATED'),departure_user_fixed:Boolean(st._itbmo_user_departure_time||st.departureTime),arrival_user_fixed:Boolean(st.arrivalTime&&String(st.timeStatus||'').toLowerCase()!=='estimated'&&!st.arrival_route_estimated),arrival_route_estimated:Boolean(st.arrival_route_estimated||String(st.timeStatus||'').toLowerCase()==='estimated'||st.transportStatus==='route_estimated'),tourism_ready_time:st.transitOnly?'':(st.arrivalTime||''),tourism_ready_source:st._itbmo_user_arrival_time?'USER':'ITBMO_OR_UNCONFIRMED',transport_arrival_is_tourism_ready:!st.transitOnly&&Boolean(st.arrivalTime),mode_user_fixed:st.transportStatus==='user_defined'&&Boolean(st.transportMode),route_resolution:st.routeResolution||null});
+    push({transfer_id:`story-main-${st.id||i}`,day:dayForDate(date),date,...(story.progressiveJourney?{arrival_date:st.arrivalDate||st.startDate||date,crosses_midnight:Boolean((st.arrivalDate||st.startDate)>date),origin_stay_id:prev.id||null,arrival_stay_id:st.id||null}:{}),origin:prev.place,destination:st.place,origin_country_code:prev.countryCode||null,destination_country_code:st.countryCode||null,departure:st.departureTime||'',arrival:st.arrivalTime||'',mode:st.transportMode||'other',direction:'main',source:(st.departureTime&&st.arrivalTime&&String(st.timeStatus||'').toLowerCase()!=='estimated'&&!st.arrival_route_estimated?'USER_FIXED':'ROUTE_ESTIMATED'),departure_user_fixed:Boolean(st._itbmo_user_departure_time||st.departureTime),arrival_user_fixed:Boolean(st.arrivalTime&&String(st.timeStatus||'').toLowerCase()!=='estimated'&&!st.arrival_route_estimated),arrival_route_estimated:Boolean(st.arrival_route_estimated||String(st.timeStatus||'').toLowerCase()==='estimated'||st.transportStatus==='route_estimated'),tourism_ready_time:st.transitOnly?'':(st.arrivalTime||''),tourism_ready_source:st._itbmo_user_arrival_time?'USER':'ITBMO_OR_UNCONFIRMED',transport_arrival_is_tourism_ready:!st.transitOnly&&Boolean(st.arrivalTime),mode_user_fixed:st.transportStatus==='user_defined'&&Boolean(st.transportMode),route_resolution:st.routeResolution||null});
   }
   stays.forEach((st,si)=>_v285EffectiveStoryDayTrips_(st,stays).forEach((dt,di)=>{
     if(story.progressiveJourney&&dt.contractedTour){
       const t=_tripStoryBookedTourPlan_(story,st,dt);
       if(t?.state!=='booked_window'){const error=new Error('ITBMO_BOOKED_TOUR_REVIEW_REQUIRED');error.code='ITBMO_BOOKED_TOUR_REVIEW_REQUIRED';throw error;}
-      push({transfer_id:'booked-tour-'+t.tour_id,day:dayForDate(t.date),date:t.date,origin:t.base,destination:t.base,departure:t.start,arrival:t.end,mode:'tour',direction:'booked_tour',source:'USER_FIXED',departure_user_fixed:true,arrival_user_fixed:true,booked_tour:t});
+      push({transfer_id:'booked-tour-'+t.tour_id,day:dayForDate(t.date),date:t.date,origin:t.base,destination:t.base,origin_country_code:st.countryCode||null,destination_country_code:st.countryCode||null,departure:t.start,arrival:t.end,mode:'tour',direction:'booked_tour',source:'USER_FIXED',departure_user_fixed:true,arrival_user_fixed:true,booked_tour:t});
       return;
     }
     if((globalThis.ITBMOSmartJourney?.usesCircularExcursion?.(st,dt)??Boolean(dt.corridorSelection)))return;
@@ -8555,8 +8557,8 @@ function _v3CanonicalUserFixedTransfers_(baseDate){
     const outArrival=dt.outbound?.arrivalTime||outLast.arrival_time||outFirst.arrival_time||'';
     const retDeparture=dt.return?.departureTime||retFirst.departure_time||'';
     const retArrival=dt.return?.arrivalTime||retLast.arrival_time||retFirst.arrival_time||'';
-    push({transfer_id:`story-daytrip-${dt.id||`${si}-${di}`}-out`,day:dayForDate(date),date,origin:st.place,destination:dt.place,departure:outDeparture,arrival:outArrival,mode:dt.outbound?.transportMode||outFirst.mode||'other',direction:'daytrip_out',source:dt.outbound?.timeStatus==='estimated'?'ROUTE_ESTIMATED':'USER_FIXED',route_resolution:dt.routeResolution||null});
-    push({transfer_id:`story-daytrip-${dt.id||`${si}-${di}`}-return`,day:dayForDate(date),date,origin:dt.place,destination:st.place,departure:retDeparture,arrival:retArrival,mode:dt.return?.transportMode||retFirst.mode||dt.outbound?.transportMode||'other',direction:'daytrip_return',source:dt.return?.timeStatus==='estimated'?'ROUTE_ESTIMATED':'USER_FIXED',route_resolution:dt.routeResolution||null});
+    push({transfer_id:`story-daytrip-${dt.id||`${si}-${di}`}-out`,day:dayForDate(date),date,origin:st.place,destination:dt.place,origin_country_code:st.countryCode||null,destination_country_code:dt.countryCode||st.countryCode||null,departure:outDeparture,arrival:outArrival,mode:dt.outbound?.transportMode||outFirst.mode||'other',direction:'daytrip_out',source:dt.outbound?.timeStatus==='estimated'?'ROUTE_ESTIMATED':'USER_FIXED',route_resolution:dt.routeResolution||null});
+    push({transfer_id:`story-daytrip-${dt.id||`${si}-${di}`}-return`,day:dayForDate(date),date,origin:dt.place,destination:st.place,origin_country_code:dt.countryCode||st.countryCode||null,destination_country_code:st.countryCode||null,departure:retDeparture,arrival:retArrival,mode:dt.return?.transportMode||retFirst.mode||dt.outbound?.transportMode||'other',direction:'daytrip_return',source:dt.return?.timeStatus==='estimated'?'ROUTE_ESTIMATED':'USER_FIXED',route_resolution:dt.routeResolution||null});
   }));
   // A Day Trip is a round trip by definition. Both directions are first-class
   // canonical movements, even when ITBMO (Route Resolver) estimated the times.
@@ -8735,6 +8737,7 @@ function _v3CompactContract_(city,dest,perDay,baseDate,hotel,transport){
           arrival:t.arrival||null,
           ...(t.arrival_date?{arrival_date:t.arrival_date,crosses_midnight:Boolean(t.crosses_midnight),origin_stay_id:t.origin_stay_id||null,arrival_stay_id:t.arrival_stay_id||null}:{}),
           transfer_id:t.transfer_id||null,
+          origin_country_code:t.origin_country_code||null,destination_country_code:t.destination_country_code||null,
           direction:t.direction||null,
           ...(t.booked_tour?{booked_tour:t.booked_tour}:{}),
           user_fixed:Boolean(t.departure_user_fixed ?? t.user_fixed ?? (String(t.source||'USER_FIXED').toUpperCase()==='USER_FIXED')),
@@ -8888,8 +8891,8 @@ function _v3EnforceHardRouteFacts_(rows=[],contract={}){
       const fixedRow=t.booked_tour?{
         day:dayNum,start:t.departure,end:t.arrival,activity:bookedCopy?.activity||t.booked_tour.place,
         from:t.origin,to:t.destination,transport:'',duration:(bookedCopy?.durationLabel||'Activity')+': '+_minutesToHuman_(duration),notes:bookedCopy?.notes||t.booked_tour.details,kind:'activity',
-        physical_location:t.origin, user_fixed:true, reservation_hard:true,
-        commerce_context:{semantic_type:'TOUR_EXPERIENCE',physical_destination:t.origin,canonical_place:t.booked_tour.place,transfer_id:t.transfer_id,user_fixed:true,reservation_hard:true,booking_status:'user_declared_booked',booked_tour:true,ticket_need:'none',guided_tour_value:'none',commercial_eligible:false,booking_need:'none'}
+        physical_location:t.origin,physical_country_code:t.origin_country_code||null, user_fixed:true, reservation_hard:true,
+        commerce_context:{semantic_type:'TOUR_EXPERIENCE',physical_destination:t.origin,physical_country_code:t.origin_country_code||null,canonical_place:t.booked_tour.place,transfer_id:t.transfer_id,user_fixed:true,reservation_hard:true,booking_status:'user_declared_booked',booked_tour:true,ticket_need:'none',guided_tour_value:'none',commercial_eligible:false,booking_need:'none'}
       }:{
         day:dayNum,start:t.departure,end:t.arrival,
         ...(t.crosses_midnight?{crosses_midnight:true,arrival_date:t.arrival_date}:{}),
@@ -8907,7 +8910,7 @@ function _v3EnforceHardRouteFacts_(rows=[],contract={}){
             ? (es?`Llegada prevista a ${t.destination} a las ${t.arrival}. Este traslado cierra esta etapa del viaje; para planificar ${t.destination}, agrégalo como un destino principal.`:`Expected arrival in ${t.destination} at ${t.arrival}. This transfer closes this trip stage; add ${t.destination} as a main destination to plan it.`)
             : (es?`Llegada prevista a ${t.destination} a las ${t.arrival}. La planificación continúa desde ${t.destination} según el tiempo disponible.`:`Expected arrival in ${t.destination} at ${t.arrival}. Planning continues from ${t.destination} according to the available time.`))),
         kind:'transport',
-        commerce_context:{semantic_type:'TRANSPORT',origin:t.origin,destination:t.destination,mode:t.mode||null,departure:t.departure,arrival:t.arrival,...(t.arrival_date?{departure_date:day.date||t.date||null,arrival_date:t.arrival_date,crosses_midnight:Boolean(t.crosses_midnight)}:{}),transfer_id:t.transfer_id||null,user_fixed:Boolean(t.user_fixed ?? (String(t.source||'USER_FIXED').toUpperCase()==='USER_FIXED')),route_estimated:Boolean(t.route_estimated ?? (String(t.source||'').toUpperCase()==='ROUTE_ESTIMATED')),route_resolution:t.route_resolution||null,tourism_ready_time:t.tourism_ready_time||null,tourism_ready_source:t.tourism_ready_source||null,mode_user_fixed:Boolean(t.mode_user_fixed),duration_is_planning_window:ambiguousTransitDuration,source:String(t.source||'USER_FIXED').toUpperCase(),booking_need:'compare_options'}
+        commerce_context:{semantic_type:'TRANSPORT',origin:t.origin,destination:t.destination,origin_country_code:t.origin_country_code||null,destination_country_code:t.destination_country_code||null,physical_country_code:t.origin_country_code||null,mode:t.mode||null,departure:t.departure,arrival:t.arrival,...(t.arrival_date?{departure_date:day.date||t.date||null,arrival_date:t.arrival_date,crosses_midnight:Boolean(t.crosses_midnight)}:{}),transfer_id:t.transfer_id||null,user_fixed:Boolean(t.user_fixed ?? (String(t.source||'USER_FIXED').toUpperCase()==='USER_FIXED')),route_estimated:Boolean(t.route_estimated ?? (String(t.source||'').toUpperCase()==='ROUTE_ESTIMATED')),route_resolution:t.route_resolution||null,tourism_ready_time:t.tourism_ready_time||null,tourism_ready_source:t.tourism_ready_source||null,mode_user_fixed:Boolean(t.mode_user_fixed),duration_is_planning_window:ambiguousTransitDuration,source:String(t.source||'USER_FIXED').toUpperCase(),booking_need:'compare_options'}
       };
       if(idx>=0) out[idx]={...out[idx],...fixedRow};
       else out.push(fixedRow);
@@ -10546,7 +10549,7 @@ function _v3StampStayRows_(rows=[],unit={}){
     const nightExperience=_v295NightCommitmentMatch_(row,window,unit,inventoryMatch);
     const windowStart=_hhmmToMinutes_(window.start),rowStartRaw=_hhmmToMinutes_(row.start);
     const dayOffset=(String(window.role||'')==='NIGHT_OVERLAY'&&Boolean(window.crosses_midnight)&&windowStart!=null&&rowStartRaw!=null&&rowStartRaw<windowStart)?1:0;
-    return [{...row,physical_location:physical,stay_unit_id:unit.id,planning_window_id:window.window_id||null,_itbmo_window_role:window.role||null,_itbmo_window_crosses_midnight:Boolean(window.crosses_midnight),_itbmo_window_minimum_useful_target:Number(window.minimum_useful_target||0)||null,_itbmo_day_offset:dayOffset,_itbmo_night_chain_id:nightChainId,_itbmo_night_experience:nightExperience,_tie_day_identity:directive?.identity||null,_tie_day_cluster:directive?.cluster||null,_tie_unit_type:directive?.type||unit.unit_type||null,_tie_aurora_context:auroraAuthorized,_tie_aurora_stay_context:Boolean(unit.tie_structure?.aurora_stay_context),_tie_aurora_row_authorized:auroraAuthorized&&_isAuroraActivityRow_(row),_tie_selected_anchor:Boolean(inventoryMatch),_tie_selected_anchor_verification_required:Boolean(inventoryMatch?.verification_required),reservation_rigidity:row?.reservation_rigidity||inventoryMatch?.reservation_rigidity||null,calendar_sensitivity:row?.calendar_sensitivity||inventoryMatch?.calendar_sensitivity||null,commerce_context:{...(row.commerce_context||{}),physical_destination:physical,stay_unit_id:unit.id,planning_window_id:window.window_id||null,_itbmo_window_role:window.role||null,_itbmo_window_crosses_midnight:Boolean(window.crosses_midnight),_itbmo_window_minimum_useful_target:Number(window.minimum_useful_target||0)||null,_itbmo_day_offset:dayOffset,_itbmo_night_chain_id:nightChainId,_itbmo_night_experience:nightExperience,reservation_rigidity:row?.commerce_context?.reservation_rigidity||inventoryMatch?.reservation_rigidity||null,calendar_sensitivity:row?.commerce_context?.calendar_sensitivity||inventoryMatch?.calendar_sensitivity||null}}];
+    return [{...row,physical_location:physical,physical_country_code:unit.country_code||null,stay_unit_id:unit.id,planning_window_id:window.window_id||null,_itbmo_window_role:window.role||null,_itbmo_window_crosses_midnight:Boolean(window.crosses_midnight),_itbmo_window_minimum_useful_target:Number(window.minimum_useful_target||0)||null,_itbmo_day_offset:dayOffset,_itbmo_night_chain_id:nightChainId,_itbmo_night_experience:nightExperience,_tie_day_identity:directive?.identity||null,_tie_day_cluster:directive?.cluster||null,_tie_unit_type:directive?.type||unit.unit_type||null,_tie_aurora_context:auroraAuthorized,_tie_aurora_stay_context:Boolean(unit.tie_structure?.aurora_stay_context),_tie_aurora_row_authorized:auroraAuthorized&&_isAuroraActivityRow_(row),_tie_selected_anchor:Boolean(inventoryMatch),_tie_selected_anchor_verification_required:Boolean(inventoryMatch?.verification_required),reservation_rigidity:row?.reservation_rigidity||inventoryMatch?.reservation_rigidity||null,calendar_sensitivity:row?.calendar_sensitivity||inventoryMatch?.calendar_sensitivity||null,commerce_context:{...(row.commerce_context||{}),physical_destination:physical,physical_country_code:unit.country_code||null,stay_unit_id:unit.id,planning_window_id:window.window_id||null,_itbmo_window_role:window.role||null,_itbmo_window_crosses_midnight:Boolean(window.crosses_midnight),_itbmo_window_minimum_useful_target:Number(window.minimum_useful_target||0)||null,_itbmo_day_offset:dayOffset,_itbmo_night_chain_id:nightChainId,_itbmo_night_experience:nightExperience,reservation_rigidity:row?.commerce_context?.reservation_rigidity||inventoryMatch?.reservation_rigidity||null,calendar_sensitivity:row?.commerce_context?.calendar_sensitivity||inventoryMatch?.calendar_sensitivity||null}}];
   });
   // V71 · if ITBMO had to move an estimated full-day excursion away from an
   // impossible transition day, explain the adjustment once in traveler-facing
@@ -10566,7 +10569,7 @@ function _v3AnnotatePhysicalRows_(rows=[],contract={},units=[]){
     const cc={...(row.commerce_context||{})};
     if(String(cc.semantic_type||'').toUpperCase()==='TRANSPORT'){
       const physical=cc.origin||row.from||row.physical_location||null;
-      return {...row,physical_location:physical,commerce_context:{...cc,physical_destination:physical}};
+      return {...row,physical_location:physical,physical_country_code:cc.origin_country_code||row.physical_country_code||null,commerce_context:{...cc,physical_destination:physical,physical_country_code:cc.origin_country_code||row.physical_country_code||null}};
     }
     const day=Number(row.day),rs=_hhmmToMinutes_(row.start),re=_hhmmToMinutes_(row.end);
     const fits=(u)=>{
@@ -10595,7 +10598,7 @@ function _v3AnnotatePhysicalRows_(rows=[],contract={},units=[]){
     }
     if(!unit||!matchedWindow) return row;
     const physical=matchedWindow.location||unit.physical_destination||unit.base_destination;
-    return {...row,physical_location:physical,stay_unit_id:unit.id,planning_window_id:matchedWindow.window_id||row.planning_window_id||null,commerce_context:{...cc,physical_destination:physical,stay_unit_id:unit.id,planning_window_id:matchedWindow.window_id||row.planning_window_id||null}};
+    return {...row,physical_location:physical,physical_country_code:unit.country_code||null,stay_unit_id:unit.id,planning_window_id:matchedWindow.window_id||row.planning_window_id||null,commerce_context:{...cc,physical_destination:physical,physical_country_code:unit.country_code||null,stay_unit_id:unit.id,planning_window_id:matchedWindow.window_id||row.planning_window_id||null}};
   });
 }
 

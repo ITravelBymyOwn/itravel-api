@@ -6,6 +6,7 @@
 import OpenAI from "openai";
 import crypto from "crypto";
 import itbmoAdmission from "../public/assets/js/itbmo-admission.js";
+import workspaceIdentity from "../public/assets/js/itbmo-workspace-identity.js";
 
 const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
 const MODEL = process.env.OPENAI_CONTEXT_MODEL || "gpt-5.6-luna";
@@ -595,6 +596,8 @@ function rowPhysicalDestination(row, fallbackCity="") {
 function buildCandidates(trip, requestedCity) {
   const checkpoint = plain(trip?.itinerary_data);
   const itineraries = plain(checkpoint.itineraries);
+  const model=plain(plain(checkpoint.planner_state).travelModelV2||plain(checkpoint.planner_state).travel_model_v2);
+  const identity=workspaceIdentity.identity(checkpoint.journey_story||model.trip_story||model.tripStory);
   const requestedKey = normalizeEntityKey(requestedCity);
   const candidates = [];
   const pendingContextNotes = new Map(); // V175: keyed by physical planning unit and day, not candidate id
@@ -624,9 +627,10 @@ function buildCandidates(trip, requestedCity) {
         const semantic=clean(cc.semantic_type,80).toUpperCase();
         const physical=rowPhysicalDestination(row,sourceCity);
         const isTransport=semantic==="TRANSPORT";
-        const belongs=isTransport
-          ? normalizeEntityKey(cc.origin||row.from)===requestedKey
-          : normalizeEntityKey(physical)===requestedKey;
+        const resolved=identity.resolve(isTransport?(cc.origin||row.from||physical):physical,row);
+        const belongs=normalizeEntityKey(resolved.city)===requestedKey;
+        // Ambiguous old records without country authority cannot select a country-specific offer.
+        if(resolved.ambiguous&&!resolved.countryCode)return;
         if(!belongs) return;
         matchedAny=true;
 
@@ -654,7 +658,7 @@ function buildCandidates(trip, requestedCity) {
         candidates.push({
           candidate_id:candidateId,day,activity,entity_hint:entityHint,notes:ownNotes,context_notes:contextNotes,
           from:clean(row.from,160),to:destination,transport:clean(row.transport,120),
-          physical_destination:physical,source_planning_unit:sourceCity,
+          physical_destination:physical,physical_country_code:resolved.countryCode||null,source_planning_unit:sourceCity,
           intercity_hint:transportInfo.intercity,transport_arrangement_hint:transportInfo.significant,
           explicit_tour_hint:explicitTourHint(row),
           commerce_semantic_type:semantic,

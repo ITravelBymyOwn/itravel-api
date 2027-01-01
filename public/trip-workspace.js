@@ -212,7 +212,7 @@ function routeDate(d){
 function fmt(d){if(!d)return'';return new Intl.DateTimeFormat(uiLang,{day:'numeric',month:'short',year:'numeric'}).format(d)}
 // V204: presentation-only journey authority; never alters paid generation or partner resolvers.
 function journeyStays(){return Array.isArray(data?.journey_story?.stays)?data.journey_story.stays:[]}
-function journeyVisits(c){const key=normalizeWorkspaceEntity(c);return journeyStays().filter(st=>normalizeWorkspaceEntity(st?.place)===key)}
+function journeyVisits(c){const key=normalizeWorkspaceEntity(c),identity=globalThis.ITBMOWorkspaceIdentity.identity(data?.journey_story);return journeyStays().filter(st=>normalizeWorkspaceEntity(identity.forStay(st).city)===key)}
 function journeyTouristVisits(c){return journeyVisits(c).filter(st=>!st.transitOnly)}
 function journeyTransitOnly(c){const visits=journeyVisits(c);return visits.length>0&&!visits.some(st=>!st.transitOnly)}
 function journeyTouristDays(c){return journeyTouristVisits(c).reduce((sum,st)=>sum+Math.max(1,Number(st.days)||1),0)}
@@ -233,7 +233,7 @@ function journeyTripDays(){
   return Math.max(1,Math.round((itineraryDates.at(-1)-itineraryDates[0])/86400000)+1);
 }
 function journeyRange(c){const visits=journeyVisits(c);if(!visits.length)return null;const tourist=visits.filter(st=>!st.transitOnly);const selected=tourist.length?tourist:visits;const dates=[];selected.forEach(st=>{const start=parseDate(st.startDate);if(!start)return;dates.push(start);if(!st.transitOnly)dates.push(addDays(start,Math.max(1,Number(st.days)||1)-1))});if(!dates.length)return null;dates.sort((a,b)=>a-b);return fmt(dates[0])===fmt(dates.at(-1))?fmt(dates[0]):`${fmt(dates[0])} – ${fmt(dates.at(-1))}`}
-function cities(){const ordered=(data?.destinations||[]).map(x=>x.city).filter(Boolean),extras=Object.keys(data?.itineraries||{}).filter(x=>!ordered.includes(x));return [...ordered,...extras,...journeyStays().map(st=>st?.place).filter(Boolean)].filter((c,i,a)=>a.findIndex(x=>normalizeWorkspaceEntity(x)===normalizeWorkspaceEntity(c))===i).filter(c=>journeyVisits(c).length||days(c).some(d=>(data?.itineraries?.[c]?.byDay?.[d]||[]).length))}
+function cities(){const identity=globalThis.ITBMOWorkspaceIdentity.identity(data?.journey_story),ordered=(data?.destinations||[]).map(x=>x.city).filter(Boolean),extras=Object.keys(data?.itineraries||{}).filter(x=>!ordered.includes(x));return [...ordered,...extras,...journeyStays().map(st=>identity.forStay(st).city).filter(Boolean)].filter((c,i,a)=>a.findIndex(x=>normalizeWorkspaceEntity(x)===normalizeWorkspaceEntity(c))===i).filter(c=>journeyVisits(c).length||days(c).some(d=>(data?.itineraries?.[c]?.byDay?.[d]||[]).length))}
 function days(c){return Object.keys(data?.itineraries?.[c]?.byDay||{}).map(Number).filter(Number.isFinite).sort((a,b)=>a-b)}
 function base(c){return parseDate(data?.itineraries?.[c]?.baseDate||data?.city_meta?.[c]?.baseDate||'')}
 function workspaceDayDate(c,d){return itineraryDateForDay(data?.itineraries?.[c],d,data?.city_meta?.[c]?.baseDate||'')}
@@ -1957,7 +1957,7 @@ function v187ProviderMobilityNeeds(cityName,existing=[]){
   return out;
 }
 async function fetchPartnerOffers(action,needs=[]){
-  const token=getStoredSessionToken();if(!data?.trip_id)return[];
+  const token=getStoredSessionToken();if(!data?.trip_id||/\(\?\)$/.test(city||''))return[];
   const baseBody={session_token:token,trip_id:data.trip_id,city:city||'',language:lang,ui_language:uiLang,trip_language:data?.trip_language||'',needs};
   const post=async body=>{
     const response=await fetch('/api/partners',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
@@ -2411,25 +2411,13 @@ function recoveryDateLabel(baseDate,dayNumber){
 function checkpointPhysicalWorkspace(checkpoint,journeyStory){
   const sourceItineraries=(checkpoint?.itineraries&&typeof checkpoint.itineraries==='object')
     ? checkpoint.itineraries:{};
-  const storyStays=Array.isArray(journeyStory?.stays)?journeyStory.stays:[];
-  const countryByPlace=new Map();
-  storyStays.forEach(stay=>{
-    const place=String(stay?.place||'').trim(),country=String(stay?.country||'').trim();
-    if(place)countryByPlace.set(normalizeWorkspaceEntity(place),country);
-    (Array.isArray(stay?.dayTrips)?stay.dayTrips:[]).forEach(dayTrip=>{
-      const dayPlace=String(dayTrip?.place||'').trim();
-      if(dayPlace)countryByPlace.set(normalizeWorkspaceEntity(dayPlace),String(dayTrip?.country||country).trim());
-    });
-  });
-
+  const identity=globalThis.ITBMOWorkspaceIdentity.identity(journeyStory);
   const views=new Map();
-  const ensure=(place,country='')=>{
-    const display=String(place||'').trim(),key=normalizeWorkspaceEntity(display);
-    if(!display||!key)return null;
-    if(!views.has(key))views.set(key,{city:display,country:country||countryByPlace.get(key)||'',dates:new Map(),source:'',reviews:new Map()});
-    const view=views.get(key);
-    if(!view.country)view.country=country||countryByPlace.get(key)||'';
-    return view;
+  const ensure=(place,row={})=>{
+    const resolved=identity.resolve(place,row),key=resolved.key;
+    if(!resolved.city||!key)return null;
+    if(!views.has(key))views.set(key,{city:resolved.city,physical_city:resolved.physical_city,country:resolved.country,countryCode:resolved.countryCode,dates:new Map(),source:'',reviews:new Map()});
+    return views.get(key);
   };
 
   Object.entries(sourceItineraries).forEach(([sourceCity,itinerary])=>{
@@ -2445,10 +2433,10 @@ function checkpointPhysicalWorkspace(checkpoint,journeyStory){
         // rows belong to their physical destination; an intercity transfer
         // belongs to its origin so the route continues naturally from there.
         const place=sealed || (looksTransfer?String(row?.from||'').trim():'');
-        const view=ensure(place,countryByPlace.get(normalizeWorkspaceEntity(place))||'');
+        const view=ensure(place,row);
         if(!view||!date)return;
         if(!view.dates.has(date))view.dates.set(date,[]);
-        view.dates.get(date).push({...row,physical_location:place,
+        view.dates.get(date).push({...row,physical_location:place,physical_country_code:view.countryCode||null,
           commerce_context:{...context,physical_destination:place}});
         const unitId=String(row.stay_unit_id||context.stay_unit_id||'');
         if(unitId)for(const entry of itinerary?.audit?.corridor_coverage||[]){
@@ -2466,7 +2454,7 @@ function checkpointPhysicalWorkspace(checkpoint,journeyStory){
     const dates=[...view.dates.keys()].sort((a,b)=>(parseDate(a)?.getTime?.()||0)-(parseDate(b)?.getTime?.()||0));
     if(!dates.length)return;
     const byDay={};dates.forEach((date,index)=>{byDay[index+1]=view.dates.get(date)||[]});
-    destinations.push({city:view.city,country:view.country||'',days:dates.length,baseDate:dates[0]});
+    destinations.push({city:view.city,physical_city:view.physical_city,country:view.country||'',countryCode:view.countryCode||'',days:dates.length,baseDate:dates[0]});
     const corridor_coverage=dates.flatMap((date,index)=>[...(view.reviews.get(date)?.values()||[])].map(entry=>({...entry,day:index+1})));
     itineraries[view.city]={baseDate:dates[0],currentDay:1,byDay,dateByDay:Object.fromEntries(dates.map((date,index)=>[index+1,date])),...(corridor_coverage.length?{audit:{corridor_coverage}}:{})};
     sourceMap[view.city]=view.source||view.city;
@@ -2490,6 +2478,12 @@ function chooseRicherWorkspace(cached,recovered,tripId=''){
   const validCached=cached&&(!tripId||String(cached.trip_id||'')===String(tripId));
   if(!validCached)return recovered||null;
   if(!recovered)return cached;
+  // A legacy cache that collapsed homonyms cannot win merely by counting extra city labels.
+  const scoped=(recovered.destinations||[]).filter(d=>d.physical_city&&d.city!==d.physical_city);
+  if(scoped.some(d=>!cached.itineraries?.[d.city])){
+    const count=w=>Object.values(w.itineraries||{}).reduce((sum,it)=>sum+Object.values(it?.byDay||{}).reduce((n,rows)=>n+(Array.isArray(rows)?rows.length:0),0),0);
+    if(count(recovered)>=count(cached))return recovered;
+  }
   if(workspaceCompleteness(cached)<workspaceCompleteness(recovered))return recovered;
   // A richer old cache must not erase a newly recovered review from its own trip.
   const recoveredReviews=corridorReviewEntries(recovered);
@@ -2545,7 +2539,7 @@ function tripToWorkspace(trip){
     ...destinations.map(item=>normalizeWorkspaceEntity(item.city)),
     ...Object.keys(itineraries).map(normalizeWorkspaceEntity)
   ].filter(Boolean)).size;
-  const useRecovered=recovered.destinations.length>existingCityCount;
+  const useRecovered=recovered.destinations.length>existingCityCount||recovered.destinations.some(d=>d.physical_city&&d.city!==d.physical_city&&!itineraries[d.city]);
   const presentationDestinations=useRecovered?recovered.destinations:destinations;
   const presentationItineraries=useRecovered?recovered.itineraries:itineraries;
   const sourceDestinations=Array.isArray(journeyStory?.stays)
