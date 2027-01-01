@@ -10,6 +10,7 @@ import OpenAI from "openai";
 import crypto from "crypto";
 import { buildTieSystemPrompt, validateTiePlan, TIE_SCHEMA_VERSION } from "./tie-engine.js";
 import locale from "../public/assets/js/itbmo-locale.js";
+import workspaceIdentity from "../public/assets/js/itbmo-workspace-identity.js";
 
 const travelerLanguages = new Map([
   ['es', 'Spanish'], ['en', 'English'], ['de', 'German'],
@@ -373,6 +374,13 @@ function _infoTripCities_(trip) {
     try { plannerInput = JSON.parse(plannerInput); } catch { plannerInput = null; }
   }
 
+  // Prefer the purchased guided route. Post-payment progress can refine it,
+  // but must never re-authorize unrelated legacy route segments.
+  const originalStory=plannerInput?.travel_model_v2?.trip_story;
+  const progressStory=plannerInput?.post_payment_progress?.travel_model_v2?.trip_story;
+  const story=[originalStory,progressStory].find(s=>s?.progressiveJourney);
+  if(story)return workspaceIdentity.infoScope(story,{qualified:true});
+
   const destinations = Array.isArray(plannerInput?.destinations)
     ? plannerInput.destinations
     : [];
@@ -438,7 +446,7 @@ Return ONLY valid JSON with this exact shape:
 RULES:
 1. SCOPE
 - The user may ask about the authorized cities and about attractions, airports, neighborhoods, nearby places, excursions or day trips reasonably connected to those cities.
-- A nearby/day-trip place related to an authorized city is IN SCOPE even if that place is not itself in the itinerary.
+- A nearby/day-trip place related to an authorized city is IN SCOPE even if that place is not itself in the itinerary. Country codes in parentheses identify the authorized jurisdiction: a same-name city in a different country is not authorized. A travel connection through an unauthorized city is not permission to plan tourism there.
 - If the message explicitly asks about an unrelated city/destination outside the itinerary, set "in_scope": false and list it in "out_of_scope_locations".
 - If a message mixes an authorized topic with an unrelated outside destination, reject the whole message: "in_scope": false.
 - Do not reject generic follow-ups that clearly refer to the existing conversation without naming a new outside destination.
@@ -467,16 +475,16 @@ RULES:
   );
 
   const parsed = cleanToJSON(raw);
-  if (!parsed || typeof parsed !== "object") {
+  if (!parsed || typeof parsed !== "object" || typeof parsed.in_scope !== "boolean" || !Number.isInteger(parsed.topic_count) || parsed.topic_count < 1 || !Array.isArray(parsed.out_of_scope_locations)) {
     const error = new Error("Info Chat semantic classifier returned invalid JSON");
     error.code = "INFO_CHAT_SCOPE_CHECK_FAILED";
     throw error;
   }
 
-  const topicCount = Math.max(1, Number.parseInt(parsed.topic_count, 10) || 1);
+  const topicCount = parsed.topic_count;
 
   return {
-    inScope: parsed.in_scope !== false,
+    inScope: parsed.in_scope === true && !parsed.out_of_scope_locations.some(x=>String(x||"").trim()),
     topicCount,
     topicLabels: Array.isArray(parsed.topic_labels) ? parsed.topic_labels.map(String).slice(0, 8) : [],
     outOfScopeLocations: Array.isArray(parsed.out_of_scope_locations)
@@ -2511,9 +2519,11 @@ ${JSON.stringify(destinations)}
 
         const allowedCities = _infoTripCities_(auth.trip);
         const userText = _lastUserText_(clientMessages);
-        const analysis = await _infoAnalyzeUserRequest_(userText, allowedCities);
         const usedBefore = await _infoCountQueries_(auth.tripId, auth.session.user_id);
         const remainingBefore = Math.max(0, INFO_CHAT_MAX_QUERIES - usedBefore);
+        // Exhausted or empty canonical routes must not invoke a paid classifier.
+        if(!remainingBefore)return res.status(429).json({ok:false,code:"INFO_CHAT_LIMIT_REACHED",error:"Info Chat query limit reached.",info_chat_limit:INFO_CHAT_MAX_QUERIES,info_chat_used:usedBefore,info_chat_remaining:0});
+        const analysis = await _infoAnalyzeUserRequest_(userText, allowedCities);
 
         if (!analysis.inScope) {
           return res.status(422).json({
@@ -2573,7 +2583,7 @@ AUTHORIZED ITINERARY SCOPE (HIGHEST PRIORITY):
 - Authorized cities: ${allowedCities.join(", ")}.
 ${interfaceLanguage ? `- Interface fallback language: ${interfaceLanguage}. Use only when the language rules above cannot determine a reply language.` : ""}
 - You may also discuss attractions, neighborhoods, airports, nearby places, excursions and day trips reasonably related to those cities.
-- Do not introduce or answer about unrelated destinations outside this itinerary.
+- Do not introduce or answer about unrelated destinations outside this itinerary. Country codes identify the authorized jurisdiction; do not confuse homonymous cities or treat a transit connection as a sightseeing destination.
 - This user message contains ${analysis.topicCount} thematic ${analysis.topicCount === 1 ? "query" : "queries"}.
 - Treat related sub-questions within the same topic as one coherent decision and answer them together.
 `.trim();

@@ -51,6 +51,33 @@
     if(!scoped?.length)return {...route,summary:'',legs:[]};
     return scoped.length===legs.length?route:{...route,summary:'',legs:scoped};
   }
+  // The guided journey is the source of truth for tourism scope. Do not
+  // reconstruct it from transfers (airports, home and transit-only stops).
+  function infoScope(story,{qualified=false}={}){
+    if(!story?.progressiveJourney)return null;
+    const places=new Map(),add=(place,country)=>{
+      const name=String(place||'').trim(),key=norm(name),cc=code(country);
+      if(!key)return;
+      if(!places.has(key))places.set(key,new Map());
+      if(!places.get(key).has(cc))places.get(key).set(cc,name);
+    };
+    for(const st of Array.isArray(story.stays)?story.stays:[]){
+      if(!st||st.transitOnly||st.purpose==='transit')continue;
+      add(st.place,countryOf(st));
+      for(const dt of Array.isArray(st.dayTrips)?st.dayTrips:[]){if(dt&&!dt.transitOnly)add(dt.place,countryOf(dt)||countryOf(st));}
+    }
+    const result=[];
+    for(const variants of places.values())for(const [cc,name] of variants){
+      if(!cc&&variants.size>1)continue; // Unknown homonym cannot grant broader scope.
+      result.push((qualified&&cc)||variants.size>1?`${name} (${cc})`:name);
+    }
+    return result;
+  }
+  function infoDisplayLabel(value,locale='en'){
+    const label=parseLabel(value);if(!label.scoped||!label.countryCode)return label.place;
+    let country=label.countryCode;try{country=new Intl.DisplayNames([locale],{type:'region'}).of(country)||country;}catch(_){}
+    return `${label.place} (${country})`;
+  }
   function identity(story){
     const stays=Array.isArray(story?.stays)?story.stays:[], places=new Map();
     const add=(place,countryCode,country)=>{const k=norm(place),cc=code(countryCode);if(!k||!cc)return;if(!places.has(k))places.set(k,new Map());places.get(k).set(cc,{place,countryCode:cc,country:country||''});};
@@ -75,7 +102,7 @@
     }
     return {resolve,ambiguous,forStay:st=>resolve(st?.place,{physical_country_code:countryOf(st)})};
   }
-  const api=Object.freeze({identity,normalize:norm,countryCode:code,parseLabel,sameLabel,searchLabel,scopeRoute});
+  const api=Object.freeze({identity,normalize:norm,countryCode:code,parseLabel,sameLabel,searchLabel,scopeRoute,infoScope,infoDisplayLabel});
   if(typeof module==='object'&&module.exports)module.exports=api;
   root.ITBMOWorkspaceIdentity=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

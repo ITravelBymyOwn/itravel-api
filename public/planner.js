@@ -17059,7 +17059,7 @@ function bindInfoChatViewportLayout(){
 
 function _infoAllowedCities_(){
   const story=_canonicalTripStory_();
-  if(story?.progressiveJourney)return [...new Set((story.stays||[]).filter(st=>!st.transitOnly).flatMap(st=>[st.place,...(st.dayTrips||[]).map(dt=>dt.place)]).map(x=>String(x||'').trim()).filter(Boolean))];
+  if(story?.progressiveJourney)return globalThis.ITBMOWorkspaceIdentity.infoScope(story);
   const main=(savedDestinations || []).map(d=>String(d?.city || '').trim()).filter(Boolean);
   const model=plannerState?.travelModelV2 || _currentTravelModelV2_();
   const route=(model?.destinations||[]).flatMap(d=>{
@@ -17072,13 +17072,16 @@ function _infoAllowedCities_(){
 
 function _infoCityListText_(cities){
   if(cities===undefined){
-    const stays=_canonicalTripStory_()?.stays||[];
-    const displayCities=stays.flatMap(stay=>[stay.place,...(stay.dayTrips||[]).map(trip=>trip.place)])
-      .map(place=>String(place||'').trim()).filter(Boolean);
-    cities=displayCities.length?[...new Set(displayCities)]:_infoAllowedCities_();
+    const story=_canonicalTripStory_();
+    if(story?.progressiveJourney)cities=_infoAllowedCities_();
+    else{
+      const displayCities=(story?.stays||[]).flatMap(stay=>[stay.place,...(stay.dayTrips||[]).map(trip=>trip.place)])
+        .map(place=>String(place||'').trim()).filter(Boolean);
+      cities=displayCities.length?[...new Set(displayCities)]:_infoAllowedCities_();
+    }
   }
   if(!cities.length) return routeCopy('las ciudades de tu itinerario','the cities in your itinerary');
-  return new Intl.ListFormat(plannerUILanguage(),{style:'long',type:'conjunction'}).format(cities);
+  return new Intl.ListFormat(plannerUILanguage(),{style:'long',type:'conjunction'}).format(cities.map(city=>globalThis.ITBMOWorkspaceIdentity?.infoDisplayLabel(city,plannerUILanguage())||city));
 }
 
 function applyInfoChatLanguage(){
@@ -17143,7 +17146,7 @@ function normalizeInfoCityText(value){
 function detectObviousOutsideCity(text){
   const allowed=_infoAllowedCities_();
   if(!allowed.length) return null;
-  const allowedNorm=allowed.map(normalizeInfoCityText);
+  const allowedNorm=allowed.map(city=>normalizeInfoCityText(globalThis.ITBMOWorkspaceIdentity.parseLabel(city).place));
   const raw=String(text || '').trim();
   const norm=normalizeInfoCityText(raw);
   if(allowedNorm.some(c=>norm.includes(c))) return null;

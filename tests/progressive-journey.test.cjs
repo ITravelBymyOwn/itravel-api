@@ -650,7 +650,7 @@ test('paid Info Chat shortcut reflects the existing entitlement; progressive che
  const copies=engine.LANGS.map(l=>api.progressiveCheckoutCopy(l));assert.equal(new Set(copies.map(x=>x.checkoutSub)).size,6);
  assert.ok(copies.every(x=>x.inc2.includes('10')&&x.welcome&&x.action));
  const scope=source.slice(source.indexOf('function _infoAllowedCities_('),source.indexOf('function _infoCityListText_('));
- const cities=vm.runInNewContext(scope+';_infoAllowedCities_()', {_canonicalTripStory_:()=>({progressiveJourney:{},stays:[{place:'Barcelona',dayTrips:[{place:'Girona'}]},{place:'Madrid'},{place:'Paris',transitOnly:true}]})});
+ const cities=vm.runInNewContext(scope+';_infoAllowedCities_()', {ITBMOWorkspaceIdentity:require('../public/assets/js/itbmo-workspace-identity.js'),_canonicalTripStory_:()=>({progressiveJourney:{},stays:[{place:'Barcelona',dayTrips:[{place:'Girona'}]},{place:'Madrid'},{place:'Paris',transitOnly:true}]})});
  assert.deepEqual(Array.from(cities),['Barcelona','Girona','Madrid']);
 });
 
@@ -713,4 +713,36 @@ test('route resolver receives authoritative country codes for same-name endpoint
  await assert.rejects(resolve(),/QA_CAPTURE_ONLY/);
  assert.equal(captured[0].origin,captured[0].destination);
  assert.equal(captured[0].origin_country_code,'CR');assert.equal(captured[0].destination_country_code,'US');
+});
+
+test('paid Info Chat uses canonical progressive visit scope, not transit or stale legacy segments, across browser and server',()=>{
+ const vm=require('node:vm'),identity=require('../public/assets/js/itbmo-workspace-identity.js');
+ const api=fs.readFileSync(path.join(__dirname,'../api/chat.js'),'utf8'),client=fs.readFileSync(path.join(__dirname,'../public/planner.js'),'utf8');
+ const server=vm.runInNewContext(api.slice(api.indexOf('function _infoTripCities_('),api.indexOf('async function _infoAnalyzeUserRequest_('))+';_infoTripCities_', {workspaceIdentity:identity});
+ const fragment=client.slice(client.indexOf('function _infoAllowedCities_('),client.indexOf('function applyInfoChatLanguage('));
+ const story={progressiveJourney:{},stays:[{place:'Paris',countryCode:'FR',transitOnly:true,dayTrips:[{place:'Fake side trip'}]},{place:'Barcelona',countryCode:'ES',dayTrips:[{place:'Girona',countryCode:'ES'}]},{place:'Reykjavík',countryCode:'IS'},{place:'Barcelona',countryCode:'ES'},{place:'San José',countryCode:'CR'},{place:'San José',countryCode:'US'},{place:'Rome',countryCode:'IT',purpose:'transit'}]};
+ const model={trip_story:story,destinations:[{city:'Paris',route:{segments:[{origin:'Home airport',destination:'Rome'}]}}]};
+ const input={destinations:[{city:'Paris'}],travel_model_v2:model,post_payment_progress:{travel_model_v2:{...model,trip_story:{...story,stays:[{place:'Tokyo',countryCode:'JP'}]}}}};
+ const expected=['Barcelona (ES)','Girona (ES)','Reykjavík (IS)','San José (CR)','San José (US)'];
+ assert.deepEqual(Array.from(server({planner_input:JSON.stringify(input),trip_name:'Paris · Tokyo'})),expected);
+ assert.deepEqual(Array.from(server({planner_input:{post_payment_progress:{travel_model_v2:model}}})),expected);
+ assert.deepEqual(Array.from(server({planner_input:{...input,travel_model_v2:{...model,trip_story:{progressiveJourney:{},stays:[{place:'Paris',countryCode:'FR',transitOnly:true}]}}}})),[]);
+ assert.deepEqual(Array.from(server({planner_input:{destinations:[{city:'Paris'}],travel_model_v2:{destinations:[{city:'Rome',route:{segments:[{origin:'Paris',destination:'Rome'}]}}]}}})),['Paris','Rome']);
+ for(const lang of ['es','en','de','fr','pt-BR','it']){
+  const scope=vm.runInNewContext(fragment+';({allowed:_infoAllowedCities_(),display:_infoCityListText_(),serverDisplay:_infoCityListText_('+JSON.stringify(expected)+')})',{ITBMOWorkspaceIdentity:identity,_canonicalTripStory_:()=>story,plannerUILanguage:()=>lang});
+  assert.deepEqual(Array.from(scope.allowed),['Barcelona','Girona','Reykjavík','San José (CR)','San José (US)']);
+  assert.doesNotMatch(scope.display,/Paris|Rome|Tokyo|Fake side trip/);assert.match(scope.display,/San José \(/);assert.match(scope.serverDisplay,/Barcelona \(/);
+ }
+});
+
+test('Info Chat rejects malformed or contradictory classifier responses and does not invoke model without authorized destinations',async()=>{
+ const vm=require('node:vm'),api=fs.readFileSync(path.join(__dirname,'../api/chat.js'),'utf8');
+ const start=api.indexOf('async function _infoAnalyzeUserRequest_('),end=api.indexOf('\n}',api.indexOf('const topicCount = parsed.topic_count;',start))+2;
+ let calls=0,response={in_scope:true,topic_count:1,out_of_scope_locations:[]},prompt='';
+ const fn=vm.runInNewContext(api.slice(start,end)+';_infoAnalyzeUserRequest_', {callStructured:async messages=>{calls++;prompt=messages[0].content;return response},cleanToJSON:x=>x});
+ await assert.rejects(fn('Anything',[]),e=>e.code==='INFO_CHAT_SCOPE_CONTEXT_MISSING');assert.equal(calls,0);
+ const accepted=await fn('Visit Barcelona',['Barcelona (ES)']);assert.equal(accepted.inScope,true);assert.match(prompt,/different country is not authorized/);
+ response={in_scope:true,topic_count:1,out_of_scope_locations:['Paris']};assert.equal((await fn('Paris',['Barcelona (ES)'])).inScope,false);
+ for(const malformed of [{topic_count:1,out_of_scope_locations:[]},{in_scope:'false',topic_count:1,out_of_scope_locations:[]},{in_scope:true,topic_count:'1',out_of_scope_locations:[]},{in_scope:true,topic_count:0,out_of_scope_locations:[]},{in_scope:true,topic_count:1}]){response=malformed;await assert.rejects(fn('test',['Barcelona (ES)']),e=>e.code==='INFO_CHAT_SCOPE_CHECK_FAILED');}
+ assert.ok(api.indexOf('if(!remainingBefore)return res.status(429)')<api.indexOf('const analysis = await _infoAnalyzeUserRequest_(userText, allowedCities)'));
 });
