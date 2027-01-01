@@ -1,6 +1,7 @@
 import fs from 'fs';
 import zlib from 'zlib';
 import crypto from 'crypto';
+import workspaceIdentity from '../../public/assets/js/itbmo-workspace-identity.js';
 import { resolveSession, supabaseFetch } from './itbmo-foundation.js';
 
 const SAFE_SLUGS = new Set(['holafly', 'airalo', 'omio', 'viator', 'getyourguide', '12go', 'bookaway', 'discovercars', 'riseandshield']);
@@ -469,7 +470,7 @@ function omioFeedTemplate(partner, template = null) {
 
 function searchQueryForNeed(need, city, language = 'en') {
   const entity = clean(need?.entity_name || need?.source_activity, 180);
-  const safeCity = clean(city || need?.city, 120);
+  const safeCity = clean(workspaceIdentity.searchLabel(city || need?.city, supportedDirectLocale(language)), 120);
   const type = clean(need?.need_type, 80);
   const active = supportedDirectLocale(language);
   const queryCopy = {
@@ -484,7 +485,7 @@ function searchQueryForNeed(need, city, language = 'en') {
   if (entity) {
     if (type === 'guided_tour_optional' && /^(?:city tour en |.+ city tour$)/i.test(entity)) {
       const tourCity = entity.replace(/^city tour en /i, '').replace(/ city tour$/i, '').trim() || safeCity;
-      return `${tourCity} ${queryCopy[4]}`;
+      return `${workspaceIdentity.parseLabel(city).scoped?safeCity:tourCity} ${queryCopy[4]}`;
     }
     if (type === 'ticket_required' || type === 'reservation_recommended') {
       const intent = queryCopy[0];
@@ -537,7 +538,7 @@ function contextualSearchUrl(slug, uiLanguage, partnerLocale, need, city) {
   // Viator keeps the existing richer query because it already resolves correctly.
   if (slug === 'getyourguide' && ['ticket_required', 'reservation_recommended'].includes(clean(need?.need_type, 80))) {
     const entity = canonicalMarketplaceEntity(need?.entity_name || need?.source_activity, city);
-    const destination = clean(city || need?.city, 120);
+    const destination = clean(workspaceIdentity.searchLabel(city || need?.city, supportedDirectLocale(partnerLocale)), 120);
     const ticketIntent = ({es:'entradas',en:'tickets',de:'Eintrittskarten',fr:'billets',it:'biglietti',pt:'ingressos'})[supportedDirectLocale(partnerLocale)];
     query = [entity, destination && !normalizeKey(entity).includes(normalizeKey(destination)) ? destination : '', ticketIntent]
       .filter(Boolean).join(' ');
@@ -1373,7 +1374,15 @@ function bookawayCountrySlug(countryCode='',countryName=''){
 function bookawayCountryForRoute(route,need,city,destinations=[]){
   const originKey=normalizeKey(route.origin),destKey=normalizeKey(route.destination),baseKey=normalizeKey(city);
   const known=(Array.isArray(destinations)?destinations:[]).filter(Boolean);
-  const match=known.find(d=>normalizeKey(d.city)===originKey)||known.find(d=>normalizeKey(d.city)===destKey)||known.find(d=>normalizeKey(d.city)===baseKey);
+  const countrySlug=d=>bookawayCountrySlug(destinationCountryCode(d),d?.country);
+  const matchFor=key=>{const hits=known.filter(d=>normalizeKey(d.city)===key);
+    const codes=new Set(hits.map(countrySlug).filter(Boolean));return codes.size===1?hits.find(countrySlug) : null;};
+  const originHits=known.filter(d=>normalizeKey(d.city)===originKey);
+  const originCodes=new Set(originHits.map(countrySlug).filter(Boolean));
+  const explicit=workspaceIdentity.countryCode(route.origin_country_code||need?.origin_country_code||need?.country_code||need?.countryCode);
+  if(explicit)return bookawayCountrySlug(explicit);
+  if(originCodes.size>1)return '';
+  const match=matchFor(originKey)||matchFor(destKey)||matchFor(baseKey);
   // Explicit trip ownership metadata takes priority. Never infer geography
   // from the text of a destination name or a made-up country lookup.
   return bookawayCountrySlug(match?.country_code||need?.country_code||need?.countryCode||'',match?.country||need?.country||'');
@@ -1505,7 +1514,7 @@ export async function lookupOmioFeedRoutes({ city = '', language = 'es', ui_lang
   const safeCity = clean(city, 160);
   const safeUiLanguage = supportedDirectLocale(ui_language || language);
   const localeResolution = resolvePartnerLocale('omio', safeUiLanguage);
-  const routes = Array.isArray(transport_routes) ? transport_routes.slice(0, 32) : [];
+  const routes = workspaceIdentity.parseLabel(safeCity).scoped?[]:(Array.isArray(transport_routes) ? transport_routes.filter(r=>!r?.country_scope_required).slice(0, 32) : []);
   const matches=[]; const debug=[]; const seen=new Set();
   for (const raw of routes) {
     const originRaw=clean(raw?.origin,120), destinationRaw=clean(raw?.destination,120);
@@ -1538,7 +1547,7 @@ export async function resolveOmioWorkspaceRoutes({ session_token, trip_id, city 
   if (!session) return { session: null, offers: [] };
   const safeCity = clean(city, 160);
   const safeUiLanguage = supportedDirectLocale(ui_language || language);
-  const routes = Array.isArray(transport_routes) ? transport_routes : [];
+  const routes = workspaceIdentity.parseLabel(safeCity).scoped?[]:(Array.isArray(transport_routes) ? transport_routes.filter(r=>!r?.country_scope_required) : []);
   // V51: dedicated deterministic bridge for Workspace mobility. Omio is resolved
   // independently from Viator/GYG and independently from Context need admission.
   // The selected official feed is the sole authority: match => exact feed URL;
@@ -1603,26 +1612,38 @@ export async function resolveCityOffers({
   const safeCity = clean(city || safeNeeds.find(Boolean)?.city, 160);
   const safeUiLanguage = supportedDirectLocale(ui_language || language);
   const safeTripLanguage = normalizeLanguage(trip_language);
+  const cityScope=workspaceIdentity.parseLabel(safeCity);
+  if(cityScope.scoped&&!cityScope.countryCode)return {session,offers:[]};
   // Existing owned-trip data source (Supabase), not a live Bookaway request.
   // Failure isolates to Bookaway country resolution; other partners are untouched.
-  let bookawayDestinations=[];
+  let bookawayDestinations=[],journeyIdentity=workspaceIdentity.identity(null);
   try{
     if(trip_id&&session.user_id){
-      const rows=await supabaseFetch(`/trips?select=destinations&id=eq.${encodeURIComponent(trip_id)}&user_id=eq.${encodeURIComponent(session.user_id)}&limit=1`);
+      const rows=await supabaseFetch(`/trips?select=destinations,itinerary_data&id=eq.${encodeURIComponent(trip_id)}&user_id=eq.${encodeURIComponent(session.user_id)}&limit=1`);
+      const checkpoint=rows?.[0]?.itinerary_data||{},model=checkpoint.planner_state?.travelModelV2||checkpoint.planner_state?.travel_model_v2;
+      journeyIdentity=workspaceIdentity.identity(checkpoint.journey_story||model?.trip_story||model?.tripStory||{stays:(rows?.[0]?.destinations||[]).map(d=>({place:d.city,countryCode:destinationCountryCode(d),country:d.country}))});
       bookawayDestinations=(Array.isArray(rows?.[0]?.destinations)?rows[0].destinations:[]).map(d=>({city:clean(d?.city,160),country:clean(d?.country,120),country_code:destinationCountryCode(d)}));
     }
   }catch(err){console.warn('[ITBMO BOOKAWAY COUNTRY CONTEXT]',err?.message||err);}
 
 
+  const ambiguousEndpoint=p=>journeyIdentity.ambiguous(workspaceIdentity.parseLabel(p).place);
+  const transportSafe=route=>!cityScope.scoped&&!route?.country_scope_required&&!([route?.origin,route?.destination,route?.parent_origin,route?.parent_destination].some(ambiguousEndpoint));
+  const mobilityNeeds=safeNeeds.filter(n=>{
+    if(!['intercity_transport','transport_arrangement'].includes(n?.need_type))return false;
+    const route=parseResolvedRoutePayload(n?.source_route);
+    return transportSafe(n)&&![route?.parent?.origin,route?.parent?.destination,...(route?.legs||[]).flatMap(l=>[l.origin,l.destination,l.commercial_origin,l.commercial_destination]),...String(n?.source_route||'').split('→')].some(ambiguousEndpoint);
+  });
+  const mobilityRoutes=(Array.isArray(transport_routes)?transport_routes:[]).filter(transportSafe);
   // Partner adapters are isolated. One provider failure must not blank valid
   // offers from another provider; especially, experience-partner errors cannot
   // suppress deterministic Omio transport cards.
   const resolved = await Promise.allSettled([
     resolveExperiencePartner('viator', safeNeeds, safeCity, ui_language || language, safeTripLanguage),
     resolveExperiencePartner('getyourguide', safeNeeds, safeCity, ui_language || language, safeTripLanguage),
-    resolveOmioTransportOffers(trip_id, session.user_id, safeCity, safeUiLanguage, safeNeeds, Array.isArray(transport_routes)?transport_routes:[]),
-    Promise.resolve(resolve12GoTransportOffers(safeCity,safeUiLanguage,partnerWorkspaceRouteNeeds(safeNeeds,transport_routes,safeCity),bookawayDestinations)),
-    Promise.resolve(resolveBookawayTransportOffers(safeCity,safeUiLanguage,partnerWorkspaceRouteNeeds(safeNeeds,transport_routes,safeCity),bookawayDestinations)),
+    resolveOmioTransportOffers(trip_id, session.user_id, safeCity, safeUiLanguage, mobilityNeeds, mobilityRoutes),
+    Promise.resolve(resolve12GoTransportOffers(safeCity,safeUiLanguage,partnerWorkspaceRouteNeeds(mobilityNeeds,mobilityRoutes,safeCity),bookawayDestinations)),
+    Promise.resolve(resolveBookawayTransportOffers(safeCity,safeUiLanguage,partnerWorkspaceRouteNeeds(mobilityNeeds,mobilityRoutes,safeCity),bookawayDestinations)),
     Promise.resolve(resolveDiscoverCarsOffers(safeCity,safeUiLanguage,safeNeeds))
   ]);
   const labels=['viator','getyourguide','omio','12go','bookaway','discovercars'];

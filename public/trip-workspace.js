@@ -407,17 +407,22 @@ function v236CommercialRoutePair(origin='',destination=''){
 }
 function tripRoutes(){
   const routes=[];
+  const identities=globalThis.ITBMOWorkspaceIdentity;
+  const identity=identities.identity(data?.journey_story);
   const seen=new Set();
   const add=route=>{
     const origin=String(route?.origin||'').trim(),destination=String(route?.destination||'').trim();
-    if(!origin||!destination||!v236CommercialRoutePair(origin,destination))return;
-    const key=`${normalizeWorkspaceEntity(origin)}>${normalizeWorkspaceEntity(destination)}|${route.travel_date||''}`;
+    if(!origin||!destination)return;
+    const from=identity.resolve(origin,{physical_country_code:route.origin_country_code}),to=identity.resolve(destination,{physical_country_code:route.destination_country_code});
+    const crossCountryHomonym=from.ambiguous&&to.ambiguous&&from.countryCode&&to.countryCode&&from.countryCode!==to.countryCode&&identities.normalize(origin)===identities.normalize(destination);
+    if(!crossCountryHomonym&&!v236CommercialRoutePair(origin,destination))return;
+    const key=`${from.key}>${to.key}|${route.travel_date||''}`;
     if(seen.has(key))return;seen.add(key);
     routes.push({
       id:route.id||`route:${routes.length+1}:${origin}:${destination}`,
-      category:'transport',need_type:'intercity_transport',day:route.day||'',city:origin,
+      category:'transport',need_type:'intercity_transport',day:route.day||'',city:from.city,
       entity_name:`${origin} → ${destination}`,source_activity:`${origin} → ${destination}`,source_route:route.source_route||`${origin} → ${destination}`,
-      origin,destination,travel_date:route.travel_date||'',transport:String(route.transport||'').trim(),
+      origin,destination,origin_workspace:from.city,destination_workspace:to.city,origin_country_code:from.countryCode,destination_country_code:to.countryCode,country_scope_required:from.ambiguous||to.ambiguous,travel_date:route.travel_date||'',transport:String(route.transport||'').trim(),
       user_message:workspaceLabel('journeyChoice','Este trayecto forma parte de tu recorrido. Compara la opción que mejor encaje con tus horarios y preferencias.','This journey is part of your route. Compare the option that best fits your timing and preferences.'),
       derived_by:route.derived_by||'generated_route'
     });
@@ -431,7 +436,9 @@ function tripRoutes(){
         const semantic=String(row?.commerce_context?.semantic_type||'').toUpperCase();
         const looksTransfer=semantic==='TRANSPORT'||/^(traslado|transfer)\b/i.test(activity);
         if(!looksTransfer)return;
-        add({id:`route:${viewCity}:${dayNumber}:${index+1}`,origin:row?.from,destination:row?.to,day:dayNumber,travel_date:date,transport:row?.transport,source_route:encodeWorkspaceResolvedRoute(row),derived_by:'generated_itinerary'});
+        const scope=identities.parseLabel(viewCity),cc=row?.commerce_context||{};
+        const originCountry=cc.origin_country_code||((identities.normalize(scope.place)===identities.normalize(row?.from))?(row?.physical_country_code||scope.countryCode):'');
+        add({id:`route:${viewCity}:${dayNumber}:${index+1}`,origin:row?.from,destination:row?.to,origin_country_code:originCountry,destination_country_code:cc.destination_country_code,day:dayNumber,travel_date:date,transport:row?.transport,source_route:encodeWorkspaceResolvedRoute(row),derived_by:'generated_itinerary'});
       });
     });
   });
@@ -445,19 +452,19 @@ function tripRoutes(){
     const arrival=String(start.arrival?.label||first?.place||'').trim();
     if(start.enabled===true&&departure&&arrival&&
        normalizeWorkspaceEntity(arrival)===normalizeWorkspaceEntity(first?.place||'')){
-      add({id:'journey:start',origin:departure,destination:arrival,
+      add({id:'journey:start',origin:departure,destination:arrival,origin_country_code:start.origin?.countryCode,destination_country_code:first?.countryCode,
         travel_date:start.date||'',transport:start.transportMode||'',derived_by:'journey_start'});
     }
     story.stays.slice(1).forEach((st,index)=>{
       const prev=story.stays[index];
-      add({id:`journey:${st.id||index}`,origin:prev.place,destination:st.place,travel_date:st.departureDate||st.startDate,transport:st.transportMode||'',derived_by:'journey_story'});
+      add({id:`journey:${st.id||index}`,origin:prev.place,destination:st.place,origin_country_code:prev.countryCode,destination_country_code:st.countryCode,travel_date:st.departureDate||st.startDate,transport:st.transportMode||'',derived_by:'journey_story'});
     });
-    if(story.returnTrip?.enabled){const last=story.stays.at(-1);const actualOrigin=story.returnTrip.origin?.label||last?.place;add({id:'journey:return',origin:actualOrigin,destination:story.returnTrip.arrival?.label,travel_date:story.returnTrip.departureDate||'',transport:story.returnTrip.transportMode||'',derived_by:'journey_return'});}
+    if(story.returnTrip?.enabled){const last=story.stays.at(-1);const actualOrigin=story.returnTrip.origin?.label||last?.place;add({id:'journey:return',origin:actualOrigin,destination:story.returnTrip.arrival?.label,origin_country_code:last?.countryCode,destination_country_code:story.returnTrip.arrival?.countryCode,travel_date:story.returnTrip.departureDate||'',transport:story.returnTrip.transportMode||'',derived_by:'journey_return'});}
   }
   // Preserve main-destination transitions that may not have an explicit row
   // because they occur between planning units.
   const sourceDestinations=Array.isArray(data?.source_destinations)?data.source_destinations:[];
-  sourceDestinations.slice(0,-1).forEach((from,index)=>add({origin:from?.city,destination:sourceDestinations[index+1]?.city,travel_date:sourceDestinations[index+1]?.baseDate||'',derived_by:'trip_sequence'}));
+  if(!story?.stays?.length)sourceDestinations.slice(0,-1).forEach((from,index)=>add({origin:from?.city,destination:sourceDestinations[index+1]?.city,travel_date:sourceDestinations[index+1]?.baseDate||'',derived_by:'trip_sequence'}));
   return routes;
 }
 
@@ -1105,7 +1112,11 @@ function transportNeedBelongsToOriginWorkspace(item,cityName){
   if(item?.need_type!=='intercity_transport'&&item?.need_type!=='transport_arrangement')return true;
   if(isRentalTransportNeed(item))return true;
   const origin=transportNeedOrigin(item);
-  return !origin || normalizeWorkspaceEntity(origin)===normalizeWorkspaceEntity(cityName);
+  const ids=globalThis.ITBMOWorkspaceIdentity,scope=ids.parseLabel(cityName);
+  if(item?.origin_workspace)return ids.sameLabel(item.origin_workspace,cityName);
+  if(!scope.scoped)return !origin||ids.sameLabel(origin,cityName);
+  if(!scope.countryCode)return false;
+  return ids.sameLabel(item?.city,cityName)&&(!origin||ids.normalize(origin)===ids.normalize(scope.place)||ids.sameLabel(origin,cityName));
 }
 
 // V176: read-only coverage audit. This deliberately does not synthesize
@@ -1257,10 +1268,14 @@ function needBelongsToBookedTour(item,cityName){
   const dayRows=workspaceRowsForCity(cityName).filter(x=>Number(x.day)===localDay);
   return dayRows.length>0&&dayRows.every(({row})=>row?.commerce_context?.booked_tour===true);
 }
+function workspaceRouteBelongs(route,cityName){
+  const ids=globalThis.ITBMOWorkspaceIdentity;
+  return ids.sameLabel(route.origin_workspace||route.origin,cityName)||
+    (route.derived_by==='journey_start'&&ids.sameLabel(route.destination_workspace||route.destination,cityName));
+}
 function contextualNeedsForCity(cityName,needs){
   if(journeyTransitOnly(cityName))return v235FilterMobilityNeeds(dedupeContextualNeeds(tripRoutes().filter(route=>
-    normalizeWorkspaceEntity(route.origin)===normalizeWorkspaceEntity(cityName)||
-    (route.derived_by==='journey_start'&&normalizeWorkspaceEntity(route.destination)===normalizeWorkspaceEntity(cityName)))));
+    workspaceRouteBelongs(route,cityName))));
   // Server context for a main planning unit can contain rows that physically
   // belong to a subdestination. Keep only needs that belong to this physical
   // workspace slice; transport is re-derived from the authoritative route.
@@ -1274,8 +1289,7 @@ function contextualNeedsForCity(cityName,needs){
     return !/\b(city tour|tour panoramico|highlights tour|tour de la ciudad|tour de ciudad)\b/i.test(name);
   });
   const derivedRoutes=tripRoutes().filter(route=>
-    normalizeWorkspaceEntity(route.origin)===normalizeWorkspaceEntity(cityName)||
-    (route.derived_by==='journey_start'&&normalizeWorkspaceEntity(route.destination)===normalizeWorkspaceEntity(cityName)));
+    workspaceRouteBelongs(route,cityName));
   const normalizeRoute=value=>String(value||'').toLowerCase().replace(/\s+/g,' ').trim();
   const routeKeys=new Set(derivedRoutes.map(route=>normalizeRoute(route.source_route)));
   const authoritativeRoutes=new Map();
@@ -1958,6 +1972,16 @@ function v187ProviderMobilityNeeds(cityName,existing=[]){
 }
 async function fetchPartnerOffers(action,needs=[]){
   const token=getStoredSessionToken();if(!data?.trip_id||/\(\?\)$/.test(city||''))return[];
+  const ids=globalThis.ITBMOWorkspaceIdentity,identity=ids.identity(data?.journey_story);
+  const scoped=ids.parseLabel(city).scoped;
+  const protectRoute=n=>{
+    if(!v208TransportNeed(n)||isRentalTransportNeed(n))return true;
+    if(scoped||n?.country_scope_required)return false;
+    const route=parseResolvedRouteSource(n?.source_route||'');
+    const endpoints=[n?.origin,n?.destination,route?.parent?.origin,route?.parent?.destination,...(route?.legs||[]).flatMap(l=>[l.origin,l.destination,l.commercial_origin,l.commercial_destination]),...String(n?.source_route||'').split('→')];
+    return !endpoints.some(p=>identity.ambiguous(ids.parseLabel(p).place));
+  };
+  needs=needs.filter(protectRoute);
   const baseBody={session_token:token,trip_id:data.trip_id,city:city||'',language:lang,ui_language:uiLang,trip_language:data?.trip_language||'',needs};
   const post=async body=>{
     const response=await fetch('/api/partners',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
@@ -1985,7 +2009,7 @@ async function fetchPartnerOffers(action,needs=[]){
   const transport_routes=omioTransportRoutesForRequest(v235FilterMobilityNeeds(needs));
   const activeRental=needs.find(n=>n?.derived_by==='workspace_rental_plan'&&n?.rental_user_selected);
   const coveredDays=new Set((activeRental?.rental_scope_days||[]).map(Number));
-  const mobilityNeeds=v235FilterMobilityNeeds(v187ProviderMobilityNeeds(city||'',needs)).filter(n=>{
+  const mobilityNeeds=v235FilterMobilityNeeds(v187ProviderMobilityNeeds(city||'',needs)).filter(protectRoute).filter(n=>{
     if(!coveredDays.has(Number(n.day)))return true;
     const mode=normalizeWorkspaceEntity(n.transport||'');
     if(/\b(tren|train|rail|bus|autobus|ferry|ferri|barco|boat|avion|flight|plane|taxi|shuttle|tour guiado|guided tour)\b/.test(mode))return true;

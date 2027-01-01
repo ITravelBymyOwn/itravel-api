@@ -4,6 +4,22 @@
   const norm=v=>String(v||'').trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
   const code=v=>/^[A-Z]{2}$/.test(String(v||'').toUpperCase())?String(v).toUpperCase():'';
   const countryOf=s=>code(s?.countryCode||s?.country_code);
+  function parseLabel(value){
+    const label=String(value||'').trim(),match=label.match(/^(.*?)\s*\(([A-Z]{2}|\?)\)$/);
+    return {place:match?match[1].trim():label,countryCode:match&&match[2]!=='?'?match[2]:'',scoped:Boolean(match)};
+  }
+  function sameLabel(a,b){
+    const x=parseLabel(a),y=parseLabel(b);
+    return norm(x.place)===norm(y.place)&&x.scoped===y.scoped&&x.countryCode===y.countryCode;
+  }
+  function searchLabel(value,locale='en'){
+    const parsed=parseLabel(value);
+    if(!parsed.scoped)return parsed.place;
+    if(!parsed.countryCode)return '';
+    let country=parsed.countryCode;
+    try{country=new Intl.DisplayNames([locale],{type:'region'}).of(parsed.countryCode)||country;}catch(_){}
+    return parsed.place+' '+country;
+  }
   function identity(story){
     const stays=Array.isArray(story?.stays)?story.stays:[], places=new Map();
     const add=(place,countryCode,country)=>{const k=norm(place),cc=code(countryCode);if(!k||!cc)return;if(!places.has(k))places.set(k,new Map());places.get(k).set(cc,{place,countryCode:cc,country:country||''});};
@@ -28,7 +44,7 @@
     }
     return {resolve,ambiguous,forStay:st=>resolve(st?.place,{physical_country_code:countryOf(st)})};
   }
-  const api=Object.freeze({identity,normalize:norm,countryCode:code});
+  const api=Object.freeze({identity,normalize:norm,countryCode:code,parseLabel,sameLabel,searchLabel});
   if(typeof module==='object'&&module.exports)module.exports=api;
   root.ITBMOWorkspaceIdentity=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

@@ -99,3 +99,65 @@ test('Context Intelligence selects only rows belonging to the requested country 
  assert.equal(candidates('San Jose (US)').length,1);assert.equal(candidates('San Jose (US)')[0].activity,rows[1].activity);
  assert.equal(candidates('San José').length,0);assert.equal(candidates('San José (?)').length,0);
 });
+test('transport stays attached to its actual origin country; no synthetic transit bypass',()=>{
+ const fixture={stays:[
+ {id:'cr',place:'San José',countryCode:'CR',startDate:'2027-06-15'},
+ {id:'pa',place:'Panama City',countryCode:'PA',transitOnly:true,departureDate:'2027-06-16'},
+ {id:'us',place:'San Jose',countryCode:'US',departureDate:'2027-06-17'},
+ {id:'sf',place:'San Francisco',countryCode:'US',departureDate:'2027-06-18'}]};
+ const cityRow={from:'San José',to:'Panama City',activity:'Transfer',physical_country_code:'CR',commerce_context:{semantic_type:'TRANSPORT',destination_country_code:'PA'}};
+ const sandbox=vm.createContext({ITBMOWorkspaceIdentity:identity,data:{journey_story:fixture,source_destinations:[{city:'San José'},{city:'San Jose'},{city:'San Francisco'}],itineraries:{'San José (CR)':{byDay:{1:[cityRow]}}}},v236CommercialRoutePair:(a,b)=>a!==b,workspaceDayISO:()=> '2027-06-16',workspaceLabel:(_k,es)=>es,parseDate:()=>null,encodeWorkspaceResolvedRoute:r=>r.from+' → '+r.to,isRentalTransportNeed:()=>false,parseResolvedRouteSource:()=>null});
+ vm.runInContext(slice('tripRoutes','normalizeWorkspaceEntity')+slice('transportNeedOrigin','auditContextCoverageForCity')+slice('workspaceRouteBelongs','contextualNeedsForCity'),sandbox);
+ const routes=sandbox.tripRoutes();
+ assert.equal(routes.length,3);
+ assert.equal(routes[0].origin_workspace,'San José (CR)');
+ assert.equal(routes[0].country_scope_required,true);
+ assert.equal(routes[1].destination_workspace,'San Jose (US)');
+ assert.equal(routes[2].origin_workspace,'San Jose (US)');
+ assert.equal(sandbox.workspaceRouteBelongs(routes[0],'San Jose (US)'),false);
+ assert.equal(sandbox.workspaceRouteBelongs(routes[2],'San Jose (US)'),true);
+ assert.equal(sandbox.transportNeedBelongsToOriginWorkspace({need_type:'intercity_transport',origin:'San Jose',city:'San Jose (US)'},'San Jose (US)'),true);
+ assert.equal(sandbox.transportNeedBelongsToOriginWorkspace({need_type:'intercity_transport',origin:'San Jose',city:'San Jose (CR)'},'San Jose (US)'),false);
+});
+test('country-qualified partner queries use a full country in each locale and unknown identities remain unresolved',()=>{
+ const partner=fs.readFileSync(require('node:path').join(__dirname,'../api/_lib/partner-engine.js'),'utf8');
+ const fragment=partner.slice(partner.indexOf('function searchQueryForNeed('),partner.indexOf('function canonicalMarketplaceEntity('));
+ const sandbox=vm.createContext({workspaceIdentity:identity,clean:(v,n)=>String(v||'').trim().slice(0,n),supportedDirectLocale:l=>l});
+ vm.runInContext(fragment,sandbox);
+ for(const l of ['es','en','de','fr','it','pt']){
+   const country=new Intl.DisplayNames([l],{type:'region'}).of('US');
+   const q=sandbox.searchQueryForNeed({need_type:'guided_tour_optional',entity_name:'San Jose City Tour'},'San Jose (US)',l);
+   assert.ok(q.includes(country),q);assert.ok(!q.includes('(US)'));
+   assert.ok(sandbox.searchQueryForNeed({need_type:'ticket_required',entity_name:'Museum'},'San Jose (US)',l).includes(country));
+ }
+ assert.equal(identity.searchLabel('San Jose (?)','es'),'');
+ assert.equal(identity.sameLabel('San José (CR)','San Jose (US)'),false);
+});
+test('Bookaway does not select the first homonymous country when evidence is missing',()=>{
+ const partner=fs.readFileSync(require('node:path').join(__dirname,'../api/_lib/partner-engine.js'),'utf8');
+ const fragment=partner.slice(partner.indexOf('function bookawayCountryForRoute('),partner.indexOf('function bookawayPhysicalMarket('));
+ const sandbox=vm.createContext({workspaceIdentity:identity,normalizeKey:identity.normalize,destinationCountryCode:d=>d.country_code,bookawayCountrySlug:(code)=>code});
+ vm.runInContext(fragment,sandbox);
+ const destinations=[{city:'San José',country_code:'CR'},{city:'San Jose',country_code:'US'}];
+ assert.equal(sandbox.bookawayCountryForRoute({origin:'San Jose',destination:'Other'}, {}, 'San Jose',destinations),'');
+ assert.equal(sandbox.bookawayCountryForRoute({origin:'San Jose',destination:'Other',origin_country_code:'US'}, {}, 'San Jose',destinations),'US');
+});
+test('partner engine keeps scoped experiences and rental search, but does not publish country-unverified route links',async()=>{
+ const partner=fs.readFileSync(require('node:path').join(__dirname,'../api/_lib/partner-engine.js'),'utf8');
+ const fragment=partner.slice(partner.indexOf('async function resolveCityOffers('),partner.indexOf('export async function registerPartnerClick('));
+ const calls=[];
+ const notify=(provider,needs,routes=[])=>{calls.push({provider,needs,routes});return []};
+ const sandbox=vm.createContext({workspaceIdentity:identity,resolveSession:async()=>({user_id:'qa'}),clean:(v,n)=>String(v||'').trim().slice(0,n),supportedDirectLocale:l=>l,normalizeLanguage:l=>l,console:{info(){},warn(){}},supabaseFetch:async()=>[{destinations:[],itinerary_data:{journey_story:story}}],parseResolvedRoutePayload:()=>null,destinationCountryCode:d=>d.country_code,
+ resolveExperiencePartner:(provider,needs)=>notify(provider,needs),resolveOmioTransportOffers:(_t,_u,_c,_l,needs,routes)=>notify('omio',needs,routes),resolve12GoTransportOffers:(_c,_l,needs)=>notify('12go',needs),resolveBookawayTransportOffers:(_c,_l,needs)=>notify('bookaway',needs),resolveDiscoverCarsOffers:(_c,_l,needs)=>notify('discovercars',needs),partnerWorkspaceRouteNeeds:(needs,routes)=>[...needs,...routes],rankOffers:o=>o});
+ vm.runInContext(fragment,sandbox);
+ const experience={need_type:'ticket_required',entity_name:'Museum'},rental={need_type:'transport_arrangement',derived_by:'workspace_rental_plan'},transport={need_type:'intercity_transport',origin:'San Jose',destination:'Other',source_route:'San Jose → Other'};
+ await sandbox.resolveCityOffers({city:'San Jose (US)',trip_id:'qa',needs:[experience,rental,transport],transport_routes:[transport]});
+ assert.equal(calls.find(c=>c.provider==='viator').needs[0],experience);
+ assert.ok(calls.find(c=>c.provider==='discovercars').needs.includes(rental));
+ for(const name of ['omio','12go','bookaway'])assert.equal(calls.find(c=>c.provider===name).needs.length,0);
+ calls.length=0;
+ const ordinary={need_type:'intercity_transport',origin:'Paris',destination:'Lyon',source_route:'Paris → Lyon'};
+ await sandbox.resolveCityOffers({city:'Paris',trip_id:'qa',needs:[ordinary,transport],transport_routes:[ordinary,transport]});
+ assert.equal(calls.find(c=>c.provider==='omio').routes.length,1);
+ assert.equal(calls.find(c=>c.provider==='omio').routes[0],ordinary);
+});
