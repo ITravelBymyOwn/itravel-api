@@ -1128,3 +1128,60 @@ test('missing catalog triggers at most one capability-gated public discovery wit
  assert.doesNotMatch(JSON.stringify(calls),/private note/);
  await api.requestFallbackDiscovery({...stay,transitOnly:true});assert.equal(calls.length,2);
 });
+
+test('selected cards retain their destination identity through an outage or catalog re-keying, including non-Latin aliases',()=>{
+ const st={place:'ザルツブルク',countryCode:'AT',days:3,startDate:'2027-03-20',purpose:'visit',dayTrips:[]};
+ const city=structuredClone(require('../docs/smart-catalog-salzburg-reviewed.json'));
+ const base=city.attractions[0];city.id='AT-qa-reindexed';city.aliases=[st.place];
+ const saved={...st,smartJourney:{cityId:'AT-old-catalog-slug',identity:'AT:ザルツブルク'.normalize('NFD'),attractionIds:['old-id',base.id],attractionNames:[{id:'old-id',name:base.name},{id:base.id,name:'Traveler-selected small gallery'}]},workingAttractions:{identity:'AT:ザルツブルク'.normalize('NFD'),names:['Local craft workshop']},routePreferences:{identity:'AT:ザルツブルク'.normalize('NFD'),lodgingChoice:'recommend',planningMode:'delegate'}};
+ assert.equal(engine.getCity(st.place,st.countryCode),null);
+ for(const lang of engine.LANGS){
+  const recovered=JSON.parse(JSON.stringify(saved));const cards=engine.savedPlaceCards(recovered);
+  assert.deepEqual(cards.map(x=>x.name),[base.name,'Traveler-selected small gallery']);
+  assert.ok(cards.every(x=>x.status==='pending'));
+  const payload=engine.progressivePreferencePayload({progressiveJourney:{language:lang},stays:[recovered]},[{key:st.place,name:st.place,countryCode:'AT'}],()=>({}));
+  assert.equal(payload[st.place].mustDo,[base.name,'Traveler-selected small gallery','Local craft workshop'].join('\n'));
+  assert.match(payload[st.place].notes,/ITBMO may fill remaining sightseeing time/);
+ }
+ assert.deepEqual(engine.savedPlaceCards({...saved,place:'Different town'}),[]);
+ assert.deepEqual(engine.savedPlaceCards({...saved,countryCode:'DE'}),[]);
+ assert.deepEqual(engine.savedPlaceCards({...saved,transitOnly:true}),[]);
+ assert.ok(engine.registerCity(city,st));
+ const reindexed=engine.savedPlaceCards(saved);
+ assert.deepEqual(reindexed.map(x=>[x.name,x.status]),[[base.name,'catalog'],['Traveler-selected small gallery','pending']]);
+ assert.notEqual(reindexed[1].id,base.id);
+ const removed=engine.removeStudioPlace(saved,base.name);
+ assert.equal(removed.smartJourney.cityId,city.id);assert.equal(removed.smartJourney.identity,'AT:ザルツブルク'.normalize('NFD'));
+ assert.deepEqual(engine.savedPlaceCards({...saved,...removed}).map(x=>x.name),['Traveler-selected small gallery']);
+});
+
+test('card UI emits a scope independent of the catalog slug before a reload',()=>{
+ const {host,walk,restore}=reviewDom();
+ const original=global.document.createTextNode;global.document.createTextNode=t=>t;
+ try{
+  const city=structuredClone(require('../docs/smart-catalog-salzburg-reviewed.json'));city.id='AT-qa-local-alias';city.aliases=['Local spelling QA'];
+  const st={place:'Local spelling QA',countryCode:'AT',days:3,startDate:'2027-03-20',dayTrips:[]};assert.ok(engine.registerCity(city,st));
+  let snapshot;engine.mountRoutePreferences(host,{stay:st,lang:'fr',onChange:x=>snapshot=x,progressive:true});
+  const checkbox=walk(host,'input').find(x=>x.type==='checkbox');assert.ok(checkbox);checkbox.checked=true;checkbox.onchange();
+  assert.equal(snapshot.identity,'AT:local spelling qa');assert.equal(snapshot.cityId,city.id);assert.equal(snapshot.attractionNames.length,1);
+  assert.equal(engine.routePreferenceSeed([{...st,smartJourney:snapshot}],st.place).mustDo,snapshot.attractionNames[0].name);
+ }finally{global.document.createTextNode=original;restore();}
+});
+
+test('manual place entry works through real card controls with catalog unavailable in all six languages',async()=>{
+ const code=fs.readFileSync(require('node:path').join(__dirname,'../public/assets/js/itbmo-smart-journey.js'),'utf8');
+ class El {constructor(tag){this.tag=tag;this.children=[];this.value='';this.textContent='';this.isConnected=true;this.attributes={};}append(...x){this.children.push(...x)}replaceChildren(...x){this.children=x}setAttribute(k,v){this.attributes[k]=v}addEventListener(){} }
+ const walk=(el,tag)=>[...(el.tag===tag?[el]:[]),...el.children.flatMap(x=>x&&typeof x==='object'?walk(x,tag):[])];
+ const network=[],ctx={module:{exports:{}},document:{createElement:t=>new El(t)},Date,setTimeout,clearTimeout,AbortController,fetch:async(url,opts)=>{network.push({url,body:opts.body});return {ok:false};}};
+ vm.runInNewContext(code,ctx);const api=ctx.module.exports;
+ for(const lang of api.LANGS){
+  const st={place:'Unlisted QA town '+lang,countryCode:'JP',purpose:'visit',days:2,startDate:'2027-03-20',dayTrips:[]};
+  const identity='JP:'+st.place.toLowerCase();st.routePreferences={identity,lodgingChoice:'recommend',planningMode:'delegate'};
+  const host=new El('div');assert.ok(api.mountWorkingAttractions(host,{stay:st,lang,studio:true,onChange:x=>st.workingAttractions=x}));
+  const input=walk(host,'input')[0];input.value='Local craft workshop';walk(host,'button')[0].onclick();
+  const card=walk(host,'div').find(x=>x.attributes['data-place-id']);assert.ok(card);assert.equal(walk(card,'strong')[0].textContent,'Local craft workshop');
+  const reopened=JSON.parse(JSON.stringify(st));const p=api.progressivePreferencePayload({progressiveJourney:{language:lang},stays:[reopened]},[{key:st.place,name:st.place,countryCode:'JP'}],()=>({}));assert.equal(p[st.place].mustDo,'Local craft workshop');assert.match(p[st.place].notes,/ITBMO may fill remaining sightseeing time/);
+  walk(card,'button')[0].onclick();assert.equal(st.workingAttractions.names.length,0);
+ }
+ await new Promise(r=>setImmediate(r));assert.ok(network.length);assert.doesNotMatch(JSON.stringify(network),/Local craft workshop/);
+});

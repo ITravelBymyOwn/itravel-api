@@ -1327,20 +1327,43 @@
   }
   function routeSelection(stay){
     const city=getCity(stay?.place,stay?.countryCode);
-    if(!city||stay?.transitOnly||stay.smartJourney?.cityId!==city.id)return [];
+    if(!city||stay?.transitOnly||stay.smartJourney?.cityId!==city.id||!savedSelectionScope(stay,city))return [];
     const ids=new Set(Array.isArray(stay.smartJourney?.attractionIds)?stay.smartJourney.attractionIds:[]);
     return stayAttractions(stay,city,'en').filter(item=>ids.has(item.id));
   }
-  // Traveler selection is authoritative; catalog availability is not. Keep
-  // a scoped name snapshot for missing cards, but do not revive known seasonal exclusions.
+  // Traveler selection is authoritative; catalog availability is not. Bind
+  // the snapshot to the entered destination, not a catalog slug (aliases,
+  // Unicode names and later catalog migrations need not share that slug).
+  function savedSelectionScope(stay,city){
+    const saved=stay?.smartJourney;
+    if(!saved||!stay?.place||!stay.countryCode||stay.transitOnly||!Array.isArray(saved.attractionIds))return false;
+    const country=String(stay.countryCode).toUpperCase();
+    if(typeof saved.cityId!=='string'||!saved.cityId.startsWith(country+'-'))return false;
+    if(typeof saved.identity==='string')return saved.identity===stayIdentity(stay);
+    // Legacy snapshots have no explicit scope; only recover when the old
+    // catalog identity can be proven, rather than guessing an alias.
+    const expected=country+'-'+norm(stay.place).replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+    return saved.cityId===(city?.id||expected);
+  }
   function savedPlaceCards(stay){
-    if(!stay||stay.transitOnly)return [];
-    const city=getCity(stay.place,stay.countryCode),saved=stay.smartJourney;
-    const expected=String(stay.countryCode||'').toUpperCase()+'-'+norm(stay.place).replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
-    if(!saved||saved.cityId!==(city?.id||expected)||!Array.isArray(saved.attractionIds))return [];
+    const city=getCity(stay?.place,stay?.countryCode),saved=stay?.smartJourney;
+    if(!savedSelectionScope(stay,city))return [];
+    const sameCatalog=city?.id===saved.cityId;
     const current=routeSelection(stay).map(item=>({id:item.id,name:item.name,status:'catalog'}));
-    const known=new Set((city?.attractions||[]).map(item=>item.id));
-    const pending=(saved.attractionNames||[]).filter(x=>x&&validText(x.name)&&saved.attractionIds.includes(x.id)&&!known.has(x.id)).slice(0,100).map(x=>({id:x.id,name:cleanWorkingName(x.name),status:'pending'}));
+    const known=new Set(sameCatalog?(city?.attractions||[]).map(item=>item.id):[]);
+    const available=new Set(stayAttractions(stay,city,'en').map(item=>item.id));
+    const pending=[];
+    for(const x of (Array.isArray(saved.attractionNames)?saved.attractionNames:[]).slice(0,100)){
+      if(!x||!validText(x.name)||!saved.attractionIds.includes(x.id)||known.has(x.id))continue;
+      const name=cleanWorkingName(x.name);if(!name)continue;
+      if(city&&!sameCatalog){
+        const matches=city.attractions.filter(i=>[i.name,...Object.values(i.labelByLanguage||{})].some(label=>norm(label)===norm(name)));
+        if(matches.length===1){const item=matches[0];if(available.has(item.id)&&!current.some(c=>c.id===item.id))current.push({id:item.id,name:item.name,status:'catalog'});continue;}
+        // An ID from another catalog revision may now refer to a different
+        // place. Keep the requested name separate until proven equivalent.
+        pending.push({id:'pending:'+norm(name),name,status:'pending'});
+      }else pending.push({id:x.id,name,status:'pending'});
+    }
     return [...current,...pending];
   }
   function genericPlaceCard(stay,name){
@@ -1570,19 +1593,20 @@
   }
   function mountRoutePreferences(host,{stay,lang,onChange,studio=false,progressive=false}){
     const city=getCity(stay?.place,stay?.countryCode);if(!host||!stay||stay.transitOnly)return false;
+    const identity=stayIdentity(stay),sameStay=()=>!stay.transitOnly&&identity===stayIdentity(stay);
     if(!city){
       const fallback=make('div',null,'sj-grid');
-      const selected=savedPlaceCards(stay);if(selected.length)host.append(fallback);const render=()=>{fallback.replaceChildren();for(const item of selected){const c=make('div',null,'sj-card'),remove=make('button',L(copy.workingRemove,lang),'sj-studio__add');remove.type='button';c.setAttribute('data-selected','true');c.append(make('div',L(studioCopy.noPhoto,lang),'sj-studio__no-photo'),make('strong',item.name),make('small',L(copy.workingCaution,lang),'sj-warning'),remove);remove.onclick=()=>{selected.splice(selected.indexOf(item),1);onChange?.({cityId:stay.smartJourney.cityId,attractionIds:selected.map(x=>x.id),attractionNames:selected.map(x=>({id:x.id,name:x.name}))});render();};fallback.append(c);}};render();
+      const selected=savedPlaceCards(stay);if(selected.length)host.append(fallback);const render=()=>{fallback.replaceChildren();for(const item of selected){const c=make('div',null,'sj-card'),remove=make('button',L(copy.workingRemove,lang),'sj-studio__add');remove.type='button';c.setAttribute('data-selected','true');c.append(make('div',L(studioCopy.noPhoto,lang),'sj-studio__no-photo'),make('strong',item.name),make('small',L(copy.workingCaution,lang),'sj-warning'),remove);remove.onclick=()=>{if(!sameStay())return;selected.splice(selected.indexOf(item),1);onChange?.({cityId:stay.smartJourney.cityId,identity,attractionIds:selected.map(x=>x.id),attractionNames:selected.map(x=>({id:x.id,name:x.name}))});render();};fallback.append(c);}};render();
       return loadCityForPanel(host,stay,lang,()=>{fallback.remove();mountRoutePreferences(host,{stay,lang,onChange,studio,progressive});});
     }
     const panel=make(studio?'section':'details',null,'sj-panel');panel.append(make(studio?'h4':'summary',L(copy.routeTitle,lang)),make('p',L(copy.limited,lang),'sj-note'));host.append(panel);
     const selected=new Set(savedPlaceCards(stay).map(x=>x.id));
     const snapshots=new Map(savedPlaceCards(stay).map(x=>[x.id,x.name]));
-    const emitSelection=()=>onChange?.({cityId:city.id,attractionIds:[...selected],attractionNames:[...selected].map(id=>({id,name:city.attractions.find(x=>x.id===id)?.name||snapshots.get(id)})).filter(x=>x.name)});
+    const emitSelection=()=>{if(!sameStay())return;onChange?.({cityId:city.id,identity,attractionIds:[...selected],attractionNames:[...selected].map(id=>({id,name:city.attractions.find(x=>x.id===id)?.name||snapshots.get(id)})).filter(x=>x.name)});};
     const search=make('input');search.type='search';search.placeholder=L(copy.search,lang);search.setAttribute('aria-label',search.placeholder);
     const filter=categoryFilter(stayAttractions(stay,city,lang),lang,'attractions');
     const count=make('p',null,'sj-note');count.setAttribute('aria-live','polite');const list=make('div',null,'sj-grid');panel.append(search,filter,count,list);if(studio)mountCategoryChips(panel,filter);
-    const render=()=>{const items=city.attractions.filter(x=>selected.has(x.id));const capacity=attractionCapacity(stay,items);count.textContent=L(copy.selected,lang)+': '+items.length+(capacity.tight?' · '+L(copy.tight,lang):'')+(capacity.unknownDurations?' · '+L(copy.unknownDuration,lang)+' ('+capacity.unknownDurations+')':'');
+    const render=()=>{const items=city.attractions.filter(x=>selected.has(x.id));const capacity=attractionCapacity(stay,items);count.textContent=L(copy.selected,lang)+': '+selected.size+(capacity.tight?' · '+L(copy.tight,lang):'')+(capacity.unknownDurations?' · '+L(copy.unknownDuration,lang)+' ('+capacity.unknownDurations+')':'');
       list.replaceChildren();for(const item of stayAttractions(stay,city,lang,search.value,filter.value)){const c=card(item,city,lang);if(item.conditional)c.append(make('small',L(copy.conditional,lang),'sj-warning'));const label=make('label'),box=make('input');box.type='checkbox';box.checked=selected.has(item.id);label.append(box,document.createTextNode(' '+L(copy.select,lang)+' '+item.name));box.onchange=()=>{if(box.checked)selected.add(item.id);else selected.delete(item.id);emitSelection();render();};if(studio){if(!c.querySelector('figure'))c.prepend(make('div',L(studioCopy.noPhoto,lang),'sj-studio__no-photo'));const button=make('button',L(selected.has(item.id)?studioCopy.added:studioCopy.add,lang),'sj-studio__add');button.type='button';button.setAttribute('aria-pressed',String(selected.has(item.id)));button.setAttribute('aria-label',L(selected.has(item.id)?studioCopy.added:studioCopy.add,lang)+': '+item.name);c.dataset.selected=String(selected.has(item.id));button.onclick=()=>{box.checked=!box.checked;box.onchange();const target=Array.from(list.querySelectorAll('button')).find(b=>b.getAttribute('aria-label')?.endsWith(': '+item.name));target?.focus();};c.append(button);}else c.append(label);list.append(c);}
       for(const id of selected){if(city.attractions.some(x=>x.id===id))continue;const name=snapshots.get(id);if(!name)continue;const c=make('div',null,'sj-card'),remove=make('button',L(copy.workingRemove,lang),'sj-studio__add');remove.type='button';c.setAttribute('data-selected','true');c.append(make('div',L(studioCopy.noPhoto,lang),'sj-studio__no-photo'),make('strong',name),make('small',L(copy.workingCaution,lang),'sj-warning'),remove);remove.onclick=()=>{selected.delete(id);emitSelection();render();};list.append(c);}
     };search.oninput=render;filter.onchange=render;render();if(!progressive)freeGuide(panel,city,lang);return true;
@@ -1746,7 +1770,11 @@
     if(stay?.transitOnly||!validText(name))return null;
     const key=norm(name);if(!studioSelections(stay).places.some(p=>norm(p.name)===key))return null;
     const result={};const saved=stay.smartJourney;
-    if(saved?.cityId&&Array.isArray(saved.attractionIds)){
+    const city=getCity(stay.place,stay.countryCode);
+    if(savedSelectionScope(stay,city)&&city&&saved.cityId!==city.id){
+      const remaining=savedPlaceCards(stay).filter(x=>norm(x.name)!==key);
+      result.smartJourney={cityId:city.id,identity:stayIdentity(stay),attractionIds:remaining.map(x=>x.id),attractionNames:remaining.map(x=>({id:x.id,name:x.name}))};
+    }else if(savedSelectionScope(stay,city)){
       const known=[...(saved.attractionNames||[]),...routeSelection(stay)];
       const removeIds=new Set(known.filter(x=>x&&norm(x.name)===key).map(x=>x.id));
       if(removeIds.size)result.smartJourney={...saved,attractionIds:saved.attractionIds.filter(id=>!removeIds.has(id)),attractionNames:(saved.attractionNames||[]).filter(x=>!removeIds.has(x.id))};
