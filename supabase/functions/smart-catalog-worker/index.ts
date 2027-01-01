@@ -127,7 +127,14 @@ Deno.serve(async (req:Request)=>{
     const configurationRows=await configuration.json();
     if(!Array.isArray(configurationRows)||configurationRows.length!==1||!Array.isArray(configurationRows[0].catalog_languages))throw Error("language_configuration_unavailable");
     const languages=catalogLanguages(configurationRows[0].catalog_languages);
-    const researched=await researchWithFallback(claim.job,{languages});
+    // The legacy claim RPC omits seed_qid. Read only the leased row, and fail
+    // closed if the lease changed; do not silently fall back to name research.
+    const seedParams=new URLSearchParams({select:"seed_qid",id:"eq."+claim.job.id,lease_id:"eq."+claim.job.lease_id,limit:"2"});
+    const seedResponse=await fetch(QA+"/rest/v1/smart_catalog_cities?"+seedParams,{headers:{apikey:key!,Authorization:"Bearer "+key},signal:AbortSignal.timeout(10000)});
+    if(!seedResponse.ok)throw Error("seed_configuration_unavailable");
+    const seedRows=await seedResponse.json();
+    if(!Array.isArray(seedRows)||seedRows.length!==1||!("seed_qid" in seedRows[0]))return {status:"lease_changed"};
+    const researched=await researchWithFallback({...claim.job,seed_qid:seedRows[0].seed_qid},{languages});
     const payload=enrichResearchPayload(researched,{countryQid:researched.countryQid||null,observedAt:new Date().toISOString(),languages});
     const result=await rpc("smart_catalog_finish_v2",{p_token:token,p_id:claim.job.id,p_lease:claim.job.lease_id,p_payload:payload});
     return {status:result,candidates:payload.candidates?.length||0};

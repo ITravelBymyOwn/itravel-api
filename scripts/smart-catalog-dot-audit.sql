@@ -73,7 +73,10 @@ queue_coverage as (
  select count(*) filter(where status='queued' and attempt_count<3 and coalesce(retry_after,now())<=now()) eligible,
  count(*) filter(where status='queued' and (attempt_count>=3 or coalesce(retry_after,now())>now())) delayed_or_exhausted,
  count(*) filter(where seed_qid is not null and created_at>=date_trunc('day',now() at time zone 'UTC') at time zone 'UTC') seeded_today,
- count(*) filter(where status='review' and seed_qid is not null and payload->>'cityQid' is distinct from seed_qid) seed_identity_mismatches
+ count(*) filter(where status='review' and seed_qid is not null and payload->>'cityQid' is distinct from seed_qid) seed_identity_mismatches,
+ count(*) filter(where status='review' and seed_qid is not null and payload->>'cityQid' is null) seed_identity_unresolved,
+ count(*) filter(where status='review' and seed_qid is not null and payload->>'cityQid' is not null and payload->>'cityQid' <> seed_qid) seed_identity_conflicting,
+ count(*) filter(where payload->'cityIdentityEvidence'->>'method'='seed_qid_country_coordinate' and payload->>'cityQid'=seed_qid) seed_identity_verified_v1
  from public.smart_catalog_cities
 ),
 photo_counts as (select status,count(*) n from public.smart_catalog_photo_queue group by status),
