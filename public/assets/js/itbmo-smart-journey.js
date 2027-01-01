@@ -1917,7 +1917,7 @@
     const hero=make('header',null,'sj-progressive-hero');
     const city=getCity(stay.place,stay.countryCode),photo=city?.attractions.find(i=>verifiedPhoto(city,i));
     if(photo){const figure=photoFigure(city,photo);if(figure)hero.append(figure);}
-    const heading=make('div',null,'sj-progressive-hero-title');heading.append(make('strong',stay.place),make('span',stay.startDate+' · '+stay.days+' '+L(localized('días','days','Tage','jours','dias','giorni'),lang)));hero.append(heading);root.append(hero);
+    const heading=make('div',null,'sj-progressive-hero-title');let date=stay.startDate||'';try{if(date)date=new Intl.DateTimeFormat(language(lang),{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}).format(new Date(date+'T12:00:00Z'));}catch(_){}const duration=L(stay.days===1?localized('día','day','Tag','jour','dia','giorno'):localized('días','days','Tage','jours','dias','giorni'),lang);heading.append(make('strong',stay.place),make('span',[date,stay.days+' '+duration].filter(Boolean).join(' · ')));hero.append(heading);root.append(hero);
     const tray=make('div',null,'sj-progressive-tray');tray.setAttribute('aria-live','polite');root.append(tray);
     let navigation;
     const refresh=()=>{const sel=studioSelections(stay),pending=Object.values(stay.discoveryExcursions||{}).filter(x=>x.interested).length;tray.replaceChildren(make('strong',L(copy.selected,lang)+': '+sel.places.length+' · '+L(studioCopy.trips,lang)+': '+sel.trips.length),make('span',progressiveStaySummary(stay,lang)));navigation?.status('places',String(sel.places.length));navigation?.status('trips',String(sel.trips.length)+(pending?' · '+L(copy.notSet,lang):''));navigation?.status('lodging',progressiveStaySummary(stay,lang));};
@@ -1931,7 +1931,7 @@
     places.setAttribute('aria-label',L(progressiveCopy.essentials,lang));
     mountRoutePreferences(places,{stay,lang,studio:true,progressive:true,onChange:x=>{onAttractions?.(x);refresh();}});
     trips.setAttribute('aria-label',L(studioCopy.trips,lang));
-    mountExcursions(trips,{stay,nextStay,otherStays,lang,onSelect:onExcursion,onDraft:onExcursionDraft,progressive:true});
+    mountExcursions(trips,{stay,nextStay,otherStays,lang,onSelect:onExcursion,onDraft:(id,draft)=>{onExcursionDraft?.(id,draft);refresh();},progressive:true});
     const manual=make('button',L(studioCopy.manualTrip,lang),'sj-studio__add');manual.type='button';manual.disabled=new Set((stay.dayTrips||[]).map(t=>Number(t.day))).size>=Number(stay.days);manual.onclick=onManualExcursion;trips.append(manual);if(excursionControls)trips.append(excursionControls);
     const pending=Object.entries(stay.discoveryExcursions||{}).filter(([,d])=>d.interested);
     if(pending.length){const review=make('div',null,'sj-lodging__status');review.append(make('strong',L(localized('Excursiones pendientes de fecha','Day trips waiting for a date','Ausflüge ohne Datum','Excursions sans date','Excursões sem data','Escursioni senza data'),lang)));for(const [id,draft] of pending){const item=city?.excursions.find(x=>x.id===id);const line=make('div');line.append(make('span',item?(L(item.labelByLanguage,lang)||item.name):id));const remove=make('button',L(studioCopy.remove,lang));remove.type='button';remove.onclick=()=>{onExcursionDraft?.(id,{...draft,interested:false});line.remove();if(!Object.values(stay.discoveryExcursions||{}).some(x=>x.interested))review.remove();refresh();};line.append(remove);review.append(line);}trips.prepend(review);}
