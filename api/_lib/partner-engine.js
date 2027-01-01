@@ -781,7 +781,7 @@ async function resolveOmioTripRoutes(tripId, userId, city, uiLanguage, needs=[])
 function parseResolvedRoutePayload(value){
   const text=clean(value,6000);
   if(!text.startsWith('ITBMO_ROUTE_V1|')) return null;
-  try{const parsed=JSON.parse(decodeURIComponent(text.slice('ITBMO_ROUTE_V1|'.length)));return parsed&&Array.isArray(parsed.legs)?parsed:null;}catch(_){return null;}
+  try{const parsed=JSON.parse(decodeURIComponent(text.slice('ITBMO_ROUTE_V1|'.length)));return parsed&&Array.isArray(parsed.legs)?workspaceIdentity.scopeRoute(parsed):null;}catch(_){return null;}
 }
 function omioCommercialEndpoint(value){
   // Safety net for historical/resolver payloads that predate commercial_*.

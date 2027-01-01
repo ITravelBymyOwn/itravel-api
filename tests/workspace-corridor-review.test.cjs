@@ -161,3 +161,30 @@ test('partner engine keeps scoped experiences and rental search, but does not pu
  assert.equal(calls.find(c=>c.provider==='omio').routes.length,1);
  assert.equal(calls.find(c=>c.provider==='omio').routes[0],ordinary);
 });
+test('round-trip resolution is projected to the row direction in browser and server without overwriting canonical data',()=>{
+ const legs=[
+ {origin:'Base',destination:'Base station',direction:'outbound',departure_time:'08:00',arrival_time:'08:30'},
+ {origin:'Base station',destination:'Visit',direction:'outbound',commercial_origin:'Base',commercial_destination:'Visit',departure_time:'08:30',arrival_time:'09:10',commerce_eligible:true},
+ {origin:'Visit',destination:'Base station',direction:'return',commercial_origin:'Visit',commercial_destination:'Base',departure_time:'18:30',arrival_time:'19:10',commerce_eligible:true},
+ {origin:'Base station',destination:'Base',direction:'return',departure_time:'19:10',arrival_time:'19:40'}];
+ const resolution={summary:'Whole round trip',legs};
+ const row={from:'Visit',to:'Base',commerce_context:{transfer_id:'story-daytrip-1-return',route_resolution:resolution}};
+ const ws=vm.createContext({ITBMOWorkspaceIdentity:identity});
+ vm.runInContext(slice('encodeWorkspaceResolvedRoute','setText')+slice('parseResolvedRouteSource','mobilityLegNote'),ws);
+ const result=ws.parseResolvedRouteSource(ws.encodeWorkspaceResolvedRoute(row));
+ assert.equal(result.legs.length,2);assert.ok(result.legs.every(l=>l.direction==='return'));
+ assert.equal(result.legs[0].departure_time,'18:30');assert.equal(result.summary,'');assert.equal(resolution.legs.length,4);
+ const legacy='ITBMO_ROUTE_V1|'+encodeURIComponent(JSON.stringify({parent:{origin:'Visit',destination:'Base'},summary:'Both ways',legs:legs.map((l,i)=>({...l,index:i+1}))}));
+ assert.equal(ws.parseResolvedRouteSource(legacy).legs[0].index,3);
+ const server=fs.readFileSync(require('node:path').join(__dirname,'../api/context.js'),'utf8');
+ const fragment=server.slice(server.indexOf('function encodedResolvedRoute('),server.indexOf('function sanitizeClassifications('));
+ const backend=vm.createContext({workspaceIdentity:identity,plain:v=>v&&typeof v==='object'?v:{},clean:(v,n)=>String(v||'').trim().slice(0,n)});
+ vm.runInContext(fragment,backend);
+ assert.equal(ws.parseResolvedRouteSource(backend.encodedResolvedRoute({from:'Base',to:'Visit',route_resolution:resolution})).legs[0].direction,'outbound');
+ const partner=fs.readFileSync(require('node:path').join(__dirname,'../api/_lib/partner-engine.js'),'utf8');
+ vm.runInContext(partner.slice(partner.indexOf('function parseResolvedRoutePayload('),partner.indexOf('function omioCommercialEndpoint(')),backend);
+ assert.equal(backend.parseResolvedRoutePayload(legacy).legs.length,2);
+ assert.equal(identity.scopeRoute(resolution,{origin:'Other',destination:'Unknown'}).legs.length,0);
+ assert.equal(identity.scopeRoute(resolution,{origin:'Base',destination:'Base'}).legs.length,4);
+ assert.equal(identity.scopeRoute({legs:[{origin:'X',destination:'Y',direction:'main'}]},{origin:'X',destination:'Y'}).legs.length,1);
+});

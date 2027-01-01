@@ -20,6 +20,37 @@
     try{country=new Intl.DisplayNames([locale],{type:'region'}).of(parsed.countryCode)||country;}catch(_){}
     return parsed.place+' '+country;
   }
+  // A resolver can store the entire excursion on BOTH directional movements.
+  // Project only the legs owned by the physical movement; preserve the canonical
+  // resolver object and the original segment indices for cached offers.
+  function scopeRoute(route, movement={}){
+    if(!route||!Array.isArray(route.legs))return route;
+    const legs=route.legs.filter(l=>l&&l.origin&&l.destination);
+    const direction=v=>({outbound:'outbound',daytrip_out:'outbound',return:'return',daytrip_return:'return'}[String(v||'').toLowerCase()]||'');
+    const id=String(movement.transfer_id||'');
+    const explicit=direction(movement.direction)||(/^story-daytrip-.+-out$/.test(id)?'outbound':/^story-daytrip-.+-return$/.test(id)?'return':'');
+    const groups=new Map(['outbound','return'].map(d=>[d,legs.filter(l=>direction(l.direction)===d)]));
+    const both=[...groups.values()].every(g=>g.length>0);
+    if(!explicit&&!both)return route;
+    let selected=explicit;
+    const from=norm(movement.origin||route.parent?.origin),to=norm(movement.destination||route.parent?.destination);
+    // Legitimate circular route has no directional row and must stay intact.
+    if(!selected&&from&&from===to)return route;
+    if(!selected&&from&&to){
+      const matches=[...groups].filter(([,g])=>{
+        if(!g.length)return false;
+        const origin=l=>[l.origin,l.commercial_origin,l.commercial_origin_es,l.commercial_origin_en].map(norm);
+        const destination=l=>[l.destination,l.commercial_destination,l.commercial_destination_es,l.commercial_destination_en].map(norm);
+        return (origin(g[0]).includes(from)&&destination(g.at(-1)).includes(to))||
+          g.some(l=>origin(l).includes(from)&&destination(l).includes(to));
+      });
+      if(matches.length===1)selected=matches[0][0];
+    }
+    const scoped=selected?groups.get(selected):[];
+    // No proven direction means no candidate legs. Never guess the reverse.
+    if(!scoped?.length)return {...route,summary:'',legs:[]};
+    return scoped.length===legs.length?route:{...route,summary:'',legs:scoped};
+  }
   function identity(story){
     const stays=Array.isArray(story?.stays)?story.stays:[], places=new Map();
     const add=(place,countryCode,country)=>{const k=norm(place),cc=code(countryCode);if(!k||!cc)return;if(!places.has(k))places.set(k,new Map());places.get(k).set(cc,{place,countryCode:cc,country:country||''});};
@@ -44,7 +75,7 @@
     }
     return {resolve,ambiguous,forStay:st=>resolve(st?.place,{physical_country_code:countryOf(st)})};
   }
-  const api=Object.freeze({identity,normalize:norm,countryCode:code,parseLabel,sameLabel,searchLabel});
+  const api=Object.freeze({identity,normalize:norm,countryCode:code,parseLabel,sameLabel,searchLabel,scopeRoute});
   if(typeof module==='object'&&module.exports)module.exports=api;
   root.ITBMOWorkspaceIdentity=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

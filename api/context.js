@@ -669,7 +669,7 @@ function buildCandidates(trip, requestedCity) {
           commerce_canonical_place:clean(cc.canonical_place,180),
           access_hint:structuredHint||evidence.hint,
           access_evidence:evidence.evidence||clean(cc.canonical_place||row.activity,260),
-          route_resolution:plain(cc.route_resolution)
+          route_resolution:plain(workspaceIdentity.scopeRoute(cc.route_resolution,{origin:row.from,destination:row.to,transfer_id:cc.transfer_id,direction:cc.direction}))
         });
       });
     });
@@ -886,7 +886,7 @@ function categoryForNeed(needType) {
 }
 
 function encodedResolvedRoute(source){
-  const rr=plain(source?.route_resolution);
+  const rr=plain(workspaceIdentity.scopeRoute(source?.route_resolution,{origin:source?.from,destination:source?.to}));
   const legs=Array.isArray(rr?.legs)?rr.legs.filter(leg=>leg&&leg.origin&&leg.destination):[];
   if(!legs.length)return [source?.from,source?.to].filter(Boolean).join(" → ");
   const payload={v:1,parent:{origin:clean(source?.from,160),destination:clean(source?.to,160)},summary:clean(rr?.summary,420),legs:legs.slice(0,12).map((leg,index)=>({

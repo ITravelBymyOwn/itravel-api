@@ -243,7 +243,8 @@ function range(c){const canonical=journeyRange(c);if(canonical)return canonical;
 function dayDate(c,d){return fmt(workspaceDayDate(c,d))}
 function travelDateLabel(raw){const parsed=parseDate(raw);return parsed?fmt(parsed):String(raw||'').trim()}
 function encodeWorkspaceResolvedRoute(row){
-  const rr=row?.commerce_context?.route_resolution;
+  const cc=row?.commerce_context||{};
+  const rr=globalThis.ITBMOWorkspaceIdentity.scopeRoute(cc.route_resolution,{origin:row?.from,destination:row?.to,transfer_id:cc.transfer_id,direction:cc.direction});
   const legs=Array.isArray(rr?.legs)?rr.legs.filter(leg=>leg&&leg.origin&&leg.destination):[];
   if(!legs.length)return [row?.from,row?.to].filter(Boolean).join(' → ');
   const payload={v:1,parent:{origin:String(row?.from||'').trim(),destination:String(row?.to||'').trim()},summary:String(rr?.summary||'').trim(),legs:legs.slice(0,12).map((leg,index)=>({
@@ -1409,7 +1410,7 @@ function initialSectionLimit(items=[],sectionType=''){
 }
 function parseResolvedRouteSource(value=''){
   const text=String(value||'');if(!text.startsWith('ITBMO_ROUTE_V1|'))return null;
-  try{const parsed=JSON.parse(decodeURIComponent(text.slice('ITBMO_ROUTE_V1|'.length)));return parsed&&Array.isArray(parsed.legs)?parsed:null}catch(_){return null}
+  try{const parsed=JSON.parse(decodeURIComponent(text.slice('ITBMO_ROUTE_V1|'.length)));return parsed&&Array.isArray(parsed.legs)?globalThis.ITBMOWorkspaceIdentity.scopeRoute(parsed):null}catch(_){return null}
 }
 
 function mobilityLegNote(note=''){
@@ -1449,7 +1450,7 @@ function renderResolvedTransportSegments(item,matched=[]){
     const sameIndex=Number(seg.index||0)===Number(leg.index||index+1);
     const byIdentity=sameNeed&&sameIndex;
     const byRoute=sameNeed&&seg.commercial_origin&&seg.commercial_destination&&norm(seg.commercial_origin)===norm(markets.from)&&norm(seg.commercial_destination)===norm(markets.to);
-    const matched=!!(byIdentity||byRoute);
+    const matched=!!byRoute;
     console.info('[ITBMO OMIO V63][CARD BIND]',{need_id:item?.id||'',leg_index:Number(leg.index||index+1),route:`${markets.from} → ${markets.to}`,offer_need_id:offer?.need_id||'',offer_index:Number(seg.index||0),offer_route:`${seg.commercial_origin||''} → ${seg.commercial_destination||''}`,sameNeed,sameIndex,byIdentity,byRoute,matched,direct_url:!!offer?.direct_url});
     return matched;
   };
