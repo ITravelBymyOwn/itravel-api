@@ -52,6 +52,7 @@ jobs:
           tests/smart-catalog-demand-merge.test.mjs
           tests/smart-catalog-photo-prepare.test.mjs
           tests/smart-catalog-research.test.mjs
+          tests/smart-catalog-seed-identity.test.mjs
       - name: Commercial, localization and safety regression (fixtures only)
         run: >-
           node --test
