@@ -1,0 +1,9 @@
+# QA visual photo review worklist (2027-01-01)
+
+The global progressive view deliberately projects text-only cards while photos are unapproved. The three prepared legacy Barcelona photo assets are keyed by slug, not QID; they cannot be joined to the progressive catalog by name. Do not copy their licenses or photos to unrelated cards.
+
+Observed 312 exact-QID draft photo queues matched live progressive cards; 117 candidate files had blocked metadata (rights restrictions, conflicting attribution or incomplete author; categories overlap). The new service-only `public.smart_catalog_photo_visual_review_qa` ranks one eligible candidate per exact city/QID card, excluding blocked metadata, unsafe sources, unsupported licenses and identity conflicts. The first QA result is 260 eligible cards: 15 high, 87 medium, 158 standard; none approved. Anonymous and authenticated reads denied, service-role read allowed, security invoker enabled. An eligible record is a review task, not a rights clearance or published asset.
+
+Recommended sequence: review high then medium then standard, using source file and its current Commons evidence. Re-confirm exact subject, prominence, licensing/attribution, freedom-of-panorama and other depicted-work rights where relevant; record a genuine visual decision. Do not infer identity or rights solely from P18, P180 or community quality flags. Existing staged private preparation/finalization remains gated and bounded; no automatic publication, no new job, no downloads or paid capacity added by this view. The catalog continues to show neutral photo placeholders until a real authorized asset is linked through an approved path.
+
+The audit separately exposes the eligible visual-review queue and its priority distribution. Before production, reconcile this view in the complete migration rehearsal and confirm role isolation and visual acceptance.

@@ -172,6 +172,7 @@ select jsonb_build_object(
   'needs_review_or_exhausted',(select count(*) from backfill where b->>'state'='needs_review' or (b->>'state'='running' and (b->>'attempts')::int>=3 and (b->>'nextAttemptAt')::timestamptz<=now()))),
  'storage',(select to_jsonb(storage_usage) from storage_usage),
  'draft_photo_worklist',(select coalesce(jsonb_object_agg(photo_next_action,n),'{}'::jsonb) from (select photo_next_action,count(*) n from public.smart_catalog_draft_photo_work_v1 group by photo_next_action) p),
+ 'photo_visual_review_worklist',jsonb_build_object('eligible_cards',(select count(*) from public.smart_catalog_photo_visual_review_qa),'by_priority',(select coalesce(jsonb_object_agg(evidence_priority,n),'{}'::jsonb) from (select evidence_priority,count(*) n from public.smart_catalog_photo_visual_review_qa group by evidence_priority) p),'authorized',(select count(*) from public.smart_catalog_photo_visual_review_qa where photo_approved or publication_authorized)),
  'card_worklist',(select coalesce(jsonb_object_agg(next_action,n),'{}'::jsonb) from (select next_action,count(*) n from public.smart_catalog_card_work_v1 group by next_action) w),
  'official_source_observations',jsonb_build_object('total',(select count(*) from public.smart_catalog_official_source_observations),'current_source_evidence',(select count(*) from public.smart_catalog_official_source_observations where state='source_evidence' and valid_until>now()),'latest_checked',(select max(checked_at) from public.smart_catalog_official_source_observations)),
  'completion_flow',jsonb_build_object(
