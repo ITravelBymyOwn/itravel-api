@@ -153,6 +153,35 @@ select jsonb_build_object(
  'control',(select to_jsonb(control) from control),
  'cron_dispatch',(select jsonb_agg(to_jsonb(jobs) order by jobname) from jobs),
  'progressive_projection',(select to_jsonb(projection) from projection),
+ -- Rank only existing source-backed progressive cards; this is a read-only
+ -- enrichment shortlist, not a publication or worker queue. Demand first,
+ -- then official source readiness, country and category diversity.
+ 'progressive_enrichment_priority',(with useful as (
+ select p.city_id,p.source_qid,p.source_order,p.card,w.country_code,w.priority,w.next_action,
+  coalesce(p.card->'categories'->>0,'unclassified') category_hint,
+  (select count(*) from jsonb_each(coalesce(p.card->'descriptions','{}'::jsonb)) d(k,v) where jsonb_typeof(v)='string' and nullif(btrim(v#>>'{}'),'') is not null) source_desc_count,
+  (select count(*) from unnest(ctl.catalog_languages) l where nullif(p.card->'descriptions'->>l,'') is not null and nullif(p.card->'labels'->>l,'') is not null) enabled_source_texts,
+  cardinality(ctl.catalog_languages) enabled_languages
+ from public.smart_catalog_progressive_cards_v1 p
+ join public.smart_catalog_card_work_v1 w on w.city_id=p.city_id and w.card_id=lower(p.source_qid) and w.candidate_ordinal=p.source_order
+ cross join public.smart_catalog_worker_control ctl
+ where ctl.id
+), eligible as (
+ select *,case when next_action='verify_official_source' then 0 when next_action='discover_official_source' then 1 else 2 end action_rank,
+ case when priority=0 then 0 else 1 end demand_rank
+ from useful where next_action in ('verify_official_source','discover_official_source') and source_desc_count>0
+), ranked as (
+ select *,row_number() over(partition by demand_rank,action_rank,country_code order by source_order,priority,source_qid) country_rank,
+ row_number() over(partition by demand_rank,action_rank,category_hint order by source_order,priority,source_qid) category_rank
+ from eligible
+)
+select jsonb_build_object('projection_with_worklist',(select count(*) from useful),
+ 'source_useful',(select count(*) from useful where source_desc_count>0),
+ 'source_texts_all_enabled_languages',(select count(*) from useful where enabled_source_texts=enabled_languages and enabled_languages>0),
+ 'useful_not_yet_full',(select count(*) from useful where source_desc_count>0 and enabled_source_texts<enabled_languages),
+ 'enrichment_candidates',(select count(*) from eligible),
+ 'action_counts',(select coalesce(jsonb_object_agg(next_action,n),'{}'::jsonb) from (select next_action,count(*) n from eligible group by next_action)x),
+ 'shortlist',(select coalesce(jsonb_agg(to_jsonb(s)),'[]'::jsonb) from (select city_id,source_qid,country_code,category_hint,next_action,demand_rank,source_order,enabled_source_texts,enabled_languages from ranked order by demand_rank,action_rank,country_rank,category_rank,source_order,priority,source_qid limit 25)s))),
  'language_coverage',(select jsonb_agg(to_jsonb(language_coverage) order by lang) from language_coverage),
  'published_language_gaps',(select coalesce(jsonb_agg(to_jsonb(published_language_gaps)),'[]'::jsonb) from published_language_gaps),
  'languages_pending_refresh',(select count(*) from review,control where not(to_jsonb(catalog_languages) <@ coalesce(nullif(payload->'requestedLanguages','null'::jsonb),'[]'::jsonb))),
