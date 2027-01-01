@@ -34,7 +34,10 @@ test('return stopover with an independent lodging base and repeated-city housing
   assert.equal(result.barcelona.lodgingChoice,'recommend');
   assert.equal(engine.confirmedStayLodging(first).lodgingText,'Carrer Example, 11');
   assert.equal(engine.confirmedStayLodging(second).lodgingText,'Other hotel');
-  assert.equal(engine.progressivePreferencePayload({progressiveJourney:{},stays:[first,{...second,routePreferences:{...second.routePreferences,pace:'intense'}}]},[{key:'barcelona',name:'Barcelona'}],defaults),null);
+  const varied=engine.progressivePreferencePayload({progressiveJourney:{},stays:[first,{...second,routePreferences:{...second.routePreferences,pace:'intense',localTransport:'car'}}]},[{key:'barcelona',name:'Barcelona'}],defaults);
+  assert.equal(varied.barcelona.saved,true);
+  assert.equal(varied.barcelona.pace,'balanced');
+  assert.equal(varied.barcelona.localTransport,'recommend');
 });
 test('translation coverage and no unsupported changes to legacy mode',()=>{
   for(const key of Object.keys(engine.progressiveCopy))for(const lang of engine.LANGS)assert.ok(engine.progressiveCopy[key][lang]);
@@ -442,7 +445,7 @@ test('circuit window correction targets the actual selected day, not the generic
 test('repeated discovery visits send only their own selections and reservations to the actual strategy and generation contracts',async()=>{
  const make=(st,id,attraction,booking)=>({...st,id,smartJourney:{cityId:city.id,attractionIds:[attraction]},routePreferences:{
    ...engine.lodgingDraftUpdate(st,'hotel','QA Hotel '+id),lodgingScope:'stay',
-   reservations:booking,avoid:'Avoid '+id,notes:'Note '+id
+   reservations:booking,avoid:'Avoid '+id,notes:'Note '+id,pace:id==='first'?'relaxed':'intense',localTransport:id==='first'?'public':'car'
  }});
  const first=make(nightA,'first','sagrada','QA reservation first 10:00');
  const last=make({...nightA,startDate:'2027-01-13',departureDate:'2027-01-12',departureTime:'22:00',arrivalDate:'2027-01-13',arrivalTime:'08:00',timeStatus:'user_fixed',transportMode:'plane'},'last','boqueria','QA reservation last 17:00');
@@ -463,6 +466,7 @@ test('repeated discovery visits send only their own selections and reservations 
  assert.equal(a.reservations,'QA reservation first 10:00');assert.equal(b.reservations,'QA reservation last 17:00');
  assert.equal(a.avoid,'Avoid first');assert.equal(b.avoid,'');
  assert.equal(a.notes,'Note first');assert.equal(b.notes,'Note last');
+ assert.equal(a.pace,'relaxed');assert.equal(b.pace,'intense');assert.equal(a.localTransport,'public');assert.equal(b.localTransport,'car');
  const scoped=source.slice(source.indexOf('function _stayScopedLodging_('),source.indexOf('function _tieValidateBrowser_('));
  const physical=source.slice(source.indexOf('function _v3StayContract_('),source.indexOf('// An excursion can contain a lunch'));
  const generation=source.slice(source.indexOf('function _v288NightCommitments_('),source.indexOf('async function _v3AuditAndRepairPhysicalStay_('));
@@ -480,15 +484,19 @@ test('repeated discovery visits send only their own selections and reservations 
  for(const [u,expected,notExpected] of [[u1,'Sagrada Família','La Boqueria'],[u2,'La Boqueria','Sagrada Família']]){
    const strategy=builders._tieStableRequest_(contract,u).traveler.place_preference;
    assert.ok(strategy.mustDo.includes(expected));assert.ok(!strategy.mustDo.includes(notExpected));
+   assert.equal(strategy.pace,u.id==='first'?'relaxed':'intense');assert.equal(strategy.localTransport,u.id==='first'?'public':'car');
    const generated=await builders._v3GeneratePhysicalStay_(contract,u,3);
    assert.equal(generated[0].activity,expected);
  }
  assert.equal(captures.length,2);
  assert.equal(captures[0].place_preference.reservations,'QA reservation first 10:00');
  assert.equal(captures[1].place_preference.reservations,'QA reservation last 17:00');
+ assert.equal(captures[0].place_preference.pace,'relaxed');assert.equal(captures[0].place_preference.localTransport,'public');
+ assert.equal(captures[1].place_preference.pace,'intense');assert.equal(captures[1].place_preference.localTransport,'car');
  const excursion=builders._v3StayContract_(contract,unit('last',3,'Girona'));
  assert.equal(excursion.place_preference,null);
  assert.equal(excursion.base_mobility_context.notes,'Note last');
+ assert.equal(excursion.base_mobility_context.pace,'intense');assert.equal(excursion.base_mobility_context.localTransport,'car');
  assert.equal(excursion.base_mobility_context.avoid,null);
  assert.equal(excursion.lodging_base,'QA Hotel last');
  assert.equal(paid.mustDo,seed.mustDo+'\nQA city-wide addition');

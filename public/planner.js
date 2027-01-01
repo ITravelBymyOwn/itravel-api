@@ -8611,6 +8611,13 @@ function _v3CompactContract_(city,dest,perDay,baseDate,hotel,transport){
       const input=current&&typeof current[field]==='string'?current[field]:own[field];
       result[field]=lines(input).filter(line=>!sharedKeys.has(key(line))||ownKeys.has(key(line))).join('\n');
     }
+    // The neutral city summary must not erase a visit's own choices.
+    // Preserve an explicitly changed city-wide preference in older paid drafts.
+    for(const [field,fallback] of [['pace','balanced'],['localTransport','recommend']]){
+      const summary=shared[field]||fallback;
+      const selected=current?.[field];
+      result[field]=selected&&selected!==summary?selected:(own[field]||fallback);
+    }
     return result;
   };
   return {
@@ -9864,7 +9871,10 @@ function _stayScopedPreference_(contract={},unit={}){
   const matches=(contract.trip_story_stays||[]).filter(st=>!st.transitOnly&&String(st.id||'')===id&&_v3PhysicalKey_(st.place)===_v3PhysicalKey_(unit.base_destination||unit.physical_destination));
   if(matches.length!==1||!matches[0].stay_preference)return null;
   const source=matches[0].stay_preference;
-  return Object.fromEntries(['mustDo','reservations','avoid','notes'].filter(k=>typeof source[k]==='string').map(k=>[k,source[k]]));
+  const result=Object.fromEntries(['mustDo','reservations','avoid','notes'].filter(k=>typeof source[k]==='string').map(k=>[k,source[k]]));
+  if(['relaxed','balanced','intense'].includes(source.pace))result.pace=source.pace;
+  if(['recommend','walk','public','car','taxi','mixed','bike'].includes(source.localTransport))result.localTransport=source.localTransport;
+  return result;
 }
 
 function _tieStableRequest_(contract={},unit={}){

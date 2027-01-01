@@ -1503,8 +1503,9 @@
     // The current paid preference contract is city-level. A lodging anchor is an
     // indivisible pair: never borrow the kind from one stay and text from another.
     for(const key of ['localTransport','pace']){
-      const values=[...new Set(drafts.map(d=>d[key]?.trim()).filter(Boolean))];
-      if(values.length===1)seed[key]=values[0];
+      const fallback=key==='pace'?'balanced':'recommend';
+      const values=[...new Set(drafts.map(d=>d[key]?.trim()||fallback))];
+      if(values.length===1&&drafts.some(d=>d[key]))seed[key]=values[0];
     }
     const explicit=matches.map(lodgingSelection).filter(x=>x.kind);
     if(explicit.length&&explicit.every(x=>x.ready&&x.kind===explicit[0].kind&&norm(x.anchor)===norm(explicit[0].anchor))){
@@ -1842,12 +1843,8 @@
     for(const p of places){
       const matches=story.stays.filter(st=>!st.transitOnly&&norm(st.place)===norm(p.name));
       if(!matches.length||new Set(matches.map(st=>st.countryCode)).size!==1)return null;
-      const drafts=matches.map(routeDraft);
-      // The generation preference schema is city-level except for lodging.
-      // Conflicting repeated-stay transport/pace needs explicit review.
-      for(const field of ['localTransport','pace']){
-        if(new Set(drafts.map(d=>d[field]||(field==='pace'?'balanced':'recommend'))).size>1)return null;
-      }
+      // A city-level compatibility summary is not the authority for repeated visits.
+      // The generation contract receives each visit's mobility and pace separately.
       const seed=routePreferenceSeed(matches,p.name);
       const lodging=matches.length===1&&matches[0].purpose!=='short_visit'?lodgingSelection(matches[0]):{kind:'recommend',anchor:''};
       result[p.key]={...defaults(),...seed,arrivalTransport:p.routeArrivalTransport||'recommend',localTransport:seed.localTransport||'recommend',pace:seed.pace||'balanced',lodgingChoice:lodging.kind,lodgingText:lodging.anchor,saved:true};
