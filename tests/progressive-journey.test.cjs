@@ -498,6 +498,10 @@ test('repeated discovery visits send only their own selections and reservations 
 // Tests the actual compiler and physical unit builder, not the paid model/provider.
 test('persisted complex browser journey retains route ownership and protected windows',()=>{
 const story={"ended":true,"start":{"date":"2027-02-09","origin":{"type":"city","label":"San José, Costa Rica"},"arrival":{"type":"city","label":"Paris"},"enabled":true,"timeStatus":"estimated","arrivalDate":"2027-02-10","arrivalTime":"","departureTime":"18:00","transportMode":"plane","bookingDetails":"","routeResolution":null,"scheduleDelegated":false},"stays":[{"id":"qa-stay-0","days":1,"place":"Paris","perDay":[{"day":1,"end":"14:00","start":""}],"country":"Francia","purpose":"transit","dayTrips":[],"startDate":"2027-02-10","timeStatus":"estimated","arrivalDate":"2027-02-10","arrivalTime":"","countryCode":"FR","transitOnly":true,"departureDate":"","departureTime":"","transportMode":"","flightStopover":true,"routeResolution":null,"transportStatus":"route_to_resolve","firstDayReadyTime":"","firstDaysSelected":true},{"id":"qa-stay-1","days":3,"place":"Barcelona","perDay":[{"day":1,"end":"","start":""},{"day":2,"end":"20:00","start":"08:00"},{"day":3,"end":"23:00","start":""}],"country":"España","purpose":"visit","dayTrips":[{"id":"qa-excursion-1-0","day":2,"place":"Girona","return":{"timeStatus":"estimated","arrivalTime":"","departureTime":"","transportMode":"train","routeResolution":null},"country":"España","outbound":{"timeStatus":"estimated","arrivalTime":"","departureTime":"","transportMode":"train","routeResolution":null},"countryCode":"ES","routeResolution":null,"corridorSelection":{"cityId":"ES-barcelona","stopIds":["onyar","call","girona-cathedral","arab-baths","medieval-walls"],"version":1,"excursionId":"girona","lockedStopIds":["girona-cathedral"]},"_itbmo_user_return_mode":"train","_itbmo_user_day_authority":true,"_itbmo_user_outbound_mode":"train","_itbmo_user_clock_authority":true,"_itbmo_user_return_arrival_time":"","_itbmo_user_outbound_arrival_time":"","_itbmo_user_return_departure_time":"","_itbmo_user_outbound_departure_time":""}],"startDate":"2027-02-10","timeStatus":"estimated","arrivalDate":"2027-02-10","arrivalTime":"","countryCode":"ES","transitOnly":false,"smartJourney":{"cityId":"ES-barcelona","attractionIds":["sagrada","park-guell"],"attractionNames":[{"id":"sagrada","name":"Sagrada Família"},{"id":"park-guell","name":"Park Güell"}]},"departureDate":"2027-02-10","departureTime":"14:00","transportMode":"plane","routeResolution":null,"transportStatus":"user_defined","routePreferences":{"identity":"ES:barcelona","lodgingText":"Eixample","lodgingScope":"stay","lodgingChoice":"area"},"transportBooking":"","firstDayReadyTime":"","firstDaysSelected":false,"discoveryExcursions":{},"_itbmo_user_arrival_date":"2027-02-10","_itbmo_user_arrival_time":"","_itbmo_user_departure_date":"2027-02-10","_itbmo_user_departure_time":"14:00"},{"id":"qa-stay-2","days":7,"place":"Reykjavík","perDay":[{"day":1,"end":"","start":"02:00"},{"day":2,"end":"","start":""},{"day":3,"end":"","start":""},{"day":4,"end":"","start":""},{"day":5,"end":"20:00","start":"08:00"},{"day":6,"end":"","start":""},{"day":7,"end":"05:00","start":""}],"country":"Islandia","purpose":"visit","dayTrips":[{"id":"qa-excursion-2-0","day":3,"place":"Golden Circle","return":{"timeStatus":"user_fixed","arrivalTime":"17:00","departureTime":"","transportMode":"tour","routeResolution":null},"country":"Islandia","outbound":{"timeStatus":"user_fixed","arrivalTime":"","departureTime":"09:00","transportMode":"tour","routeResolution":null},"countryCode":"IS","contractedTour":{"end":"17:00","start":"09:00","details":"QA ficticio: operador de prueba, punto de encuentro Harpa, no reserva real."},"routeResolution":null,"_itbmo_user_return_mode":"tour","_itbmo_user_day_authority":true,"_itbmo_user_outbound_mode":"tour","_itbmo_user_clock_authority":true,"_itbmo_user_return_arrival_time":"17:00","_itbmo_user_outbound_arrival_time":"","_itbmo_user_return_departure_time":"","_itbmo_user_outbound_departure_time":"09:00"},{"id":"qa-excursion-2-1","day":5,"place":"Reykjanes","return":{"timeStatus":"estimated","arrivalTime":"","departureTime":"","transportMode":"car","routeResolution":null},"country":"Islandia","outbound":{"timeStatus":"estimated","arrivalTime":"","departureTime":"","transportMode":"car","routeResolution":null},"countryCode":"IS","routeResolution":null,"corridorSelection":{"cityId":"IS-reykjavik","stopIds":["bridge-between-continents","gunnuhver","reykjanesviti","brimketill","seltun"],"version":1,"excursionId":"reykjanes","lockedStopIds":["gunnuhver"]},"_itbmo_user_return_mode":"car","_itbmo_user_day_authority":true,"_itbmo_user_outbound_mode":"car","_itbmo_user_clock_authority":true,"_itbmo_user_return_arrival_time":"","_itbmo_user_outbound_arrival_time":"","_itbmo_user_return_departure_time":"","_itbmo_user_outbound_departure_time":""}],"startDate":"2027-02-13","timeStatus":"user_fixed","arrivalDate":"2027-02-13","arrivalTime":"02:00","countryCode":"IS","transitOnly":false,"smartJourney":{"cityId":"IS-reykjavik","attractionIds":["hallgrimskirkja","aurora"],"attractionNames":[{"id":"hallgrimskirkja","name":"Hallgrímskirkja"},{"id":"aurora","name":"Aurora borealis"}]},"departureDate":"2027-02-12","departureTime":"23:00","transportMode":"plane","routeResolution":null,"transportStatus":"user_defined","routePreferences":{"identity":"IS:reykjavik","lodgingText":"Miðborg","lodgingScope":"stay","lodgingChoice":"area"},"transportBooking":"","firstDayReadyTime":"","firstDaysSelected":false,"_itbmo_user_arrival_date":"2027-02-13","_itbmo_user_arrival_time":"02:00","_itbmo_user_departure_date":"2027-02-12","_itbmo_user_departure_time":"23:00"},{"id":"qa-stay-3","days":1,"place":"Barcelona","perDay":[{"day":1,"end":"19:00","start":"10:00"}],"country":"España","purpose":"short_visit","dayTrips":[],"startDate":"2027-02-19","timeStatus":"user_fixed","arrivalDate":"2027-02-19","arrivalTime":"10:00","countryCode":"ES","transitOnly":false,"smartJourney":{"cityId":"ES-barcelona","attractionIds":["boqueria"],"attractionNames":[{"id":"boqueria","name":"La Boqueria"}]},"departureDate":"2027-02-19","departureTime":"05:00","transportMode":"plane","routeResolution":null,"transportStatus":"user_defined","routePreferences":{"lodgingScope":"stay"},"transportBooking":"","firstDayReadyTime":"","firstDaysSelected":false,"_itbmo_user_arrival_date":"2027-02-19","_itbmo_user_arrival_time":"10:00","_itbmo_user_departure_date":"2027-02-19","_itbmo_user_departure_time":"05:00","_itbmo_return_tourism_cutoff":{"date":"2027-02-19","mode":"plane","time":"19:00","prep_minutes":120,"access_minutes":60,"departure_time":"22:00"}}],"returnTrip":{"origin":{"type":"city","label":"Barcelona"},"arrival":{"type":"city","label":"San José, Costa Rica"},"enabled":true,"timeStatus":"confirmed","arrivalDate":"2027-02-20","arrivalTime":"08:00","departureDate":"2027-02-19","departureTime":"22:00","transportMode":"plane","bookingDetails":""},"schema_version":6,"progressiveJourney":{"primary":{"gender":"male","age_range":"35-44"},"language":"Español","mobility":"yes","globalNotes":"","mobilityNotes":"Ritmo moderado, pausas frecuentes, evitar escaleras prolongadas."}};
+// Simulate the existing round-trip resolver's estimates; no live provider call.
+const girona=story.stays[1].dayTrips[0];
+Object.assign(girona.outbound,{departureTime:'08:00',arrivalTime:'09:45'});
+Object.assign(girona.return,{departureTime:'17:20',arrivalTime:'19:00'});
 const {route,contract,source,vm,globals}=overnightHarness(story.stays,{story,travelers:4,travelerProfiles:[{age_range:'35-44'},{age_range:'45-54'},{age_range:'13-17'},{age_range:'65+'}]});
 const hs=source.indexOf('function _v285EffectiveStoryDayTrips_('),he=source.indexOf('function _v3CanonicalUserFixedTransfers_(',hs);
 const bs=source.indexOf('function _v290EffectiveBaseWindow_('),be=source.indexOf('function _v3StayContract_(',bs);
@@ -506,7 +510,7 @@ const units=build(contract);
 assert.equal(units.some(u=>u.parent_stay_id==='qa-stay-0'),false);
 assert.equal(units.some(u=>u.physical_destination==='Reykjavík'&&u.windows.some(w=>w.date==='2027-02-19')),false);
 assert.equal(units.find(u=>u.physical_destination==='Reykjavík').windows.find(w=>w.date==='2027-02-13').start,'09:00');
-assert.equal(units.filter(u=>u.circuit).length,2);
+assert.equal(units.filter(u=>u.circuit).length,1);
 assert.equal(units.filter(u=>u.physical_destination==='Barcelona').length,2);
 assert.equal(route.day_contexts.length,10);
 assert.equal(story.start.departureTime,'18:00');
@@ -522,7 +526,11 @@ assert.equal(last.stay_preference.mustDo,'La Boqueria');
 assert.equal(first.lodging_preference.lodgingText,'Eixample');
 assert.equal(story.stays[2].dayTrips[0].contractedTour.start,'09:00');
 assert.equal(story.stays[2].dayTrips[0].contractedTour.end,'17:00');
-assert.equal(units.find(u=>u.physical_destination==='Girona').circuit.mode,'train');
+const visit=units.find(u=>u.physical_destination==='Girona');
+assert.equal(visit.circuit,undefined);
+assert.equal(visit.inbound_boundary.mode,'train');
+assert.equal(visit.outbound_boundary.mode,'train');
+assert.equal(visit.day_trips[0].corridor.orderedStops.length,5);
 assert.equal(units.find(u=>u.physical_destination==='Reykjanes').circuit.mode,'car');
 assert.equal(route.day_contexts.find(x=>x.date==='2027-02-15').location_windows.filter(w=>w.type==='plannable').length,0);
 assert.equal(route.day_contexts.find(x=>x.date==='2027-02-12').overnight_in_transit,true);
@@ -564,4 +572,39 @@ test('saved history recovery is explicit, guarded, and localized in six language
   calls=[];status={};
   await assert.rejects(ctx._journeyResumeSavedTrip_(saved,token),/PAYMENT_STATUS_UNAVAILABLE/);
   assert.deepEqual(calls,['status']);
+});
+
+test('typed and card destination visits share resolved transport and physical windows, with or without known details',async()=>{
+ const vm=require('node:vm'),source=fs.readFileSync(path.join(__dirname,'../public/planner.js'),'utf8');
+ const resolveSource=source.slice(source.indexOf('function _v282DayTripTimeline_('),source.indexOf('function applyTripStoryToCompatibility('));
+ const modeSource=source.slice(source.indexOf('function _routeResolvedPrincipalMode_('),source.indexOf('/* =========================================================\n   ITBMO V71',source.indexOf('function _routeResolvedPrincipalMode_(')));
+ for(const [id,place] of [['girona','Girona'],['montserrat','Montserrat']]){
+  for(const known of [false,true]){
+   const outcomes=[];
+   for(const cards of [false,true]){
+    const st={id:'base',place:'Barcelona',countryCode:'ES',startDate:'2027-03-01',days:3,perDay:[{},{start:'08:00',end:'20:00'},{}],dayTrips:[]};
+    const item=engine.getCity(st.place,st.countryCode).excursions.find(x=>x.id===id);
+    const dt={id:'visit',day:2,place,countryCode:'ES',outbound:{transportMode:known?'train':'recommend',departureTime:known?'08:00':''},return:{transportMode:known?'train':'recommend',departureTime:known?'17:00':''},_itbmo_user_outbound_mode:known?'train':'',_itbmo_user_return_mode:known?'train':'',_itbmo_user_outbound_departure_time:known?'08:00':'',_itbmo_user_return_departure_time:known?'17:00':''};
+    if(cards)dt.corridorSelection=engine.corridorSelection(st,id,item.corridor.stops.filter(x=>x.priority==='core').map(x=>x.id));
+    st.dayTrips=[dt];const story={progressiveJourney:{},stays:[st]};let input;
+    const resolve=vm.runInNewContext(modeSource+resolveSource+';_resolveTripStoryRoutesBeforeGeneration_',{
+      ITBMOSmartJourney:engine,_travelV2:()=>({state:{tripStory:story,preferences:{}}}),_v71CaptureTravelerClockAuthority_:()=>{},_v71MainTransitionDates_:()=>new Set(),
+      _tripStoryAddDays_:(v,n)=>new Date(Date.parse(v)+n*86400000).toISOString().slice(0,10),_hhmmToMinutes_:v=>/^\d\d:\d\d$/.test(v)?Number(v.slice(0,2))*60+Number(v.slice(3)):null,
+      _arePoiAliases_:(a,b)=>a===b,console:{info(){},warn(){},error(){}},plannerState:null,applyTripStoryToCompatibility(){},renderTripStorySummary(){},
+      _v71FetchRouteResolver_:async movements=>{input=JSON.parse(JSON.stringify(movements));return {routes:[{movement_id:'daytrip:visit',primary_mode:'train',departure_time:'08:00',return_departure_time:'17:00',return_arrival_time:'19:00',legs:[{direction:'outbound',mode:'train',departure_time:'08:00',arrival_time:'09:45'},{direction:'return',mode:'train',departure_time:'17:00',arrival_time:'19:00'}]}]};}
+    });
+    assert.equal((await resolve({allowReallocation:false})).resolved,1);
+    assert.equal(dt.outbound.transportMode,'train');assert.equal(dt.return.transportMode,'train');
+    assert.equal(input[0].user_mode,known?'train':null);assert.equal(input[0].user_return_by,'20:00');
+    assert.equal(input[0].user_outbound_departure_time,known?'08:00':null);
+    const {route,contract}=overnightHarness([st],{story});
+    const day=route.day_contexts[1];
+    assert.equal(day.fixed_transfers.length,2);
+    assert.equal(day.location_windows.some(w=>w.circuit),false);
+    assert.equal(Boolean(contract.trip_story_stays[0].dayTrips[0].corridor),cards);
+    outcomes.push(JSON.parse(JSON.stringify({input,transfers:day.fixed_transfers,windows:day.location_windows,ledger:contract.movement_ledger})));
+   }
+   assert.deepEqual(outcomes[0],outcomes[1]);
+  }
+ }
 });

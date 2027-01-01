@@ -563,7 +563,7 @@
         if(plan?.state!=='booked_window'){const error=new Error('ITBMO_BOOKED_TOUR_REVIEW_REQUIRED');error.code='ITBMO_BOOKED_TOUR_REVIEW_REQUIRED';error.reason=plan?.reason||'invalid_day';throw error;}
         bookedTours.push(plan);return;
       }
-      if(dt.corridorSelection){
+      if(window.ITBMOSmartJourney?.usesCircularExcursion?.(st,dt)??Boolean(dt.corridorSelection)){
         const date=addDays(st.startDate,Math.max(0,Number(dt.day||1)-1));
         const transitionDay=movements.some(m=>m.departureDate===date||m.arrivalDate===date);
         const pref=model?.preferences?.places?.[norm(st.place).toLowerCase()]||{};
