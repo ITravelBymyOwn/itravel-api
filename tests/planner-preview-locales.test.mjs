@@ -110,11 +110,12 @@ test('fixed routes use the itinerary language for resolver requests and determin
 
 test('checkout promotion errors and assistant entitlement are localized in the live Planner functions', async () => {
   const source=await readFile(new URL('../public/planner.js',import.meta.url),'utf8');
-  const copy=source.slice(source.indexOf('function _commerceCopy_()'),source.indexOf('function applyCommerceI18n()'));
+  const copy=source.slice(source.indexOf('function progressiveCheckoutCopy('),source.indexOf('function applyCommerceI18n()'));
   const info=source.slice(source.indexOf('function _infoChatCopy_()'),source.indexOf('function setInfoChatEntitlement('));
-  const read=(ui,legacy)=>runInNewContext(copy+info+'; [_commerceCopy_(),_infoChatCopy_()]',{
+  const read=(ui,legacy,progressive=false)=>runInNewContext(copy+info+'; [_commerceCopy_(),_infoChatCopy_()]',{
     plannerUILanguage:()=>ui,
     getLang:()=>legacy,
+    _canonicalTripStory_:()=>progressive?{progressiveJourney:{}}:null,
     plannerDraftCopy:(key,...args)=>window.ITBMOPlannerCopy.text(ui,key,args)
   });
   const [en]=read('en','en');
@@ -131,6 +132,10 @@ test('checkout promotion errors and assistant entitlement are localized in the l
     assert.ok(assistant.remaining(1).startsWith('1 '));
     assert.ok(assistant.remaining(3).startsWith('3 '));
     assert.notEqual(assistant.locked,'Available after payment');
+    const [progressive]=read(lang,'en',true);
+    assert.notEqual(progressive.checkoutSub,checkout.checkoutSub);
+    assert.notEqual(progressive.inc2,checkout.inc2);
+    assert.ok(progressive.inc2.includes('10'));
   }
 });
 
@@ -423,7 +428,7 @@ test('personalization keeps the Info Chat invitation in the selected language', 
 test('Planner support and email controls, labels and delivery feedback follow the selected language', async () => {
   const source=await readFile(new URL('../public/planner.js',import.meta.url),'utf8');
   const functions=[
-    ['function _commerceCopy_()','function openSupportModal()'],
+    ['function progressiveCheckoutCopy(','function openSupportModal()'],
     ['function renderDomesticTaxNote()','function renderCheckoutProvider()'],
     ['const emailSendCopy=','function setEmailDeliveryStatus(']
   ].map(([start,end])=>source.slice(source.indexOf(start),source.indexOf(end))).join('\n');
@@ -435,7 +440,7 @@ test('Planner support and email controls, labels and delivery feedback follow th
     };
     const options=['itinerary','payment','account','other'].map(value=>({value}));
     const feedback=runInNewContext(functions+'; applyCommerceI18n(); emailSendCopy();',{
-      qs,getLang:()=> 'en',plannerUILanguage:()=>lang,
+      qs,getLang:()=> 'en',plannerUILanguage:()=>lang,_canonicalTripStory_:()=>null,
       plannerDraftCopy:(key,...args)=>window.ITBMOPlannerCopy.text(lang,key,args),
       routeCopy:(_,english)=>window.ITBMOPlannerCopy.routeText(lang,english,[]) ?? english,
       ITBMO_COMMERCE_CONFIG:{support:{enabled:true},tilopay:{enabled:false},paypal:{enabled:false}},
@@ -484,3 +489,4 @@ test('Resolver keeps canonical transport codes even when a localized model names
   assert.equal(principal([], 'return','Flugzeug'),'plane');
   assert.equal(principal([], 'return','traghetto'),'ferry');
 });
+
