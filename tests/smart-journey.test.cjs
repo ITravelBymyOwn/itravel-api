@@ -1185,3 +1185,39 @@ test('manual place entry works through real card controls with catalog unavailab
  }
  await new Promise(r=>setImmediate(r));assert.ok(network.length);assert.doesNotMatch(JSON.stringify(network),/Local craft workshop/);
 });
+
+test('stay navigation shows exactly one decision surface, preserves mounted controls, and exposes pending status in all six languages',()=>{
+ const oldDocument=global.document;
+ class Element{
+   constructor(tag){this.tagName=tag;this.children=[];this.dataset={};this.attributes={};this.hidden=false;this.textContent='';}
+   append(...els){this.children.push(...els);}
+   setAttribute(k,v){this.attributes[k]=v;}
+   querySelector(selector){return this.children.find(x=>selector==='.'+x.className);}
+ }
+ global.document={createElement:tag=>new Element(tag)};
+ try{
+   for(const lang of engine.LANGS){
+     const root=new Element('section'),panels=['places','trips','lodging','preferences'].map(key=>({key,label:Object.fromEntries(engine.LANGS.map(l=>[l,key+' '+l])),panel:new Element('div')}));
+     const input=new Element('input');input.value='Manual library';panels[0].panel.append(input);
+     const changes=[],navigation=engine.mountJourneyNavigation(root,lang,panels,'lodging',key=>changes.push(key));
+     assert.deepEqual(panels.map(x=>x.panel.hidden),[true,true,false,true]);
+     assert.equal(root.dataset.journeyPanel,'lodging');
+     assert.equal(navigation.nav.children[2].attributes['aria-pressed'],'true');
+     navigation.nav.children[0].onclick();
+     assert.deepEqual(panels.map(x=>x.panel.hidden),[false,true,true,true]);
+     assert.equal(panels[0].panel.children[0],input);assert.equal(input.value,'Manual library');
+     navigation.status('trips','2');assert.equal(navigation.nav.children[1].children[1].textContent,'2');
+     assert.equal(navigation.show('unavailable'),false);assert.equal(root.dataset.journeyPanel,'places');
+     assert.deepEqual(changes,['lodging','places']);
+   }
+ }finally{if(oldDocument===undefined)delete global.document;else global.document=oldDocument;}
+});
+
+test('progressive discovery separates timing from catalogue and exposes validation in the appropriate visible panel',()=>{
+ assert.match(plannerSource,/toggle\(logistics,progressiveEnabled\?stayStep===2:stayStep!==0\)/);
+ assert.match(plannerSource,/if\(progressiveEnabled\)\{if\(stayStep===1\)\{stayStep=2;persist\(\);render\(\);return;/);
+ assert.match(plannerSource,/if\(missingCircuitDays.size\)active.querySelector\('\[data-journey-tab="preferences"\]'\)\?\.click\(\)/);
+ assert.match(plannerSource,/unresolved\?'trips':'lodging'/);
+ assert.match(plannerSource,/select.hidden=true/);
+ assert.match(plannerSource,/for\(let n=1;n<=30;n\+\+\)/);
+});

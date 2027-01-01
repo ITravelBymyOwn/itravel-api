@@ -18253,7 +18253,7 @@ function openTripStoryBuilder(){
   const journeyMode=new URLSearchParams(location.search).get('smartjourney');
   const studioEnabled=journeyMode!=='0'&&Boolean(window.ITBMOSmartJourney?.installStudioWorkspace);
   const progressiveEnabled=studioEnabled&&Boolean(window.ITBMOSmartJourney?.mountProgressiveJourney)&&window.ITBMOSmartJourney.progressiveJourneyEnabled(journeyMode,story,resumeUI);
-  if(progressiveEnabled){story.progressiveJourney=story.progressiveJourney||{primary:{age_range:currentUser?.age_range||'',gender:currentUser?.gender||''},mobility:'',mobilityNotes:'',globalNotes:'',language:defaultTripLanguage()};if(phase==='stay'&&stayStep>0)stayStep=1;}
+  if(progressiveEnabled){story.progressiveJourney=story.progressiveJourney||{primary:{age_range:currentUser?.age_range||'',gender:currentUser?.gender||''},mobility:'',mobilityNotes:'',globalNotes:'',language:defaultTripLanguage()};if(phase==='stay'&&stayStep>0)stayStep=Math.min(2,stayStep);}
   overlay.innerHTML=`<div class="guided-journey" role="dialog" aria-modal="true" aria-label="${routeCopy('Crea tu viaje','Build your trip')}">
     <header class="guided-journey__top"><div><small>ITBMO</small><h2>${routeCopy('Crea tu viaje','Build your trip')}</h2><p>${routeCopy('No estás llenando un formulario. Estás viendo cómo tu viaje toma forma.','You are not filling out a form. You are watching your trip take shape.')}</p></div><div class="guided-journey__window-actions"><button type="button" data-gj-minimize aria-label="${routeCopy('Minimizar recorrido','Minimize journey')}" title="${routeCopy('Minimizar','Minimize')}">−</button><button type="button" data-gj-close aria-label="${routeCopy('Cerrar','Close')}" title="${routeCopy('Cerrar','Close')}">×</button></div></header>
     <nav class="guided-journey__progress" aria-label="${routeCopy('Progreso','Progress')}"><button type="button" data-stage="travelers">${routeCopy('Viajeros','Travelers')}</button><i>›</i><button type="button" data-stage="route">${routeCopy('Ruta','Route')}</button><i>›</i><button type="button" data-stage="personalize" disabled>${routeCopy('Personalización','Personalization')}</button><i>›</i><button type="button" data-stage="itinerary" disabled>${routeCopy('Itinerario','Itinerary')}</button></nav>
@@ -18340,14 +18340,14 @@ function openTripStoryBuilder(){
     event.preventDefault();
     if(phase==='start'){phase='travelers';}
     else if(phase==='stay'){
-      if(studioEnabled&&stayStep>0){stayStep=progressiveEnabled?0:stayStep-1;render();return;}
+      if(studioEnabled&&stayStep>0){stayStep=progressiveEnabled&&story.stays[activeStay]?.transitOnly?0:stayStep-1;render();return;}
       const st=story.stays[activeStay];
       if(progressiveEnabled&&st?._progressiveSplitCheckpoint){const checkpoint=st._progressiveSplitCheckpoint;story.stays.splice(activeStay,2,checkpoint.destination);if(checkpoint.start)story.start=checkpoint.start;story.ended=checkpoint.ended;pendingNextStay=null;phase=activeStay===0?'start':'movement';}
       else if(pendingNextStay && st===pendingNextStay){story.stays.splice(activeStay,1);pendingNextStay=null;activeStay=Math.max(0,activeStay-1);phase='decision';}
       else phase=activeStay===0?'start':'decision';
     }else if(phase==='daytrip'){dayTripDraft=null;dayTripEditIndex=null;phase='decision';}
-    else if(phase==='movement'){phase='stay';}
-    else if(phase==='decision'){phase='stay';}
+    else if(phase==='movement'){phase='stay';if(progressiveEnabled)stayStep=2;}
+    else if(phase==='decision'){phase='stay';if(progressiveEnabled)stayStep=2;}
     else if(phase==='return'){story.returnTrip.enabled=false;story.ended=false;phase='decision';activeStay=Math.max(0,story.stays.length-1);}
     else if(phase==='review'){phase='return';}
     persist();render();
@@ -18356,7 +18356,7 @@ function openTripStoryBuilder(){
   // Validation corrections take precedence and focus their offending field instead.
   let v278LastScreen='',v278FocusIssue=false;
   const v278ScrollNewScreen=()=>{
-    const key=`${phase}:${activeStay}:${phase==='daytrip'?(dayTripEditIndex??'new'):''}`;
+    const key=`${phase}:${activeStay}:${phase==='stay'?stayStep:phase==='daytrip'?(dayTripEditIndex??'new'):''}`;
     if(key===v278LastScreen)return;
     v278LastScreen=key;
     if(v278FocusIssue){v278FocusIssue=false;return;}
@@ -18366,7 +18366,8 @@ function openTripStoryBuilder(){
   v278ScreenObserver.observe(active,{childList:true});
   let lastStayStepId='';
   const render=()=>{overlay.dataset.phase=phase;stage();renderStory();
-    if(phase==='stay'&&lastStayStepId!==story.stays[activeStay]?.id){if(lastStayStepId)stayStep=0;lastStayStepId=story.stays[activeStay]?.id||'';}
+    if(phase==='stay'&&lastStayStepId!==story.stays[activeStay]?.id){if(lastStayStepId&&!v278FocusIssue)stayStep=0;lastStayStepId=story.stays[activeStay]?.id||'';}
+    if(progressiveEnabled&&phase==='stay'&&stayStep===1&&story.stays[activeStay]?.transitOnly)stayStep=2;
     overlay.dataset.stayStep=phase==='stay'?String(stayStep):'';
     if(phase==='travelers'){
       const comps=travelerDraft.mode==='group'?(travelerDraft.companions||[]):[];
@@ -18384,6 +18385,12 @@ function openTripStoryBuilder(){
         gender.value=primary.gender||'';age.value=primary.age_range||'';mob.value=profile.mobility||'';notes.value=profile.mobilityNotes||'';global.value=profile.globalNotes||'';
         const saveProfile=()=>{primary.gender=gender.value;primary.age_range=age.value;profile.mobility=mob.value;profile.mobilityNotes=mob.value==='yes'?notes.value:'';profile.globalNotes=global.value;fields.querySelector('#sj-mobility-label').hidden=mob.value!=='yes';if(mob.value!=='yes')notes.value='';saveBuilderSession();};
         for(const el of [gender,age,mob,notes,global])el.addEventListener('input',saveProfile);
+        for(const select of [gender,age]){
+          const label=select.closest('label'),group=document.createElement('div');group.className='sj-profile-choice gj-full';group.setAttribute('role','group');group.setAttribute('aria-label',label.firstChild.textContent.trim());
+          const title=document.createElement('strong');title.textContent=label.firstChild.textContent.trim();const options=document.createElement('div');options.className='sj-choice-pills';
+          const buttons=Array.from(select.options).filter(o=>o.value).map(option=>{const b=document.createElement('button');b.type='button';b.textContent=option.textContent;b.setAttribute('aria-pressed',String(select.value===option.value));b.onclick=()=>{select.value=option.value;for(const x of buttons)x.setAttribute('aria-pressed',String(x===b));saveProfile();};options.append(b);return b;});
+          group.append(title,options);label.before(group);label.hidden=true;
+        }
         fields.querySelector('#sj-mobility-label').hidden=mob.value!=='yes';
         const mobilityLabel=mob.closest('label'),mobilityTitle=mobilityLabel.closest('.gj-form').previousElementSibling;
         mobilityTitle.id='sj-mobility-title';
@@ -18427,7 +18434,7 @@ function openTripStoryBuilder(){
           onAttractions:selection=>{st.smartJourney=selection;saveBuilderSession();renderStory();},
           onWorking:selection=>{st.workingAttractions=selection;saveBuilderSession();renderStory();},
           onExcursionDraft:(id,draft)=>{st.discoveryExcursions=st.discoveryExcursions||{};if(draft.interested)st.discoveryExcursions[id]=draft;else delete st.discoveryExcursions[id];saveBuilderSession();},
-          onTiming:()=>{if(progressiveEnabled){active.querySelector('[data-stay-start]')?.scrollIntoView({block:'center'});active.querySelector('[data-stay-start]')?.focus();return;}stayStep=2;render();}});
+          onTiming:()=>{stayStep=2;persist();render();}});
         const logistics=active.querySelector('[data-stay-logistics]'),next=active.querySelector('[data-gj-next]');
         const syncDestinationReadiness=()=>{const ready=String(active.querySelector('[data-stay-place]')?.value||'').trim().length>=2&&Boolean(active.querySelector('[data-stay-country]')?.value?.trim());if(logistics)logistics.hidden=stayStep===0||!ready;if(next)next.hidden=stayStep===0&&!ready;};
         syncDestinationReadiness();
@@ -18440,7 +18447,7 @@ function openTripStoryBuilder(){
         if(exactCountry){st.country=exactCountry.label;st.countryCode=exactCountry.code;persist();}
         if(activeStay===0&&preservedFirstReadyTime&&!st.firstDayReadyTime){st.firstDayReadyTime=preservedFirstReadyTime;persist();}
         if(!st.place||!st.startDate)return;
-        if(activeStay===0&&!st.firstDaysSelected){alert(routeCopy('Selecciona cuántos días estarás aquí o si sólo estarás de tránsito.','Select the number of days or transit only.'));active.querySelector('[data-stay-days]')?.focus();return;}
+        if(activeStay===0&&!st.firstDaysSelected){alert(routeCopy('Selecciona cuántos días estarás aquí o si sólo estarás de tránsito.','Select the number of days or transit only.'));(progressiveEnabled?active.querySelector('[data-stay-duration]'):active.querySelector('[data-stay-days]'))?.focus();return;}
         if(activeStay===0&&!st.transitOnly&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(st.firstDayReadyTime||'')){alert(routeCopy('Indica la hora en que estarás disponible para comenzar el itinerario.','Enter the time when you will be ready to start your itinerary.'));active.querySelector('[data-stay-ready]')?.classList.add('is-invalid');active.querySelector('[data-stay-ready]')?.focus();return;}
         if(activeStay>0){
           const prev=story.stays[activeStay-1],prevEnd=_tripStoryStayEnd_(prev);
@@ -18456,7 +18463,7 @@ function openTripStoryBuilder(){
         if(intro)intro.hidden=true;
         if(eyebrow)eyebrow.textContent=guidedChoiceText('TU PRÓXIMA PARADA','YOUR NEXT STOP','DEIN NÄCHSTER STOPP','VOTRE PROCHAINE ÉTAPE','A SUA PRÓXIMA PARAGEM','LA TUA PROSSIMA TAPPA');
         const labels=[guidedChoiceText('¿A dónde vamos?','Where to next?','Wohin geht es?','Où allons-nous ?','Para onde vamos?','Dove andiamo?'),guidedChoiceText('¿Cómo quieres vivir este destino?','How will you experience this destination?','Wie möchtest du dieses Ziel erleben?','Comment souhaitez-vous vivre cette destination ?','Como quer viver este destino?','Come vuoi vivere questa destinazione?'),guidedChoiceText('¿Cuándo llegas?','When will you arrive?','Wann kommst du an?','Quand arrivez-vous ?','Quando chega?','Quando arrivi?'),guidedChoiceText('¿Cuánto tiempo te quedas?','How long will you stay?','Wie lange bleibst du?','Combien de temps restez-vous ?','Quanto tempo fica?','Quanto tempo rimani?'),guidedChoiceText('¿A qué hora empiezas a explorar?','When are you ready to explore?','Wann bist du startklar?','Quand êtes-vous prêt à explorer ?','Quando está pronto para explorar?','Quando sei pronto a esplorare?')];
-        if(title)title.textContent=stayStep===1?st.place:labels[stayStep];
+        if(title)title.textContent=stayStep===1?(progressiveEnabled?guidedChoiceText('Descubre','Discover','Entdecken','Découvrir','Descobrir','Scopri'):st.place):labels[stayStep];
         const form=active.querySelector('.gj-stay-discovery-form'),logistics=active.querySelector('[data-stay-logistics]');
         const country=active.querySelector('[data-stay-country]').closest('label'),city=active.querySelector('[data-stay-place]').closest('label');
         const date=active.querySelector('[data-stay-start]').closest('label'),purpose=logistics.querySelector('[role=group]'),days=active.querySelector('[data-stay-days]').closest('label'),ready=active.querySelector('[data-stay-ready]')?.closest('label');
@@ -18474,8 +18481,23 @@ function openTripStoryBuilder(){
           manual.onclick=()=>{country.hidden=false;city.hidden=false;country.querySelector('input')?.focus();};
           if(st.place){const existing=document.createElement('button');existing.type='button';existing.className='gj-world-result gj-current-city';existing.textContent=st.place+' · '+displayCountry(st.countryCode,st.country)+' →';existing.onclick=()=>{stayStep=1;render();};searchBlock.prepend(existing);}
         }
-        toggle(form.querySelector('[data-stay-preview]'),stayStep===1&&!st.transitOnly);toggle(logistics,stayStep!==0);
-        if(progressiveEnabled){toggle(date,stayStep>0);toggle(purpose,stayStep===1);toggle(days,stayStep>0);toggle(ready,stayStep>0);}else{toggle(date,stayStep===2);toggle(purpose,stayStep===1);toggle(days,stayStep===3);toggle(ready,stayStep===4);}
+        toggle(form.querySelector('[data-stay-preview]'),stayStep===1&&!st.transitOnly);toggle(logistics,progressiveEnabled?stayStep===2:stayStep!==0);
+        if(progressiveEnabled){
+          toggle(date,stayStep===2);toggle(purpose,stayStep===2);toggle(days,stayStep===2&&!st.transitOnly&&st.purpose!=='short_visit');toggle(ready,stayStep===2&&!st.transitOnly);
+          if(stayStep===2){
+            // Choose the purpose and the duration visually. The existing select
+            // remains the single change-handler authority, not a second control.
+            const select=active.querySelector('[data-stay-days]'),chips=days.querySelector('.gj-duration-picks');
+            if(chips&&select){
+              const additional=document.createElement('details');additional.className='sj-duration-more';
+              const summary=document.createElement('summary');summary.textContent=guidedChoiceText('Más días','More days','Weitere Tage','Plus de jours','Mais dias','Altri giorni');
+              const grid=document.createElement('div');grid.className='gj-duration-picks';additional.append(summary,grid);
+              for(let n=1;n<=30;n++){if([1,2,3,4,5,7].includes(n))continue;const b=document.createElement('button');b.type='button';b.textContent=String(n);b.dataset.stayDuration=String(n);b.setAttribute('aria-pressed',String(select.value===String(n)));b.onclick=e=>{e.preventDefault();select.value=String(n);select.dispatchEvent(new Event('change',{bubbles:true}));};grid.append(b);}
+              additional.open=Boolean(select.value&&!['transit','1','2','3','4','5','7'].includes(select.value));select.before(additional);select.hidden=true;
+            }
+            if(purpose)logistics.prepend(purpose);
+          }
+        }else{toggle(date,stayStep===2);toggle(purpose,stayStep===1);toggle(days,stayStep===3);toggle(ready,stayStep===4);}
         if(stayStep===1&&!progressiveEnabled){const disclosure=document.createElement('details');disclosure.className='gj-purpose-disclosure';const summary=document.createElement('summary');summary.textContent=guidedChoiceText('¿Solo estarás de paso o unas horas?','Only in transit or visiting for a few hours?','Nur auf der Durchreise oder für ein paar Stunden?','Seulement de passage ou pour quelques heures ?','Só de passagem ou por algumas horas?','Solo di passaggio o per poche ore?');form.querySelector('[data-stay-preview]').before(disclosure);disclosure.append(summary,purpose);}
 
 
@@ -18483,15 +18505,15 @@ function openTripStoryBuilder(){
           const prev=story.stays[activeStay-1],prevEnd=_tripStoryStayEnd_(prev),dateFieldControl=active.querySelector('[data-stay-start]');
           if(prevEnd&&dateFieldControl){const choices=document.createElement('div');choices.className='gj-duration-picks sj-same-day-picks';for(const [value,text] of [[prevEnd,guidedChoiceText('El mismo día','Same day','Am selben Tag','Le même jour','No mesmo dia','Lo stesso giorno')],[_tripStoryAddDays_(prevEnd,1),guidedChoiceText('Al día siguiente','Next day','Am nächsten Tag','Le lendemain','No dia seguinte','Il giorno seguente')]]){const b=document.createElement('button');b.type='button';b.textContent=text;b.setAttribute('aria-pressed',String(st.startDate===value));b.onclick=()=>{dateFieldControl.value=value;dateFieldControl.dispatchEvent(new Event('change',{bubbles:true}));render();};choices.append(b);}dateFieldControl.after(choices);}
         }
-        if(stayStep>0){const context=document.createElement('div');context.className='gj-destination-context';context.textContent=st.place+' · '+st.country;form.prepend(context);}
-        const progress=document.createElement('div');progress.className='gj-mini-progress';for(let i=0;i<5;i++){const dot=document.createElement('span');dot.className=i<=stayStep?'done':'';progress.append(dot);}title?.after(progress);
+        if(stayStep>0&&(!progressiveEnabled||stayStep===2)){const context=document.createElement('div');context.className='gj-destination-context';context.textContent=st.place+' · '+st.country;form.prepend(context);}
+        const progress=document.createElement('div');progress.className='gj-mini-progress';for(let i=0;i<(progressiveEnabled?3:5);i++){const dot=document.createElement('span');dot.className=i<=stayStep?'done':'';progress.append(dot);}title?.after(progress);
         const next=active.querySelector('[data-gj-next]'),finish=next.onclick;
         if(stayStep!==4&&!(activeStay>0&&stayStep===3))next.firstChild.textContent=routeCopy('Continuar','Continue');
-        if(progressiveEnabled&&stayStep>0)next.firstChild.textContent=routeCopy('Diseñar mi estancia','Design my stay');
+        if(progressiveEnabled&&stayStep>0){next.hidden=false;next.firstChild.textContent=stayStep===1?guidedChoiceText('Definir fechas y duración','Set dates and duration','Daten und Dauer festlegen','Définir les dates et la durée','Definir datas e duração','Imposta date e durata'):routeCopy('Diseñar mi estancia','Design my stay');}
         if(stayStep===1&&!progressiveEnabled){next.hidden=false;next.firstChild.textContent=guidedChoiceText('Definir fechas y duración','Set dates and duration','Daten und Dauer festlegen','Définir les dates et la durée','Definir datas e duração','Imposta date e durata');}
         next.onclick=()=>{
           if(stayStep===0){const match=_tripStoryCountryMatchLabel_(st.country);if(match){st.countryCode=match.code;st.country=match.label;}if(!st.place.trim()||!st.countryCode)return;stayStep=1;render();return;}
-          if(progressiveEnabled){finish();return;}
+          if(progressiveEnabled){if(stayStep===1){stayStep=2;persist();render();return;}if(!st.startDate){active.querySelector('[data-stay-start]')?.reportValidity();return;}finish();return;}
           if(stayStep===1){stayStep=2;render();return;}
           if(stayStep===2){if(!st.startDate){active.querySelector('[data-stay-start]').reportValidity();return;}if(st.transitOnly){finish();return;}stayStep=3;render();return;}
           if(stayStep===3&&activeStay===0){if(!st.firstDaysSelected)return;stayStep=4;render();return;}
@@ -18545,7 +18567,8 @@ function openTripStoryBuilder(){
         if(missingCircuitDays.size){hours.open=true;const hint=document.createElement('p');hint.className='sj-note';hint.textContent=guidedChoiceText('Solo necesitamos la hora de inicio y final de los días marcados para comprobar que puedes regresar al alojamiento. ITBMO organizará el trayecto y las paradas.','We only need the start and end of the marked days to check that you can return to your lodging. ITBMO will plan the route and stops.','Wir benötigen nur Beginn und Ende der markierten Tage, um die Rückkehr zur Unterkunft zu prüfen. ITBMO plant Route und Stopps.','Nous avons seulement besoin du début et de la fin des jours marqués pour vérifier le retour à l’hébergement. ITBMO organise le trajet et les arrêts.','Só precisamos do início e do fim dos dias assinalados para verificar o regresso ao alojamento. A ITBMO organiza o percurso e as paragens.','Servono solo l’inizio e la fine dei giorni indicati per verificare il rientro all’alloggio. ITBMO organizza percorso e tappe.');hours.append(hint);}
         const form=document.createElement('div');form.className='gj-form';
         st.perDay.forEach((day,i)=>{const cell=document.createElement('div');cell.className='gj-full sj-progressive-day';const desc=document.createElement('strong');desc.textContent=_tripStoryDMY_(_tripStoryDayDate_(st,i));if(missingCircuitDays.has(i+1))desc.textContent+=' · '+guidedChoiceText('Circuito: confirmar horas','Circuit: confirm hours','Rundfahrt: Zeiten bestätigen','Circuit : confirmer les horaires','Circuito: confirmar horários','Circuito: conferma orari');cell.append(desc);for(const field of ['start','end']){const lbl=document.createElement('label');lbl.textContent=field==='start'?routeCopy('Hora de inicio','Start time'):routeCopy('Hora final','End time');const sel=document.createElement('select');sel.setAttribute(`data-sj-day-${field}`,String(i+1));sel.innerHTML=_tripStoryTimeOptions_(day[field]);sel.onchange=()=>{const prior=day[field];day[field]=sel.value;if(day.start&&day.end&&day.start>=day.end){day[field]=prior;sel.value=prior;sel.setCustomValidity(routeCopy('La hora de inicio debe ser anterior a la hora final.','Start time must be before end time.'));sel.reportValidity();sel.setCustomValidity('');return;}saveBuilderSession();};lbl.append(sel);cell.append(lbl);}form.append(cell);});hours.append(form);
-        active.querySelector('.sj-progressive-journey')?.append(hours);
+        const panel=active.querySelector('[data-journey-panel-content="preferences"]');(panel||active.querySelector('.sj-progressive-journey'))?.append(hours);
+        if(missingCircuitDays.size)active.querySelector('[data-journey-tab="preferences"]')?.click();
       }
       if(progressiveEnabled&&!st.transitOnly){
         const validateStay=()=>{
@@ -18555,7 +18578,8 @@ function openTripStoryBuilder(){
           }
           const unresolved=Object.values(st.discoveryExcursions||{}).some(x=>x.interested);
           alert(unresolved?guidedChoiceText('Asigna un día a cada excursión elegida o quítala de tu selección.','Assign a day to every chosen excursion or remove it.','Weise jedem gewählten Ausflug einen Tag zu oder entferne ihn.','Attribue un jour à chaque excursion choisie ou retire-la.','Atribui um dia a cada excursão escolhida ou remove-a.','Assegna un giorno a ogni escursione scelta o rimuovila.'):guidedChoiceText('Confirma el hospedaje o deja que ITBMO recomiende una zona antes de continuar.','Confirm lodging or let ITBMO recommend an area before continuing.','Bestätige die Unterkunft oder lass ITBMO eine Gegend empfehlen.','Confirme l’hébergement ou laisse ITBMO recommander un quartier.','Confirma o alojamento ou deixa o ITBMO recomendar uma zona.','Conferma l’alloggio o lascia che ITBMO consigli una zona.'));
-          active.querySelector('[data-progressive-lodging]')?.scrollIntoView({block:'start'});return false;
+          active.querySelector('[data-journey-tab="'+(unresolved?'trips':'lodging')+'"]')?.click();
+          active.querySelector(unresolved?'[data-journey-panel-content="trips"]':'[data-progressive-lodging]')?.scrollIntoView({block:'start'});return false;
         };
         for(const btn of active.querySelectorAll('[data-add-next],[data-finish],[data-finish-edit]'))btn.addEventListener('click',e=>{if(!validateStay()){e.preventDefault();e.stopImmediatePropagation();}},true);
       }
@@ -18678,7 +18702,7 @@ function openTripStoryBuilder(){
           for(const st of story.stays)if(!st.transitOnly)st.routePreferences={...st.routePreferences,lodgingScope:'stay'};
         },true);
       }
-      active.querySelector('[data-edit-route]').onclick=()=>{activeStay=Math.max(0,story.stays.length-1);phase='decision';render();};active.querySelectorAll('[data-review-edit]').forEach(b=>b.onclick=()=>{editReturnPhase='review';editReturnStay=activeStay;activeStay=Number(b.dataset.reviewEdit);stayStep=0;phase='stay';render();});active.querySelectorAll('[data-review-delete]').forEach(b=>b.onclick=()=>{const i=Number(b.dataset.reviewDelete),name=story.stays[i]?.place||'';if(!confirm((es?`¿Eliminar ${name||'este destino'} del recorrido? Se recalculará la conexión entre los destinos restantes.`:(window.ITBMOPlannerCopy?.routeText(plannerUILanguage(),"Delete {0} from the route? The connection between the remaining destinations will be recalculated.",[name||(window.ITBMOPlannerCopy?.routeText(plannerUILanguage(),"this destination")||'this destination')])??`Delete ${name||'this destination'} from the route? The connection between the remaining destinations will be recalculated.`))))return;_tripStoryRemoveStay_(story,i);editReturnPhase=null;editReturnStay=null;activeStay=Math.min(i,story.stays.length-1);persist();render();});active.querySelectorAll('[data-review-move]').forEach(b=>b.onclick=()=>{const [from,dir]=b.dataset.reviewMove.split(':').map(Number),to=from+dir;if(to<0||to>=story.stays.length)return;_tripStoryMoveStay_(story,from,to);activeStay=to;persist();render();});active.querySelector('[data-gj-save]')?.addEventListener('click',async()=>{syncTravelers();_tripStoryApplyBoundaryHours_(story);const issues=_tripStoryValidate_(story);if(issues.length){_tripStoryShowIssues_(issues,issue=>{const target=_v277IssueTarget_(issue);v278FocusIssue=true;activeStay=Math.min(Math.max(0,target.index??activeStay),story.stays.length-1);editReturnPhase='review';phase=target.phase;stayStep=target.selector?.includes('stay-start')?2:target.selector?.includes('stay-days')?3:target.selector?.includes('stay-ready')?4:0;render();if(target.selector)requestAnimationFrame(()=>{const el=active.querySelector(target.selector);const disclosure=el?.closest('details');if(disclosure)disclosure.open=true;el?.classList.add('is-invalid');el?.scrollIntoView?.({block:'center',behavior:'smooth'});el?.focus?.({preventScroll:true});});});return;}if(!currentUser?.is_registered||currentUser.registration_pending||!getStoredSessionToken()){
+      active.querySelector('[data-edit-route]').onclick=()=>{activeStay=Math.max(0,story.stays.length-1);phase='decision';render();};active.querySelectorAll('[data-review-edit]').forEach(b=>b.onclick=()=>{editReturnPhase='review';editReturnStay=activeStay;activeStay=Number(b.dataset.reviewEdit);stayStep=0;phase='stay';render();});active.querySelectorAll('[data-review-delete]').forEach(b=>b.onclick=()=>{const i=Number(b.dataset.reviewDelete),name=story.stays[i]?.place||'';if(!confirm((es?`¿Eliminar ${name||'este destino'} del recorrido? Se recalculará la conexión entre los destinos restantes.`:(window.ITBMOPlannerCopy?.routeText(plannerUILanguage(),"Delete {0} from the route? The connection between the remaining destinations will be recalculated.",[name||(window.ITBMOPlannerCopy?.routeText(plannerUILanguage(),"this destination")||'this destination')])??`Delete ${name||'this destination'} from the route? The connection between the remaining destinations will be recalculated.`))))return;_tripStoryRemoveStay_(story,i);editReturnPhase=null;editReturnStay=null;activeStay=Math.min(i,story.stays.length-1);persist();render();});active.querySelectorAll('[data-review-move]').forEach(b=>b.onclick=()=>{const [from,dir]=b.dataset.reviewMove.split(':').map(Number),to=from+dir;if(to<0||to>=story.stays.length)return;_tripStoryMoveStay_(story,from,to);activeStay=to;persist();render();});active.querySelector('[data-gj-save]')?.addEventListener('click',async()=>{syncTravelers();_tripStoryApplyBoundaryHours_(story);const issues=_tripStoryValidate_(story);if(issues.length){_tripStoryShowIssues_(issues,issue=>{const target=_v277IssueTarget_(issue);v278FocusIssue=true;activeStay=Math.min(Math.max(0,target.index??activeStay),story.stays.length-1);editReturnPhase='review';phase=target.phase;stayStep=target.selector?.includes('stay-start')?2:target.selector?.includes('stay-days')?(progressiveEnabled?2:3):target.selector?.includes('stay-ready')?(progressiveEnabled?2:4):0;render();if(target.selector)requestAnimationFrame(()=>{let el=active.querySelector(target.selector);if(progressiveEnabled&&el?.closest('[data-journey-panel-content]'))active.querySelector('[data-journey-tab="'+el.closest('[data-journey-panel-content]').dataset.journeyPanelContent+'"]')?.click();if(progressiveEnabled&&el?.matches('[data-stay-days]'))el=active.querySelector('[data-stay-duration]')||el;const disclosure=el?.closest('details');if(disclosure)disclosure.open=true;el?.classList.add('is-invalid');el?.scrollIntoView?.({block:'center',behavior:'smooth'});el?.focus?.({preventScroll:true});});});return;}if(!currentUser?.is_registered||currentUser.registration_pending||!getStoredSessionToken()){
         saveBuilderSession();_rememberJourneyCheckoutAuth_();minimize();
         if(currentUser&&!currentUser.is_registered){openGuestAccountUpgrade();}
         openAccountDialog('register');_showCheckoutAuthChoices_(true);return;

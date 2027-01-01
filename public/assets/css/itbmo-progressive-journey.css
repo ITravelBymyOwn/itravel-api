@@ -47,3 +47,42 @@
 .itbmo-progressive-route .sj-optional-notes[open] label{margin-top:8px}
 .itbmo-progressive-route .sj-progressive-travelers label[hidden],.itbmo-progressive-route [data-gj-next][hidden]{display:none!important}
 @media(max-width:600px){.itbmo-progressive-route .sj-choice-pills button{flex:1 1 124px}}
+
+/* Destination studio: discovery, timing and stay decisions are distinct surfaces. */
+.itbmo-progressive-route .sj-city-hero,.itbmo-progressive-route .sj-progressive-hero{min-height:clamp(170px,24vw,280px)!important;border-radius:26px!important;background:linear-gradient(130deg,#0c354e,#137b87 67%,#d18a69)!important}
+.itbmo-progressive-route .sj-city-hero__title,.itbmo-progressive-route .sj-progressive-hero-title{padding:clamp(20px,4vw,36px)!important;gap:7px;min-height:inherit;justify-content:flex-end}
+.itbmo-progressive-route .sj-city-hero__title strong,.itbmo-progressive-route .sj-progressive-hero-title strong{font-size:clamp(34px,6vw,58px)!important;letter-spacing:-.045em;line-height:1.04}
+.itbmo-progressive-route .sj-city-hero__title span,.itbmo-progressive-route .sj-progressive-hero-title span{font-size:clamp(14px,1.8vw,16px);font-weight:550}
+.itbmo-progressive-route .sj-early-discovery .sj-discovery-tabs,.itbmo-progressive-route .sj-journey-nav{position:sticky!important;top:0;z-index:5;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:7px;background:#f3f7fa;padding:8px 0 10px}
+.itbmo-progressive-route .sj-early-discovery .sj-discovery-tabs button,.itbmo-progressive-route .sj-journey-nav button{min-width:0;min-height:54px;padding:10px 12px;border:1px solid #c7dce1;border-radius:14px;background:white;color:#174e63;text-align:left;cursor:pointer;line-height:1.25;font-weight:700;overflow-wrap:anywhere}
+.itbmo-progressive-route .sj-journey-nav button{display:grid;align-content:center;gap:4px}
+.itbmo-progressive-route .sj-journey-nav .sj-tab-status{font-size:.77rem;line-height:1.25;font-weight:500;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:inherit}
+.itbmo-progressive-route .sj-journey-nav .sj-tab-status:empty{display:none}
+.itbmo-progressive-route .sj-early-discovery .sj-discovery-tabs button[aria-pressed=true],.itbmo-progressive-route .sj-journey-nav button[aria-pressed=true]{background:#087e86;color:white;border-color:#087e86;box-shadow:0 6px 16px #0e7e8620}
+.itbmo-progressive-route .sj-journey-nav button:focus-visible{outline:2px solid #087e86;outline-offset:3px}
+.itbmo-progressive-route .sj-journey-panel{display:grid;gap:14px;min-width:0}
+.itbmo-progressive-route .sj-journey-panel .sj-progressive-block{box-shadow:0 8px 28px #133d5010}
+.itbmo-progressive-route .sj-profile-choice{display:grid;gap:10px;min-width:0}
+.itbmo-progressive-route .sj-profile-choice>strong{font-size:.94rem;color:#164b54}
+.itbmo-progressive-route .sj-discovery-options{display:grid;gap:18px}
+.itbmo-progressive-route .sj-discovery-options>.gj-form{gap:18px}
+.itbmo-progressive-route .sj-choice-pills button[aria-pressed=true]::before{content:"✓ ";font-weight:900}
+.itbmo-progressive-route[data-phase=stay][data-stay-step="2"] .gj-stay-logistics{gap:20px!important}
+.itbmo-progressive-route[data-phase=stay][data-stay-step="2"] .gj-stay-logistics>label{max-width:none!important}
+.itbmo-progressive-route .sj-duration-more{margin-top:8px}
+.itbmo-progressive-route .sj-duration-more summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:#087e86;font-weight:700}
+.itbmo-progressive-route .sj-duration-more summary::before{content:"＋";margin-inline-end:7px}
+.itbmo-progressive-route .sj-duration-more[open] summary::before{content:"−"}
+.itbmo-progressive-route[data-phase=stay][data-stay-step="1"] .gj-focus__actions{position:sticky;bottom:0;z-index:6;background:#f3f7faed;backdrop-filter:blur(12px);border-top:1px solid #d5e5ea;padding:12px 0;box-shadow:0 -10px 20px #f3f7fa}
+.itbmo-progressive-route[data-phase=decision] .gj-focus:has(.sj-progressive-hero)>h3{position:absolute!important;width:1px!important;height:1px!important;clip-path:inset(50%);overflow:hidden}
+.itbmo-progressive-route[data-phase=stay][data-stay-step="1"] .gj-focus>h3{font-size:clamp(22px,3vw,30px)!important;margin:0}
+.itbmo-progressive-route .sj-progressive-journey .sj-card[data-selected="true"],.itbmo-progressive-route .sj-early-discovery .sj-card[data-selected="true"]{border:2px solid #087e86!important;background:#f1faf9!important}
+.itbmo-progressive-route .sj-early-discovery .sj-card,.itbmo-progressive-route .sj-progressive-journey .sj-card{box-shadow:0 5px 16px #123e5010;border-radius:18px!important}
+@media(max-width:600px){
+  .itbmo-progressive-route .sj-city-hero,.itbmo-progressive-route .sj-progressive-hero{min-height:174px!important}
+  .itbmo-progressive-route .sj-early-discovery .sj-discovery-tabs,.itbmo-progressive-route .sj-journey-nav{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+  .itbmo-progressive-route .sj-journey-nav button{min-height:50px;padding:8px 10px}
+  .itbmo-progressive-route[data-phase=stay][data-stay-step="1"] .gj-focus__actions{padding-bottom:max(12px,env(safe-area-inset-bottom))}
+  .itbmo-progressive-route .sj-profile-choice .sj-choice-pills button{flex:1 1 98px}
+  .itbmo-progressive-route .sj-early-discovery .sj-card img,.itbmo-progressive-route .sj-progressive-journey .sj-card figure img{height:130px!important}
+}
