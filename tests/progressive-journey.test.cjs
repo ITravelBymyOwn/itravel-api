@@ -608,3 +608,40 @@ test('typed and card destination visits share resolved transport and physical wi
   }
  }
 });
+
+test('progressive Info Chat reads only scoped catalogue facts in six languages, with a manual fallback and no network calls',()=>{
+ const bar={id:'bar',place:'Barcelona',countryCode:'ES',startDate:'2027-03-20',days:3};
+ const unknown={...bar,place:'Uncatalogued QA place'};
+ for(const lang of engine.LANGS){
+  const before=JSON.stringify(bar);
+  for(const topic of ['attractions','transport','season','lodging']){
+   const known=engine.catalogInfo(bar,topic,lang);
+   assert.equal(known.place,'Barcelona');assert.ok(known.answer||known.items.length);
+   assert.ok(known.items.every(x=>x.name&&x.description&&x.source.startsWith('https://')));
+   const absent=engine.catalogInfo(unknown,topic,lang);
+   assert.equal(absent.place,unknown.place);assert.ok(absent.answer);assert.deepEqual(absent.items,[]);assert.equal(absent.source,null);
+   assert.equal(engine.catalogInfo({...bar,transitOnly:true},topic,lang),null);
+  }
+  assert.equal(JSON.stringify(bar),before);
+ }
+ assert.equal(engine.catalogInfo(bar,'free_text', 'es'),null);
+ assert.notEqual(engine.catalogInfo(unknown,'transport','es').answer,engine.catalogInfo(unknown,'transport','de').answer);
+});
+test('paid Info Chat shortcut reflects the existing entitlement; progressive checkout copy is localized and does not request recapture',()=>{
+ const source=fs.readFileSync(path.join(__dirname,'../public/planner.js'),'utf8'),vm=require('node:vm');
+ const f=source.slice(source.indexOf('function syncGeneratedInfoChatTrigger('),source.indexOf('function setExportToolbarVisibility('));
+ const c=source.slice(source.indexOf('function progressiveCheckoutCopy('),source.indexOf('function _commerceCopy_('));
+ let locked=true;
+ const trigger={classList:{contains:()=>locked},disabled:true,textContent:'Info Chat',title:'locked'},button={setAttribute(k,v){this[k]=v}};
+ const api=vm.runInNewContext(f+c+';({syncGeneratedInfoChatTrigger,progressiveCheckoutCopy})',{qs:s=>s==='#info-chat-floating'?trigger:button,hasGeneratedItineraryRows:()=>true});
+ api.syncGeneratedInfoChatTrigger(true);assert.equal(button.hidden,true);
+ trigger.disabled=false;locked=false;trigger.textContent='Info Chat · 10';
+ api.syncGeneratedInfoChatTrigger(false);assert.equal(button.hidden,true);
+ api.syncGeneratedInfoChatTrigger(true);assert.equal(button.hidden,false);assert.equal(button.disabled,false);assert.equal(button.textContent,'Info Chat · 10');
+ trigger.disabled=true;api.syncGeneratedInfoChatTrigger(true);assert.equal(button.disabled,true);
+ const copies=engine.LANGS.map(l=>api.progressiveCheckoutCopy(l));assert.equal(new Set(copies.map(x=>x.checkoutSub)).size,6);
+ assert.ok(copies.every(x=>x.inc2.includes('10')&&x.welcome&&x.action));
+ const scope=source.slice(source.indexOf('function _infoAllowedCities_('),source.indexOf('function _infoCityListText_('));
+ const cities=vm.runInNewContext(scope+';_infoAllowedCities_()', {_canonicalTripStory_:()=>({progressiveJourney:{},stays:[{place:'Barcelona',dayTrips:[{place:'Girona'}]},{place:'Madrid'},{place:'Paris',transitOnly:true}]})});
+ assert.deepEqual(Array.from(cities),['Barcelona','Girona','Madrid']);
+});

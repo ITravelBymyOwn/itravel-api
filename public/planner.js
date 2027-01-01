@@ -2397,11 +2397,21 @@ function hasGeneratedItineraryRows(){
   );
 }
 
+function syncGeneratedInfoChatTrigger(show=hasGeneratedItineraryRows()){
+  const source=qs('#info-chat-floating'),button=qs('#info-chat-generated');
+  if(!button||!source)return;
+  button.hidden=!show||source.classList.contains('is-locked');
+  button.disabled=source.disabled;
+  button.setAttribute('aria-disabled',String(button.disabled));
+  button.textContent=source.textContent;
+  button.title=source.title;
+}
 function setExportToolbarVisibility(force){
   if(!$exportToolbar) return;
   const show = (typeof force === 'boolean') ? force : hasGeneratedItineraryRows();
   $exportToolbar.classList.toggle('itbmo-toolbar-ready', !!show);
   $exportToolbar.setAttribute('aria-hidden', show ? 'false' : 'true');
+  syncGeneratedInfoChatTrigger(show);
   if($newPlanningCta){
     $newPlanningCta.hidden=!show;
     $newPlanningCta.classList.toggle('is-ready',!!show);
@@ -15823,6 +15833,7 @@ function setInfoChatEntitlement({authorized=false, remaining=0, used=0, tripId=n
   if(usageLabel) usageLabel.textContent=!authorized ? copy.lockedUsage : (exhausted ? copy.exhausted : copy.remaining(safeRemaining));
   if(remainingEl) remainingEl.textContent=`${safeUsed} / ${INFO_CHAT_MAX_QUERIES}`;
   document.querySelectorAll('[data-gp-chat-left]').forEach(el=>{el.textContent=String(safeRemaining)});
+  syncGeneratedInfoChatTrigger();
 }
 
 
@@ -15843,6 +15854,18 @@ function applyInfoChatStatus(data){
   });
 }
 
+function progressiveCheckoutCopy(lang){
+  const messages={
+    es:['Después del pago, revisa tu recorrido y genera tu itinerario completo.','Info Chat · 10 consultas sobre tu viaje','Tu recorrido y preferencias ya están guardados. Revisa y genera tu itinerario. El Asistente de viaje está disponible.','Revisar y generar'],
+    en:['After payment, review your route and generate your complete itinerary.','Info Chat · 10 questions about your trip','Your route and preferences are saved. Review and generate your itinerary. The travel assistant is available.','Review and generate'],
+    de:['Prüfe nach der Zahlung deine Route und erstelle deine vollständige Reiseroute.','Info Chat · 10 Fragen zu deiner Reise','Deine Route und Vorlieben sind gespeichert. Prüfe und erstelle deine Reiseroute. Der Reiseassistent ist verfügbar.','Prüfen und erstellen'],
+    fr:['Après le paiement, vérifiez votre parcours et générez votre itinéraire complet.','Info Chat · 10 questions sur votre voyage','Votre parcours et vos préférences sont enregistrés. Vérifiez et générez votre itinéraire. L’assistant de voyage est disponible.','Vérifier et générer'],
+    pt:['Após o pagamento, reveja o seu percurso e gere o itinerário completo.','Info Chat · 10 perguntas sobre a sua viagem','O seu percurso e preferências estão guardados. Reveja e gere o itinerário. O assistente de viagem está disponível.','Rever e gerar'],
+    it:['Dopo il pagamento, rivedi il percorso e genera il tuo itinerario completo.','Info Chat · 10 domande sul tuo viaggio','Il percorso e le preferenze sono salvati. Rivedi e genera l’itinerario. L’assistente di viaggio è disponibile.','Rivedi e genera']
+  };
+  const [checkoutSub,inc2,welcome,action]=messages[String(lang||'en').split('-')[0]]||messages.en;
+  return {checkoutSub,inc2,welcome,action};
+}
 function _commerceCopy_(){
   const es = getLang()==='es';
   const copy = es ? {
@@ -15906,7 +15929,8 @@ function _commerceCopy_(){
     paid:'✓ Payment confirmed. Everything is ready.',
     error:'We could not confirm the payment. Please try again or contact support.'
   };
-  if(plannerUILanguage()===getLang()) return copy;
+  const progressive=_canonicalTripStory_()?.progressiveJourney?progressiveCheckoutCopy(plannerUILanguage()):null;
+  if(plannerUILanguage()===getLang()) return progressive?{...copy,checkoutSub:progressive.checkoutSub,inc2:progressive.inc2}:copy;
   for(const code of Object.keys(copy.promoErrors)){
     copy.promoErrors[code]=plannerDraftCopy(code) || copy.promoErrors[code];
   }
@@ -15914,7 +15938,7 @@ function _commerceCopy_(){
     if(typeof value==='string') copy[key]=plannerDraftCopy(key) || value;
     if(typeof value==='function') copy[key]=(...args)=>plannerDraftCopy(key,...args) || value(...args);
   }
-  return copy;
+  return progressive?{...copy,checkoutSub:progressive.checkoutSub,inc2:progressive.inc2}:copy;
 }
 
 function applyCommerceI18n(){
@@ -16225,11 +16249,12 @@ function showPostPaymentWelcome({ instagramBenefit=false }={}){
   // V103: this is an actual modal handoff, not planner content. Keep it above
   // route/personalization/checkout layers. The preparing layer is removed above.
   overlay.style.zIndex='62000';
+  const progressive=_canonicalTripStory_()?.progressiveJourney?progressiveCheckoutCopy(plannerUILanguage()):null;
   overlay.innerHTML=`<div class="itbmo-postpay-card" role="dialog" aria-modal="true">
     <div class="itbmo-postpay-icon">✓</div>
     <h3>${instagramBenefit ? instagramCampaignCopy().success : routeCopy('¡Gracias por tu pago!','Thank you for your payment!')}</h3>
-    <p>${routeCopy('Ya puedes usar el Asistente de viaje. Antes de generar el itinerario, indica tus preferencias de hospedaje, transporte y cualquier restricción para cada destino.','Your travel assistant is now available. Before creating the itinerary, add lodging and transport preferences and any restrictions for each destination.')}</p>
-    <button type="button">${routeCopy('Personalizar mi viaje','Personalize my trip')} →</button>
+    <p>${progressive?.welcome||routeCopy('Ya puedes usar el Asistente de viaje. Antes de generar el itinerario, indica tus preferencias de hospedaje, transporte y cualquier restricción para cada destino.','Your travel assistant is now available. Before creating the itinerary, add lodging and transport preferences and any restrictions for each destination.')}</p>
+    <button type="button">${progressive?.action||routeCopy('Personalizar mi viaje','Personalize my trip')} →</button>
   </div>`;
   document.body.appendChild(overlay);
   overlay.querySelector('button')?.addEventListener('click',()=>{
@@ -17007,6 +17032,8 @@ function bindInfoChatViewportLayout(){
 }
 
 function _infoAllowedCities_(){
+  const story=_canonicalTripStory_();
+  if(story?.progressiveJourney)return [...new Set((story.stays||[]).filter(st=>!st.transitOnly).flatMap(st=>[st.place,...(st.dayTrips||[]).map(dt=>dt.place)]).map(x=>String(x||'').trim()).filter(Boolean))];
   const main=(savedDestinations || []).map(d=>String(d?.city || '').trim()).filter(Boolean);
   const model=plannerState?.travelModelV2 || _currentTravelModelV2_();
   const route=(model?.destinations||[]).flatMap(d=>{
@@ -17333,6 +17360,7 @@ async function sendInfoMessage(){
 }
 function bindInfoChatListeners(){
   const toggleTop = qs('#info-chat-toggle');
+  const generated = qs('#info-chat-generated');
   const toggleFloating = qs('#info-chat-floating'); // 🆕 soporte flotante
   const close  = qs('#info-chat-close');
   const minimize = qs('#info-chat-minimize');
@@ -17342,6 +17370,7 @@ function bindInfoChatListeners(){
 
   // Limpieza previa por si se re-vincula
   toggleTop?.replaceWith(toggleTop.cloneNode(true));
+  generated?.replaceWith(generated.cloneNode(true));
   toggleFloating?.replaceWith(toggleFloating.cloneNode(true));
   close?.replaceWith(close.cloneNode(true));
   minimize?.replaceWith(minimize.cloneNode(true));
@@ -17356,7 +17385,7 @@ function bindInfoChatListeners(){
   const s2 = qs('#info-chat-send');
   const i2 = qs('#info-chat-input');
 
-  [tTop, tFloat].forEach(btn=>{
+  [tTop, tFloat,qs('#info-chat-generated')].forEach(btn=>{
     btn?.addEventListener('click', (e)=>{ e.preventDefault(); openInfoModal(); });
   });
   c2?.addEventListener('click', (e)=>{ e.preventDefault(); closeInfoModal(); });
