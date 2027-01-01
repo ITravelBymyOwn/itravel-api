@@ -653,3 +653,64 @@ test('paid Info Chat shortcut reflects the existing entitlement; progressive che
  const cities=vm.runInNewContext(scope+';_infoAllowedCities_()', {_canonicalTripStory_:()=>({progressiveJourney:{},stays:[{place:'Barcelona',dayTrips:[{place:'Girona'}]},{place:'Madrid'},{place:'Paris',transitOnly:true}]})});
  assert.deepEqual(Array.from(cities),['Barcelona','Girona','Madrid']);
 });
+
+test('homonymous destinations in different countries retain independent generic cards, preferences, lodging and country-qualified generation units',()=>{
+ const make=(st,id,cc,country,poi,hotel,pace,transport)=>{
+   const next={...st,id,place:'San José',countryCode:cc,country};
+   return {...next,workingAttractions:{identity:cc+':san jose',names:[poi]},routePreferences:{...engine.lodgingDraftUpdate(next,'hotel',hotel),lodgingScope:'stay',pace,localTransport:transport}};
+ };
+ const cr=make(nightA,'cr','CR','Costa Rica','Manual craft market CR','Hotel CR','relaxed','public');
+ const us=make(nightB,'us','US','United States','Manual botanical garden US','Hotel US','intense','car');
+ const stays=[cr,us],story={progressiveJourney:{},stays};
+ const vm=require('node:vm');const window={ITBMOSmartJourney:engine};
+ vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../public/travel-model-v2.js'),'utf8'),{window});
+ const places=window.ITBMOTravelV2.placesForPreferences([],{trip_story:story});
+ assert.equal(places.length,2);assert.equal(places[0].key,'san jose|CR');assert.equal(places[1].key,'san jose|US');
+ assert.match(places[0].label,/Costa Rica/);assert.match(places[1].label,/United States/);
+ const prefs=engine.progressivePreferencePayload(story,places,defaults);
+ assert.equal(prefs[places[0].key].saved,true);assert.equal(prefs[places[1].key].saved,true);
+ assert.match(prefs[places[0].key].mustDo,/Manual craft market CR/);
+ assert.equal(prefs[places[1].key].mustDo,'Manual botanical garden US');
+ assert.notEqual(engine.genericPlaceCard(cr,'Any uncatalogued place').id,engine.genericPlaceCard(us,'Any uncatalogued place').id);
+ const h=overnightHarness(stays,{story,placePreferences:{...prefs,'San José':{mustDo:'Wrong aggregate'}},preferencesV2:{global:{notes:''}},specialConditions:'Wrong aggregate global'});
+ const {contract,source,globals}=h;
+ assert.equal(contract.place_preferences['San José'],undefined);assert.equal(contract.special_conditions,null);
+ const hs=source.indexOf('function _v285EffectiveStoryDayTrips_('),he=source.indexOf('function _v3CanonicalUserFixedTransfers_(',hs);
+ const bs=source.indexOf('function _v290EffectiveBaseWindow_('),be=source.indexOf('function _v3StayContract_(',bs);
+ const build=vm.runInNewContext(source.slice(hs,he)+source.slice(bs,be)+';_v3BuildPhysicalStayUnits_', {...globals,_v3IsFullTransitDay_:()=>false});
+ const units=build(contract);assert.equal(units.length,2);assert.equal(units[0].country_code,'CR');assert.equal(units[1].country_code,'US');
+ const scoped=source.slice(source.indexOf('function _stayScopedLodging_('),source.indexOf('function _tieValidateBrowser_('));
+ const physical=source.slice(source.indexOf('function _v3StayContract_('),source.indexOf('// An excursion can contain a lunch'));
+ const builders=vm.runInNewContext(scoped+physical+';({_v3StayContract_,_tieStableRequest_})',{...globals,_v3BuildPhysicalStayUnits_:()=>units});
+ for(const [unit,poi,hotel,pace,transport] of [[units[0],'Manual craft market CR','Hotel CR','relaxed','public'],[units[1],'Manual botanical garden US','Hotel US','intense','car']]){
+   const tie=builders._tieStableRequest_(contract,unit),gen=builders._v3StayContract_(contract,unit);
+   assert.equal(tie.stay.country_code,unit.country_code);
+   assert.equal(tie.traveler.place_preference.mustDo,poi);assert.equal(tie.lodging_authority.anchor,hotel);
+   assert.equal(gen.country_code,unit.country_code);assert.equal(gen.place_preference.mustDo,poi);
+   assert.equal(gen.lodging_base,hotel);assert.equal(gen.place_preference.pace,pace);assert.equal(gen.place_preference.localTransport,transport);
+ }
+});
+
+test('a same-name excursion is not suppressed just because a different-country independent stay exists',()=>{
+ const {source,vm,globals}=overnightHarness([nightA,nightB]);
+ const fn=vm.runInNewContext(source.slice(source.indexOf('function _v285EffectiveStoryDayTrips_('),source.indexOf('function _tripStoryBookedTourPlan_('))+';_v285EffectiveStoryDayTrips_',globals);
+ const dt={id:'excursion',place:'San José',countryCode:'CR',day:1};
+ const from={...nightA,place:'Alajuela',countryCode:'CR',dayTrips:[dt]};
+ const other={...nightB,place:'San José',countryCode:'US'};
+ assert.equal(fn(from,[from,other]).length,1);
+ assert.equal(fn(from,[from,{...other,countryCode:'CR'}]).length,0);
+});
+
+test('route resolver receives authoritative country codes for same-name endpoints without a paid request',async()=>{
+ const story={progressiveJourney:{},stays:[{...nightA,place:'San José',countryCode:'CR'},{...nightB,place:'San José',countryCode:'US',arrivalTime:'',transportMode:'recommend'}]};
+ const vm=require('node:vm'),source=fs.readFileSync(path.join(__dirname,'../public/planner.js'),'utf8');
+ const start=source.indexOf('async function _resolveTripStoryRoutesBeforeGeneration_('),end=source.indexOf('function applyTripStoryToCompatibility(',start);
+ let captured;
+ const resolve=vm.runInNewContext(source.slice(start,end)+';_resolveTripStoryRoutesBeforeGeneration_',{
+   ITBMOSmartJourney:engine,_travelV2:()=>({state:{tripStory:story}}),_v71CaptureTravelerClockAuthority_:()=>{},console:{info(){}},
+   _v71FetchRouteResolver_:async movements=>{captured=JSON.parse(JSON.stringify(movements));throw Error('QA_CAPTURE_ONLY');}
+ });
+ await assert.rejects(resolve(),/QA_CAPTURE_ONLY/);
+ assert.equal(captured[0].origin,captured[0].destination);
+ assert.equal(captured[0].origin_country_code,'CR');assert.equal(captured[0].destination_country_code,'US');
+});

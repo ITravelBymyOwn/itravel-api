@@ -517,8 +517,8 @@
 
   function effectiveStoryDayTrips(st,stays){
     const key=x=>norm(x||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();
-    const independent=new Set((stays||[]).map(s=>key(s?.place)).filter(Boolean));
-    return (st?.dayTrips||[]).filter(dt=>dt?.corridorSelection||dt?.contractedTour||!independent.has(key(dt?.place)));
+    const same=(a,b)=>key(a?.place)===key(b?.place)&&(!a?.countryCode||!b?.countryCode||String(a.countryCode).toUpperCase()===String(b.countryCode).toUpperCase());
+    return (st?.dayTrips||[]).filter(dt=>dt?.corridorSelection||dt?.contractedTour||!(stays||[]).some(s=>s?.place&&same(s,dt)));
   }
 
   function compileTripStoryContinuous(destination,story,model){
@@ -566,7 +566,8 @@
       if(window.ITBMOSmartJourney?.usesCircularExcursion?.(st,dt)??Boolean(dt.corridorSelection)){
         const date=addDays(st.startDate,Math.max(0,Number(dt.day||1)-1));
         const transitionDay=movements.some(m=>m.departureDate===date||m.arrivalDate===date);
-        const pref=model?.preferences?.places?.[norm(st.place).toLowerCase()]||{};
+        const prefKey=progressive?(window.ITBMOSmartJourney?.preferenceKeyForStay?.(stays,st)||norm(st.place).toLowerCase()):norm(st.place).toLowerCase();
+        const pref=model?.preferences?.places?.[prefKey]||{};
         const plan=window.ITBMOSmartJourney?.corridorExecutionPlan?.(st,dt,{nextStay:stays[si+1],localTransport:pref.localTransport,transitionDay});
         circuits.push({date,plan,stay:st,dt});return;
       }
@@ -775,7 +776,7 @@
 
   function placesForPreferences(savedDestinations=[],model){
     const result=[];
-    const add=(name,meta={})=>{ const key=norm(name).toLowerCase(); if(!key||result.some(x=>x.key===key)) return; result.push({key,name:norm(name),...meta}); };
+    const add=(name,meta={})=>{ const key=meta.key||norm(name).toLowerCase(); if(!key||result.some(x=>x.key===key)) return; result.push({key,name:norm(name),...meta}); };
     if(model?.trip_story?.stays?.length){
       // Preferences are collected only for physical stays/overnight bases.
       // Day Trips remain part of the route/timeline and generation context, but
@@ -784,7 +785,11 @@
         // Transit-only stops are movement context, not places to personalize.
         // Keep them in trip_story for routing and generation.
         if(st?.transitOnly===true || st?.transitOnly==='true') return;
+        const progressive=model.trip_story.progressiveJourney;
+        const smart=window.ITBMOSmartJourney;
+        const key=progressive?smart?.preferenceKeyForStay?.(model.trip_story.stays,st):null;
         add(st.place,{
+          ...(key?{key,countryCode:st.countryCode||'',label:key.includes('|')?st.place+' · '+(st.country||st.countryCode):st.place}:{}),
           type:'stay',
           country:st.country||'',
           dates:st.startDate||'',
@@ -864,7 +869,7 @@
     const pref=state.preferences.places[p.key]||preferenceDefaults(p);
     const complete=Boolean(pref.saved && (p.type==='daytrip'||pref.lodgingChoice)&&pref.arrivalTransport&&pref.localTransport);
     return `<article class="pref-v2-place-card ${complete?'is-complete':''}">
-      <span class="pref-v2-number">${complete?'✓':index+1}</span><div class="pref-v2-place-title"><strong>${esc(p.name)}</strong><small>${p.type==='stay'?copy(`${p.nights||1} noche(s) dentro de la ruta`,'Overnight stay within route'):(p.type==='daytrip'?copy('Parada / excursión de un día','Stop / day trip'):copy(`${p.days||''} día(s) · destino principal`,'Main destination'))}</small></div>
+      <span class="pref-v2-number">${complete?'✓':index+1}</span><div class="pref-v2-place-title"><strong>${esc(p.label||p.name)}</strong><small>${p.type==='stay'?copy(`${p.nights||1} noche(s) dentro de la ruta`,'Overnight stay within route'):(p.type==='daytrip'?copy('Parada / excursión de un día','Stop / day trip'):copy(`${p.days||''} día(s) · destino principal`,'Main destination'))}</small></div>
       <div class="pref-v2-place-summary">${p.type==='daytrip'?'':`<span>🛏 ${esc(pref.lodgingChoice==='recommend'?copy('ITBMO elegirá una zona base conveniente','ITBMO will choose a convenient base area'):pref.lodgingText||copy('Definido','Set'))}</span>`}<span>🚆 ${esc(preferenceTransportChoices().find(([value])=>value===pref.arrivalTransport)?.[1]||'')}</span><span>♡ ${pref.interests?.length?esc(pref.interests.slice(0,2).map(interestLabel).join(', ')):copy('Opcional','Optional')}</span></div>
       <button type="button" data-pref-open="${esc(p.key)}">${state.locked?copy('Ver','View'):(complete?copy('Revisar','Review'):copy('Completar','Complete'))}</button>
     </article>`;
@@ -872,7 +877,7 @@
   function openPreferenceEditor(host,place,savedDestinations,model,onChange){
     if(!place) return;
     const pref=state.preferences.places[place.key]||{...preferenceDefaults(place),arrivalTransport:place.routeArrivalTransport||'recommend'};
-    const ui=wizardShell(copy('Personaliza {0}','Personalize {0}',place.name),copy('Primero pedimos lo imprescindible. Después puedes añadir detalles opcionales para afinar todavía más la planificación.','We ask for the essentials first. Then you can add optional details to fine-tune the plan.'));
+    const ui=wizardShell(copy('Personaliza {0}','Personalize {0}',place.label||place.name),copy('Primero pedimos lo imprescindible. Después puedes añadir detalles opcionales para afinar todavía más la planificación.','We ask for the essentials first. Then you can add optional details to fine-tune the plan.'));
     ui.body.innerHTML=`
       ${place.type==='daytrip'?'':`<section class="route-v2-step is-open"><div class="route-v2-step-index">1</div><div class="route-v2-step-content"><h4>${copy('Hospedaje','Lodging')} <em>${copy('Obligatorio','Required')}</em></h4><p>${copy('Indica dónde te hospedarás en {0}. Si aún no tienes alojamiento, ITBMO usará una zona base conveniente solo para optimizar rutas y tiempos; no reservará ni seleccionará un hotel por ti.','Tell us where you will stay in {0}. It can be a name, address, area, landmark, or simply ask us to recommend one.',esc(place.name))}</p>
       <select data-p="lodgingChoice"><option value="recommend">${copy('Aún no tengo alojamiento · usa una zona base conveniente','I do not have lodging yet · use a convenient base area')}</option><option value="hotel">${copy('Tengo hotel/alojamiento','I have lodging')}</option><option value="area">${copy('Solo sé la zona aproximada','I only know the approximate area')}</option><option value="address">${copy('Tengo una dirección / ubicación','I have an address / location')}</option><option value="reference">${copy('Tengo un punto de referencia','I have a landmark')}</option></select>

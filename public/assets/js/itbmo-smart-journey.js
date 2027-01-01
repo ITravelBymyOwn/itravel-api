@@ -1486,8 +1486,18 @@
     if(saved.lodgingScope==='stay')out.lodgingScope='stay';
     return out;
   }
-  function routePreferenceSeed(stays,place){
-    const matches=(stays||[]).filter(s=>!s.transitOnly&&norm(s.place)===norm(place));
+  function matchingPreferenceStays(stays,place,countryCode){
+    return (stays||[]).filter(s=>!s.transitOnly&&norm(s.place)===norm(place)&&(!countryCode||String(s.countryCode||'').toUpperCase()===String(countryCode).toUpperCase()));
+  }
+  function ambiguousPreferencePlace(stays,place){
+    return new Set(matchingPreferenceStays(stays,place).map(s=>String(s.countryCode||'').toUpperCase())).size>1;
+  }
+  function preferenceKeyForStay(stays,stay){
+    const name=String(stay?.place||'').trim().toLowerCase();
+    return ambiguousPreferencePlace(stays,stay?.place)?norm(name)+'|'+String(stay?.countryCode||'').toUpperCase():name;
+  }
+  function routePreferenceSeed(stays,place,countryCode){
+    const matches=matchingPreferenceStays(stays,place,countryCode);
     if(!matches.length||new Set(matches.map(s=>String(s.countryCode||'').toUpperCase())).size!==1)return {};
     const drafts=matches.map(routeDraft), seed={};
     const lines=(...values)=>[...new Map(values.flatMap(v=>String(v||'').split(/\n/)).map(v=>v.trim()).filter(Boolean).map(v=>[norm(v),v])).values()].join('\n');
@@ -1683,8 +1693,8 @@
   }
   // The final lodging scope is a stay ID, not a city name. Repeated city
   // visits can have different anchors; never copy one visit's lodging to another.
-  function repeatedLodgingStays(stays,place){
-    const live=(stays||[]).filter(s=>!s.transitOnly&&norm(s.place)===norm(place));
+  function repeatedLodgingStays(stays,place,countryCode){
+    const live=matchingPreferenceStays(stays,place,countryCode);
     return live.length>1?live:[];
   }
   function confirmedStayLodging(stay){
@@ -1841,7 +1851,7 @@
     if(!story?.progressiveJourney||!Array.isArray(story.stays)||!story.stays.every(progressiveStayReady))return null;
     const result={};
     for(const p of places){
-      const matches=story.stays.filter(st=>!st.transitOnly&&norm(st.place)===norm(p.name));
+      const matches=matchingPreferenceStays(story.stays,p.name,p.countryCode);
       if(!matches.length||new Set(matches.map(st=>st.countryCode)).size!==1)return null;
       // A city-level compatibility summary is not the authority for repeated visits.
       // The generation contract receives each visit's mobility and pace separately.
@@ -1896,5 +1906,5 @@
     const render=()=>{list.replaceChildren();for(const item of stayAttractions(stay,city,lang,search.value,filter.value)){const c=card(item,city,lang);if(item.conditional)c.append(make('small',L(copy.conditional,lang),'sj-warning'));const label=make('label'),box=make('input');box.type='checkbox';box.checked=mustDo.value.split(/\n/).some(x=>norm(x)===norm(item.name));label.append(box,document.createTextNode(' '+L(copy.select,lang)+' '+item.name));box.onchange=()=>{const rows=mustDo.value.split(/\n/);if(box.checked){if(!rows.some(x=>norm(x)===norm(item.name)))mustDo.value=[mustDo.value.trim(),item.name].filter(Boolean).join('\n');}else mustDo.value=rows.filter(x=>norm(x)!==norm(item.name)).join('\n');mustDo.dispatchEvent(new Event('input',{bubbles:true}));};c.append(label);list.append(c);}};search.oninput=render;filter.onchange=render;render();panel.append(make('p',L(copy.manual,lang),'sj-note'));
     if(lodgingText&&lodgingChoice){panel.append(make('h4',L(copy.stays,lang)));const areas=make('div',null,'sj-grid');for(const item of city.areas){const c=card(item,city,lang),b=make('button',L(copy.select,lang));b.type='button';b.onclick=()=>{if(lodgingText.value.trim()&&lodgingText.value.trim()!==item.name)return; if(['hotel','address'].includes(lodgingChoice.value))return;lodgingChoice.value='area';lodgingText.value=item.name;lodgingText.dispatchEvent(new Event('input',{bubbles:true}));};c.append(b);areas.append(c);}panel.append(areas);}freeGuide(panel,city,lang);return true;
   }
-  return Object.freeze({mountJourneyStudio,catalogInfo,mountCatalogInfo,mountProgressiveJourney,progressiveJourneyEnabled,progressiveStayReady,progressiveStaySummary,bookedTourPlan,bookedTourReviewMessage,bookedTourRowCopy,progressiveSavedExcursion,progressiveExcursionSummary,localizedCountryName,progressivePreferencePayload,progressiveCopy,mountDestinationCards,mountDestinationDiscovery,mountStayDiscoveryPreview,mountLodgingStudio,lodgingSelection,lodgingDraftUpdate,repeatedLodgingStays,confirmedStayLodging,mountRepeatedLodging,parseLodgingLocation,lodgingCoordinateAnchor,studioSelections,studioItineraryDays,removeStudioPlace,installStudioWorkspace,LANGS,categoryIds,itemCategories,categoryOptions,cities,getCity,season,eligibleDays,reservationDates,visibleItems,stayAttractions,routeSelection,routeMustDo,savedPlaceCards,genericPlaceCard,workingNames,workingMatch,mountWorkingAttractions,routeDraft,routePreferenceSeed,mergeRoutePreferenceSeed,mountRouteDetails,attractionCapacity,mountRoutePreferences,mountExcursions,mountSavedCorridor,corridorSelection,corridorManifest,usesCircularExcursion,corridorCoverage,corridorVisitEstimate,corridorVisitBudget,corridorBudget,corridorDayWindow,corridorReviewMessage,corridorExecutionPlan,corridorPreflight,corridorTimeline,corridorOptimize,corridorEvidenceRequest,corridorEvaluateEvidence,mountCorridorReview,mountPreferences,verifiedPhoto,photoManifest,catalogPhotoQueue,registerCity,L});
+  return Object.freeze({mountJourneyStudio,catalogInfo,mountCatalogInfo,mountProgressiveJourney,progressiveJourneyEnabled,progressiveStayReady,progressiveStaySummary,bookedTourPlan,bookedTourReviewMessage,bookedTourRowCopy,progressiveSavedExcursion,progressiveExcursionSummary,localizedCountryName,progressivePreferencePayload,preferenceKeyForStay,matchingPreferenceStays,ambiguousPreferencePlace,progressiveCopy,mountDestinationCards,mountDestinationDiscovery,mountStayDiscoveryPreview,mountLodgingStudio,lodgingSelection,lodgingDraftUpdate,repeatedLodgingStays,confirmedStayLodging,mountRepeatedLodging,parseLodgingLocation,lodgingCoordinateAnchor,studioSelections,studioItineraryDays,removeStudioPlace,installStudioWorkspace,LANGS,categoryIds,itemCategories,categoryOptions,cities,getCity,season,eligibleDays,reservationDates,visibleItems,stayAttractions,routeSelection,routeMustDo,savedPlaceCards,genericPlaceCard,workingNames,workingMatch,mountWorkingAttractions,routeDraft,routePreferenceSeed,mergeRoutePreferenceSeed,mountRouteDetails,attractionCapacity,mountRoutePreferences,mountExcursions,mountSavedCorridor,corridorSelection,corridorManifest,usesCircularExcursion,corridorCoverage,corridorVisitEstimate,corridorVisitBudget,corridorBudget,corridorDayWindow,corridorReviewMessage,corridorExecutionPlan,corridorPreflight,corridorTimeline,corridorOptimize,corridorEvidenceRequest,corridorEvaluateEvidence,mountCorridorReview,mountPreferences,verifiedPhoto,photoManifest,catalogPhotoQueue,registerCity,L});
 });
