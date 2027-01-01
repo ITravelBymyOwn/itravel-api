@@ -1068,3 +1068,63 @@ test('Barcelona immediate discovery keeps city catalogue priority and source-bac
  assert.match(plannerSource,/stayStep===1&&!st.transitOnly\)engine.mountDestinationDiscovery/);
  assert.match(plannerSource,/onExcursionDraft:\(id,draft\)=>/);
 });
+
+test('generic place cards survive no catalog, are scoped to the destination and never claim verification',()=>{
+ const st={place:'Unlisted town',countryCode:'JP',workingAttractions:{identity:'JP:unlisted town',names:['Local craft workshop','夜市']}};
+ const a=engine.genericPlaceCard(st,' Local  craft workshop ');
+ assert.equal(a.name,'Local craft workshop');assert.equal(a.status,'pending');assert.equal(a.verified,false);
+ assert.equal(a.id,engine.genericPlaceCard(st,'local craft workshop').id);
+ assert.notEqual(a.id,engine.genericPlaceCard({...st,place:'Another town'},a.name).id);
+ assert.equal(engine.genericPlaceCard({...st,transitOnly:true},a.name),null);
+ assert.deepEqual(engine.studioSelections(JSON.parse(JSON.stringify(st))).places.map(x=>x.name),['Local craft workshop','夜市']);
+ assert.match(engine.routePreferenceSeed([st],st.place).mustDo,/Local craft workshop/);
+ assert.equal(engine.routePreferenceSeed([{...st,place:'Another town'}],'Another town').mustDo,undefined);
+});
+
+test('a saved selection withdrawn from a published city still becomes a planning request, never leaks into another destination',()=>{
+ const st={place:'Barcelona',countryCode:'ES',days:2,smartJourney:{cityId:'ES-barcelona',attractionIds:['sagrada','retired'],attractionNames:[{id:'sagrada',name:'Sagrada Família'},{id:'retired',name:'Small gallery'}]}};
+ assert.equal(engine.savedPlaceCards(st).find(x=>x.id==='retired').status,'pending');
+ assert.match(engine.routePreferenceSeed([st],st.place).mustDo,/Small gallery/);
+ assert.equal(engine.savedPlaceCards({...st,place:'Unknown other town'}).length,0);
+ assert.equal(engine.savedPlaceCards({...st,countryCode:'FR'}).length,0);
+ assert.equal(engine.savedPlaceCards({...st,transitOnly:true}).length,0);
+ const updated=engine.removeStudioPlace(st,'Small gallery');
+ assert.deepEqual(updated.smartJourney.attractionIds,['sagrada']);
+});
+
+test('circuit principal modes are validated in both directions while local access is allowed',()=>{
+ const start=plannerSource.indexOf('function _v3CircuitMobilityErrors_('),end=plannerSource.indexOf('function _v3MissingSelectedCorridorUnits_(');
+ const audit=vm.runInNewContext(plannerSource.slice(start,end)+';_v3CircuitMobilityErrors_',{
+  ITBMOSmartJourney:engine,_v3StayContract_:()=>({lodging_base:'Hotel Example'}),_isPureTransportRow_:r=>r.kind==='transport',_v114LogicalRowCompare_:(a,b)=>a.start.localeCompare(b.start)
+ });
+ const manifest={state:'candidate_requires_date_and_route_validation',orderedStops:[{id:'gallery',name:'Art Gallery',labels:{en:'Art Gallery'},priority:'core'}],excludedStops:[]};
+ const unit={id:'c',unit_type:'DAY_TRIP',days:[2],circuit:{state:'planning_window',mode:'train',base:'Home city',routeName:'Nearby city',start:'08:00',end:'20:00'},day_trips:[{corridor:manifest}]};
+ const r=(start,end,from,to,transport,kind='transport')=>({day:2,stay_unit_id:'c',start,end,from,to,transport,kind,activity:kind==='visit'?'Art Gallery':from+' to '+to,commerce_context:{semantic_type:kind==='visit'?'FREE_SIGHT':'LOGISTICS'}});
+ const rows=[r('08:00','08:20','Hotel Example','Home station','Walk'),r('08:20','09:00','Home station','Nearby station','Train'),r('09:00','09:20','Nearby station','Art Gallery','Walk'),r('09:20','11:00','Art Gallery','Art Gallery','','visit'),r('11:00','11:20','Art Gallery','Nearby station','Walk'),r('11:20','12:00','Nearby station','Home station','Train'),r('12:00','12:20','Home station','Hotel Example','Walk')];
+ assert.equal(audit(rows,unit).length,0);
+ assert.ok(audit(rows.map((x,i)=>i===5?{...x,transport:'Bus'}:x),unit).some(e=>e.reason==='selected_principal_mode_missing'));
+ assert.ok(audit(rows.map((x,i)=>i===1?{...x,transport:'Taxi'}:x),unit).some(e=>e.reason==='selected_principal_mode_missing'));
+});
+
+test('exhausted physical unit diagnostics preserve actionable QA codes without personal text',()=>{
+ const start=plannerSource.indexOf('function _v3FailureDetails_('),end=plannerSource.indexOf('const _v3AcceptedStayCache_',start);
+ const details=vm.runInNewContext(plannerSource.slice(start,end)+';_v3FailureDetails_');
+ const result=details({v3FailedStays:[{stay_unit_id:'unit-1',blocking_errors:[{code:'CIRCUIT_MOBILITY_CONFLICT',reason:'disconnected_movement_chain',day:2,row:4,activity:'Private reservation'}]}]});
+ assert.equal(result[0].findings[0].reason,'disconnected_movement_chain');
+ assert.doesNotMatch(JSON.stringify(result),/Private reservation/);
+});
+
+test('missing catalog triggers at most one capability-gated public discovery with no traveler text',async()=>{
+ const code=fs.readFileSync(require('node:path').join(__dirname,'../public/assets/js/itbmo-smart-journey.js'),'utf8');
+ const hook=code.replace('return Object.freeze({mountJourneyStudio','return Object.freeze({requestFallbackDiscovery,mountJourneyStudio');
+ const calls=[];
+ const ctx={module:{exports:{}},Date,setTimeout,clearTimeout,AbortController,fetch:async(url,opts)=>{calls.push({url,body:opts.body});return {ok:true,json:async()=>url.includes('research=1')?{ok:true,status:'research_ready',workingCards:[{id:'Q42',status:'provisional',name:'Local museum',source:'https://www.wikidata.org/wiki/Q42'}]}:{ok:true,demandEnabled:true}};}};
+ vm.runInNewContext(hook,ctx);
+ const api=ctx.module.exports,stay={place:'Unlisted city',countryCode:'JP',workingAttractions:{names:['private note']}};
+ const [one,two]=await Promise.all([api.requestFallbackDiscovery(stay),api.requestFallbackDiscovery(stay)]);
+ assert.equal(one[0].name,'Local museum');assert.equal(two[0].name,'Local museum');
+ assert.equal(calls.filter(x=>x.url.includes('research=1')).length,1);
+ assert.deepEqual(JSON.parse(calls.find(x=>x.body).body),{publicSearch:true,place:''});
+ assert.doesNotMatch(JSON.stringify(calls),/private note/);
+ await api.requestFallbackDiscovery({...stay,transitOnly:true});assert.equal(calls.length,2);
+});

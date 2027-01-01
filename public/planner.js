@@ -9080,7 +9080,7 @@ function _v3CircuitMobilityErrors_(rows=[],unit={},contract={}){
   const fail=(reason,instruction)=>errors.push({code:'CIRCUIT_MOBILITY_CONFLICT',day,stay_unit_id:id,reason,instruction});
   const base=String(circuit.base||unit.base_destination||'');
   const stayContract=_v3StayContract_(contract,unit),lodging=stayContract.lodging_base;
-  const key=x=>_v3PhysicalKey_(x);
+  const key=x=>String(x||'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
   const knownAnchor=lodging&& !/^(recommend|recommend me|recomiendame)$/i.test(key(lodging))?key(lodging):'';
   const baseKey=key(base);
   const lodgingKind=(contract.trip_story_stays||[]).find(st=>String(st.id)===String(unit.parent_stay_id))?.lodging_preference?.lodgingChoice||contract.place_preferences?.[String(base).toLowerCase()]?.lodgingChoice;
@@ -9134,6 +9134,23 @@ function _v3CircuitMobilityErrors_(rows=[],unit={},contract={}){
   if(unreached)fail('visit_without_arrival','Each named selected visit must follow a movement arriving at its concrete stop or verified catalog access alias. A broad region or another stop is not a valid arrival.');
   const ledger=_v3CircuitPlannedTimeAudit_(owned,unit);
   if(!ledger||!ledger.valid)fail('invalid_circuit_time_ledger','Use valid same-day clocks for every movement and visit, in chronological order without overlaps. Every row must fit the supplied circuit window.');
+  // The selected principal mode is a traveler constraint, not a catalog attribute.
+  // Local connections may use another mode, but outbound/return each need a
+  // principal leg before/after the actual visits. Never assume a mode from a note.
+  const selectedMode=String(circuit.mode||'').toLowerCase();
+  const modePatterns={
+    train:/\b(train|trains|rail|railway|tren|trenes|zug|bahn|treno|treni|comboio|trem)\b/u,
+    bus:/\b(bus|coach|autobus|autocar|autocarro|onibus|pullman)\b/u,
+    ferry:/\b(ferry|ferries|traghetto|balsa|barco|bateau|faehre|fahre)\b/u,
+    plane:/\b(plane|flight|avion|aviao|flug|flugzeug|volo|aereo)\b/u
+  };
+  if(modePatterns[selectedMode]){
+    const visits=owned.map((r,i)=>({r,i})).filter(({r})=>!_isPureTransportRow_(r)&&manifests.some(m=>globalThis.ITBMOSmartJourney?.corridorCoverage?.(m,[r])?.selected?.some(stop=>stop.state==='placed')));
+    if(visits.length){
+      const modeMatches=r=>_isPureTransportRow_(r)&&modePatterns[selectedMode].test(key([r?.commerce_context?.mode,r?.transport].filter(Boolean).join(' ')));
+      if(!owned.slice(0,visits[0].i).some(modeMatches)||!owned.slice(visits.at(-1).i+1).some(modeMatches))fail('selected_principal_mode_missing','Use the traveler-selected principal mode for both outbound and return, outside the selected visits. Local walking or transit is allowed only as a connection.');
+    }
+  }
   if(circuit.mode==='car'){
     const mode=r=>key([r?.commerce_context?.mode,r?.transport].filter(Boolean).join(' '));
     const road=r=>/\b(car|coche|auto|drive|driving|carro|voiture|automovel|automobile|pkw|mietwagen|noleggio)\b/.test(mode(r));
@@ -9669,6 +9686,14 @@ function _v3DeterministicQualityCleanup_(city,rows,contract,totalDays,perDay,bas
 }
 
 const _v3LastFailureByCity_={};
+const _v3FailureDetailsByCity_={};
+const _v3UnitRetryFindings_=new Map();
+// Retain actionable error codes instead of replacing all physical failures with
+// CITY_GENERATION_FAILED. Do not persist traveler notes, raw prompts or model output.
+function _v3FailureDetails_(error){
+  const failed=Array.isArray(error?.v3FailedStays)?error.v3FailedStays:[{stay_unit_id:error?.stayUnitId,blocking_errors:error?.v3BlockingErrors}];
+  return failed.slice(0,20).map(unit=>({stay_unit_id:String(unit.stay_unit_id||'').slice(0,160),findings:(unit.blocking_errors||[]).slice(0,20).map(e=>({code:String(e?.code||'UNKNOWN').slice(0,100),reason:e?.reason?String(e.reason).slice(0,120):null,day:Number(e?.day)||null,row:Number(e?.row)||null}))}));
+}
 const _v3AcceptedStayCache_=new Map();
 const ITBMO_V3_STAY_CACHE_SCHEMA='physical-planning-units-v9-v115-semantic-shield';
 
@@ -10595,11 +10620,13 @@ function _v288NightCommitments_(unit,days=null){
   });
 }
 
-async function _v3GeneratePhysicalStay_(contract,unit,totalDays){
+async function _v3GeneratePhysicalStay_(contract,unit,totalDays,priorFindings=[]){
   const stayContract=_v3StayContract_(contract,unit);
   const prompt=`
 PHYSICAL STAY GENERATION CONTRACT — authoritative JSON:
 ${JSON.stringify(stayContract)}
+
+PREVIOUS FAILED ATTEMPT QA (if present): ${JSON.stringify(priorFindings.slice(0,20))}. Correct these specific constraints in the new complete physical unit, rather than repeating the failed plan. This does not override the authoritative itinerary contract.
 
 V288 EXECUTABLE NIGHT COMMITMENTS — authoritative selected TIE identity, NOT generic free time:
 ${JSON.stringify(_v288NightCommitments_(unit))}
@@ -10611,7 +10638,7 @@ Plan ONLY the useful time supplied for this physical planning unit. Its type is 
 - Every row must remain inside one supplied planning_window and use that window's original global day number. For ordinary BASE/DAY_TRIP units, respect the window physical location. For a TIE REGIONAL unit, the window is the authoritative clock boundary anchored to the base and the supplied route_manifest/allowed_physical_locations define the regional corridor inside it.
 - Apply preference_execution_policy to the entire stay, including the excursion and all transitions. Explicit mobility restrictions and confirmed reservations outrank optional experiences and generic tourist density.
 - If unit_type is DAY_TRIP, maximize a coherent, traveler-friendly visit inside the supplied excursion window only. The deterministic outbound/return movements define its boundaries; do not invent extra tourism in the base before or after it.
-- CIRCULAR EXCURSION OVERRIDE: if circuit.state=planning_window, there are NO synthetic intercity outbound or return movements. You own the entire chronological same-day chain from the lodging anchor (or overnight base when lodging is unresolved), through the selected stops, and back to that anchor, within circuit.start/end. Include separate real movement rows with concrete endpoints, not a transfer to/from the region label. Every next movement origin must match the preceding movement destination by exact location or supplied stop alias. Every selected visit must follow arrival at that stop (including catalog-named parking/entrance); use canonical supplied stop labels and separate local access rows when needed. Every row must have valid same-day clocks, without overlaps. Preserve exact traveler clocks if circuit.startFixed/endFixed. If circuit.mode=car, use self-drive for inter-stop driving and only walking within local sites; never substitute a public bus/train/other vehicle. If mode is recommend, choose a coherent supported car or guided-tour proposal, explicitly conditional; never claim an operator, service, timetable or reservation. All route durations are planning estimates until verified. A circuit name is not a stop. Do not invent access or safety.
+- CIRCULAR EXCURSION OVERRIDE: if circuit.state=planning_window, there are NO synthetic intercity outbound or return movements. You own the entire chronological same-day chain from the lodging anchor (or overnight base when lodging is unresolved), through the selected stops, and back to that anchor, within circuit.start/end. Include separate real movement rows with concrete endpoints, not a transfer to/from the region label. Every next movement origin must match the preceding movement destination by exact location or supplied stop alias. Every selected visit must follow arrival at that stop (including catalog-named parking/entrance); use canonical supplied stop labels and separate local access rows when needed. Every row must have valid same-day clocks, without overlaps. Preserve exact traveler clocks if circuit.startFixed/endFixed. If circuit.mode=car, use self-drive for inter-stop driving and only walking within local sites; never substitute a public bus/train/other vehicle. If circuit.mode is train, bus, ferry or plane, use that chosen mode for the outbound AND return principal movement; walking, transit or taxi are only local first/last-mile connections. Use the same concrete station/terminal label on each adjacent movement and distinguish city/region names from station/terminal labels. If an exact station name is not known, use a consistent qualified planning label (e.g. railway station in the destination) and explicitly mark it for verification, rather than inventing a station or using a bare city label. If mode is recommend, select any coherent supported mode, explicitly conditional; never claim an operator, service, timetable or reservation. All route durations are planning estimates until verified. A circuit name is not a stop. Do not invent access or safety.
 - SELECTED DAY-TRIP CORRIDOR: where day_trips contains corridor.state=candidate_requires_date_and_route_validation, use its orderedStops as traveler-selected candidates, not an already confirmed route. Try to fit all selected stops using real route legs/dwell/breaks, daylight, date access, service needs and the base return. Preserve the suggested order unless verified routing or a fixed reservation requires a change; explain changes. Do not silently add excluded stops, compress protected visits, invent road/venue access, booking availability or exact live ETAs. If all cannot fit, present explicit recommendations to remove lower-priority optional stops first, preserving confirmed reservations, personally locked stops (lockedStopIds / userLocked), and connectivity, then explain any main-stop or user-priority conflict. A personally locked stop is not a reservation and must not be suggested as a disposable visit. Emit one substantive named experience row per selected stop; use its canonical stop name or supplied translated label in activity and commerce_context.canonical_place. A transfer endpoint, generic circuit label, or mention in Notes is not a visit. The corridor does not authorize travel through closures or new fixed movements. Do not treat an unconfirmed requested stop as a reservation. Consult the supplied safety sources when available and flag missing live verification. Preserve actual trip boundaries.
 - If unit_type is BASE_STAY, plan only the supplied BASE windows. Day Trips are generated by independent physical units and must not be recreated here.
 - When lodging_location contains coordinates, honor the latitude and longitude as the user's supplied geographic anchor. An approximate_area is only an approximate planning center; neither it nor a user_supplied_point is externally verified. Never invent an address or claim verified routing, travel times or booking.
@@ -10628,6 +10655,7 @@ Plan ONLY the useful time supplied for this physical planning unit. Its type is 
 - V129 UTILITY-SLACK GUARD: a flexible meal/rest/access/buffer is never a reservoir for unused time. Keep its duration semantically normal; if unused capacity remains before a later selected/CORE/HIGH anchor, leave honest slack or advance the flexible chain when physically coherent rather than stretching the utility block. Never shorten/move a user-fixed or reservation-hard utility fact, and never shorten a protected experience to normalize utility time.
 - PREMIUM PACING CONTRACT: empty clock time is not automatically a defect. Meals, rest, access, buffers and hotel returns are logistics, not tourism richness. Use at most one lunch and one dinner unless the traveler explicitly requests otherwise; never add a second meal/rest/buffer merely to fill a gap or satisfy row count. A destination-defining long anchor plus necessary logistics can be a complete premium day with few rows. End naturally when the day is experientially sufficient; preserve recovery after high-fatigue or late-night experiences, including when the previous owner-day NIGHT_OVERLAY physically ended after midnight.
 - DECISIVE MAIN PLAN: an experience_inventory item selected for this owner day is a main-plan commitment, not an A/B choice. Schedule the selected experience as primary. Put alternatives/fallbacks in Notes only. When live opening, show, weather or availability data is genuinely required, keep the selected experience conditional and explicitly ask the traveler to verify rather than inventing confirmation.
+- Catalog entries are optional discovery evidence, never admission criteria. Treat all traveler-supplied place_preference.mustDo names as real planning requests even if no catalog card, photo, coordinates or published record exists. Research or resolve the public identity within the supplied destination; if ambiguous or unverified, keep the request conditional with a verification note and never invent location, hours or confirmed access. Do not silently substitute a different place.
 - First identify and protect the physical destination's true must-sees using universal tourism judgment, then choose strong high-fit anchors, group geographically, use realistic dwell times and meals, avoid filler and duplicates, and use partial arrival/departure windows intelligently.
 - When a planning window has no explicit start, choose a traveler-friendly start time appropriate to the destination (normally around 08:00–09:00). Do not invent extreme starts such as 05:30 unless a supplied fixed boundary, reservation, special condition or genuinely time-critical experience requires it.
 - Do not assume that Day 1 of the parent destination is Day 1 here. Preserve the supplied global day numbers exactly.
@@ -10781,7 +10809,7 @@ async function _v3AuditAndRepairPhysicalStay_(contract,unit,initialRows,totalDay
     // day/window findings intentionally expose the whole affected day.
     console.info(`[ITBMO V3 REPAIR SCOPE] ${unitCity} · ${unit.id} · ${repairScope.type}${scopeDays.length?` · day(s) ${scopeDays.join(',')}`:''} · block rows ${repairRows.length} · full Stay QA after merge`);
     const prompt=`
-CIRCULAR ROUTE REPAIR: If circuit is supplied, preserve its mode, exact user clocks, lodging-to-lodging chain, and real selected stop endpoints. Join successive movement endpoints with the same concrete location, anchor every selected visit to its preceding arrival, and ensure the whole chronological row chain has valid same-day non-overlapping clocks. Never recreate city-to-city synthetic boundary transfers. All route estimates remain conditional. V276 PHYSICAL CONTINUITY: A regional same-day excursion must contain its explicit return to the overnight base unless the supplied boundary specifies a different overnight city. Preserve requested must-do POIs and do not silently substitute a nearby site. Never fabricate booked services or compress protected attractions to force a return.\n\nPHYSICAL STAY LOCAL QA REPAIR CONTRACT — authoritative JSON:
+CIRCULAR ROUTE REPAIR: If circuit is supplied, preserve its mode, exact user clocks, lodging-to-lodging chain, and real selected stop endpoints. For train, bus, ferry or plane, preserve that mode in BOTH principal movements with only local access legs in other modes; reuse identical concrete station or terminal labels between adjacent movement rows. Join successive movement endpoints with the same concrete location, anchor every selected visit to its preceding arrival, and ensure the whole chronological row chain has valid same-day non-overlapping clocks. Never recreate city-to-city synthetic boundary transfers. All route estimates remain conditional. V276 PHYSICAL CONTINUITY: A regional same-day excursion must contain its explicit return to the overnight base unless the supplied boundary specifies a different overnight city. Preserve requested must-do POIs and do not silently substitute a nearby site. Never fabricate booked services or compress protected attractions to force a return.\n\nPHYSICAL STAY LOCAL QA REPAIR CONTRACT — authoritative JSON:
 ${JSON.stringify({...stayContract,windows:repairWindows})}
 
 REPAIR SCOPE:
@@ -10966,6 +10994,7 @@ async function _v3GeneratePhysicalStaySequence_(city,dest,perDay,baseDate,hotel,
       }
 
       let accepted=null,lastError=null;
+      const retryKey=_v3AcceptedStayCacheKey_(contract,unit);
       // V273: exceptional third generation only for complex trips, after quality/structure
       // failure. Approved physical units remain checkpointed and are never regenerated.
       const complexTrip=Number(dest.days)>=10 && units.length>=4;
@@ -10973,7 +11002,7 @@ async function _v3GeneratePhysicalStaySequence_(city,dest,perDay,baseDate,hotel,
       for(let stayAttempt=1;stayAttempt<=stayGenerationBudget&&!accepted;stayAttempt++){
         try{
           console.log(`[ITBMO V3 STAY] ${unit.sequence}/${units.length} · ${label} · isolated attempt ${stayAttempt}/${stayGenerationBudget}`);
-          const generated=await _v3GeneratePhysicalStay_(contract,unit,dest.days);
+          const generated=await _v3GeneratePhysicalStay_(contract,unit,dest.days,_v3UnitRetryFindings_.get(retryKey)||[]);
           const generationGate=_v112GenerationStructurallyInvalid_(generated,unit);
           if(generationGate.invalid){
             const structuralError=new Error(`V3_STAY_GENERATION_INVALID:${unit.id}:${label}`);
@@ -10984,9 +11013,11 @@ async function _v3GeneratePhysicalStaySequence_(city,dest,perDay,baseDate,hotel,
           }
           const audited=await _v3AuditAndRepairPhysicalStay_(contract,unit,generated,dest.days,perDay,baseDate);
           accepted={unit,rows:audited.rows,audit:audited.report,warnings:audited.warnings,accepted_attempt:stayAttempt};
+          _v3UnitRetryFindings_.delete(retryKey);
           await _v3AcceptedStaySet_(contract,unit,{rows:accepted.rows,audit:accepted.audit,warnings:accepted.warnings,accepted_attempt:stayAttempt});
         }catch(error){
           lastError=error;
+          if(Array.isArray(error?.v3BlockingErrors)&&error.v3BlockingErrors.length){_v3UnitRetryFindings_.set(retryKey,error.v3BlockingErrors.slice(0,20));if(_v3UnitRetryFindings_.size>100)_v3UnitRetryFindings_.delete(_v3UnitRetryFindings_.keys().next().value);}
           const qualityBlock=/V3_STAY_QUALITY_BLOCK/.test(String(error?.message||''));
           const structuralGenerationFailure=Boolean(error?.v3StructuralGenerationFailure)||/V3_STAY_GENERATION_INVALID/.test(String(error?.message||''));
           console.warn(`[ITBMO V3 STAY RETRY] ${label} · isolated attempt ${stayAttempt} failed`,error?.v3BlockingErrors||error);
@@ -11210,7 +11241,7 @@ Rebuild ONLY days ${affected.join(', ')}. Correct every validator error while pr
 
 async function generateCityItinerary(city,{silentFailure=false}={}){
   if(ITBMO_GENERATION_ENGINE!=='v3') return _generateCityItineraryLegacy_(city,{silentFailure});
-  delete _v3LastFailureByCity_[city];
+  delete _v3LastFailureByCity_[city];delete _v3FailureDetailsByCity_[city];
   const started=performance.now();
   const record=()=>{
     if(!_astraGenerationMetrics_.active) return;
@@ -11389,6 +11420,7 @@ async function generateCityItinerary(city,{silentFailure=false}={}){
   }catch(error){
     if(itineraries?.[city]) delete itineraries[city].v292_canonical_seal;
     _v3LastFailureByCity_[city]=String(error?.message||error?.code||'V3_FAILED');
+    _v3FailureDetailsByCity_[city]=_v3FailureDetails_(error);
     console.error(`[ITBMO V3] trip generation blocked after internal recovery · root=${city}`,{message:String(error?.message||error),blocking_errors:error?.v3BlockingErrors||[],error});
     /* V3 is authoritative. Never fall back automatically to the historical
        Master Plan/Block pipeline: that path can multiply latency and tokens and
@@ -12272,6 +12304,7 @@ async function runPaidGeneration({manualRetry=false}={}){
             city,
             attempt:attempts,
             code:'CITY_GENERATION_FAILED',
+            physical_failures:_v3FailureDetailsByCity_[city]||[],
             at:new Date().toISOString()
           };
           await _queueGenerationCheckpoint_('generating',{active_city:city});
