@@ -765,3 +765,30 @@ test('progressive excursion keeps mobility and schedule authority independent, i
  assert.match(source,/delegate\.checked=!\(dt\._itbmo_user_clock_authority\?\?Boolean\(/);
  assert.match(source,/fields\.append\(placeLabel,dayLabel\)/);
 });
+
+test('all progressive transport cards use one canonical select and preserve its change semantics',()=>{
+ const vm=require('node:vm'),source=fs.readFileSync(path.join(__dirname,'../public/planner.js'),'utf8');
+ class El{
+  constructor(tag){this.tagName=tag;this.children=[];this.dataset={};this.attrs={};this.events={};this.value='';this.hidden=false;}
+  setAttribute(k,v){this.attrs[k]=v;}
+  append(...nodes){for(const node of nodes){if(node.parent)node.parent.children=node.parent.children.filter(x=>x!==node);node.parent=this;this.children.push(node);}}
+  before(node){const parent=this.parent,index=parent.children.indexOf(this);parent.children.splice(index,0,node);node.parent=parent;}
+  closest(tag){return this.tagName===tag?this:this.parent?.closest(tag);}
+  addEventListener(type,fn){(this.events[type]??=[]).push(fn);}
+  dispatchEvent(event){for(const fn of this.events[event.type]||[])fn(event);}
+ }
+ const api=vm.runInNewContext(source.slice(source.indexOf('function _tripStoryMountTransportChoices_('),source.indexOf('function _tripStoryTimeOptions_('))+';({modes:_tripStoryMountTransportChoices_,endpoints:_tripStoryMountEndpointCard_})',{document:{createElement:tag=>new El(tag)},Event:class{constructor(type){this.type=type}}});
+ const root=new El('div'),label=new El('label'),mode=new El('select');root.append(label);label.append(mode);mode.options=[{value:'',textContent:'ITBMO'},{value:'train',textContent:'Zug'},{value:'plane',textContent:'Flug'}];
+ let changes=0;mode.addEventListener('change',()=>changes++);
+ const {group,buttons}=api.modes(mode,'Verkehrsmittel');
+ assert.equal(label.hidden,true);assert.equal(root.children[0],group);assert.equal(group.attrs.role,'group');
+ buttons[1].onclick();assert.equal(mode.value,'train');assert.equal(changes,1);assert.equal(buttons[1].attrs['aria-pressed'],'true');assert.equal(buttons[0].attrs['aria-pressed'],'false');
+ buttons[2].onclick();assert.equal(mode.value,'plane');assert.equal(changes,2);assert.equal(buttons[2].attrs['aria-pressed'],'true');
+ const a=new El('input'),b=new El('input'),al=new El('label'),bl=new El('label');root.append(al,bl);al.append(a);bl.append(b);a.value='Paris';b.value='Rome';
+ const card=api.endpoints([a,b],'Retour','Modifier');assert.equal(card.open,false);assert.equal(card.children[0].children[0].textContent,'Paris → Rome');
+ assert.equal(card.children[1].children[0],al);assert.equal(card.children[1].children[1],bl);
+ b.value='Madrid';b.dispatchEvent({type:'input'});assert.equal(card.children[0].children[0].textContent,'Paris → Madrid');
+ const unknown=new El('input'),unknownLabel=new El('label');root.append(unknownLabel);unknownLabel.append(unknown);const open=api.endpoints([unknown],'Origin','Edit');assert.equal(open.open,true);assert.equal(open.children[0].children[0].textContent,'Origin');
+ assert.equal((source.match(/_tripStoryMountTransportChoices_\(mode,routeCopy\('Transporte','Transport'\)\)/g)||[]).length,4);
+ assert.equal((source.match(/mode\.addEventListener\('change',\(\)=>\{if\(!mode\.value\)check\.checked=true;(update|refresh)\(\);\}\)/g)||[]).length,2);
+});

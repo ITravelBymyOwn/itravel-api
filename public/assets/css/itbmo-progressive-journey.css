@@ -108,3 +108,11 @@
 .itbmo-progressive-route .sj-dt-summary>summary:focus-visible{outline:2px solid #087e86;outline-offset:3px}
 .itbmo-progressive-route .sj-dt-modes{padding:14px;border:1px solid #d6e5e9;border-radius:16px;background:white}
 @media(max-width:600px){.itbmo-progressive-route .sj-dt-summary{padding:12px}.itbmo-progressive-route .sj-dt-summary[open]>.gj-form{grid-template-columns:1fr}}
+
+/* Consistent mode cards for outward, intercity, excursion and return legs. */
+.itbmo-progressive-route .sj-dt-modes .sj-choice-pills{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,132px),1fr))}
+.itbmo-progressive-route .sj-dt-modes .sj-choice-pills button{min-width:0;min-height:48px;overflow-wrap:anywhere;line-height:1.25}
+.itbmo-progressive-route .sj-boundary-summary>summary strong{font-size:clamp(20px,3vw,28px)}
+.itbmo-progressive-route .sj-boundary-summary[open]>.gj-form{gap:12px}
+.itbmo-progressive-route .sj-boundary-summary[open]>.gj-form>label:only-child{grid-column:1/-1}
+@media(max-width:600px){.itbmo-progressive-route .sj-dt-modes{padding:10px}.itbmo-progressive-route .sj-dt-modes .sj-choice-pills{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.itbmo-progressive-route .sj-dt-modes .sj-choice-pills button{padding:9px 10px;min-height:48px}}
