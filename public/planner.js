@@ -8586,31 +8586,41 @@ function _v3CompactContract_(city,dest,perDay,baseDate,hotel,transport){
   const storyStays=story?.stays||[];
   const journey=globalThis.ITBMOSmartJourney;
   const ambiguous=place=>Boolean(story?.progressiveJourney&&journey?.ambiguousPreferencePlace?.(storyStays,place));
+  const capturePlacePreference=place=>{
+    if(!place||ambiguous(place))return;
+    const pref=_routeV2PlacePreference_(place);
+    if(pref&&!(story?.progressiveJourney&&pref.saved===false)){
+      const country=story?.progressiveJourney?journey?.matchingPreferenceStays?.(storyStays,place)?.[0]?.countryCode:null;
+      placePreferences[place]=country?{...pref,country_code:country}:pref;
+    }
+  };
   (route.day_contexts||[]).forEach(day=>{
     [day.start_location,day.end_location,day.overnight_base,
-      ...(day.fixed_transfers||[]).flatMap(t=>[t.origin,t.destination])]
-      .filter(Boolean).forEach(place=>{
-        if(ambiguous(place))return;
-        const pref=_routeV2PlacePreference_(place);
-        if(pref){
-          const country=story?.progressiveJourney?journey?.matchingPreferenceStays?.(storyStays,place)?.[0]?.countryCode:null;
-          placePreferences[place]=country?{...pref,country_code:country}:pref;
-        }
-      });
+      ...(day.fixed_transfers||[]).flatMap(t=>[t.origin,t.destination])].forEach(capturePlacePreference);
   });
+  // Some visits are not a day's first/last location. Index the canonical
+  // tourist stays as well, without collapsing identical names across countries.
+  if(story?.progressiveJourney)storyStays.filter(st=>!st.transitOnly).forEach(st=>capturePlacePreference(st.place));
   const lodging=_normalizeLodgingInput_(hotel);
   // Discovery choices belong to a visit, not to the shared city preference.
   // Keep the paid city preference as the user's editable summary; remove only
   // unchanged lines belonging exclusively to another visit. New/edited lines
   // remain city-wide since the legacy paid editor cannot assign them to a stay.
+  const currentStayPreference=st=>{
+    const current=ambiguous(st.place)?_routeV2PlacePreference_(journey.preferenceKeyForStay(storyStays,st)):(placePreferences[st.place]||_routeV2PlacePreference_(st.place));
+    // An unfinished compatibility summary cannot override canonical cards.
+    return current?.saved===false?null:current;
+  };
   const scopedPreference=st=>{
     if(!story?.progressiveJourney||st.transitOnly||!journey?.routePreferenceSeed)return null;
-    const collision=ambiguous(st.place);
     const matches=journey.matchingPreferenceStays?.(storyStays,st.place,st.countryCode)||[];
-    if(matches.length<2&&!collision)return null;
+    const current=currentStayPreference(st);
+    // Always reconstruct from the canonical visit if the compatibility
+    // summary is missing (e.g. draft recovery or an unindexed physical place).
+    // For ordinary unique visits with a saved summary, retain paid edits.
+    if(matches.length<2&&!ambiguous(st.place)&&current)return null;
     const shared=journey.routePreferenceSeed(matches,st.place);
     const own=journey.routePreferenceSeed([st],st.place);
-    const current=collision?_routeV2PlacePreference_(journey.preferenceKeyForStay(storyStays,st)):(placePreferences[st.place]||_routeV2PlacePreference_(st.place));
     const lines=v=>String(v||'').split(/\n/).map(x=>x.trim()).filter(Boolean);
     const key=v=>v.replace(/\s+/g,' ').toLowerCase();
     const result={};
@@ -8777,7 +8787,7 @@ function _v3CompactContract_(city,dest,perDay,baseDate,hotel,transport){
       days:Math.max(1,Number(st.days||1)),
       transitOnly:Boolean(st.transitOnly),
       ...(scoped?{stay_preference:scoped}:{}),
-      ...(journey?.repeatedLodgingStays?.(storyStays,st.place).length&&journey.confirmedStayLodging?.(st)?{lodging_preference:journey.confirmedStayLodging(st)}:{}),
+      ...((journey?.repeatedLodgingStays?.(storyStays,st.place).length||(story?.progressiveJourney&&!currentStayPreference(st)))&&journey?.confirmedStayLodging?.(st)?{lodging_preference:journey.confirmedStayLodging(st)}:{}),
       dayTrips:(st.dayTrips||[]).map(dt=>({
         id:dt.id||'',day:Math.max(1,Number(dt.day||1)),place:dt.place||'',country:dt.country||st.country||'',countryCode:dt.countryCode||st.countryCode||'',
         outbound:{...(dt.outbound||{})},return:{...(dt.return||{})},scheduleAdjustment:dt.scheduleAdjustment||null,

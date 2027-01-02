@@ -792,3 +792,38 @@ test('all progressive transport cards use one canonical select and preserve its 
  assert.equal((source.match(/_tripStoryMountTransportChoices_\(mode,routeCopy\('Transporte','Transport'\)\)/g)||[]).length,4);
  assert.equal((source.match(/mode\.addEventListener\('change',\(\)=>\{if\(!mode\.value\)check\.checked=true;(update|refresh)\(\);\}\)/g)||[]).length,2);
 });
+
+test('uncatalogued unique visit survives missing or unfinished compatibility summary in strategy and generation for all six languages',async()=>{
+ const place='QA Uncatalogued Destination',poi='QA waterfront crafts exhibition';
+ const draft={...nightA,id:'unknown-visit',place,countryCode:'ES',workingAttractions:{identity:'ES:qa uncatalogued destination',names:[poi]},
+   routePreferences:{...engine.lodgingDraftUpdate({...nightA,place},'address','QA lodging address 11'),lodgingScope:'stay',pace:'relaxed',localTransport:'public',planningMode:'delegate',reservations:'QA confirmed reservation 12:00',avoid:'Steep steps'}};
+ assert.equal(engine.getCity(place,'ES'),null);
+ assert.equal(engine.genericPlaceCard(draft,poi).verified,false);
+ for(const lang of engine.LANGS){
+  for(const pref of [undefined,{saved:false,mustDo:'',lodgingChoice:'recommend',pace:'balanced',localTransport:'recommend'}]){
+   const {contract,source,vm,globals}=overnightHarness([draft],{itineraryLang:lang,placePreferences:pref?{[place]:pref}:{}});
+   const scoped=source.slice(source.indexOf('function _stayScopedLodging_('),source.indexOf('function _tieValidateBrowser_('));
+   const physical=source.slice(source.indexOf('function _v3StayContract_('),source.indexOf('// An excursion can contain a lunch'));
+   const generation=source.slice(source.indexOf('function _v288NightCommitments_('),source.indexOf('async function _v3AuditAndRepairPhysicalStay_('));
+   const captures=[];
+   const builders=vm.runInNewContext(scoped+physical+generation+';({_v3StayContract_,_tieStableRequest_,_v3GeneratePhysicalStay_})',{
+    ...globals,_v3BuildPhysicalStayUnits_:()=>[],
+    _v3Call_:async(prompt,task)=>{assert.equal(task,'generate');const c=JSON.parse(prompt.split('authoritative JSON:\n')[1].split('\n')[0]);captures.push(c);return JSON.stringify({rows:[{day:1,start:'10:00',end:'11:00',activity:c.place_preference.mustDo}]});},
+    parseJSON:JSON.parse,_v3ExtractPlanningUnitRows_:x=>x.rows,_v3StampStayRows_:rows=>rows
+   });
+   const unit={id:draft.id,parent_stay_id:draft.id,unit_type:'BASE_STAY',physical_destination:place,base_destination:place,physical_key:place.toLowerCase(),country_code:'ES',days:[1],windows:[{day:1,date:draft.startDate,start:'09:00',end:'16:00'}]};
+   const tie=builders._tieStableRequest_(contract,unit);
+   assert.equal(tie.traveler.place_preference.mustDo,poi);assert.equal(tie.lodging_authority.anchor,'QA lodging address 11');
+   const rows=await builders._v3GeneratePhysicalStay_(contract,unit,1);
+   assert.equal(rows[0].activity,poi);
+   const c=captures[0];assert.equal(c.itinerary_language,lang);assert.equal(c.lodging_base,'QA lodging address 11');assert.equal(c.place_preference.pace,'relaxed');assert.equal(c.place_preference.localTransport,'public');
+   assert.equal(c.place_preference.reservations,'QA confirmed reservation 12:00');assert.equal(c.place_preference.avoid,'Steep steps');assert.match(c.place_preference.notes,/fill remaining sightseeing/);
+  }
+ }
+ const paid={saved:true,mustDo:'',lodgingChoice:'hotel',lodgingText:'QA edited lodging',pace:'balanced'};
+ const {contract}=overnightHarness([draft],{placePreferences:{[place]:paid}});
+ assert.equal(contract.place_preferences[place].mustDo,'');
+ assert.equal(contract.place_preferences[place].lodgingText,'QA edited lodging');
+ assert.equal(contract.trip_story_stays[0].stay_preference,undefined);
+ assert.equal(contract.trip_story_stays[0].lodging_preference,undefined);
+});
