@@ -152,11 +152,11 @@ test('same-day terminal destination remains plannable and ownership survives the
  const windows=day.location_windows.filter(w=>w.type==='plannable');
  assert.equal(windows.length,2);assert.equal(windows[0].ownerStayId,'a');assert.equal(windows[1].ownerStayId,'b');
 });
-test('progressive mode selectors clear inherited disabled accessibility state and open manual fields when chosen',()=>{
+test('progressive mode selectors clear inherited disabled accessibility state and retain independent schedule choice',()=>{
  const source=fs.readFileSync(path.join(__dirname,'../public/planner.js'),'utf8');
  assert.equal((source.match(/mode\.disabled=false;mode\.removeAttribute\('aria-disabled'\)/g)||[]).length,2);
- assert.match(source,/mode\.onchange=\(\)=>\{delegate\.checked=!mode\.value;update\(\);showStopover\(\);\}/);
- assert.match(source,/mode\.onchange=\(\)=>\{delegate\.checked=!mode\.value;update\(\);\};delegate\.onchange=update;check\.onchange/);
+ assert.match(source,/mode\.onchange=\(\)=>\{if\(!mode\.value\)delegate\.checked=true;update\(\);showStopover\(\);\}/);
+ assert.match(source,/mode\.onchange=update;delegate\.onchange=update;check\.onchange/);
  assert.match(source,/outboundLabel\.firstChild\.textContent=isBooked\?guidedChoiceText\('Hora de inicio del tour'/);
 });
 test('transfer summary preserves selected modes when schedules are delegated, in all six languages',()=>{
@@ -745,4 +745,23 @@ test('Info Chat rejects malformed or contradictory classifier responses and does
  response={in_scope:true,topic_count:1,out_of_scope_locations:['Paris']};assert.equal((await fn('Paris',['Barcelona (ES)'])).inScope,false);
  for(const malformed of [{topic_count:1,out_of_scope_locations:[]},{in_scope:'false',topic_count:1,out_of_scope_locations:[]},{in_scope:true,topic_count:'1',out_of_scope_locations:[]},{in_scope:true,topic_count:0,out_of_scope_locations:[]},{in_scope:true,topic_count:1}]){response=malformed;await assert.rejects(fn('test',['Barcelona (ES)']),e=>e.code==='INFO_CHAT_SCOPE_CHECK_FAILED');}
  assert.ok(api.indexOf('if(!remainingBefore)return res.status(429)')<api.indexOf('const analysis = await _infoAnalyzeUserRequest_(userText, allowedCities)'));
+});
+
+test('progressive excursion keeps mobility and schedule authority independent, including editing legacy fixed times',()=>{
+ const vm=require('node:vm'),source=fs.readFileSync(path.join(__dirname,'../public/planner.js'),'utf8');
+ const start=source.indexOf("const update=()=>{const isBooked=check.checked,known=isBooked||!delegate.checked;");
+ const end=source.indexOf('const bookedStatus=',start);
+ assert.ok(start>0&&end>start);
+ const make=()=>({value:'',checked:false,hidden:false,disabled:false,setAttribute(){},addEventListener(){},closest(){return this},classList:{toggle(){}}});
+ const mode=make(),delegate=make(),check=make(),field=make(),endField=make(),outbound=make(),ret=make(),modeLabel=make(),modeGroup=make(),booking=make(),details=make();details.querySelectorAll=()=>[outbound,ret,field,endField];
+ const buttons=[{...make(),dataset:{mode:''}},{...make(),dataset:{mode:'train'}}];
+ const dt={outbound:{timeStatus:'estimated'},return:{timeStatus:'estimated'}};
+ vm.runInNewContext(source.slice(start,end),{check,delegate,mode,modeLabel,modeGroup,modeButtons:buttons,details,outboundLabel:{firstChild:{}},originalOutboundLabel:'start',booking,field,end:endField,outbound,ret,dt,guidedChoiceText:(...x)=>x[1],saveBuilderSession(){}});
+ delegate.checked=true;mode.value='train';mode.onchange();
+ assert.equal(delegate.checked,true);assert.equal(dt.outbound.transportMode,'train');assert.equal(dt.return.transportMode,'train');assert.equal(dt._itbmo_user_clock_authority,false);assert.equal(details.hidden,true);
+ delegate.checked=false;delegate.onchange();outbound.value='08:00';ret.value='18:00';dt.outbound.departureTime='08:00';dt.return.departureTime='18:00';mode.value='bus';mode.onchange();
+ assert.equal(delegate.checked,false);assert.equal(dt.outbound.departureTime,'08:00');assert.equal(dt.return.departureTime,'18:00');assert.equal(details.hidden,false);
+ delegate.checked=true;delegate.onchange();assert.equal(dt.outbound.transportMode,'bus');assert.equal(dt.outbound.departureTime,'');assert.equal(dt.return.departureTime,'');assert.equal(dt.outbound.timeStatus,'estimated');
+ assert.match(source,/delegate\.checked=!\(dt\._itbmo_user_clock_authority\?\?Boolean\(/);
+ assert.match(source,/fields\.append\(placeLabel,dayLabel\)/);
 });

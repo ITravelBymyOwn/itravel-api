@@ -97,3 +97,14 @@
 .itbmo-progressive-route[data-phase=stay][data-stay-step="1"] .gj-focus__eyebrow,.itbmo-progressive-route[data-phase=stay][data-stay-step="1"] .gj-mini-progress{display:none!important}
 .itbmo-progressive-route[data-phase=stay][data-stay-step="1"] .gj-focus>h3{position:absolute!important;width:1px!important;height:1px!important;clip-path:inset(50%);overflow:hidden}
 .itbmo-progressive-route[data-phase=stay][data-stay-step="1"] .sj-early-discovery{gap:9px}
+
+/* Selected excursion: compact confirmation, with the original location and date controls on demand. */
+.itbmo-progressive-route .sj-dt-summary{min-width:0;padding:16px 18px;border:1px solid #c5e0e1;border-radius:16px;background:#edf8f7;color:#164b54}
+.itbmo-progressive-route .sj-dt-summary>summary{display:flex;flex-wrap:wrap;align-items:center;gap:7px 12px;min-height:44px;cursor:pointer;list-style:none}
+.itbmo-progressive-route .sj-dt-summary>summary::-webkit-details-marker{display:none}
+.itbmo-progressive-route .sj-dt-summary>summary strong{font-size:clamp(20px,3vw,26px);overflow-wrap:anywhere;flex:1 1 100%}
+.itbmo-progressive-route .sj-dt-summary>summary small{margin-inline-start:auto;font-weight:700;color:#087e86;text-decoration:underline}
+.itbmo-progressive-route .sj-dt-summary[open]>.gj-form{margin-top:12px}
+.itbmo-progressive-route .sj-dt-summary>summary:focus-visible{outline:2px solid #087e86;outline-offset:3px}
+.itbmo-progressive-route .sj-dt-modes{padding:14px;border:1px solid #d6e5e9;border-radius:16px;background:white}
+@media(max-width:600px){.itbmo-progressive-route .sj-dt-summary{padding:12px}.itbmo-progressive-route .sj-dt-summary[open]>.gj-form{grid-template-columns:1fr}}
